@@ -92,6 +92,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Cola de trabajos | **Amazon SQS** + *worker* en ECS | Generación de PDFs y envío de correos en segundo plano, con reintentos |
 | Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
 | WhatsApp | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
+| IA (revisión de fraude) | **Modelos Claude en Amazon Bedrock**, consumidos con el SDK oficial de Anthropic para Bedrock | Solo en conjuntos donde el SUPER_ADMIN habilite el módulo (sección 6.17). Lectura de PDFs e imágenes de soportes y salidas estructuradas con esquema |
 | Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
 | Pagos | **Wompi** (cuotas y parqueadero), **llave Bre-B directa** a la cuenta bancaria del conjunto y carga de comprobante | Cada conjunto elige qué canales habilita. Wompi usa la cuenta de comercio del propio conjunto. Cualquier cambio en los canales requiere aprobación del consejo (sección 6.12) |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
@@ -116,6 +117,7 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 | Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET` y las **llaves de Wompi de cada conjunto** (`tucasa/<ambiente>/wompi/<conjunto_id>`) |
 | Protección | **AWS WAF** en CloudFront y en el ALB | Reglas administradas contra ataques comunes y límite de peticiones en el API |
 | DNS y certificados | **Route 53** + **ACM** | Dominio de tuCasa y subdominio del API |
+| IA | **Amazon Bedrock** (modelos Claude) | Usado solo por el worker para la revisión de fraude; los datos no salen de AWS. Permiso IAM limitado al modelo configurado |
 | Logs y alarmas | **CloudWatch** | Logs del backend, alarmas de errores 5xx, CPU y conexiones de base de datos |
 
 **Red:** una VPC con subredes públicas (solo el ALB) y privadas (ECS y RDS). La base de datos no es accesible desde internet.
@@ -260,7 +262,7 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Super Admin | `SUPER_ADMIN` | Crear conjuntos, gestionar suscripciones SaaS, ver métricas globales | Rol de plataforma: grupo `super-admin` de Cognito (claim `cognito:groups`), con MFA obligatorio |
 | Administrador PH | `ADMIN` | CRUD de unidades, residentes, cartera, comunicados, zonas comunes, PQRS, documentos y reportes | Solo sobre sus conjuntos |
 | Consejo de administración | `CONSEJO` | Consultar reportes financieros, recaudo y conciliaciones; **aprobar por unanimidad todo cambio de configuración**; recibir el informe mensual de recaudo | Debe ser propietario. Solo lectura en lo operativo. Lo designa el SUPER_ADMIN con el acta de nombramiento, **no el ADMIN** |
-| Propietario auditor | `AUDITOR` | Lectura completa de la información financiera y de control (cartera, pagos, conciliaciones, egresos y soportes, caja, exoneraciones, configuración e historial); registrar **hallazgos** que la administración debe responder | Debe ser propietario. Solo lectura. Lo elige la asamblea (o el mecanismo que defina el reglamento) y lo registra el SUPER_ADMIN con el acta. Acepta un compromiso de confidencialidad y cada consulta de datos de unidades queda registrada |
+| Propietario auditor | `AUDITOR` | Lectura completa de la información financiera y de control (cartera, pagos, conciliaciones, egresos y soportes, caja, exoneraciones, configuración e historial); registrar **hallazgos** que la administración debe responder | Debe ser propietario inscrito en la lista de disponibilidad. **El sistema lo asigna por sorteo cada mes**, rotando entre los inscritos; nadie lo elige a dedo. Solo lectura. Acepta un compromiso de confidencialidad y cada consulta de datos de unidades queda registrada |
 | Guarda / Portería | `GUARD` | Visitantes, validación de QR, correspondencia y domicilios, minuta | **Sin información financiera**, sin teléfonos completos |
 | Residente | `RESIDENT` | Según su tipo (sección 6.16): **propietario** (residente o no), **arrendatario** o **familiar**. Estado de cuenta, pagos, visitas, parqueadero, reservas, PQRS e informes de transparencia (propietarios) | Solo datos de **su** unidad |
 
@@ -312,7 +314,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
-| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, AUDITOR, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `reside_en_unidad` (para propietarios), `hogar_de_id?` (el familiar pertenece al hogar del propietario o del arrendatario), `fecha_inicio`, `fecha_fin?` (periodo del arriendo), `acta_documento_id?` (obligatoria para CONSEJO y AUDITOR), `acepto_confidencialidad_en?` (AUDITOR), `activo`, `invitado_por_id`, `invitado_en` |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, AUDITOR, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `reside_en_unidad` (para propietarios), `hogar_de_id?` (el familiar pertenece al hogar del propietario o del arrendatario), `fecha_inicio`, `fecha_fin?` (periodo del arriendo), `acta_documento_id?` (obligatoria para CONSEJO), `turno_auditoria_id?` (la membresía AUDITOR existe solo mientras dura el turno), `acepto_confidencialidad_en?` (AUDITOR), `activo`, `invitado_por_id`, `invitado_en` |
 | **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
 | **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
 
@@ -405,7 +407,17 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **HallazgoAuditoria** | `conjunto_id`, `auditor_id`, `titulo`, `descripcion`, `evidencias` (JSONB con referencias a pagos, egresos o movimientos), `severidad` (OBSERVACION, ALERTA, CRITICO), `estado` (ABIERTO, RESPONDIDO, CERRADO), `fecha_limite_respuesta`, `publicado_a_propietarios` |
 | **HallazgoRespuesta** | `hallazgo_id`, `autor_id`, `mensaje`, `adjuntos`, `fecha` |
 | **AccesoDatosSensibles** | `conjunto_id`, `user_id`, `rol`, `recurso`, `entidad_id`, `fecha`. Registro de cada consulta de datos financieros por unidad hecha por consejeros y auditores |
+| **InscripcionAuditoria** | `conjunto_id`, `user_id`, `unidad_id`, `inscrita_en`, `activa`, `retirada_en?`. Lista de propietarios disponibles para auditar |
+| **TurnoAuditoria** | `conjunto_id`, `periodo` (mes), `auditor_id`, `sorteo_semilla`, `candidatos` (JSONB), `estado` (ASIGNADO, ACEPTADO, DECLINADO, EN_CURSO, CERRADO, SIN_CIERRE), `acepta_antes_de`, `inicio`, `fin`, `fin_cierre` (fin más días de cierre), `informe_cierre?` (resumen del auditor: qué revisó y hallazgos), `cerrado_en?` |
 | **InformeTransparencia** | `conjunto_id`, `tipo` (MENSUAL, ANUAL_ASAMBLEA), `periodo`, `datos` (JSONB con las cifras), `documento_id` (PDF), `publicado_en`, `enviado_a_propietarios` |
+
+### 5.11 Revisión de fraude con IA
+
+| Entidad | Campos clave |
+|---|---|
+| **HabilitacionIA** | `conjunto_id` (única), `habilitada`, `habilitada_por_id` (SUPER_ADMIN), `habilitada_en`, `motivo`, `limite_mensual_usd`, `frecuencia` (SEMANAL, MENSUAL), `deshabilitada_en?`. No está ligada a ningún plan ni tarifa |
+| **RevisionIA** | `conjunto_id`, `periodo_desde`, `periodo_hasta`, `estado` (EN_COLA, EN_PROCESO, COMPLETADA, FALLIDA), `registros_revisados`, `documentos_leidos`, `tokens_entrada`, `tokens_salida`, `costo_estimado_usd`, `version_reglas`, `version_prompt`, `modelo`, `iniciada_en`, `terminada_en` |
+| **SenalRiesgo** | `revision_id`, `conjunto_id`, `tipo` (ver sección 6.17), `origen` (REGLA, ESTADISTICA, IA), `severidad` (BAJA, MEDIA, ALTA), `confianza`, `explicacion`, `evidencias` (JSONB con referencias a pagos, egresos, movimientos, cobros o soportes), `estado` (NUEVA, EN_REVISION, DESCARTADA, CONVERTIDA_EN_HALLAZGO), `revisada_por_id?`, `motivo_descarte?`, `hallazgo_id?` |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -420,6 +432,8 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* TasaMora, DocumentoGenerado 1─* EnvioCorreo
    ├─* Parqueadero 1─* (AsignacionParqueadero, DisponibilidadPrestamo, OcupacionParqueadero, AvisoLlegada)
    ├─* CategoriaEgreso 1─* Egreso ; HallazgoAuditoria 1─* HallazgoRespuesta ; InformeTransparencia
+   ├─* InscripcionAuditoria ; TurnoAuditoria
+   └─? HabilitacionIA ; RevisionIA 1─* SenalRiesgo
    └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
        PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
 ```
@@ -728,6 +742,7 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 | **Cartera** | Día límite de pago, conceptos de cobro y presupuesto, tasa de mora con vigencia | Sí |
 | **Coeficientes** | Coeficiente de cada unidad (se editan en Unidades, pero el cambio pasa por aprobación) | Sí |
 | **Recaudo** | Canales para cuotas y parqueadero, Wompi (modo y llaves), llave Bre-B (llave, banco, titular) | Sí |
+| **Auditoría** | Auditores por mes (1 por defecto), días para aceptar el turno (2), días de cierre después del mes (15), días para que la administración responda un hallazgo (15), si se excluye a unidades en mora | Sí |
 | **Portería** | Minutos de espera de aprobación del residente, meses de retención de datos de visitantes, si el guarda puede exonerar cobros | Sí |
 | **Parqueaderos** | Modalidad, celdas y categorías, horas máximas de visitante, préstamo de celdas, vigencia del aviso de llegada, minutos gratis, inicio del cobro, valor de la hora por tipo de vehículo, unidad de cobro, tope diario, cargo a la unidad | Sí |
 | **Zonas comunes** | Zonas, horarios, capacidad, valor de alquiler, aprobación previa, bloqueo por mora | Sí |
@@ -760,11 +775,23 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 
 **Objetivo:** que propietarios independientes de la administración y del consejo puedan revisar la información financiera y de control, para dar transparencia y prevenir fraudes.
 
-- **Designación:** la asamblea, o el mecanismo que defina el reglamento, elige uno o más propietarios auditores. El SUPER_ADMIN los registra con el acta, igual que al consejo. Ni el ADMIN ni el consejo pueden crear o retirar auditores.
-- **Requisitos:**
-  - debe ser propietario activo del conjunto;
-  - no puede ser al mismo tiempo ADMIN ni CONSEJO;
-  - acepta un **compromiso de confidencialidad** antes de su primer acceso.
+- **Inscripción voluntaria:** cualquier propietario activo puede inscribirse en la **lista de disponibilidad** desde la app (y retirarse cuando quiera). Ni el ADMIN, ni el consejo, ni el SUPER_ADMIN eligen a los auditores.
+- **Requisitos para entrar al sorteo:**
+  - ser propietario activo del conjunto (residente o no);
+  - no ser ADMIN ni CONSEJO;
+  - no figurar como proveedor del conjunto (su documento no coincide con el NIT de ningún proveedor con egresos en los últimos 12 meses), para evitar conflictos de interés;
+  - si el conjunto lo configura, no tener la unidad en mora.
+- **Sorteo mensual** (cron el día 25, para el mes siguiente):
+  1. Se toman los inscritos que cumplen los requisitos.
+  2. **Para no repetir**, tienen prioridad quienes **menos turnos** han tenido; entre ellos, quienes llevan **más tiempo sin auditar**. Así, todos los inscritos auditan una vez antes de que alguien repita.
+  3. Nadie audita dos meses seguidos, salvo que sea el único inscrito.
+  4. Entre los empatados se elige al azar con una **semilla registrada**: cualquiera puede reproducir el sorteo y verificar el resultado.
+  5. Se asignan tantos auditores como indique la configuración (1 por defecto).
+- **Aceptación:** el sorteado recibe una notificación y tiene 2 días para aceptar el turno y el compromiso de confidencialidad. Si declina o no responde, se sortea el siguiente con las mismas reglas, y el turno declinado no cuenta como turno cumplido.
+- **Duración del acceso:** la membresía AUDITOR se crea al aceptar y vence sola al terminar el **periodo de cierre** (el mes más 15 días para terminar la revisión y registrar hallazgos). Durante el turno puede consultar **todo el historial**, no solo el mes, porque un fraude puede extenderse en el tiempo.
+- **Cierre del turno:** el auditor entrega un **informe de cierre** corto: qué revisó, hallazgos registrados o "sin hallazgos". Ese informe se incluye en el informe de transparencia del mes. Si no lo entrega, el turno queda `SIN_CIERRE` y así aparece en el informe.
+- **Continuidad:** los hallazgos abiertos pasan al siguiente auditor para su seguimiento. Quien los registró puede seguir viendo las respuestas a sus propios hallazgos después de terminar su turno.
+- **Sin inscritos:** si no hay candidatos, el mes queda sin auditor, el informe a propietarios lo indica y se invita a la comunidad a inscribirse.
 - **Qué puede ver** (solo lectura): cartera y pagos de todas las unidades, conciliaciones y extractos, egresos con sus soportes, turnos de caja, cobros y exoneraciones de parqueadero, solicitudes de configuración y votos del consejo, `AuditLog` e informes.
 - **Hallazgos:** el auditor registra un hallazgo con descripción, evidencias (enlaces a los pagos, egresos o movimientos revisados) y severidad.
   - La administración debe responder antes de la fecha límite (15 días por defecto).
@@ -831,6 +858,53 @@ Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en 
   - el ADMIN recibe aviso de cada cambio y puede hacer lo mismo;
   - al terminar un arriendo (`fecha_fin`), el arrendatario y su hogar pierden el acceso a la unidad, y sus autorizaciones de visita futuras se cancelan.
 - **Votaciones de asamblea** (fuera del alcance del MVP): solo propietarios, por coeficiente.
+
+### 6.17 Revisión de fraude con inteligencia artificial
+
+**Qué es:** una revisión automática de los movimientos registrados en tuCasa, apoyada en modelos de IA, que busca **señales de posible fraude** y las entrega a quienes controlan: el consejo y el auditor del mes. La IA **no acusa ni decide**: señala, explica y muestra la evidencia; una persona revisa cada señal.
+
+#### Habilitación
+
+- **Solo el SUPER_ADMIN** puede habilitar o deshabilitar el módulo, conjunto por conjunto, con motivo y fecha, desde la plataforma.
+- **No está disponible en ningún plan** ni aparece en las tarifas. Ningún usuario del conjunto, ni el admin ni el consejo, puede activarlo por su cuenta.
+- El SUPER_ADMIN define para cada conjunto un **límite mensual de costo** y la frecuencia de revisión. Al llegar al límite, la revisión se detiene y se avisa al SUPER_ADMIN.
+- Al habilitarlo se notifica al consejo, y el cambio queda en el historial de configuración del conjunto.
+- Con el módulo deshabilitado no se envía ningún dato a la IA.
+
+#### Qué revisa
+
+Combina tres tipos de análisis, del más barato al más costoso:
+
+| Origen | Cómo funciona | Ejemplos de señales |
+|---|---|---|
+| **Reglas** | Verificaciones exactas en la base de datos, sin IA | Pagos aprobados sin movimiento bancario; facturas con el mismo número y proveedor; **retiros o débitos del extracto sin un egreso registrado**; egresos sin soporte; anulaciones repetidas |
+| **Estadística** | Comparación con el historial del propio conjunto | Gasto de una categoría muy por encima de su promedio; proveedor nuevo con pagos altos; montos que se repiten justo por debajo de un umbral (fraccionamiento); exoneraciones o diferencias de caja concentradas en un guarda, una placa o un turno |
+| **IA** | Un modelo de IA lee los soportes y analiza el contexto | El valor, NIT, fecha o concepto de la factura no coinciden con el egreso registrado; comprobantes de pago reutilizados o con indicios de edición; factura fechada después del pago; descripción del gasto que no corresponde a la categoría; patrones combinados que las reglas no detectan por separado |
+
+#### Cómo funciona
+
+1. El cron (semanal o mensual, según la habilitación) encola una revisión en SQS; el **worker** la procesa en segundo plano.
+2. Primero corren las **reglas** y la **estadística** sobre el periodo. Solo los casos que necesitan lectura o contexto (soportes, combinaciones de señales) pasan a la IA, para controlar el costo.
+3. La IA (modelos Claude en **Amazon Bedrock**, dentro de la misma cuenta y región de AWS) recibe:
+   - los registros **seudonimizados**: los nombres y documentos de personas se reemplazan por identificadores internos; se conservan valores, fechas, categorías, NIT de proveedores y la relación entre registros;
+   - los soportes en PDF o imagen, que el modelo lee directamente.
+4. La respuesta se pide con **salida estructurada** (un esquema JSON fijo con tipo de señal, severidad, confianza, explicación en español y referencias a los registros). El sistema valida cada respuesta contra el esquema y descarta referencias a registros que no existen.
+5. Cada señal se guarda como `SenalRiesgo` con su evidencia, y se registran los tokens y el costo de la revisión.
+
+#### Quién ve las señales
+
+- **Consejo y auditor del mes:** ven todas las señales, revisan la evidencia y deciden si la **descartan** (con motivo) o la **convierten en hallazgo de auditoría**, que sigue el flujo de la sección 6.14.
+- **ADMIN:** **no** ve las señales mientras están en revisión, porque una señal puede involucrarlo. Solo ve las que se convierten en hallazgo, igual que cualquier otro hallazgo.
+- **Propietarios:** el informe de transparencia indica si el módulo está activo, cuántas señales se revisaron y cuántas terminaron en hallazgos, sin detalles de las descartadas.
+- **SUPER_ADMIN:** ve el estado y el costo de cada revisión, **no** el contenido de las señales.
+
+#### Calidad y control
+
+- Los motivos de descarte se usan para ajustar las reglas y las instrucciones del modelo. Cada revisión guarda la versión de reglas e instrucciones con que corrió.
+- Antes de habilitar el módulo en un conjunto real, se valida con un conjunto de casos de prueba (fraudes simulados y casos normales) para medir aciertos y falsas alarmas.
+- Si el modelo rechaza una solicitud o falla, la revisión reintenta; si sigue fallando, queda `FALLIDA` y se avisa al SUPER_ADMIN, sin perder las señales de reglas y estadística.
+- **Datos personales (Ley 1581):** la política de tratamiento de datos del conjunto debe mencionar esta finalidad y a AWS como encargado. Se envía a la IA lo mínimo necesario, seudonimizado. Los datos no salen de AWS ni se usan para entrenar modelos.
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -884,6 +958,7 @@ backend/
 │   │       ├── dashboard.py          # KPIs
 │   │       ├── auditoria.py          # Hallazgos, respuestas, alertas, registro de accesos a datos sensibles
 │   │       ├── transparencia.py      # Informes mensuales y anuales para propietarios
+│   │       ├── ia.py                 # Habilitación (SUPER_ADMIN), revisiones y señales (consejo y auditor)
 │   │       ├── egresos.py            # Categorías, presupuesto, egresos con soporte, anulaciones
 │   │       ├── webhooks.py           # Wompi por conjunto (firma de eventos, idempotencia)
 │   │       ├── cobros_parqueadero.py # Tarifas, cobros, pagos, exoneraciones, turnos de caja, reportes
@@ -903,6 +978,8 @@ backend/
 │   │   ├── cobro_parqueadero_service.py # Cálculo de tarifas, cierre de salida, caja, recaudo
 │   │   ├── configuracion_service.py  # Solicitudes, unanimidad, aplicación atómica de cambios y versiones
 │   │   ├── informes_service.py       # Cálculo de cifras agregadas e informes de transparencia
+│   │   ├── auditoria_turnos_service.py # Inscripción, sorteo mensual con rotación, aceptación y cierre de turnos
+│   │   ├── ia/                       # Revisión de fraude: reglas, estadística, seudonimización, cliente Bedrock, esquemas de salida, prompts versionados
 │   │   ├── auditoria_service.py      # Hallazgos, alertas automáticas y registro de accesos
 │   │   ├── recaudo_service.py        # Conciliación con extracto, informe mensual
 │   │   ├── wompi_client.py           # Transacciones Nequi, enlaces de pago, consulta y verificación de eventos
@@ -992,7 +1069,7 @@ frontend/
 | `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
 | `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS, ocupantes de la unidad y transparencia (las opciones dependen de si es propietario, arrendatario o familiar) |
 | `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
-| `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos y alertas |
+| `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos, alertas, señales de IA (si está habilitada) e informe de cierre del turno |
 | `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
 | `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
 
@@ -1040,7 +1117,6 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
 - [ ] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
 - [ ] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
-- [ ] Registro de propietarios auditores por el SUPER_ADMIN con acta y compromiso de confidencialidad.
 - [ ] Gestión de vehículos y mascotas por unidad.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
@@ -1104,6 +1180,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 7 — Transparencia, auditoría e informes
 
 - [ ] Categorías y presupuesto de egresos, registro de egresos con soporte obligatorio, anulación con motivo y vínculo con el extracto bancario.
+- [ ] Lista de disponibilidad de auditores, sorteo mensual con rotación sin repetición y semilla verificable, aceptación o reemplazo, membresía temporal y cierre del turno con informe.
 - [ ] Módulo del auditor: consultas financieras en lectura, registro de accesos a datos sensibles, hallazgos con evidencias, respuestas y publicación.
 - [ ] Alertas automáticas para auditores y consejo (pagos sin respaldo bancario, egresos sin soporte o duplicados, exoneraciones altas, diferencias de caja, cambios de configuración).
 - [ ] `informes_service.py`: informe mensual y anual con cifras agregadas, PDF con hash, publicación en "Transparencia" y envío por correo a propietarios.
@@ -1115,6 +1192,15 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] `suscripcion_service.py`: conteo de viviendas, cálculo con tarifa base y condiciones negociadas, periodicidad mensual o anual con descuento, generación de facturas (cron) con detalle del cálculo, PDF y envío por correo.
 - [ ] Registro manual de pagos de suscripción y transición automática de estados (EN_MORA, SUSPENDIDA con solo lectura para la administración).
 - [ ] Métricas globales: conjuntos activos, viviendas totales, ingresos recurrentes y suscripciones en mora.
+
+
+### Fase 9 — Revisión de fraude con IA
+
+- [ ] Habilitación por conjunto desde la plataforma (solo SUPER_ADMIN), con límite mensual de costo y frecuencia; sin relación con planes ni tarifas.
+- [ ] Motor de reglas y análisis estadístico sobre pagos, extractos, egresos, caja y exoneraciones.
+- [ ] Integración con Claude en Amazon Bedrock: seudonimización, lectura de soportes PDF e imagen, salidas estructuradas validadas contra esquema, registro de tokens y costo, reintentos.
+- [ ] Bandeja de señales para consejo y auditor: evidencia, descarte con motivo y conversión en hallazgo; el ADMIN no las ve.
+- [ ] Conjunto de casos de prueba (fraudes simulados y casos normales) para medir aciertos y falsas alarmas antes de habilitar el módulo en un conjunto real.
 
 ---
 
@@ -1140,7 +1226,9 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Al aprobarse una solicitud, todos sus cambios se aplican juntos o ninguno, y el historial muestra el antes y el después de cada parámetro.
 - [ ] Un conjunto no pasa a operación sin consejo registrado con acta y sin la aprobación unánime de su configuración inicial.
 - [ ] Un AUDITOR puede consultar toda la información financiera pero no modificar nada, y cada consulta de datos de una unidad queda registrada.
-- [ ] Solo propietarios activos pueden tener rol CONSEJO o AUDITOR, y ni el ADMIN ni el consejo pueden asignar el rol AUDITOR.
+- [ ] Solo propietarios activos pueden tener rol CONSEJO o AUDITOR. El rol AUDITOR solo lo asigna el sorteo, nadie puede asignarlo a mano, y vence solo al terminar el turno.
+- [ ] El módulo de IA solo procesa datos de conjuntos habilitados por el SUPER_ADMIN, respeta el límite mensual de costo, envía los datos seudonimizados y el ADMIN no puede ver señales que no se hayan convertido en hallazgo.
+- [ ] El sorteo de auditores no repite a nadie hasta que todos los inscritos elegibles hayan tenido turno, y se puede reproducir con su semilla.
 - [ ] El informe mensual de transparencia se genera y envía automáticamente a los propietarios, y no contiene nombres ni unidades identificables.
 - [ ] Un arrendatario no ve deudas anteriores al inicio de su arriendo y pierde el acceso al terminar el arriendo.
 - [ ] Un propietario no residente no puede autorizar visitas ni usar el parqueadero de la unidad que no ocupa.
@@ -1191,9 +1279,10 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para cuotas de administración y parqueadero de visitantes |
 | 23 | Habilitar una pasarela permite que un administrador desvíe el recaudo | Canal de llave Bre-B directo a la cuenta del conjunto, rol CONSEJO designado por tuCasa con acta, doble aprobación de cambios en canales de recaudo, conciliación con extracto e informe mensual al consejo |
 | 24 | Los parámetros del conjunto estaban repartidos en varias pantallas y los cambiaba el admin solo | Ventana única de configuración; todo cambio requiere aprobación unánime del consejo, con historial y versiones |
-| 25 | No existía control independiente de la administración y el consejo | Rol de propietario auditor, designado con acta, con acceso de lectura, hallazgos y registro de consultas |
+| 25 | No existía control independiente de la administración y el consejo | Rol de propietario auditor, **rotado mensualmente por sorteo** entre los propietarios inscritos, con acceso de lectura, hallazgos, informe de cierre y registro de consultas |
 | 26 | La comunidad no tenía información sobre el manejo de los recursos | Informes de transparencia automáticos (mensual y anual) sin datos personales, y registro de egresos con soporte |
 | 27 | Propietarios, arrendatarios y familiares tenían los mismos permisos | Permisos según el tipo de residente, propietario residente o no residente, periodo de arriendo y gestión de ocupantes por el propietario |
+| 28 | La detección de fraude dependía solo de la revisión humana | Módulo de revisión con IA (reglas, estadística y modelos Claude en Bedrock), habilitado solo por el SUPER_ADMIN y fuera de los planes, que entrega señales con evidencia al consejo y al auditor |
 
 ---
 
@@ -1214,8 +1303,9 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Pago de cuotas en línea** por Wompi y por **llave Bre-B directa** a la cuenta bancaria del conjunto, con conciliación contra el extracto.
 - **Control del consejo:** rol CONSEJO designado por tuCasa con el acta. **Todo cambio de configuración** del conjunto (incluidos canales de recaudo y administradores) requiere la aprobación de **todos** los consejeros.
 - **Ventana única de configuración** con todos los parámetros y usuarios del conjunto, borradores, envío a aprobación e historial. La unanimidad aplica a **todos** los parámetros, incluidos los operativos.
-- **Propietarios auditores** con acceso de lectura y hallazgos, e **informes de transparencia** automáticos para los propietarios.
+- **Propietarios auditores** que se inscriben voluntariamente y **rotan cada mes por sorteo**, sin repetir hasta que todos hayan auditado, con acceso de lectura y hallazgos, e **informes de transparencia** automáticos para los propietarios.
 - **Arrendatarios y familiares** con permisos distintos a los de los propietarios.
+- **Revisión de fraude con IA** (Claude en Amazon Bedrock), habilitada conjunto por conjunto solo por el SUPER_ADMIN y no incluida en ningún plan.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
