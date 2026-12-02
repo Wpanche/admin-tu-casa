@@ -45,9 +45,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 
 | # | Módulo | Usuarios principales | Prioridad |
 |---|---|---|---|
-| 0 | Núcleo: conjuntos, unidades, residentes, vehículos, mascotas, autenticación y Habeas Data | Admin | Base |
-| 1 | Portería y control de acceso (QR, visitas, correspondencia, minuta) | Guarda, Residente | **Alta** |
-| 2 | Cartera y recaudo (cuentas de cobro, mora, pagos, conciliación) | Admin, Residente | **Alta** |
+| 0 | Núcleo: conjuntos, unidades, residentes, vehículos, mascotas (vacunas y pólizas), revisor fiscal, autenticación y Habeas Data | Admin | Base |
+| 1 | Portería y control de acceso (QR, visitas, correspondencia, minuta, trasteos, llamada al residente por la app) | Guarda, Residente | **Alta** |
+| 2 | Cartera y recaudo (cuentas de cobro, mora con tope legal, fondo de imprevistos, pagos, recaudo referenciado, conciliación, paz y salvo y certificado de deuda) | Admin, Residente | **Alta** |
 | 3 | Comunicados y PQRS | Admin, Residente | Media |
 | 4 | Zonas comunes y reservas | Admin, Residente | Media |
 | 5 | Repositorio documental | Admin, Residente | Media |
@@ -55,8 +55,11 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 7 | Plataforma SaaS: suscripción por conjunto según cantidad de viviendas | Super Admin | Media |
 | 8 | Parqueaderos: ocupación en tiempo real, asignación temporal a visitantes, aviso de llegada del residente y **cobro al visitante** con pago en línea (Wompi) | Guarda, Residente, Admin | **Alta** |
 | 9 | Transparencia: propietarios auditores, registro de egresos con soporte e informes periódicos para la comunidad de propietarios | Auditor, Consejo, Propietarios, Admin | **Alta** |
+| 10 | Convivencia: proceso de sanciones con debido proceso y cobro de multas en firme | Admin, Consejo, Residente | Media |
+| 11 | Mantenimientos, contratos de proveedores y pólizas con alertas de vencimiento | Admin, Consejo | Media |
+| 12 | Integraciones contables: exportación al software del contador y facturación electrónica de ingresos gravados | Admin, contador | Media |
 
-**Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, WhatsApp (queda como *stub* con interfaz definida). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
+**Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR, pendiente), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación: se exporta al software del contador), facturación electrónica de las cuotas de administración (la DIAN no la exige) y de la suscripción, asambleas virtuales con votación (pendiente), nómina, app nativa, **WhatsApp** (pendiente: los avisos van por notificaciones push y correo; la interfaz queda definida en `NotificationService`). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
 
 ---
 
@@ -92,7 +95,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | PDF | **WeasyPrint** + plantillas **Jinja2** (HTML/CSS) | Cuentas de cobro, recibos de pago y facturas de suscripción |
 | Cola de trabajos | **Amazon SQS** + *worker* en ECS | Generación de PDFs y envío de correos en segundo plano, con reintentos |
 | Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
-| WhatsApp | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
+| WhatsApp | Interfaz abstracta en `NotificationService`, **sin proveedor en el MVP** | Pendiente de decisión (sección 13.5). Los avisos van por Web Push y correo |
+| Llamadas desde portería | **WebRTC** con **Amazon Chime SDK** (solo audio) | La tablet de portería llama al residente por la app; la llamada suena como notificación push. Si no contesta, se sigue el protocolo del conjunto |
+| Facturación electrónica | Proveedor tecnológico autorizado por la DIAN, por API, detrás de `FacturacionElectronicaService` | Solo para ingresos gravados (sección 6.22). Se elige el proveedor al tener el concepto tributario |
 | IA (revisión de fraude) | **Modelos Claude en Amazon Bedrock**, consumidos con el SDK oficial de Anthropic para Bedrock | Solo en conjuntos donde el SUPER_ADMIN habilite el módulo (sección 6.17). Lectura de PDFs e imágenes de soportes y salidas estructuradas con esquema |
 | Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
 | Pagos | **Wompi** (cuotas y parqueadero), **llave Bre-B directa** a la cuenta bancaria del conjunto y carga de comprobante | Cada conjunto elige qué canales habilita. Wompi usa la cuenta de comercio del propio conjunto. Cualquier cambio en los canales requiere aprobación del consejo (sección 6.12) |
@@ -118,6 +123,7 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 | Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET` y las **llaves de Wompi de cada conjunto** (`tucasa/<ambiente>/wompi/<conjunto_id>`) |
 | Protección | **AWS WAF** en CloudFront y en el ALB | Reglas administradas contra ataques comunes y límite de peticiones en el API |
 | DNS y certificados | **Route 53** + **ACM** | Dominio de tuCasa y subdominio del API |
+| Llamadas de portería | **Amazon Chime SDK** (WebRTC, solo audio) | Llamada de la tablet al residente por la app, sin grabación. Se paga por minuto de uso |
 | IA | **Amazon Bedrock** (modelos Claude) | Usado solo por el worker para la revisión de fraude; los datos no salen de AWS. Permiso IAM limitado al modelo configurado |
 | Logs y alarmas | **CloudWatch** | Logs del backend, alarmas de errores 5xx, CPU y conexiones de base de datos |
 
@@ -264,6 +270,7 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Administrador PH | `ADMIN` | CRUD de unidades, residentes, cartera, comunicados, zonas comunes, PQRS, documentos y reportes | Solo sobre sus conjuntos |
 | Consejo de administración | `CONSEJO` | Consultar reportes financieros, recaudo y conciliaciones; **aprobar por unanimidad todo cambio de configuración**; recibir el informe mensual de recaudo | Debe ser propietario. Solo lectura en lo operativo. Lo designa el SUPER_ADMIN con el acta de nombramiento, **no el ADMIN** |
 | Propietario auditor | `AUDITOR` | Lectura completa de la información financiera y de control (cartera, pagos, conciliaciones, egresos y soportes, caja, exoneraciones, configuración e historial); registrar **hallazgos** que la administración debe responder | Debe ser propietario inscrito en la lista de disponibilidad. **El sistema lo asigna por sorteo cada mes**, rotando entre los inscritos; nadie lo elige a dedo. Solo lectura. Acepta un compromiso de confidencialidad y cada consulta de datos de unidades queda registrada |
+| Revisor fiscal | `REVISOR_FISCAL` | Los mismos permisos de lectura y hallazgos del auditor | Persona externa (contador público). La designa la asamblea y la registra el SUPER_ADMIN con el acta, igual que al consejo. Obligatorio en conjuntos comerciales o mixtos y opcional en los residenciales. No entra al sorteo de auditores |
 | Guarda / Portería | `GUARD` | Visitantes, validación de QR, correspondencia y domicilios, minuta | **Sin información financiera**, sin teléfonos completos |
 | Residente | `RESIDENT` | Según su tipo (sección 6.16): **propietario** (residente o no), **arrendatario** o **familiar**. Estado de cuenta, pagos, visitas, parqueadero, reservas, PQRS e informes de transparencia (propietarios) | Solo datos de **su** unidad |
 
@@ -292,6 +299,8 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Zonas comunes y reservas | Configurar y aprobar reservas | Lectura | — | Lectura del día | Reservar si reside | Reservar |
 | Documentos PH | CRUD | Lectura | Lectura | — | Lectura | Lectura de los marcados para residentes (no estados financieros) |
 
+El `REVISOR_FISCAL` tiene en esta matriz los mismos permisos que el `AUDITOR`, más la descarga de la exportación contable.
+
 ### 4.4 Estrategia de aislamiento
 
 1. **El backend es la única autoridad.** Los *guards* de rutas en Angular solo mejoran la experiencia; la seguridad real vive en FastAPI.
@@ -313,11 +322,11 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 |---|---|
 | **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `informes_visibles_arrendatarios` (por defecto no), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
-| **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
+| **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `referencia_pago` (numérica, fija y única en el conjunto; identifica la unidad en el recaudo bancario), `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
-| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, AUDITOR, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `reside_en_unidad` (para propietarios), `hogar_de_id?` (el familiar pertenece al hogar del propietario o del arrendatario), `fecha_inicio`, `fecha_fin?` (periodo del arriendo), `acta_documento_id?` (obligatoria para CONSEJO), `turno_auditoria_id?` (la membresía AUDITOR existe solo mientras dura el turno), `acepto_confidencialidad_en?` (AUDITOR), `activo`, `invitado_por_id`, `invitado_en` |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, AUDITOR, REVISOR_FISCAL, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `reside_en_unidad` (para propietarios), `hogar_de_id?` (el familiar pertenece al hogar del propietario o del arrendatario), `fecha_inicio`, `fecha_fin?` (periodo del arriendo), `acta_documento_id?` (obligatoria para CONSEJO y REVISOR_FISCAL), `turno_auditoria_id?` (la membresía AUDITOR existe solo mientras dura el turno), `acepto_confidencialidad_en?` (AUDITOR), `activo`, `invitado_por_id`, `invitado_en` |
 | **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
-| **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
+| **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza`, `potencialmente_peligrosa`, `vacunas_vigentes_hasta?`, `carne_vacunas_url?`, `poliza_url?`, `poliza_vence?` (obligatoria si es potencialmente peligrosa), `activa` |
 
 ### 5.2 Portería y control de acceso
 
@@ -326,27 +335,32 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **AutorizacionVisita** | `unidad_id`, `creado_por_id`, `nombre_visitante`, `documento_visitante`, `telefono_visitante?`, `placa_vehiculo?`, `codigo_qr` (UUID único), `codigo_corto` (6 caracteres, único entre las autorizaciones vigentes del conjunto), `fecha_inicio`, `fecha_fin`, `origen` (PREVIA, EN_PORTERIA), `estado` (ESPERANDO_RESIDENTE, PENDIENTE, USADO, RECHAZADO, EXPIRADO, CANCELADO), `respondida_por_id?`, `respondida_en?` |
 | **RegistroAcceso** | `unidad_id`, `guarda_id`, `autorizacion_id?`, `tipo` (VISITANTE, DOMICILIO, PROVEEDOR), `nombre_persona`, `documento`, `placa`, `metodo_validacion` (QR, CODIGO_CORTO, DOCUMENTO, BUSQUEDA_UNIDAD, APROBACION_RESIDENTE, PROTOCOLO_CONJUNTO), `documento_verificado`, `observaciones`, `hora_entrada`, `hora_salida?`, `anonimizado_en?` |
 | **Correspondencia** | `unidad_id`, `guarda_id`, `tipo` (PAQUETE, SOBRE, DOMICILIO, RECIBO_PUBLICO), `remitente`, `foto_url?`, `estado` (EN_PORTERIA, ENTREGADO), `fecha_recepcion`, `fecha_entrega?`, `recibido_por_nombre?` |
+| **SolicitudTrasteo** | `unidad_id`, `solicitado_por_id`, `tipo` (ENTRADA, SALIDA), `fecha`, `hora_inicio`, `hora_fin`, `placa_vehiculo`, `empresa?`, `personal` (JSONB: nombre y documento), `estado` (SOLICITADO, APROBADO, RECHAZADO, EN_CURSO, TERMINADO, CANCELADO), `aprobado_por_id?`, `motivo_rechazo?`, `observaciones_porteria?`, `novedades_danos?` |
+| **LlamadaPorteria** | `conjunto_id`, `unidad_id`, `guarda_id`, `contestada_por_id?`, `inicio`, `fin?`, `estado` (TIMBRANDO, CONTESTADA, NO_CONTESTADA, RECHAZADA), `registro_acceso_id?`. Sin grabación de audio |
 | **MinutaBitacora** | `guarda_id`, `categoria` (NOVEDAD, RONDA, INCIDENTE, ENTREGA_TURNO), `descripcion`, `foto_url?` |
 
 ### 5.3 Cartera y recaudo
 
 | Entidad | Campos clave |
 |---|---|
-| **ConceptoCobro** | `nombre`, `calculo_por_coeficiente`, `valor_base` (presupuesto mensual si es por coeficiente, valor fijo si no), `activo` |
+| **ConceptoCobro** | `nombre`, `tipo` (ORDINARIA, EXTRAORDINARIA, FONDO_IMPREVISTOS, MULTA, OTRO), `calculo_por_coeficiente`, `valor_base` (presupuesto mensual si es por coeficiente, valor fijo si no), `activo` |
 | **CuentaCobro** | `unidad_id`, `periodo` (`YYYY-MM`), `fecha_emision`, `fecha_vencimiento`, `valor_capital`, `valor_interes_mora`, `valor_total`, `saldo_pendiente`, `estado` (PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA). Única por `(unidad_id, periodo)` |
 | **CuentaCobroItem** | `cuenta_cobro_id`, `concepto_cobro_id`, `descripcion`, `valor`. Desglose por concepto |
 | **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `canal` (WOMPI, LLAVE_BRE_B, COMPROBANTE, EFECTIVO), `metodo` (PSE, NEQUI, DAVIPLATA, TARJETA, BRE_B, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (PENDIENTE_PASARELA, EN_REVISION, APROBADO, RECHAZADO), `movimiento_bancario_id?`, `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
+| **TasaReferencia** | `vigente_desde`, `vigente_hasta`, `interes_bancario_corriente_ea`, `tasa_usura_ea`, `tope_mensual_ph` (1,5 veces el interés bancario corriente, convertido a tasa mensual), `fuente` (resolución de la Superintendencia Financiera), `registrada_por_id`. Tabla de plataforma, común a todos los conjuntos |
+| **MovimientoFondo** | `conjunto_id`, `fondo` (IMPREVISTOS), `tipo` (APORTE, USO, RENDIMIENTO, AJUSTE), `valor`, `fecha`, `cuenta_cobro_id?`, `egreso_id?`, `acta_documento_id?` (obligatoria para USO), `registrado_por_id`. El saldo del fondo es la suma de sus movimientos |
+| **CertificadoCartera** | `conjunto_id`, `unidad_id`, `tipo` (PAZ_Y_SALVO, CERTIFICADO_DEUDA), `solicitado_por_id`, `fecha_corte`, `datos` (JSONB: cuentas, capital, intereses por periodo, tasa aplicada, saldo a favor), `firmado_por_id` (ADMIN), `codigo_verificacion` (único), `vigente_hasta`, `documento_id`, `anulado_en?` |
 | **AplicacionPago** | `pago_id`, `cuenta_cobro_id`, `monto_interes`, `monto_capital`. Traza cómo se imputó cada pago |
 | **ConfiguracionRecaudo** | `conjunto_id` (única), `version`, `wompi_habilitado`, `wompi_modo` (PRUEBAS, PRODUCCION), `wompi_llave_publica`, `wompi_secreto_ref` (referencia a Secrets Manager; las llaves privadas nunca se guardan en la base de datos), `llave_bre_b_habilitada`, `llave_bre_b` (valor), `tipo_llave` (NIT, CELULAR, CORREO, ALFANUMERICA), `banco`, `titular`, `nit_titular`, `canales_cuotas`, `canales_parqueadero`, `aprobada_en`. Solo cambia mediante una solicitud aprobada |
 | **SolicitudCambioConfiguracion** | `conjunto_id`, `propuesta_por_id`, `secciones` (GENERAL, CARTERA, RECAUDO, PORTERIA, PARQUEADEROS, ZONAS_COMUNES, ADMINISTRADORES, COEFICIENTES), `cambios` (JSONB: valor anterior y nuevo de cada parámetro, con las llaves privadas enmascaradas), `motivo`, `estado` (PENDIENTE, APROBADA, RECHAZADA, CANCELADA, VENCIDA), `aprobadores_requeridos` (consejeros activos al momento de enviarla), `expira_en`, `aplicada_en?` |
 | **AprobacionCambio** | `solicitud_id`, `consejero_id`, `decision` (APROBAR, RECHAZAR), `comentario`, `fecha`. Una solicitud se aplica solo cuando **todos** los consejeros requeridos aprueban |
-| **MovimientoBancario** | `conjunto_id`, `fecha`, `valor`, `descripcion`, `referencia`, `origen_archivo`, `importado_por_id`, `conciliado`. Líneas del extracto bancario importado para conciliar pagos por llave Bre-B y transferencias |
+| **MovimientoBancario** | `conjunto_id`, `fecha`, `valor`, `descripcion`, `referencia`, `origen_archivo`, `importado_por_id`, `banco`, `formato` (BANCOLOMBIA, DAVIVIENDA, GENERICO_CSV, RECAUDO_REFERENCIADO), `referencia_unidad?` (si el banco la informa), `conciliado`. Líneas del extracto bancario importado para conciliar pagos por llave Bre-B y transferencias |
 
 ### 5.4 Documentos PDF y envíos de correo
 
 | Entidad | Campos clave |
 |---|---|
-| **DocumentoGenerado** | `conjunto_id`, `tipo` (CUENTA_COBRO, RECIBO_PAGO, FACTURA_SUSCRIPCION), `entidad_id`, `numero` (consecutivo por conjunto y tipo), `archivo_url`, `hash_sha256`, `generado_en`. Inmutable: si hay que corregir, se genera una nueva versión y la anterior se conserva |
+| **DocumentoGenerado** | `conjunto_id`, `tipo` (CUENTA_COBRO, RECIBO_PAGO, FACTURA_SUSCRIPCION, PAZ_Y_SALVO, CERTIFICADO_DEUDA, CITACION_DESCARGOS, DECISION_SANCION, INFORME_TRANSPARENCIA), `entidad_id`, `numero` (consecutivo por conjunto y tipo), `archivo_url`, `hash_sha256`, `generado_en`. Inmutable: si hay que corregir, se genera una nueva versión y la anterior se conserva |
 | **EnvioCorreo** | `conjunto_id`, `documento_id?`, `tipo`, `destinatario`, `ses_message_id`, `estado` (EN_COLA, ENVIADO, ENTREGADO, REBOTADO, QUEJA, FALLIDO), `intentos`, `enviado_en`, `actualizado_en`. Evidencia del envío y de la entrega |
 
 ### 5.5 Comunicación y PQRS
@@ -420,6 +434,27 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **RevisionIA** | `conjunto_id`, `periodo_desde`, `periodo_hasta`, `estado` (EN_COLA, EN_PROCESO, COMPLETADA, FALLIDA), `registros_revisados`, `documentos_leidos`, `tokens_entrada`, `tokens_salida`, `costo_estimado_usd`, `version_reglas`, `version_prompt`, `modelo`, `iniciada_en`, `terminada_en` |
 | **SenalRiesgo** | `revision_id`, `conjunto_id`, `tipo` (ver sección 6.17), `origen` (REGLA, ESTADISTICA, IA), `severidad` (BAJA, MEDIA, ALTA), `confianza`, `explicacion`, `evidencias` (JSONB con referencias a pagos, egresos, movimientos, cobros o soportes), `estado` (NUEVA, EN_REVISION, DESCARTADA, CONVERTIDA_EN_HALLAZGO), `revisada_por_id?`, `motivo_descarte?`, `hallazgo_id?` |
 
+### 5.12 Convivencia, mantenimientos y pólizas
+
+| Entidad | Campos clave |
+|---|---|
+| **ProcesoSancion** | `conjunto_id`, `radicado`, `unidad_id`, `conducta` (texto y artículo del reglamento o manual de convivencia que la tipifica), `origen` (PQRS, MINUTA, ADMIN), `pqrs_id?`, `estado` (ABIERTO, CITADO_A_DESCARGOS, EN_DECISION, SANCIONADO, ARCHIVADO, EN_RECURSO, EN_FIRME), `organo_decisor` (CONSEJO, ASAMBLEA, según el reglamento), `valor_multa?`, `concepto_cobro_id?`, `en_firme_en?` |
+| **ActuacionSancion** | `proceso_id`, `tipo` (APERTURA, CITACION, DESCARGOS, PRUEBA, DECISION, RECURSO, DECISION_RECURSO, ARCHIVO), `autor_id`, `texto`, `adjuntos`, `documento_id?`, `notificada_en?`, `fecha` |
+| **ActivoMantenimiento** | `conjunto_id`, `nombre` (ej. Ascensor torre 1, Motobomba, Extintores, Tanque de agua), `tipo`, `ubicacion`, `requiere_certificacion` |
+| **PlanMantenimiento** | `activo_id`, `actividad`, `frecuencia_dias`, `proveedor_id?`, `proxima_fecha`, `dias_alerta` |
+| **EjecucionMantenimiento** | `plan_id`, `fecha`, `proveedor_id?`, `observaciones`, `soporte_url?`, `certificado_url?`, `certificado_vence?`, `egreso_id?` |
+| **Proveedor** | `conjunto_id`, `nombre`, `nit`, `contacto`, `activo`. Lo usan egresos, contratos y mantenimientos |
+| **ContratoProveedor** | `proveedor_id`, `objeto`, `valor_mensual?`, `inicio`, `fin`, `renovacion_automatica`, `documento_url`, `dias_alerta` |
+| **Poliza** | `conjunto_id`, `tipo` (AREAS_COMUNES, RESPONSABILIDAD_CIVIL, MANEJO, OTRA), `aseguradora`, `numero`, `valor_asegurado`, `inicio`, `vence`, `documento_url`, `dias_alerta` |
+
+### 5.13 Integraciones contables
+
+| Entidad | Campos clave |
+|---|---|
+| **MapeoContable** | `conjunto_id`, `origen` (CONCEPTO_COBRO, CATEGORIA_EGRESO, CANAL_RECAUDO, FONDO), `origen_id`, `cuenta_puc`, `centro_costo?`. Lo define el contador del conjunto |
+| **ExportacionContable** | `conjunto_id`, `periodo`, `formato` (SIIGO, WORLD_OFFICE, HELISA, CSV_GENERICO), `generada_por_id`, `archivo_url`, `hash_sha256`, `registros`, `generada_en` |
+| **FacturaElectronica** | `conjunto_id`, `origen` (COBRO_PARQUEADERO, RESERVA_ZONA, OTRO_INGRESO_GRAVADO), `origen_id`, `adquiriente` (JSONB: nombre, documento, correo; consumidor final si no lo da), `base`, `iva`, `total`, `proveedor_tecnologico`, `cufe?`, `estado` (PENDIENTE, ENVIADA, ACEPTADA, RECHAZADA), `respuesta` (JSONB), `pdf_url?` |
+
 ### Diagrama de relaciones (simplificado)
 
 ```
@@ -434,7 +469,10 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* Parqueadero 1─* (AsignacionParqueadero, DisponibilidadPrestamo, OcupacionParqueadero, AvisoLlegada)
    ├─* CategoriaEgreso 1─* Egreso ; HallazgoAuditoria 1─* HallazgoRespuesta ; InformeTransparencia
    ├─* InscripcionAuditoria ; TurnoAuditoria
-   └─? HabilitacionIA ; RevisionIA 1─* SenalRiesgo
+   ├─? HabilitacionIA ; RevisionIA 1─* SenalRiesgo
+   ├─* ProcesoSancion 1─* ActuacionSancion ; SolicitudTrasteo ; CertificadoCartera ; MovimientoFondo
+   ├─* Proveedor 1─* (ContratoProveedor, EjecucionMantenimiento) ; ActivoMantenimiento 1─* PlanMantenimiento ; Poliza
+   └─* MapeoContable ; ExportacionContable ; FacturaElectronica
    └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
        PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
 ```
@@ -456,6 +494,7 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 - La acción **"Generar facturación del mes"** (manual o por `POST /api/v1/cron/generar-cartera`) crea una `CuentaCobro` por unidad activa con un `CuentaCobroItem` por concepto activo.
 - **Idempotente:** la restricción única `(unidad_id, periodo)` impide duplicar cuentas.
 - `fecha_vencimiento` se calcula a partir de `Conjunto.dia_limite_pago`.
+- **Fondo de imprevistos (Art. 35 Ley 675):** el conjunto tiene un concepto `FONDO_IMPREVISTOS` por coeficiente, con un porcentaje del presupuesto de gastos que **no puede ser menor al 1 %** (la configuración no acepta un valor menor). Cada facturación registra el aporte como `MovimientoFondo`. Usar el fondo exige el acta que lo autoriza y un egreso con soporte. Su saldo aparece separado en los informes y en el panel del consejo.
 
 ### 6.3 Mora e intereses
 
@@ -463,7 +502,11 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 - El `estado_cartera` se recalcula al aprobar pagos, al generar facturación y en un cron diario.
 - El interés de mora se calcula sobre el **capital vencido**, sin cobrar intereses sobre intereses.
 - **La tasa es parametrizable por conjunto:** el ADMIN la registra en la configuración de su conjunto con una fecha de vigencia (`TasaMora`). Cada mes se aplica la tasa vigente en ese mes, de modo que cambiar la tasa no altera los intereses ya causados.
-- La responsabilidad legal sobre la tasa es del conjunto. La ley la limita a 1,5 veces el interés bancario corriente sin exceder la usura (Art. 30 Ley 675). La pantalla muestra ese recordatorio, pide confirmar el cambio y lo registra en `AuditLog`.
+- **Tope legal automático (Art. 30 Ley 675):** la tasa no puede superar 1,5 veces el interés bancario corriente que certifica la Superintendencia Financiera (`TasaReferencia`), ni la tasa de usura.
+  - Cada mes, un cron carga la tasa certificada; si no logra leerla de la fuente oficial, avisa al SUPER_ADMIN para que la registre a mano. Sin tasa de referencia vigente no se liquidan intereses de mora ese mes.
+  - Al proponer una tasa, la configuración rechaza valores por encima del tope vigente.
+  - Si el tope baja y la tasa del conjunto queda por encima, **se liquida con el tope** (nunca con la tasa del conjunto), y se avisa al ADMIN y al consejo para que ajusten la configuración.
+  - El cálculo guarda en cada cuenta de cobro la tasa aplicada y la tasa de referencia del mes, para que el certificado de deuda las muestre.
 
 ### 6.4 Pagos e imputación
 
@@ -488,6 +531,8 @@ Cada conjunto habilita uno o varios canales (sección 6.12). En "Pagos", el resi
 | **Comprobante** | Transferencia o consignación tradicional, subiendo el soporte | Revisión del admin, idealmente también contra el extracto |
 
 - La llave Bre-B lleva el dinero **directo a la cuenta bancaria del conjunto**, que suele exigir firma del consejo para retiros. Por eso es el canal preferido cuando el conjunto no quiere tener saldo en una cuenta de pasarela.
+- **Recaudo referenciado:** cada unidad tiene una `referencia_pago` fija. Si el conjunto tiene un convenio de recaudo con su banco (por ejemplo, recaudo empresarial o referenciado), los pagos por PSE, corresponsal o sucursal llegan con esa referencia y se concilian **automáticamente**: valor y referencia coinciden, el pago se crea aprobado y se imputa. En transferencias por llave Bre-B, el residente escribe la referencia en la descripción.
+- **Formatos de extracto:** el MVP lee los extractos y los archivos de recaudo de **Bancolombia** y **Davivienda**, más un CSV genérico con mapeo de columnas. Otros bancos se agregan después.
 - **Conciliación con extracto:** el ADMIN importa el extracto del banco (CSV o Excel). El sistema propone las coincidencias con los pagos en revisión, y un pago aprobado queda ligado a su movimiento bancario. El consejo puede ver qué pagos se aprobaron **sin** movimiento bancario asociado.
 
 ### 6.5 Zonas comunes
@@ -501,7 +546,7 @@ Cada conjunto habilita uno o varios canales (sección 6.12). En "Pagos", el resi
 #### Registro previo de visitas
 
 - **Los visitantes no tienen cuenta ni inician sesión.** El residente registra la visita desde su app con el nombre y documento del visitante, el celular (opcional), la placa (opcional) y la **fecha y franja horaria** de llegada (`fecha_inicio`, `fecha_fin`).
-- El sistema genera un **QR** y, debajo, un **código corto** de 6 caracteres (sin letras ni números que se confundan, como `0/O` o `1/I`). El residente los comparte por WhatsApp; si registró el celular del visitante, también se le pueden enviar directamente.
+- El sistema genera un **QR** y, debajo, un **código corto** de 6 caracteres (sin letras ni números que se confundan, como `0/O` o `1/I`). El residente los comparte desde su celular por el medio que prefiera (WhatsApp, SMS, correo) con el botón de compartir del teléfono; tuCasa no envía mensajes al visitante.
 - El QR **no contiene datos personales**: solo un código aleatorio que el backend busca.
 
 #### Validación en portería
@@ -515,7 +560,8 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 | 3 | **Número de documento** | El guarda digita el número de la cédula física y el sistema busca autorizaciones vigentes para ese documento hoy |
 | 4 | **Búsqueda por unidad** | El guarda busca torre y apartamento y ve las visitas autorizadas del día |
 | 5 | **Aprobación en el momento** | Si no hay autorización, el guarda registra nombre y documento y la app envía al residente una notificación ("Juan Pérez está en portería") con **Aprobar / Rechazar**. La autorización nace con `origen = EN_PORTERIA` y estado `ESPERANDO_RESIDENTE` |
-| 6 | **Protocolo del conjunto** | Si el residente no responde en `minutos_espera_aprobacion`, la pantalla lo indica y el guarda sigue el protocolo del conjunto (citófono, llamada desde portería). El ingreso queda registrado como `PROTOCOLO_CONJUNTO` con observaciones |
+| 6 | **Llamada por la app** | Si el residente no responde la notificación, el guarda lo **llama desde la tablet**: la llamada de audio entra a la app del residente (y a la de los demás ocupantes de la unidad), que puede aprobar o rechazar durante la llamada. No se graba el audio; queda registro de la llamada (`LlamadaPorteria`) |
+| 7 | **Protocolo del conjunto** | Si nadie contesta en `minutos_espera_aprobacion`, la pantalla lo indica y el guarda sigue el protocolo del conjunto (citófono, llamada telefónica). El ingreso queda registrado como `PROTOCOLO_CONJUNTO` con observaciones |
 
 **Reglas de validación:**
 
@@ -545,7 +591,7 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
 
 - En el primer inicio de sesión (después del cambio de contraseña obligatorio de Cognito), el backend responde `403 HABEAS_DATA_REQUERIDO` en todos los endpoints (salvo los de aceptación y perfil) hasta que el usuario acepte explícitamente la política de tratamiento de datos. El frontend redirige a la pantalla de consentimiento. Se guardan `acepto_habeas_data` y `fecha_habeas_data` (y la versión de la política).
-- El **GUARD** nunca recibe del API teléfonos completos (se enmascaran, ej. `300 *** **45`) ni saldos: los esquemas Pydantic de salida para portería excluyen esos campos. Solo ve los nombres autorizados y un botón **"Notificar vía App/WhatsApp"**, que se ejecuta en el servidor.
+- El **GUARD** nunca recibe del API teléfonos completos (se enmascaran, ej. `300 *** **45`) ni saldos: los esquemas Pydantic de salida para portería excluyen esos campos. Solo ve los nombres autorizados y un botón **"Notificar por la app"** o **"Llamar por la app"**, que se ejecutan en el servidor sin exponer el número.
 - Los archivos (comprobantes, evidencias) se sirven solo con URLs firmadas de corta duración.
 - Cognito almacena el mínimo de datos personales (email y nombre). Teléfono, documento de identidad y demás datos de la copropiedad viven en la base de datos de tuCasa. La política de tratamiento de datos debe mencionar a AWS como encargado del tratamiento.
 
@@ -696,7 +742,7 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
 3. El residente anfitrión también puede pagar desde su app el parqueadero de su visitante, antes de que salga.
 4. **Confirmación de Wompi:** Wompi avisa el resultado al webhook `POST /api/v1/webhooks/wompi/{conjunto_id}`. El backend verifica la firma del evento con el secreto de ese conjunto, consulta la transacción a Wompi para confirmarla, registra el pago (sin duplicarlo si el aviso llega dos veces) y la tablet se actualiza en tiempo real: **"Pagado"**. Si el webhook se retrasa, la tablet puede consultar el estado directamente.
 5. **Exoneración:** solo el ADMIN, o el guarda si el conjunto lo autoriza, puede exonerar un cobro, con motivo obligatorio y registro en `AuditLog`.
-6. El visitante recibe un comprobante digital: un enlace con QR en la tablet, o por WhatsApp a su celular cuando esa integración esté activa.
+6. El visitante recibe un comprobante digital: un QR en la tablet que abre el comprobante en su celular. Si el cobro es un ingreso gravado, el comprobante es la factura electrónica (sección 6.22).
 
 #### Registro de lo recaudado
 
@@ -740,11 +786,13 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 | Pestaña | Parámetros | ¿Requiere aprobación del consejo? |
 |---|---|---|
 | **Datos generales** | Nombre, NIT, dirección, ciudad, teléfono, correo de la administración, logo | Sí |
-| **Cartera** | Día límite de pago, conceptos de cobro y presupuesto, tasa de mora con vigencia | Sí |
+| **Cartera** | Día límite de pago, conceptos de cobro y presupuesto, porcentaje del fondo de imprevistos (mínimo 1 %), tasa de mora con vigencia (con tope legal), referencias de pago y convenio de recaudo | Sí |
 | **Coeficientes** | Coeficiente de cada unidad (se editan en Unidades, pero el cambio pasa por aprobación) | Sí |
 | **Recaudo** | Canales para cuotas y parqueadero, Wompi (modo y llaves), llave Bre-B (llave, banco, titular) | Sí |
 | **Auditoría** | Auditores por mes (1 por defecto), días para aceptar el turno (2), días de cierre después del mes (15), días para que la administración responda un hallazgo (15), si se excluye a unidades en mora | Sí |
-| **Portería** | Minutos de espera de aprobación del residente, meses de retención de datos de visitantes, si el guarda puede exonerar cobros | Sí |
+| **Portería** | Minutos de espera de aprobación del residente, meses de retención de datos de visitantes, si el guarda puede exonerar cobros, horarios y días permitidos para trasteos, si el trasteo requiere aprobación previa del ADMIN | Sí |
+| **Convivencia** | Conductas sancionables con su artículo del reglamento, órgano que decide (consejo o asamblea), días para descargos y para recurso, valores de multa | Sí |
+| **Contabilidad** | Mapeo de conceptos, categorías, canales y fondos a cuentas del PUC, formato de exportación, facturación electrónica de ingresos gravados (con el concepto tributario adjunto) | Sí |
 | **Parqueaderos** | Modalidad, celdas y categorías, horas máximas de visitante, préstamo de celdas, vigencia del aviso de llegada, minutos gratis, inicio del cobro, valor de la hora por tipo de vehículo, unidad de cobro, tope diario, cargo a la unidad | Sí |
 | **Zonas comunes** | Zonas, horarios, capacidad, valor de alquiler, aprobación previa, bloqueo por mora | Sí |
 | **Usuarios y roles** | Residentes (propietarios, arrendatarios, familiares) y guardas: invitar, reenviar invitación, restablecer contraseña o MFA, desactivar | **No** (es operación diaria) |
@@ -906,6 +954,78 @@ Combina tres tipos de análisis, del más barato al más costoso:
 - Si el modelo rechaza una solicitud o falla, la revisión reintenta; si sigue fallando, queda `FALLIDA` y se avisa al SUPER_ADMIN, sin perder las señales de reglas y estadística.
 - **Datos personales (Ley 1581):** la política de tratamiento de datos del conjunto debe mencionar esta finalidad y a AWS como encargado. Se envía a la IA lo mínimo necesario, seudonimizado. Los datos no salen de AWS ni se usan para entrenar modelos.
 
+### 6.18 Paz y salvo y certificado de deuda
+
+- **Quién lo pide:** el propietario desde la app, o el ADMIN para cualquier unidad. El arrendatario no puede pedirlo.
+- **Paz y salvo:** solo se emite si la unidad no tiene saldo vencido ni pendiente a la fecha de corte (los pagos en revisión no cuentan). Si tiene deuda, la app ofrece el certificado de deuda y los medios de pago.
+- **Certificado de deuda:** detalla por periodo el capital, los intereses, la tasa aplicada, la tasa de referencia del mes, los pagos imputados y el saldo a favor. Es el **título ejecutivo** para el cobro judicial (Art. 48 Ley 675), así que lo genera el sistema a partir de los datos y no se edita a mano.
+- **Firma:** el ADMIN lo aprueba con su sesión y MFA; el PDF lleva su nombre como representante legal, la fecha de corte y la vigencia (30 días por defecto).
+- **Verificación pública:** cada certificado tiene un código y un QR que abren una página pública de tuCasa con la unidad, el tipo, la fecha de corte, la vigencia y si sigue válido o fue anulado, sin mostrar montos. Así un comprador, una inmobiliaria o un notario pueden comprobarlo.
+- Si se aprueba un pago o un ajuste con fecha anterior al corte, el certificado afectado se anula y se notifica a quien lo pidió.
+
+### 6.19 Trasteos
+
+- El residente (propietario residente o arrendatario) solicita el trasteo desde la app: entrada o salida, fecha, franja horaria, vehículo, empresa y personal (nombre y documento).
+- La solicitud debe caer en los horarios y días permitidos por el conjunto. Si el conjunto exige aprobación, el ADMIN la aprueba o la rechaza con motivo; si no, queda aprobada al registrarse.
+- **La mora no bloquea un trasteo:** la ley no permite impedirlo ni retener bienes por deudas. El sistema no consulta la cartera para aprobarlo.
+- Portería ve los trasteos del día, registra el ingreso del personal con su documento, marca inicio y fin, y anota novedades o daños en zonas comunes con foto.
+- La salida de un arrendatario avisa al propietario y al ADMIN, y sugiere terminar el arriendo en el sistema (sección 6.16).
+
+### 6.20 Sanciones de convivencia con debido proceso
+
+Las sanciones solo proceden por conductas tipificadas en el reglamento o en el manual de convivencia, con debido proceso (Art. 59 Ley 675). El **comité de convivencia no impone sanciones**: media. Las impone el órgano que diga el reglamento (consejo o asamblea).
+
+1. **Apertura:** el ADMIN abre el proceso desde una PQRS, una anotación de la minuta o de oficio, indicando la conducta y el artículo que la tipifica. Solo se pueden elegir conductas configuradas.
+2. **Citación a descargos:** el sistema genera la citación en PDF y la notifica a los propietarios y ocupantes de la unidad (app y correo, con evidencia de entrega).
+3. **Descargos:** el residente responde en la app dentro del plazo configurado, con pruebas.
+4. **Decisión:** el órgano decisor decide con un acta. Si es el consejo, cada consejero vota en la app; la regla de mayoría es la del reglamento. Se genera la decisión en PDF y se notifica.
+5. **Recurso:** el residente puede presentar recurso dentro del plazo. Se resuelve con el mismo flujo.
+6. **En firme:** solo entonces la multa pasa a la cuenta de cobro como concepto `MULTA`. Una multa nunca se cobra sin un proceso en firme.
+
+El expediente completo queda visible para la unidad sancionada, el ADMIN y el consejo. En los informes de transparencia solo aparecen cifras (procesos abiertos, multas impuestas y recaudadas), sin unidades.
+
+### 6.21 Mantenimientos, contratos y pólizas
+
+- **Plan de mantenimiento preventivo** por activo (ascensores, bombas, extintores, tanques, plantas eléctricas, puertas de vehículos), con frecuencia, proveedor y próxima fecha. Se avisa al ADMIN antes de la fecha y al consejo si se vence sin ejecutar.
+- Cada ejecución guarda soporte, certificado (si aplica, por ejemplo la revisión de ascensores) con su vencimiento y el egreso asociado.
+- **Contratos de proveedores** con fecha de fin y alerta antes del vencimiento o de la renovación automática.
+- **Póliza de zonas comunes (Art. 15 Ley 675)** y demás pólizas, con alerta a 60, 30 y 7 días del vencimiento al ADMIN y al consejo. Una póliza obligatoria vencida aparece como alerta en el panel del consejo y del auditor, y en el informe de transparencia.
+
+### 6.22 Integración contable y facturación electrónica
+
+**Exportación contable:**
+
+- tuCasa no lleva la contabilidad completa: la lleva el contador del conjunto en su software.
+- El contador (con el rol de ADMIN o REVISOR_FISCAL, o con un archivo que le entrega el ADMIN) define el **mapeo a cuentas del PUC** de conceptos de cobro, categorías de egreso, canales de recaudo y fondos.
+- Cada mes se genera la **exportación** de causación de cuotas, intereses, pagos imputados, egresos, cobros de parqueadero y movimientos de fondos, en el formato de importación de **Siigo**, **World Office**, **Helisa** o un CSV genérico. El archivo se guarda con hash y no se modifica.
+
+**Facturación electrónica de ingresos gravados:**
+
+- La DIAN ha conceptuado que las **cuotas de administración no requieren factura**, pero que cuando el conjunto **explota económicamente sus zonas comunes** se causa IVA y debe facturar electrónicamente.
+- **El cobro de parqueadero a visitantes y el alquiler de zonas comunes a terceros pueden caer en ese caso.** Antes de activarlos en producción, cada conjunto debe tener el **concepto de su contador o asesor tributario**, y la configuración pide adjuntarlo.
+- Si el concepto indica que son gravados, el conjunto activa la facturación electrónica: tuCasa envía cada cobro al **proveedor tecnológico autorizado** por API, guarda el CUFE y entrega la factura al pagador (por defecto, consumidor final).
+- La facturación electrónica de la suscripción de tuCasa sigue por fuera del sistema.
+
+### 6.23 Mascotas
+
+- La administración puede regular, pero **no prohibir** la permanencia de mascotas en las zonas comunes (Ley 2054 de 2020). El sistema solo registra y recuerda.
+- Se registran especie, raza, carné de vacunas con fecha de vigencia y, para **razas potencialmente peligrosas**, la póliza de responsabilidad civil obligatoria con su vencimiento.
+- El residente recibe recordatorios antes del vencimiento de vacunas y póliza; el ADMIN ve un listado de vencidos. Portería ve solo especie y raza por unidad.
+
+### 6.24 Revisor fiscal
+
+- Lo registra el SUPER_ADMIN con el acta de la asamblea que lo nombra, como al consejo. Es obligatorio en conjuntos comerciales o mixtos y opcional en los residenciales.
+- Tiene los permisos de lectura y hallazgos del auditor durante todo su periodo (no rota), y descarga las exportaciones contables.
+- Sus consultas a datos de unidades también quedan en `AccesoDatosSensibles`.
+
+### 6.25 Canales de notificación
+
+- En el MVP los avisos salen por **notificaciones push** (Web Push de la PWA) y **correo** (SES). Ambos tienen un costo marginal casi nulo para tuCasa.
+- **Push** para lo inmediato (visita en portería, paquete recibido, "voy llegando", llamada de portería, aprobaciones del consejo). **Correo** para lo que deja evidencia (cuentas de cobro, recibos, certificados, citaciones, informes).
+- Si un usuario no tiene push activo (no instaló la app o no dio permiso), el aviso inmediato se envía por correo y la app le muestra cómo activarlo. En iPhone, el push web requiere instalar la app en la pantalla de inicio, así que el primer ingreso guía ese paso.
+- El panel del ADMIN muestra qué porcentaje de residentes tiene push activo, para impulsar la instalación.
+- **WhatsApp** queda pendiente (sección 13.5). `NotificationService` mantiene la interfaz para agregarlo sin cambiar los módulos.
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -966,6 +1086,11 @@ backend/
 │   │       ├── configuracion.py      # Parámetros del conjunto, borradores, solicitudes de cambio y votos del consejo
 │   │       ├── recaudo.py            # Canales de recaudo, extractos y conciliación
 │   │       ├── suscripciones.py      # SUPER_ADMIN: tarifas, suscripciones, facturas y pagos
+│   │       ├── certificados.py       # Paz y salvo, certificado de deuda y página pública de verificación
+│   │       ├── convivencia.py        # Procesos de sanción, actuaciones y votos del consejo
+│   │       ├── mantenimiento.py      # Activos, planes, ejecuciones, proveedores, contratos y pólizas
+│   │       ├── contabilidad.py       # Mapeo PUC, exportaciones y facturación electrónica
+│   │       ├── llamadas.py           # Señalización de llamadas de portería (Chime SDK)
 │   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr, facturar-suscripciones
 │   ├── services/
 │   │   ├── identity_service.py       # Cognito: AdminCreateUser, AdminDisableUser, GlobalSignOut
@@ -987,6 +1112,13 @@ backend/
 │   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
 │   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
 │   │   ├── documentos_service.py     # Generar, guardar (S3 + hash) y enviar documentos
+│   │   ├── certificados_service.py   # Cálculo y emisión de paz y salvo y certificado de deuda
+│   │   ├── tasas_service.py          # Carga de la tasa de referencia mensual y validación del tope de mora
+│   │   ├── extractos/                # Lectores de extracto y recaudo: Bancolombia, Davivienda, CSV genérico
+│   │   ├── convivencia_service.py    # Flujo del debido proceso y paso de multas en firme a cartera
+│   │   ├── mantenimiento_service.py  # Próximas fechas y alertas de vencimiento
+│   │   ├── contabilidad/             # Mapeo PUC y exportadores (Siigo, World Office, Helisa, CSV)
+│   │   ├── facturacion_electronica_service.py # Interfaz con el proveedor tecnológico autorizado
 │   │   └── suscripcion_service.py    # Tramos, cálculo por viviendas, estados de la suscripción
 │   ├── worker/                       # Consumidor de SQS: PDFs, correos y eventos de SES
 │   ├── templates/pdf/                # cuenta_cobro.html, recibo_pago.html, factura_suscripcion.html
@@ -1066,9 +1198,11 @@ frontend/
 | `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
 | `/cuenta/**` | Autenticado | Perfil y seguridad de la cuenta |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
-| `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, comunicados, documentos, zonas comunes, PQRS |
-| `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
-| `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS, ocupantes de la unidad y transparencia (las opciones dependen de si es propietario, arrendatario o familiar) |
+| `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
+| `/verificar/:codigo` | Público | Verificación de un paz y salvo o certificado de deuda (sin montos) |
+| `/revisoria/**` | REVISOR_FISCAL | Lo mismo que `/auditoria/**`, más exportaciones contables |
+| `/porteria/**` | GUARD | Inicio rápido, llamada al residente, parqueaderos en tiempo real, correspondencia, trasteos del día, minuta |
+| `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, paz y salvo, trasteos, mascotas, procesos de convivencia de su unidad, reservas, documentos, PQRS, ocupantes de la unidad y transparencia (las opciones dependen de si es propietario, arrendatario o familiar) |
 | `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
 | `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos, alertas, señales de IA (si está habilitada) e informe de cierre del turno |
 | `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
@@ -1118,7 +1252,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
 - [ ] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
 - [ ] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
-- [ ] Gestión de vehículos y mascotas por unidad.
+- [ ] Gestión de vehículos y mascotas por unidad, con carné de vacunas, póliza de razas potencialmente peligrosas y recordatorios de vencimiento.
+- [ ] Rol REVISOR_FISCAL registrado por el SUPER_ADMIN con acta.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
 ### Fase 3 — Portería y control de acceso (prioridad operativa)
@@ -1132,7 +1267,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
   - [ ] Inventario de correspondencia pendiente y entrega.
   - [ ] Minuta digital con filtros por fecha y categoría.
-- [ ] `NotificationService` con email (SES) y un stub de WhatsApp (Web Push se agrega en la Fase 4).
+- [ ] `NotificationService` con correo (SES) y **Web Push** desde esta fase (es el canal principal de avisos), con respaldo por correo si el usuario no tiene push activo e interfaz de WhatsApp sin proveedor.
+- [ ] Guía de instalación de la PWA y activación de push en el primer ingreso (Android y iPhone).
+- [ ] Llamada de audio de portería al residente por la app (Chime SDK), con registro de la llamada.
+- [ ] Trasteos: solicitud del residente, aprobación según la configuración, lista del día en portería, registro del personal y novedades.
 - [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
 - [ ] Límite de intentos de códigos cortos, aviso de privacidad en portería y cron de anonimización de visitantes.
 
@@ -1140,7 +1278,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 - [ ] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
 - [ ] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
-- [ ] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` y Web Push en la PWA.
+- [ ] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` (Web Push ya existe desde la Fase 3).
 - [ ] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.
 - [ ] Residente: "Mi parqueadero" con estado, préstamo de la celda por horas, botón "Voy llegando", "Salí/Llegué" y dónde quedó su visitante.
 - [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
@@ -1155,6 +1293,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 - [ ] Pestaña de cartera en la ventana de configuración (sujeta a aprobación del consejo): conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
 - [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
+- [ ] Fondo de imprevistos: concepto automático (mínimo 1 %), movimientos del fondo y uso con acta.
+- [ ] Tasa de referencia mensual (carga automática con respaldo manual del SUPER_ADMIN) y tope de mora aplicado en la configuración y en la liquidación.
+- [ ] Referencia de pago por unidad, lectores de extracto y de recaudo de Bancolombia y Davivienda, CSV genérico y conciliación automática por referencia.
+- [ ] Paz y salvo y certificado de deuda: cálculo, aprobación del ADMIN con MFA, PDF con QR, página pública de verificación y anulación automática.
 - [ ] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
 - [ ] Stack `messaging` (SQS, SNS de eventos de SES) y servicio `worker` en ECS.
 - [ ] `pdf_service` y `documentos_service`: plantillas de cuenta de cobro y recibo de pago, guardado en S3 con hash, envío por SES con adjunto y registro de `EnvioCorreo`.
@@ -1175,6 +1317,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Validación en servidor de horario, cruces y bloqueo por mora. Aprobación o rechazo por el admin.
 - [ ] Muro de comunicados con anuncios fijados y adjuntos.
 - [ ] PQRS con radicado consecutivo, evidencia, hilo de mensajes, respuesta oficial y flujo de estados.
+- [ ] Convivencia: conductas tipificadas, proceso con citación, descargos, decisión, recurso y firmeza; documentos PDF; paso de la multa en firme a la cuenta de cobro.
+- [ ] Mantenimientos, proveedores, contratos y pólizas con alertas de vencimiento.
 - [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
 - [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
 
@@ -1184,6 +1328,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Lista de disponibilidad de auditores, sorteo mensual con rotación sin repetición y semilla verificable, aceptación o reemplazo, membresía temporal y cierre del turno con informe.
 - [ ] Módulo del auditor: consultas financieras en lectura, registro de accesos a datos sensibles, hallazgos con evidencias, respuestas y publicación.
 - [ ] Alertas automáticas para auditores y consejo (pagos sin respaldo bancario, egresos sin soporte o duplicados, exoneraciones altas, diferencias de caja, cambios de configuración).
+- [ ] Exportación contable con mapeo PUC (Siigo, World Office, Helisa, CSV genérico).
+- [ ] Facturación electrónica de ingresos gravados por API con el proveedor elegido, activable por conjunto solo con el concepto tributario adjunto.
 - [ ] `informes_service.py`: informe mensual y anual con cifras agregadas, PDF con hash, publicación en "Transparencia" y envío por correo a propietarios.
 - [ ] Pruebas que garanticen que ningún informe a la comunidad contiene datos personales ni unidades identificables.
 
@@ -1244,6 +1390,14 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Al generar la facturación del mes, cada propietario y arrendatario recibe por correo el PDF de su cuenta de cobro, y el ADMIN ve el estado de entrega de cada envío.
 - [ ] Un PDF generado nunca se sobrescribe y su hash coincide con el archivo guardado.
 - [ ] Cambiar la tasa de mora de un conjunto no altera los intereses de meses anteriores.
+- [ ] Ninguna liquidación de intereses supera 1,5 veces el interés bancario corriente vigente en el mes, aunque la tasa configurada sea mayor.
+- [ ] La configuración no acepta un fondo de imprevistos menor al 1 % del presupuesto, y su saldo cuadra con la suma de sus movimientos.
+- [ ] Un paz y salvo no se emite si la unidad tiene saldo pendiente; su código de verificación muestra si está vigente o anulado sin revelar montos.
+- [ ] Un pago con referencia de unidad en un archivo de recaudo se concilia e imputa sin intervención del ADMIN.
+- [ ] Una multa solo llega a la cuenta de cobro si su proceso de sanción está en firme.
+- [ ] Una unidad en mora puede solicitar y realizar su trasteo.
+- [ ] Un cobro gravado no se puede activar sin el concepto tributario adjunto, y con facturación activa cada cobro pagado tiene su factura electrónica aceptada o un error visible.
+- [ ] Un residente sin push activo recibe por correo los avisos inmediatos.
 - [ ] Con la suscripción `SUSPENDIDA`, la administración queda en solo lectura pero portería y residentes siguen operando.
 - [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
 - [ ] `python -m scripts.seed` deja una demo funcional para presentaciones comerciales.
@@ -1284,6 +1438,13 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 26 | La comunidad no tenía información sobre el manejo de los recursos | Informes de transparencia automáticos (mensual y anual) sin datos personales, y registro de egresos con soporte |
 | 27 | Propietarios, arrendatarios y familiares tenían los mismos permisos | Permisos según el tipo de residente, propietario residente o no residente, periodo de arriendo y gestión de ocupantes por el propietario |
 | 28 | La detección de fraude dependía solo de la revisión humana | Módulo de revisión con IA (reglas, estadística y modelos Claude en Bedrock), habilitado solo por el SUPER_ADMIN y fuera de los planes, que entrega señales con evidencia al consejo y al auditor |
+| 29 | No existían paz y salvo ni certificado de deuda | Emisión desde la app con firma del ADMIN y verificación pública (6.18) |
+| 30 | El fondo de imprevistos no se controlaba | Concepto automático con mínimo legal del 1 % y saldo separado (6.2) |
+| 31 | La tasa de mora solo mostraba un recordatorio del tope legal | Tope automático con la tasa certificada por la Superintendencia Financiera (6.3) |
+| 32 | Conciliación solo manual | Referencia por unidad y lectores de extracto y recaudo bancario (6.4) |
+| 33 | No había trasteos, llamadas de portería, sanciones, mantenimientos ni pólizas | Módulos nuevos (6.6, 6.19, 6.20, 6.21) |
+| 34 | Riesgo tributario no identificado en cobros de parqueadero y alquiler de zonas comunes | Concepto tributario obligatorio y facturación electrónica de ingresos gravados (6.22) |
+| 35 | WhatsApp como canal sin costo definido | Push y correo como canales del MVP; WhatsApp pendiente (6.25, 13.5) |
 
 ---
 
@@ -1309,13 +1470,17 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Revisión de fraude con IA** (Claude en Amazon Bedrock), habilitada conjunto por conjunto solo por el SUPER_ADMIN y no incluida en ningún plan.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
+- Entran al MVP: **paz y salvo y certificado de deuda**, **fondo de imprevistos**, **tope automático de la tasa de mora**, **trasteos**, **exportación contable**, **recaudo referenciado**, **sanciones con debido proceso**, **mascotas con vacunas y pólizas**, **revisor fiscal**, **mantenimientos, contratos y pólizas**, **llamada de portería por la app** y **facturación electrónica de ingresos gravados** (sujeta al concepto tributario).
+- Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
 **Pendientes:**
 
 1. **Aprobación de egresos:** ¿los egresos que superen un valor deben ser aprobados por el consejo (o por unanimidad) antes de registrarse como pagados, o basta con registrarlos con soporte y que los revisen auditores y consejo?
 2. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
-3. **Propuestas de la investigación (sección 13):** cuáles de P1 a P15 entran al MVP. La recomendación es incluir P1, P2, P3, P4, P6, P7, P8, P10 y P11, y pedir el concepto tributario de P5 antes de activar el cobro de parqueadero.
+3. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
+4. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
+5. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
 
 ---
 
@@ -1363,6 +1528,8 @@ Revisión de prensa, conceptos oficiales (DIAN, Ministerio de Vivienda, Consejo 
 | P14 | **Citofonía por la app:** llamada de la portería al celular del residente | Varias soluciones del mercado la ofrecen y reemplaza el citófono físico | **Después del MVP**; hoy está cubierto con la notificación al residente |
 | P15 | **Lectura de placas (LPR)** integrada a parqueaderos | Ya estaba fuera del alcance; se confirma como una integración con hardware de terceros | **Después del MVP**, sin cambios |
 
+**Decisión:** entran al MVP todas las propuestas, salvo **P13** (asambleas virtuales) y **P15** (lectura de placas), que quedan pendientes. **P7** se reemplaza por notificaciones push y correo (sección 6.25) mientras se define el canal; WhatsApp queda pendiente. P9, P12 y P14 entran completas al MVP.
+
 ### 13.3 Riesgos detectados
 
 - **IVA y facturación del parqueadero de visitantes y del alquiler de zonas comunes (P5):** es el principal riesgo legal del plan actual. Hay que pedir un concepto a un contador o asesor tributario antes de activar estos cobros en producción.
@@ -1380,3 +1547,21 @@ Revisión de prensa, conceptos oficiales (DIAN, Ministerio de Vivienda, Consejo 
 - [Fondo de imprevistos](https://blog.bancolombia.com/negocios/fondo-de-imprevistos-propiedad-horizontal-preguntas-frecuentes/) y [recaudo para administraciones](https://www.bancolombia.com/tu360/administraciones) (Bancolombia).
 - [Trasteos en conjuntos residenciales](https://colombiamove.com/blog/trasteos-conjuntos-residenciales-permisos-horarios-danos/) (Colombia Move).
 - Mercado: [Propiedata](https://www.portafolio.co/mis-finanzas/vivienda/propiedata-app-que-permite-gestionar-conjuntos-residenciales-y-hacer-asambleas-552711), [Wihom](https://www.valoraanalitik.com/?p=129693), [Vecindapp](https://www.infobip.com/es/cliente/vecindapp), [Comunidad Feliz](https://www.xataka.com.co/aplicaciones/buenas-noticias-para-residentes-conjuntos-residenciales-colombia-esta-plataforma-internacional-llega-para-facilitar-administracion-digitalizar-propiedad-horizontal-pais).
+
+### 13.5 Análisis: WhatsApp frente a notificaciones push
+
+| Canal | Costo para tuCasa | Alcance | Limitaciones |
+|---|---|---|---|
+| **Web Push** | Prácticamente cero (lo entregan los servicios de Google, Apple y Mozilla) | Todo residente que instale la PWA y dé permiso | En iPhone exige instalar la app en la pantalla de inicio; si el usuario no la abre ni da permiso, no llega |
+| **Correo (SES)** | Del orden de USD 0,10 por cada 1.000 correos | Todos los usuarios (el correo es su usuario de acceso) | No es inmediato en la práctica; sirve para evidencia |
+| **WhatsApp (Cloud API)** | Cobro por mensaje de plantilla. Según proveedores, un mensaje de servicio cuesta del orden de COP 20 a 30 en Colombia; los de marketing, varias veces más. Las respuestas dentro de una conversación abierta por el usuario no se cobran | Casi todos los residentes | Plantillas aprobadas por Meta, autorización expresa del residente (Ley 1581), verificación del negocio y número dedicado |
+
+**Estimación para un conjunto de 300 viviendas:** con unos 4 avisos por vivienda al mes (paquetes, visitas, recordatorio de pago), son unos 1.200 mensajes, del orden de **COP 25.000 a 40.000 mensuales** por conjunto, más el costo del proveedor si no se usa la API directa de Meta. Para tuCasa, asumirlo en todos los conjuntos sería un costo variable que crece con el uso.
+
+**Recomendación:**
+
+1. **MVP con push y correo**, midiendo cuántos residentes activan push y cuántos avisos se leen.
+2. Si la adopción de push es baja, ofrecer **WhatsApp como complemento opcional pagado por el conjunto** (un valor fijo por vivienda o una bolsa de mensajes en la suscripción), solo para mensajes de servicio y nunca de marketing, con autorización de cada residente.
+3. Mientras tanto, el residente puede compartir el QR de una visita por WhatsApp desde su propio celular, sin costo para nadie.
+
+*Las cifras de costo de WhatsApp vienen de proveedores y cambian con frecuencia; hay que confirmarlas con la tarifa oficial de Meta antes de ofrecer el complemento.*
