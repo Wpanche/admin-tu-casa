@@ -293,7 +293,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
@@ -305,8 +305,8 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **AutorizacionVisita** | `unidad_id`, `creado_por_id`, `nombre_visitante`, `documento_visitante`, `placa_vehiculo?`, `codigo_qr` (UUID único), `fecha_inicio`, `fecha_fin`, `estado` (PENDIENTE, USADO, EXPIRADO, CANCELADO) |
-| **RegistroAcceso** | `unidad_id`, `guarda_id`, `autorizacion_id?`, `tipo` (VISITANTE, DOMICILIO, PROVEEDOR), `nombre_persona`, `documento`, `placa`, `observaciones`, `hora_entrada`, `hora_salida?` |
+| **AutorizacionVisita** | `unidad_id`, `creado_por_id`, `nombre_visitante`, `documento_visitante`, `telefono_visitante?`, `placa_vehiculo?`, `codigo_qr` (UUID único), `codigo_corto` (6 caracteres, único entre las autorizaciones vigentes del conjunto), `fecha_inicio`, `fecha_fin`, `origen` (PREVIA, EN_PORTERIA), `estado` (ESPERANDO_RESIDENTE, PENDIENTE, USADO, RECHAZADO, EXPIRADO, CANCELADO), `respondida_por_id?`, `respondida_en?` |
+| **RegistroAcceso** | `unidad_id`, `guarda_id`, `autorizacion_id?`, `tipo` (VISITANTE, DOMICILIO, PROVEEDOR), `nombre_persona`, `documento`, `placa`, `metodo_validacion` (QR, CODIGO_CORTO, DOCUMENTO, BUSQUEDA_UNIDAD, APROBACION_RESIDENTE, PROTOCOLO_CONJUNTO), `documento_verificado`, `observaciones`, `hora_entrada`, `hora_salida?`, `anonimizado_en?` |
 | **Correspondencia** | `unidad_id`, `guarda_id`, `tipo` (PAQUETE, SOBRE, DOMICILIO, RECIBO_PUBLICO), `remitente`, `foto_url?`, `estado` (EN_PORTERIA, ENTREGADO), `fecha_recepcion`, `fecha_entrega?`, `recibido_por_nombre?` |
 | **MinutaBitacora** | `guarda_id`, `categoria` (NOVEDAD, RONDA, INCIDENTE, ENTREGA_TURNO), `descripcion`, `foto_url?` |
 
@@ -419,11 +419,48 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 
 ### 6.6 Portería
 
-- **Los visitantes no tienen cuenta ni inician sesión.** El residente registra la visita desde su app con el nombre y documento del visitante, la placa (opcional) y la **fecha y franja horaria** de llegada (`fecha_inicio`, `fecha_fin`). El sistema genera el QR que el residente comparte por WhatsApp.
-- El residente declara que informó al visitante sobre el uso de sus datos; la portería muestra un aviso de privacidad visible para quienes ingresan.
+#### Registro previo de visitas
 
-- Al validar un QR se comprueba que exista, que pertenezca al conjunto del guarda, que esté `PENDIENTE` y que la hora actual esté dentro de `[fecha_inicio, fecha_fin]`. Si todo cuadra, pasa a `USADO` y se crea `RegistroAcceso` en la misma transacción.
+- **Los visitantes no tienen cuenta ni inician sesión.** El residente registra la visita desde su app con el nombre y documento del visitante, el celular (opcional), la placa (opcional) y la **fecha y franja horaria** de llegada (`fecha_inicio`, `fecha_fin`).
+- El sistema genera un **QR** y, debajo, un **código corto** de 6 caracteres (sin letras ni números que se confundan, como `0/O` o `1/I`). El residente los comparte por WhatsApp; si registró el celular del visitante, también se le pueden enviar directamente.
+- El QR **no contiene datos personales**: solo un código aleatorio que el backend busca.
+
+#### Validación en portería
+
+La pantalla de portería ofrece, en este orden, las formas de encontrar la autorización:
+
+| # | Método | Cómo funciona |
+|---|---|---|
+| 1 | **QR** | Se lee con la cámara de la tablet o con un lector físico USB/Bluetooth. El lector actúa como teclado y "escribe" el código en el campo de búsqueda, así que ambos funcionan sin configuración adicional |
+| 2 | **Código corto** | El visitante lo dicta y el guarda lo digita |
+| 3 | **Número de documento** | El guarda digita el número de la cédula física y el sistema busca autorizaciones vigentes para ese documento hoy |
+| 4 | **Búsqueda por unidad** | El guarda busca torre y apartamento y ve las visitas autorizadas del día |
+| 5 | **Aprobación en el momento** | Si no hay autorización, el guarda registra nombre y documento y la app envía al residente una notificación ("Juan Pérez está en portería") con **Aprobar / Rechazar**. La autorización nace con `origen = EN_PORTERIA` y estado `ESPERANDO_RESIDENTE` |
+| 6 | **Protocolo del conjunto** | Si el residente no responde en `minutos_espera_aprobacion`, la pantalla lo indica y el guarda sigue el protocolo del conjunto (citófono, llamada desde portería). El ingreso queda registrado como `PROTOCOLO_CONJUNTO` con observaciones |
+
+**Reglas de validación:**
+
+- Se comprueba que la autorización exista, que pertenezca al conjunto del guarda, que esté `PENDIENTE` y que la hora actual esté dentro de `[fecha_inicio, fecha_fin]`.
+- **Verificación del documento físico, siempre:** al encontrar la autorización, la pantalla muestra el nombre y el número de documento autorizados, y el guarda confirma que coinciden con la cédula que presenta el visitante (`documento_verificado`). Así un QR reenviado a otra persona no sirve.
+- Si todo cuadra, la autorización pasa a `USADO` y se crea el `RegistroAcceso` con su `metodo_validacion`, en la misma transacción. El QR y el código corto no se pueden usar una segunda vez.
+- Para evitar que se adivinen códigos cortos, el backend limita los intentos fallidos por guarda y por minuto.
 - Las autorizaciones vencidas pasan a `EXPIRADO` (cron, o al consultarlas).
+
+#### Datos de los visitantes (Ley 1581)
+
+| Dato | Tratamiento |
+|---|---|
+| Nombre y número de documento | Obligatorios: identificar a quien entra y dejar registro de seguridad |
+| Celular | Opcional: solo para enviarle el QR o contactarlo por una novedad de su visita |
+| Correo | **No se pide**: no tiene un uso en portería |
+| Foto de la cédula o del rostro | **No se toma**: la imagen del rostro es un dato biométrico, que la ley trata como sensible |
+
+- El residente declara que informó al visitante sobre el uso de sus datos, y la portería muestra un **aviso de privacidad** visible.
+- **Retención:** pasados `meses_retencion_visitantes` (12 por defecto, a validar con el asesor legal del conjunto), un cron **anonimiza** nombre, documento, celular y placa de autorizaciones y registros de acceso. Se conservan la fecha, la unidad y el método para las estadísticas.
+- El guarda solo ve las visitas de su conjunto, nunca el historial de un visitante en otros conjuntos.
+
+#### Correspondencia
+
 - Registrar correspondencia dispara `NotificationService.notify_package_arrival()`.
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
@@ -654,13 +691,15 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Residente: registrar la visita (nombre, documento, placa opcional, fecha y franja horaria), ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
 - [ ] Portería (optimizada para tablet, PWA):
   - [ ] Buscador instantáneo por torre y apartamento o por placa.
-  - [ ] Escaneo con cámara (`@zxing/ngx-scanner`) y validación de QR, que crea `RegistroAcceso`.
+  - [ ] Validación de visitas con QR (cámara con `@zxing/ngx-scanner` y lector físico tipo teclado), código corto, número de documento o búsqueda por unidad, con verificación obligatoria de la cédula física.
+  - [ ] Aprobación en el momento: notificación al residente con Aprobar/Rechazar, tiempo de espera configurable y registro por protocolo del conjunto.
   - [ ] Registro manual de visita, domicilio o proveedor, y marcación de salida.
   - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
   - [ ] Inventario de correspondencia pendiente y entrega.
   - [ ] Minuta digital con filtros por fecha y categoría.
 - [ ] `NotificationService` con email (SES) y un stub de WhatsApp.
 - [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
+- [ ] Límite de intentos de códigos cortos, aviso de privacidad en portería y cron de anonimización de visitantes.
 
 ### Fase 4 — Cartera y recaudo
 
@@ -700,6 +739,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] El cálculo masivo de cuentas de cobro distribuye el presupuesto **exactamente** según el coeficiente de cada unidad, sin errores de redondeo (la suma de las cuotas es igual al presupuesto).
 - [ ] Una unidad con cartera vencida es bloqueada automáticamente al intentar reservar una zona con `bloquear_si_en_mora = true`.
 - [ ] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
+- [ ] Un visitante sin celular puede ingresar con su cédula si tiene una autorización vigente, y un QR o código corto ya usado o fuera de horario es rechazado.
+- [ ] Los datos de visitantes se anonimizan al cumplirse el plazo de retención del conjunto.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
 - [ ] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
@@ -756,12 +797,13 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - La **tasa de mora es parametrizable por conjunto**, con historial de vigencias.
 - La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas.
 - Cuentas de cobro y recibos se generan en **PDF como evidencia** y se envían por correo.
+- Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
+- Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
 **Pendientes:**
 
-1. **Lector de QR en portería:** ¿cámara de la tablet, lector físico tipo teclado, o ambos? (Recomendación: ambos, más un código corto para digitar a mano.)
-2. **Tarifas de la suscripción:** definir los tramos de viviendas, el valor por vivienda, el mínimo mensual, la duración del periodo de prueba y si habrá descuento por pago anual.
-3. **Recibo de pago en PDF:** se incluyó junto a la cuenta de cobro. ¿Confirmas que también se envíe?
+1. **Tarifas de la suscripción:** definir los tramos de viviendas, el valor por vivienda, el mínimo mensual, la duración del periodo de prueba y si habrá descuento por pago anual.
+2. **Recibo de pago en PDF:** se incluyó junto a la cuenta de cobro. ¿Confirmas que también se envíe?
 
 ---
 
