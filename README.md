@@ -299,7 +299,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `aprobaciones_requeridas_consejo` (por defecto 1), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
@@ -326,8 +326,8 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `canal` (WOMPI, LLAVE_BRE_B, COMPROBANTE, EFECTIVO), `metodo` (PSE, NEQUI, DAVIPLATA, TARJETA, BRE_B, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (PENDIENTE_PASARELA, EN_REVISION, APROBADO, RECHAZADO), `movimiento_bancario_id?`, `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
 | **AplicacionPago** | `pago_id`, `cuenta_cobro_id`, `monto_interes`, `monto_capital`. Traza cómo se imputó cada pago |
 | **ConfiguracionRecaudo** | `conjunto_id` (única), `version`, `wompi_habilitado`, `wompi_modo` (PRUEBAS, PRODUCCION), `wompi_llave_publica`, `wompi_secreto_ref` (referencia a Secrets Manager; las llaves privadas nunca se guardan en la base de datos), `llave_bre_b_habilitada`, `llave_bre_b` (valor), `tipo_llave` (NIT, CELULAR, CORREO, ALFANUMERICA), `banco`, `titular`, `nit_titular`, `canales_cuotas`, `canales_parqueadero`, `aprobada_en`. Solo cambia mediante una solicitud aprobada |
-| **SolicitudCambioRecaudo** | `conjunto_id`, `propuesta_por_id`, `cambios` (JSONB: valor anterior y nuevo, con las llaves privadas enmascaradas), `motivo`, `estado` (PENDIENTE, APROBADA, RECHAZADA, CANCELADA, VENCIDA), `aprobaciones_requeridas`, `expira_en` |
-| **AprobacionCambio** | `solicitud_id`, `consejero_id`, `decision` (APROBAR, RECHAZAR), `comentario`, `fecha`. Un consejero no puede aprobar una solicitud propuesta por él mismo |
+| **SolicitudCambioConfiguracion** | `conjunto_id`, `propuesta_por_id`, `secciones` (GENERAL, CARTERA, RECAUDO, PORTERIA, PARQUEADEROS, ZONAS_COMUNES, ADMINISTRADORES, COEFICIENTES), `cambios` (JSONB: valor anterior y nuevo de cada parámetro, con las llaves privadas enmascaradas), `motivo`, `estado` (PENDIENTE, APROBADA, RECHAZADA, CANCELADA, VENCIDA), `aprobadores_requeridos` (consejeros activos al momento de enviarla), `expira_en`, `aplicada_en?` |
+| **AprobacionCambio** | `solicitud_id`, `consejero_id`, `decision` (APROBAR, RECHAZAR), `comentario`, `fecha`. Una solicitud se aplica solo cuando **todos** los consejeros requeridos aprueban |
 | **MovimientoBancario** | `conjunto_id`, `fecha`, `valor`, `descripcion`, `referencia`, `origen_archivo`, `importado_por_id`, `conciliado`. Líneas del extracto bancario importado para conciliar pagos por llave Bre-B y transferencias |
 
 ### 5.4 Documentos PDF y envíos de correo
@@ -682,7 +682,7 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
    - activar o desactivar la llave Bre-B, o cambiar la llave, el banco o el titular;
    - cambiar los canales habilitados.
 
-   El ADMIN crea una **solicitud de cambio** con motivo. Los miembros del **CONSEJO** reciben una notificación (push y correo) y deben aprobarla. Se necesitan `aprobaciones_requeridas_consejo` aprobaciones (1 por defecto) de consejeros distintos de quien propuso el cambio. La solicitud vence a los 7 días. Hasta que se aprueba, sigue vigente la configuración anterior.
+   Estos cambios, como cualquier otro parámetro de configuración, se hacen desde la **ventana de configuración** y requieren la **aprobación de todos los miembros del consejo** (sección 6.13). Hasta que se aprueban, sigue vigente la configuración anterior.
 3. **El ADMIN no designa al consejo.** Los usuarios con rol CONSEJO los crea el SUPER_ADMIN de tuCasa a partir del **acta de nombramiento** del consejo, que queda guardada en el repositorio documental. Así el administrador no puede crearse un "consejero" falso para aprobarse sus propios cambios.
 4. **Transparencia hacia el consejo:**
    - cada aprobación, rechazo y cambio aplicado queda en `AuditLog` y se notifica a todos los consejeros;
@@ -695,6 +695,44 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
    - conviene comparar cada mes el informe de recaudo de tuCasa con los desembolsos que muestra el extracto bancario.
 6. **Seguridad de las llaves:** la llave pública de Wompi se guarda en la base de datos; la llave privada y los secretos de eventos e integridad van a **Secrets Manager**. La pantalla solo permite escribirlos, nunca leerlos. Wompi tiene modo **pruebas** para validar antes de pasar a **producción**.
 
+
+### 6.13 Ventana de configuración del conjunto y aprobación del consejo
+
+Todos los parámetros del conjunto y la gestión de usuarios están en **una sola ventana de configuración** (`/admin/configuracion`), organizada en pestañas. El consejo tiene la misma ventana en modo lectura, con las solicitudes por aprobar.
+
+| Pestaña | Parámetros | ¿Requiere aprobación del consejo? |
+|---|---|---|
+| **Datos generales** | Nombre, NIT, dirección, ciudad, teléfono, correo de la administración, logo | Sí |
+| **Cartera** | Día límite de pago, conceptos de cobro y presupuesto, tasa de mora con vigencia | Sí |
+| **Coeficientes** | Coeficiente de cada unidad (se editan en Unidades, pero el cambio pasa por aprobación) | Sí |
+| **Recaudo** | Canales para cuotas y parqueadero, Wompi (modo y llaves), llave Bre-B (llave, banco, titular) | Sí |
+| **Portería** | Minutos de espera de aprobación del residente, meses de retención de datos de visitantes, si el guarda puede exonerar cobros | Sí |
+| **Parqueaderos** | Modalidad, celdas y categorías, horas máximas de visitante, préstamo de celdas, vigencia del aviso de llegada, minutos gratis, inicio del cobro, valor de la hora por tipo de vehículo, unidad de cobro, tope diario, cargo a la unidad | Sí |
+| **Zonas comunes** | Zonas, horarios, capacidad, valor de alquiler, aprobación previa, bloqueo por mora | Sí |
+| **Usuarios y roles** | Residentes (propietarios, arrendatarios, familiares) y guardas: invitar, reenviar invitación, restablecer contraseña o MFA, desactivar | **No** (es operación diaria) |
+| | Administradores del conjunto: agregar o retirar | **Sí** (evita que el admin se agregue un cómplice) |
+| | Consejo: lista de consejeros y sus actas | Solo lectura; lo gestiona tuCasa con el acta (sección 6.12) |
+| **Historial** | Todas las solicitudes, quién propuso, quién aprobó o rechazó, y el antes y después de cada parámetro | — |
+
+#### Flujo de aprobación
+
+1. El ADMIN edita uno o varios parámetros en la ventana. Los cambios quedan como **borrador** y la pantalla resalta qué cambió.
+2. Pulsa **"Enviar a aprobación"** y escribe el motivo. Se crea una `SolicitudCambioConfiguracion` con el antes y el después de cada parámetro.
+3. Se notifica por push y correo a **todos los consejeros activos**; esa lista queda fija en la solicitud.
+4. Cada consejero revisa el detalle y **aprueba o rechaza** con comentario.
+   - Se aplica solo con **la aprobación de todos**.
+   - **Un solo rechazo** rechaza la solicitud completa.
+5. Al completarse las aprobaciones, el sistema aplica todos los cambios en una sola transacción, crea las nuevas versiones (tasas, tarifas, configuración de recaudo), registra todo en `AuditLog` y notifica al admin y al consejo.
+6. Si un consejero es retirado por tuCasa mientras la solicitud está abierta, su voto deja de ser necesario.
+7. Las solicitudes vencen a los 7 días sin respuesta; a las 48 horas se envía un recordatorio a quienes no han votado.
+8. Mientras haya una solicitud pendiente sobre un parámetro, no se puede crear otra sobre ese mismo parámetro. El admin puede cancelar su solicitud antes de que se apruebe.
+
+#### Configuración inicial
+
+- Un conjunto nuevo empieza en la etapa `CONFIGURACION_INICIAL`. En esta etapa el SUPER_ADMIN y el ADMIN cargan los parámetros sin aprobación, porque aún no hay consejo designado.
+- Para pasar a `EN_OPERACION`, tuCasa debe haber registrado al consejo con su acta, y el consejo debe **aprobar por unanimidad la configuración inicial completa**, que se presenta como una sola solicitud.
+- Desde ese momento todo cambio de configuración pasa por el flujo de aprobación.
+- Si el conjunto no tiene consejo (por ejemplo, un edificio pequeño donde la asamblea no lo eligió), el SUPER_ADMIN puede designar a quienes cumplan esa función según el reglamento, siempre con el acta de la asamblea que los nombra.
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -748,7 +786,8 @@ backend/
 │   │       ├── dashboard.py          # KPIs
 │   │       ├── webhooks.py           # Wompi por conjunto (firma de eventos, idempotencia)
 │   │       ├── cobros_parqueadero.py # Tarifas, cobros, pagos, exoneraciones, turnos de caja, reportes
-│   │       ├── recaudo.py            # Canales de recaudo, solicitudes de cambio y aprobaciones del consejo, extractos
+│   │       ├── configuracion.py      # Parámetros del conjunto, borradores, solicitudes de cambio y votos del consejo
+│   │       ├── recaudo.py            # Canales de recaudo, extractos y conciliación
 │   │       ├── suscripciones.py      # SUPER_ADMIN: tarifas, suscripciones, facturas y pagos
 │   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr, facturar-suscripciones
 │   ├── services/
@@ -761,7 +800,8 @@ backend/
 │   │   ├── notification_service.py   # Email / Web Push / WhatsApp
 │   │   ├── parqueaderos_service.py   # Estado de celdas, asignación a visitantes, préstamos, avisos, sorteo
 │   │   ├── cobro_parqueadero_service.py # Cálculo de tarifas, cierre de salida, caja, recaudo
-│   │   ├── recaudo_service.py        # Doble control de canales, conciliación con extracto, informe mensual
+│   │   ├── configuracion_service.py  # Solicitudes, unanimidad, aplicación atómica de cambios y versiones
+│   │   ├── recaudo_service.py        # Conciliación con extracto, informe mensual
 │   │   ├── wompi_client.py           # Transacciones Nequi, enlaces de pago, consulta y verificación de eventos
 │   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
 │   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
@@ -808,7 +848,8 @@ frontend/
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
-│   │       │   ├── usuarios/                # Invitar, reenviar, restablecer contraseña/MFA, desactivar
+│   │       │   ├── configuracion/           # Ventana de configuración por pestañas, borradores, envío a aprobación, historial
+│   │       │   ├── usuarios/                # Invitar, reenviar, restablecer contraseña/MFA, desactivar (también como pestaña de configuración)
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
 │   │       │   ├── comunicados/
 │   │       │   ├── documentos/
@@ -844,7 +885,8 @@ frontend/
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, comunicados, documentos, zonas comunes, PQRS |
 | `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
 | `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS |
-| `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, recaudo, conciliación e informes |
+| `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
+| `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
 | `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
 
 ### 7.4 Flujo de contrato API → frontend
@@ -885,7 +927,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
 - [ ] Importación de unidades por CSV con vista previa y validación fila a fila.
 - [ ] Pantalla de usuarios del conjunto: invitar propietarios, arrendatarios, familiares y guardas (`AdminCreateUser`), ver el estado de cada cuenta, reenviar invitación, forzar restablecimiento de contraseña, restablecer MFA y desactivar o reactivar con revocación de sesiones.
-- [ ] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos e invitar a sus administradores.
+- [ ] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos, invitar a sus administradores y registrar a los consejeros con su acta.
+- [ ] Rol CONSEJO y motor de configuración: ventana de configuración por pestañas (datos generales, coeficientes, usuarios y roles, historial), borradores, solicitudes de cambio con aprobación unánime del consejo, recordatorios, vencimiento y aplicación atómica.
+- [ ] Etapas del conjunto: configuración inicial sin aprobaciones y paso a operación con aprobación unánime de la configuración inicial.
+- [ ] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
 - [ ] Gestión de vehículos y mascotas por unidad.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
@@ -906,7 +951,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 4 — Parqueaderos
 
-- [ ] Configuración del conjunto: modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
+- [ ] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
 - [ ] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
 - [ ] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` y Web Push en la PWA.
 - [ ] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.
@@ -914,14 +959,14 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
 - [ ] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
 - [ ] Cobro de parqueadero: configuración por conjunto (minutos gratis, inicio del cobro, valor por hora por tipo de vehículo, unidad de cobro, tope diario, métodos), cálculo y valor acumulado en vivo en el mapa.
-- [ ] Rol CONSEJO (designado por el SUPER_ADMIN con acta), `ConfiguracionRecaudo` y flujo de solicitudes de cambio con aprobación del consejo.
+- [ ] Pestaña de recaudo en la ventana de configuración (`ConfiguracionRecaudo`), sujeta a aprobación del consejo.
 - [ ] Integración con Wompi: llaves por conjunto en Secrets Manager, cobro Nequi, enlace de pago con QR (Bre-B y otros métodos), webhook con verificación de firma e idempotencia, modo pruebas y producción.
 - [ ] Salida con cobro: efectivo, Wompi, llave Bre-B (por conciliar), cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
 - [ ] Turnos de caja de los guardas y reporte de recaudo exportable.
 
 ### Fase 5 — Cartera y recaudo
 
-- [ ] Configuración del conjunto: conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
+- [ ] Pestaña de cartera en la ventana de configuración (sujeta a aprobación del consejo): conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
 - [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
 - [ ] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
 - [ ] Stack `messaging` (SQS, SNS de eventos de SES) y servicio `worker` en ECS.
@@ -973,7 +1018,9 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] El cierre de turno de caja muestra el efectivo esperado y registra cualquier diferencia.
 - [ ] Un pago de cuota por Wompi aprobado se imputa automáticamente y genera el recibo PDF sin intervención del admin.
 - [ ] El ADMIN no puede cambiar las llaves de Wompi, la llave Bre-B ni los canales de recaudo sin la aprobación del consejo; mientras tanto sigue vigente la configuración anterior.
-- [ ] Un usuario no puede aprobar una solicitud que él mismo propuso, y el ADMIN no puede crear ni asignar el rol CONSEJO.
+- [ ] Ningún parámetro de configuración cambia sin la aprobación de **todos** los consejeros activos; un solo rechazo rechaza la solicitud completa, y el ADMIN no puede crear ni asignar el rol CONSEJO.
+- [ ] Al aprobarse una solicitud, todos sus cambios se aplican juntos o ninguno, y el historial muestra el antes y el después de cada parámetro.
+- [ ] Un conjunto no pasa a operación sin consejo registrado con acta y sin la aprobación unánime de su configuración inicial.
 - [ ] Un pago por llave Bre-B se concilia con su movimiento del extracto bancario importado.
 - [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
@@ -1020,6 +1067,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 21 | Las notificaciones push quedaban como stub | Web Push real en el MVP, porque los avisos de parqueadero y de visitantes deben llegar al instante |
 | 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para cuotas de administración y parqueadero de visitantes |
 | 23 | Habilitar una pasarela permite que un administrador desvíe el recaudo | Canal de llave Bre-B directo a la cuenta del conjunto, rol CONSEJO designado por tuCasa con acta, doble aprobación de cambios en canales de recaudo, conciliación con extracto e informe mensual al consejo |
+| 24 | Los parámetros del conjunto estaban repartidos en varias pantallas y los cambiaba el admin solo | Ventana única de configuración; todo cambio requiere aprobación unánime del consejo, con historial y versiones |
 
 ---
 
@@ -1038,7 +1086,8 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Parqueaderos** con modalidades privado, comunal y mixto, mapa de ocupación en tiempo real, asignación temporal a visitantes y aviso "voy llegando" para liberar la celda del residente.
 - **Cobro de parqueadero a visitantes** parametrizable por conjunto (minutos gratis, inicio del cobro, valor por hora), con registro del recaudo, turnos de caja y pago en línea con **Wompi** (Nequi y llaves Bre-B).
 - **Pago de cuotas en línea** por Wompi y por **llave Bre-B directa** a la cuenta bancaria del conjunto, con conciliación contra el extracto.
-- **Control del consejo:** rol CONSEJO designado por tuCasa con el acta, y aprobación obligatoria del consejo para cualquier cambio en los canales y datos de recaudo.
+- **Control del consejo:** rol CONSEJO designado por tuCasa con el acta. **Todo cambio de configuración** del conjunto (incluidos canales de recaudo y administradores) requiere la aprobación de **todos** los consejeros.
+- **Ventana única de configuración** con todos los parámetros y usuarios del conjunto, borradores, envío a aprobación e historial.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
