@@ -289,7 +289,7 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Cuentas de cobro y pagos de su unidad | — | — | — | — | Todo el historial, pagar | Desde el inicio de su arriendo, pagar |
 | Cartera y pagos de todas las unidades | CRUD, aprobar o rechazar | Lectura y reportes | Lectura detallada | — | — | — |
 | Recaudo, conciliación, caja y exoneraciones | CRUD | Lectura | Lectura | Su propio turno de caja | — | — |
-| Egresos y soportes | CRUD | Lectura | Lectura | — | Resumen en los informes | — |
+| Egresos y soportes | Registrar y pagar los aprobados | **Aprobar** (mayoría, o unanimidad sobre el umbral) | Lectura | — | Resumen en los informes | — |
 | Configuración del conjunto | Proponer cambios | **Aprobar (unanimidad)** | Lectura | — | Ver canales de pago aprobados | Ver canales de pago aprobados |
 | Historial de configuración y auditoría | Lectura | Lectura | Lectura | — | — | — |
 | Hallazgos de auditoría | Responder | Lectura y responder | Crear y hacer seguimiento | — | Ver los publicados | — |
@@ -418,7 +418,8 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | Entidad | Campos clave |
 |---|---|
 | **CategoriaEgreso** | `conjunto_id`, `nombre` (ej. Vigilancia, Aseo, Servicios públicos comunes, Mantenimiento, Honorarios, Seguros, Fondo de imprevistos), `presupuesto_anual`, `anio` |
-| **Egreso** | `conjunto_id`, `fecha`, `categoria_id`, `proveedor`, `nit_proveedor`, `descripcion`, `valor`, `medio_pago`, `soporte_url` (factura o cuenta de cobro, obligatoria), `comprobante_pago_url?`, `movimiento_bancario_id?`, `registrado_por_id`, `estado` (REGISTRADO, ANULADO), `motivo_anulacion?`. No se borra: se anula con motivo |
+| **Egreso** | `conjunto_id`, `fecha`, `categoria_id`, `proveedor`, `nit_proveedor`, `descripcion`, `valor`, `medio_pago`, `soporte_url` (factura o cuenta de cobro, obligatoria), `comprobante_pago_url?`, `movimiento_bancario_id?`, `registrado_por_id`, `contrato_id?`, `regla_aprobacion` (MAYORIA, UNANIMIDAD, fijada al enviarlo según el umbral vigente), `aprobadores_requeridos`, `urgente`, `motivo_urgencia?`, `estado` (BORRADOR, PENDIENTE_APROBACION, APROBADO, RECHAZADO, PAGADO, PENDIENTE_RATIFICACION, NO_RATIFICADO, ANULADO), `aprobado_en?`, `pagado_en?`, `motivo_anulacion?`. No se borra: se anula con motivo |
+| **AprobacionEgreso** | `egreso_id`, `consejero_id`, `decision` (APROBAR, RECHAZAR), `comentario`, `fecha`. Un voto por consejero |
 | **HallazgoAuditoria** | `conjunto_id`, `auditor_id`, `titulo`, `descripcion`, `evidencias` (JSONB con referencias a pagos, egresos o movimientos), `severidad` (OBSERVACION, ALERTA, CRITICO), `estado` (ABIERTO, RESPONDIDO, CERRADO), `fecha_limite_respuesta`, `publicado_a_propietarios` |
 | **HallazgoRespuesta** | `hallazgo_id`, `autor_id`, `mensaje`, `adjuntos`, `fecha` |
 | **AccesoDatosSensibles** | `conjunto_id`, `user_id`, `rol`, `recurso`, `entidad_id`, `fecha`. Registro de cada consulta de datos financieros por unidad hecha por consejeros y auditores |
@@ -792,6 +793,7 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 | **Auditoría** | Auditores por mes (1 por defecto), días para aceptar el turno (2), días de cierre después del mes (15), días para que la administración responda un hallazgo (15), si se excluye a unidades en mora | Sí |
 | **Portería** | Minutos de espera de aprobación del residente, meses de retención de datos de visitantes, si el guarda puede exonerar cobros, horarios y días permitidos para trasteos, si el trasteo requiere aprobación previa del ADMIN | Sí |
 | **Convivencia** | Conductas sancionables con su artículo del reglamento, órgano que decide (consejo o asamblea), días para descargos y para recurso, valores de multa | Sí |
+| **Egresos** | Umbral de unanimidad ($5.000.000 por defecto), días para recordar votos pendientes (3), si se permiten egresos urgentes y su tope | Sí |
 | **Contabilidad** | Mapeo de conceptos, categorías, canales y fondos a cuentas del PUC, formato de exportación, facturación electrónica de ingresos gravados (con el concepto tributario adjunto) | Sí |
 | **Parqueaderos** | Modalidad, celdas y categorías, horas máximas de visitante, préstamo de celdas, vigencia del aviso de llegada, minutos gratis, inicio del cobro, valor de la hora por tipo de vehículo, unidad de cobro, tope diario, cargo a la unidad | Sí |
 | **Zonas comunes** | Zonas, horarios, capacidad, valor de alquiler, aprobación previa, bloqueo por mora | Sí |
@@ -887,6 +889,25 @@ Para que los informes reflejen en qué se gasta el dinero, el ADMIN registra cad
 - valor y medio de pago;
 - **soporte obligatorio** (factura o cuenta de cobro del proveedor).
 
+#### Aprobación de egresos por el consejo
+
+**Todo egreso necesita la aprobación del consejo antes de pagarse.** La regla depende del valor:
+
+| Valor del egreso | Quién aprueba |
+|---|---|
+| Hasta el umbral (**$5.000.000 por defecto**) | **Mayoría** de los consejeros activos |
+| Mayor al umbral | **Todos** los consejeros activos (unanimidad); un solo rechazo lo rechaza |
+
+- **El umbral es parámetro del conjunto:** se cambia en la ventana de configuración y, como todo parámetro, el cambio requiere la aprobación unánime del consejo.
+- **Flujo:**
+  1. El ADMIN registra el egreso con su soporte y lo envía a aprobación. La regla (mayoría o unanimidad) y la lista de consejeros quedan fijas en ese momento.
+  2. Los consejeros reciben un aviso push y por correo, revisan el soporte y votan con comentario.
+  3. Con la aprobación, el ADMIN paga y registra el pago con su comprobante. Un egreso no aprobado no puede marcarse como pagado.
+  4. Si no hay votos suficientes en 3 días, se recuerda a los consejeros que no han votado. Un egreso nunca se aprueba solo por vencimiento del plazo.
+- **No se puede fraccionar:** egresos al mismo proveedor dentro de los últimos 30 días se suman para decidir si superan el umbral. Así no se evita la unanimidad partiendo una factura.
+- **Urgencias:** para una emergencia (por ejemplo, una fuga o una falla del ascensor), el ADMIN puede pagar antes de aprobar si marca el egreso como urgente con su motivo, hasta un tope configurable (por defecto, el mismo umbral). Queda `PENDIENTE_RATIFICACION`, el consejo lo ratifica con la misma regla de valor y, si no lo ratifica, queda `NO_RATIFICADO` y se convierte en alerta para auditores y consejo. Los egresos urgentes aparecen aparte en el informe de transparencia.
+- **Control con el extracto:** cualquier débito del extracto bancario que no corresponda a un egreso aprobado (o urgente) genera una alerta para el consejo y el auditor.
+
 Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en el informe. Se pueden ligar al movimiento del extracto bancario que los respalda. No es contabilidad completa (fuera del alcance), sino el registro mínimo para la transparencia.
 
 ### 6.16 Propietarios, arrendatarios y familiares
@@ -926,7 +947,7 @@ Combina tres tipos de análisis, del más barato al más costoso:
 
 | Origen | Cómo funciona | Ejemplos de señales |
 |---|---|---|
-| **Reglas** | Verificaciones exactas en la base de datos, sin IA | Pagos aprobados sin movimiento bancario; facturas con el mismo número y proveedor; **retiros o débitos del extracto sin un egreso registrado**; egresos sin soporte; anulaciones repetidas |
+| **Reglas** | Verificaciones exactas en la base de datos, sin IA | Egresos pagados sin aprobación o no ratificados; egresos al mismo proveedor que juntos superan el umbral; pagos aprobados sin movimiento bancario; facturas con el mismo número y proveedor; **retiros o débitos del extracto sin un egreso registrado**; egresos sin soporte; anulaciones repetidas |
 | **Estadística** | Comparación con el historial del propio conjunto | Gasto de una categoría muy por encima de su promedio; proveedor nuevo con pagos altos; montos que se repiten justo por debajo de un umbral (fraccionamiento); exoneraciones o diferencias de caja concentradas en un guarda, una placa o un turno |
 | **IA** | Un modelo de IA lee los soportes y analiza el contexto | El valor, NIT, fecha o concepto de la factura no coinciden con el egreso registrado; comprobantes de pago reutilizados o con indicios de edición; factura fechada después del pago; descripción del gasto que no corresponde a la categoría; patrones combinados que las reglas no detectan por separado |
 
@@ -1325,6 +1346,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 7 — Transparencia, auditoría e informes
 
 - [ ] Categorías y presupuesto de egresos, registro de egresos con soporte obligatorio, anulación con motivo y vínculo con el extracto bancario.
+- [ ] Aprobación de egresos por el consejo: mayoría hasta el umbral y unanimidad por encima, suma por proveedor en 30 días, recordatorios, egresos urgentes con ratificación y alerta por débitos sin egreso aprobado.
 - [ ] Lista de disponibilidad de auditores, sorteo mensual con rotación sin repetición y semilla verificable, aceptación o reemplazo, membresía temporal y cierre del turno con informe.
 - [ ] Módulo del auditor: consultas financieras en lectura, registro de accesos a datos sensibles, hallazgos con evidencias, respuestas y publicación.
 - [ ] Alertas automáticas para auditores y consejo (pagos sin respaldo bancario, egresos sin soporte o duplicados, exoneraciones altas, diferencias de caja, cambios de configuración).
@@ -1394,6 +1416,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] La configuración no acepta un fondo de imprevistos menor al 1 % del presupuesto, y su saldo cuadra con la suma de sus movimientos.
 - [ ] Un paz y salvo no se emite si la unidad tiene saldo pendiente; su código de verificación muestra si está vigente o anulado sin revelar montos.
 - [ ] Un pago con referencia de unidad en un archivo de recaudo se concilia e imputa sin intervención del ADMIN.
+- [ ] Un egreso no se puede marcar como pagado sin la aprobación del consejo (o como urgente con motivo y dentro del tope); uno mayor al umbral necesita el voto favorable de todos los consejeros, y dos egresos al mismo proveedor en 30 días se suman para aplicar el umbral.
 - [ ] Una multa solo llega a la cuenta de cobro si su proceso de sanción está en firme.
 - [ ] Una unidad en mora puede solicitar y realizar su trasteo.
 - [ ] Un cobro gravado no se puede activar sin el concepto tributario adjunto, y con facturación activa cada cobro pagado tiene su factura electrónica aceptada o un error visible.
@@ -1445,6 +1468,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 33 | No había trasteos, llamadas de portería, sanciones, mantenimientos ni pólizas | Módulos nuevos (6.6, 6.19, 6.20, 6.21) |
 | 34 | Riesgo tributario no identificado en cobros de parqueadero y alquiler de zonas comunes | Concepto tributario obligatorio y facturación electrónica de ingresos gravados (6.22) |
 | 35 | WhatsApp como canal sin costo definido | Push y correo como canales del MVP; WhatsApp pendiente (6.25, 13.5) |
+| 36 | Los egresos solo se registraban, sin aprobación previa | Aprobación del consejo antes de pagar: mayoría hasta $5.000.000 (configurable) y unanimidad por encima, con control de fraccionamiento y urgencias ratificadas |
 
 ---
 
@@ -1471,16 +1495,16 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Entran al MVP: **paz y salvo y certificado de deuda**, **fondo de imprevistos**, **tope automático de la tasa de mora**, **trasteos**, **exportación contable**, **recaudo referenciado**, **sanciones con debido proceso**, **mascotas con vacunas y pólizas**, **revisor fiscal**, **mantenimientos, contratos y pólizas**, **llamada de portería por la app** y **facturación electrónica de ingresos gravados** (sujeta al concepto tributario).
+- **Aprobación de egresos por el consejo** antes de pagarse: mayoría hasta el umbral y unanimidad por encima. El umbral es de **$5.000.000 por defecto** y se cambia con aprobación del consejo.
 - Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
 **Pendientes:**
 
-1. **Aprobación de egresos:** ¿los egresos que superen un valor deben ser aprobados por el consejo (o por unanimidad) antes de registrarse como pagados, o basta con registrarlos con soporte y que los revisen auditores y consejo?
-2. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
-3. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
-4. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
-5. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
+1. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
+2. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
+3. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
+4. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
 
 ---
 
