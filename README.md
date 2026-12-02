@@ -52,9 +52,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 5 | Repositorio documental | Admin, Residente | Media |
 | 6 | Documentos PDF y envío por correo (cuentas de cobro, recibos de pago) | Admin, Residente | **Alta** |
 | 7 | Plataforma SaaS: suscripción por conjunto según cantidad de viviendas | Super Admin | Media |
-| 8 | Parqueaderos: ocupación en tiempo real, asignación temporal a visitantes y aviso de llegada del residente | Guarda, Residente, Admin | **Alta** |
+| 8 | Parqueaderos: ocupación en tiempo real, asignación temporal a visitantes, aviso de llegada del residente y **cobro al visitante** con pago en línea (Wompi) | Guarda, Residente, Admin | **Alta** |
 
-**Fuera del alcance del MVP:** cobro por el uso de parqueaderos de visitantes, cámaras de lectura automática de placas (LPR), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, integración real con pasarelas de pago y WhatsApp (estas quedan como *stubs* con interfaz definida).
+**Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, WhatsApp (queda como *stub* con interfaz definida). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
 
 ---
 
@@ -92,7 +92,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
 | WhatsApp | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
 | Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
-| Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
+| Pagos | Carga manual de comprobante (cuotas) + **Wompi** (parqueadero de visitantes) | Cada conjunto conecta su propia cuenta Wompi, para que el dinero llegue directo al conjunto. Métodos: Nequi y llaves Bre-B, más los demás que el conjunto tenga habilitados en Wompi |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
 | Gestión de dependencias | **uv** | |
 | Calidad | **ruff** (lint y formato) + **mypy** + **pytest** | |
@@ -112,7 +112,7 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 | Trabajos en segundo plano | **SQS** (con cola de mensajes fallidos) + servicio **worker** en ECS Fargate | Misma imagen del backend con otro comando; genera PDFs y envía correos |
 | Eventos de correo | **SES → SNS → SQS** | Entregas, rebotes y quejas, para dejar evidencia del envío |
 | Tareas programadas | **EventBridge Scheduler** | Invoca los endpoints `/api/v1/cron/*` con el `CRON_SECRET` |
-| Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET`, secretos de webhooks de pago |
+| Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET` y las **llaves de Wompi de cada conjunto** (`tucasa/<ambiente>/wompi/<conjunto_id>`) |
 | Protección | **AWS WAF** en CloudFront y en el ALB | Reglas administradas contra ataques comunes y límite de peticiones en el API |
 | DNS y certificados | **Route 53** + **ACM** | Dominio de tuCasa y subdominio del API |
 | Logs y alarmas | **CloudWatch** | Logs del backend, alarmas de errores 5xx, CPU y conexiones de base de datos |
@@ -374,6 +374,11 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **OcupacionParqueadero** | `conjunto_id`, `parqueadero_id`, `tipo` (RESIDENTE, VISITANTE), `unidad_id`, `registro_acceso_id?`, `placa`, `inicio`, `fin_previsto?`, `fin?`, `registrada_por_id`. La ocupación abierta (`fin` nulo) es el estado actual de la celda |
 | **AvisoLlegada** | `conjunto_id`, `parqueadero_id`, `unidad_id`, `creado_por_id`, `hora_estimada`, `estado` (ACTIVO, CELDA_LIBERADA, CUMPLIDO, CANCELADO, VENCIDO), `atendido_por_id?`, `atendido_en?` |
 | **SorteoParqueaderos** | `conjunto_id`, `realizado_por_id`, `fecha`, `vigencia_hasta`, `semilla`, `participantes` (JSONB), `resultado` (JSONB). Sorteo auditable de celdas comunales |
+| **ConfiguracionCobroParqueadero** | `conjunto_id` (única), `cobro_activo`, `modo_inicio_cobro` (DESDE_FIN_TIEMPO_GRATIS, DESDE_INGRESO), `unidad_cobro` (HORA_O_FRACCION, FRACCION_MINUTOS, MINUTO), `minutos_fraccion?`, `metodos_permitidos` (EFECTIVO, WOMPI, CARGO_A_UNIDAD), `wompi_modo` (PRUEBAS, PRODUCCION), `wompi_llave_publica`, `wompi_secreto_ref` (referencia al secreto en Secrets Manager; las llaves privadas nunca se guardan en la base de datos) |
+| **TarifaParqueaderoVisitante** | `conjunto_id`, `tipo_vehiculo` (CARRO, MOTO, BICICLETA), `minutos_gratis`, `valor_hora`, `tope_diario?`, `vigente_desde`, `registrada_por_id`. Versionada: un cambio no afecta cobros ya calculados |
+| **CobroParqueadero** | `conjunto_id`, `numero` (consecutivo por conjunto), `ocupacion_id`, `unidad_visitada_id`, `placa`, `tipo_vehiculo`, `entrada`, `salida`, `minutos_totales`, `minutos_gratis`, `minutos_cobrados`, `tarifa_id`, `valor_calculado`, `exoneracion?`, `motivo_exoneracion?`, `valor_final`, `estado` (PENDIENTE, PAGADO, EXONERADO, CARGADO_A_UNIDAD), `cuenta_cobro_id?` |
+| **PagoParqueadero** | `cobro_id`, `metodo` (EFECTIVO, WOMPI_NEQUI, WOMPI_BRE_B, WOMPI_OTRO), `monto`, `wompi_transaccion_id?` (único), `estado` (PENDIENTE, APROBADO, RECHAZADO, ANULADO), `recibido_por_id?`, `turno_caja_id?`, `fecha` |
+| **TurnoCaja** | `conjunto_id`, `guarda_id`, `apertura`, `cierre?`, `efectivo_esperado`, `efectivo_entregado?`, `diferencia?`, `observaciones`, `recibido_por_id?`. Cuadre del efectivo que recibe cada guarda en su turno |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -427,7 +432,7 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
    - un excedente queda como **saldo a favor** de la unidad;
    - se recalcula `Unidad.estado_cartera` y se escribe en `AuditLog`.
 3. Si lo **rechaza**, `observacion_admin` es obligatoria y se notifica al residente.
-4. El webhook de pasarela (`POST /api/v1/webhooks/pagos`) valida la firma, es idempotente por `id_externo` y crea pagos ya `APROBADO`, que pasan por la misma rutina de imputación.
+4. El webhook de pasarela (`POST /api/v1/webhooks/wompi/{conjunto_id}`, el mismo del cobro de parqueadero) valida la firma, es idempotente por `id_externo` y crea pagos ya `APROBADO`, que pasan por la misma rutina de imputación.
 
 ### 6.5 Zonas comunes
 
@@ -597,6 +602,57 @@ El estado se calcula a partir de la ocupación abierta, las asignaciones, los pr
 - El guarda ve la placa, la celda y el apartamento, pero nunca el teléfono del residente ni del visitante. Las notificaciones salen del servidor.
 - Las ocupaciones de visitantes se anonimizan con el mismo plazo que los demás datos de visitantes (sección 6.6).
 
+### 6.11 Cobro de parqueadero de visitantes
+
+#### Lo que define cada conjunto
+
+| Parámetro | Ejemplo | Descripción |
+|---|---|---|
+| Cobro activo | Sí | Un conjunto puede no cobrar |
+| Minutos gratis | 120 | Tiempo libre del visitante, por tipo de vehículo |
+| Inicio del cobro | Desde el fin del tiempo gratis | `DESDE_FIN_TIEMPO_GRATIS`: se cobra solo el tiempo que excede lo gratis. `DESDE_INGRESO`: si se excede el tiempo gratis, se cobra todo desde la llegada |
+| Valor de la hora | $3.000 carro, $1.500 moto | Por tipo de vehículo |
+| Unidad de cobro | Hora o fracción | Hora o fracción, fracciones de N minutos (proporcional) o por minuto |
+| Tope diario | $25.000 | Opcional |
+| Métodos de pago | Efectivo, Wompi | Efectivo en portería, pago en línea con Wompi y, opcionalmente, cargo a la cuenta de cobro de la unidad visitada |
+
+Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
+
+#### Cálculo
+
+1. `minutos_totales` = salida − entrada de la ocupación de la celda (hora del servidor).
+2. Si `minutos_totales ≤ minutos_gratis`, el valor es $0 y el cobro queda en estado PAGADO, con valor cero, para dejar registro.
+3. Si no:
+   - `DESDE_FIN_TIEMPO_GRATIS`: minutos cobrables = `minutos_totales − minutos_gratis`.
+   - `DESDE_INGRESO`: minutos cobrables = `minutos_totales`.
+4. Se redondea según la unidad de cobro (por ejemplo, 1 h 10 min con "hora o fracción" = 2 horas), se multiplica por el valor de la hora y se aplica el tope diario si existe.
+5. Mientras el vehículo está adentro, la tablet muestra en cada celda el **tiempo transcurrido y el valor acumulado**, y avisa cuando está por terminar el tiempo gratis.
+
+#### Pago a la salida
+
+1. Al registrar la salida del visitante, portería ve el valor a pagar. **No se puede cerrar la salida con saldo pendiente** sin registrar un pago, un cargo a la unidad o una exoneración.
+2. Formas de pago:
+   - **Nequi (Wompi):** el guarda digita el celular del visitante (o usa el que registró el residente), y el visitante recibe la solicitud de pago en su app Nequi y la aprueba.
+   - **Llave Bre-B u otros métodos (Wompi):** la tablet muestra un **QR con el enlace de pago de Wompi**; el visitante lo escanea y paga desde su celular. La disponibilidad de cada método depende de lo que el conjunto tenga habilitado en su cuenta Wompi.
+   - **Efectivo:** el guarda lo registra y queda sumado a su turno de caja.
+   - **Cargo a la unidad** (si el conjunto lo permite): el valor se agrega a la siguiente cuenta de cobro de la unidad visitada y se notifica al residente.
+3. El residente anfitrión también puede pagar desde su app el parqueadero de su visitante, antes de que salga.
+4. **Confirmación de Wompi:** Wompi avisa el resultado al webhook `POST /api/v1/webhooks/wompi/{conjunto_id}`. El backend verifica la firma del evento con el secreto de ese conjunto, consulta la transacción a Wompi para confirmarla, registra el pago (sin duplicarlo si el aviso llega dos veces) y la tablet se actualiza en tiempo real: **"Pagado"**. Si el webhook se retrasa, la tablet puede consultar el estado directamente.
+5. **Exoneración:** solo el ADMIN, o el guarda si el conjunto lo autoriza, puede exonerar un cobro, con motivo obligatorio y registro en `AuditLog`.
+6. El visitante recibe un comprobante digital: un enlace con QR en la tablet, o por WhatsApp a su celular cuando esa integración esté activa.
+
+#### Registro de lo recaudado
+
+- **Turnos de caja:** cada guarda abre y cierra su turno. Al cierre, el sistema muestra el efectivo esperado; el guarda declara lo que entrega y quien recibe confirma. Las diferencias quedan registradas.
+- **Reporte de recaudo para la administración:** por día, mes, método de pago, tipo de vehículo y guarda, con exoneraciones y cargos a unidades. Se puede exportar a CSV o Excel.
+- Los pagos por Wompi llegan directamente a la cuenta del conjunto; el reporte permite cuadrarlos contra los desembolsos de Wompi.
+
+#### Configuración de Wompi por conjunto
+
+- Cada conjunto abre su propia cuenta de comercio en Wompi, a nombre del conjunto y con su NIT, y el ADMIN registra sus llaves en la configuración de parqueaderos.
+- La llave pública se guarda en la base de datos; la llave privada y los secretos de eventos e integridad van a **Secrets Manager**. La pantalla solo permite escribirlos, nunca leerlos.
+- Modo **pruebas** (sandbox de Wompi) para validar antes de activar el modo **producción**.
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -648,7 +704,8 @@ backend/
 │   │       ├── zonas_comunes.py
 │   │       ├── pqrs.py
 │   │       ├── dashboard.py          # KPIs
-│   │       ├── webhooks.py           # Wompi / ePayco (stub)
+│   │       ├── webhooks.py           # Wompi por conjunto (firma de eventos, idempotencia)
+│   │       ├── cobros_parqueadero.py # Tarifas, cobros, pagos, exoneraciones, turnos de caja, reportes
 │   │       ├── suscripciones.py      # SUPER_ADMIN: tarifas, suscripciones, facturas y pagos
 │   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr, facturar-suscripciones
 │   ├── services/
@@ -660,6 +717,8 @@ backend/
 │   │   ├── storage_service.py        # Subida y URLs firmadas
 │   │   ├── notification_service.py   # Email / Web Push / WhatsApp
 │   │   ├── parqueaderos_service.py   # Estado de celdas, asignación a visitantes, préstamos, avisos, sorteo
+│   │   ├── cobro_parqueadero_service.py # Cálculo de tarifas, cierre de salida, caja, recaudo
+│   │   ├── wompi_client.py           # Transacciones Nequi, enlaces de pago, consulta y verificación de eventos
 │   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
 │   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
 │   │   ├── documentos_service.py     # Generar, guardar (S3 + hash) y enviar documentos
@@ -708,19 +767,19 @@ frontend/
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
 │   │       │   ├── comunicados/
 │   │       │   ├── documentos/
-│   │       │   ├── parqueaderos/            # Celdas, modalidad, asignaciones, sorteo, reglas y reportes de ocupación
+│   │       │   ├── parqueaderos/            # Celdas, modalidad, asignaciones, sorteo, reglas, tarifas, Wompi, recaudo y reportes
 │   │       │   ├── zonas-comunes/
 │   │       │   └── pqrs/
 │   │       ├── porteria/
 │   │       │   ├── inicio/                  # Escanear QR / registrar visita / paquetes
-│   │       │   ├── parqueaderos/            # Mapa en tiempo real, asignar visitante, alertas de llegada
+│   │       │   ├── parqueaderos/            # Mapa en tiempo real, asignar visitante, alertas, cobro a la salida, turno de caja
 │   │       │   ├── correspondencia/
 │   │       │   └── minuta/
 │   │       └── residente/
 │   │           ├── inicio/                  # Estado de cuenta, paquetes, avisos
 │   │           ├── accesos/                 # QR de invitados + historial
 │   │           ├── pagos/
-│   │           ├── parqueadero/             # Mi celda: prestar, "voy llegando", salí/llegué
+│   │           ├── parqueadero/             # Mi celda: prestar, "voy llegando", salí/llegué, pagar parqueadero del visitante
 │   │           ├── reservas/
 │   │           ├── documentos/
 │   │           └── pqrs/
@@ -808,6 +867,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Residente: "Mi parqueadero" con estado, préstamo de la celda por horas, botón "Voy llegando", "Salí/Llegué" y dónde quedó su visitante.
 - [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
 - [ ] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
+- [ ] Cobro de parqueadero: configuración por conjunto (minutos gratis, inicio del cobro, valor por hora por tipo de vehículo, unidad de cobro, tope diario, métodos), cálculo y valor acumulado en vivo en el mapa.
+- [ ] Integración con Wompi: llaves por conjunto en Secrets Manager, cobro Nequi, enlace de pago con QR (Bre-B y otros métodos), webhook con verificación de firma e idempotencia, modo pruebas y producción.
+- [ ] Salida con cobro: efectivo, Wompi, cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
+- [ ] Turnos de caja de los guardas y reporte de recaudo exportable.
 
 ### Fase 5 — Cartera y recaudo
 
@@ -819,7 +882,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Seguimiento de entregas y rebotes, y reenvío de documentos desde la administración.
 - [ ] Residente: listado y detalle de cuentas de cobro con descarga del PDF, y subida de comprobante.
 - [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
-- [ ] Stub del webhook de pagos con validación de firma e idempotencia.
+- [ ] Imputación de pagos que llegan por el webhook de Wompi (la integración se construye en la Fase 4) e inclusión de cargos de parqueadero en la cuenta de cobro.
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
 - [ ] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado.
 
@@ -853,6 +916,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Una celda con aviso "Voy llegando" vigente no se puede asignar a un visitante, y si estaba prestada, portería recibe la alerta y el residente la confirmación al liberarse.
 - [ ] Un visitante nunca recibe una celda privada que su residente no haya ofrecido (modalidad PRIVADO).
 - [ ] El sorteo de parqueaderos comunales se puede reproducir con su semilla y da el mismo resultado.
+- [ ] El cobro de parqueadero respeta los minutos gratis, el modo de inicio del cobro, la unidad de cobro y el tope diario configurados por el conjunto (pruebas unitarias con casos límite).
+- [ ] Un pago Nequi aprobado en Wompi marca el cobro como pagado en la tablet en segundos, y un evento de Wompi repetido no duplica el pago.
+- [ ] No se puede cerrar la salida de un visitante con saldo pendiente sin pago, cargo a la unidad o exoneración con motivo.
+- [ ] El cierre de turno de caja muestra el efectivo esperado y registra cualquier diferencia.
 - [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
@@ -896,6 +963,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 19 | La cuenta de cobro solo se ve en pantalla | PDF como evidencia, inmutable y con hash, enviado por correo con seguimiento de entrega |
 | 20 | La especificación no contempla parqueaderos más allá del tipo de unidad PARQUEADERO | Módulo de parqueaderos con modalidades privado, comunal y mixto, ocupación en tiempo real, asignación temporal a visitantes, préstamo de celdas, aviso "voy llegando" y sorteo |
 | 21 | Las notificaciones push quedaban como stub | Web Push real en el MVP, porque los avisos de parqueadero y de visitantes deben llegar al instante |
+| 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para el cobro de parqueadero de visitantes (Nequi, llaves Bre-B) |
 
 ---
 
@@ -912,6 +980,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - La **tasa de mora es parametrizable por conjunto**, con historial de vigencias.
 - La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas. El costo es parametrizable: tarifa base general con tramos, condiciones negociadas por conjunto y descuento por pago anual.
 - **Parqueaderos** con modalidades privado, comunal y mixto, mapa de ocupación en tiempo real, asignación temporal a visitantes y aviso "voy llegando" para liberar la celda del residente.
+- **Cobro de parqueadero a visitantes** parametrizable por conjunto (minutos gratis, inicio del cobro, valor por hora), con registro del recaudo, turnos de caja y pago en línea con **Wompi** (Nequi y llaves Bre-B).
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
@@ -929,5 +998,5 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
-- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
+- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `WOMPI_SECRETS_PREFIX`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoRegion`, `cognitoUserPoolId`, `cognitoClientId` (son identificadores públicos, no secretos).
