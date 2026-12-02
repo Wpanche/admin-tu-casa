@@ -62,7 +62,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Capa | Tecnología | Notas |
 |---|---|---|
 | Framework | **Angular** (última versión estable) + **TypeScript** en modo `strict` | Componentes *standalone*, **signals**, detección de cambios *zoneless*, control de flujo nativo (`@if`, `@for`) |
-| UI | **Tailwind CSS** + **Angular Material / CDK** | Ver [decisiones pendientes](#11-decisiones-pendientes) |
+| UI | **Angular Material / CDK** + **Tailwind CSS** | Material para componentes (tablas, formularios, diálogos, selector de fechas) con un tema propio de tuCasa; Tailwind para layout y espaciado |
 | Formularios | Reactive Forms tipados | Validación espejo de los esquemas del backend |
 | Cliente HTTP | Cliente TypeScript **generado desde el OpenAPI** de FastAPI | Tipos de extremo a extremo sin duplicarlos a mano |
 | Autenticación | **`aws-amplify/auth`** (solo la librería, sin componentes visuales) contra Cognito | Pantallas propias de tuCasa; login con SRP, retos de MFA y renovación de tokens |
@@ -81,20 +81,46 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Identidad | **Amazon Cognito User Pool** | Registro, contraseñas, recuperación, MFA y protección contra ataques quedan a cargo de Cognito |
 | Autorización | Validación de **JWT de Cognito** (`PyJWT` + JWKS en caché) | El backend no guarda contraseñas ni emite tokens |
 | SDK de AWS | **boto3** | Crear e invitar usuarios en Cognito, S3, SES |
-| Base de datos | **PostgreSQL** (Supabase o Neon) | Zona horaria de negocio: `America/Bogota` |
-| Archivos | **S3 / Supabase Storage** (`boto3`) | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
-| Email | **Amazon SES** (recomendado, ya lo necesita Cognito) o Resend | Detrás de `NotificationService` |
+| Base de datos | **PostgreSQL** en **Amazon RDS** | Zona horaria de negocio: `America/Bogota` |
+| Archivos | **Amazon S3** (`boto3`) | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
+| Email | **Amazon SES** | Detrás de `NotificationService`; el mismo que usa Cognito |
 | WhatsApp / Push | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
 | Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
-| Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por un programador externo | Evita duplicar ejecuciones con varios *workers* |
+| Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
 | Gestión de dependencias | **uv** | |
 | Calidad | **ruff** (lint y formato) + **mypy** + **pytest** | |
 
-### Infraestructura
+### Infraestructura en AWS
 
-- `docker-compose.yml` con PostgreSQL y MinIO (S3 local) para desarrollo.
-- Cognito no tiene emulador oficial: se usa **un User Pool por ambiente** (`dev`, `staging`, `prod`). En las pruebas automáticas, el backend valida tokens firmados con una llave local de prueba en lugar de llamar a Cognito.
-- Los recursos de AWS (User Pool, app client, grupos, Lambda *Custom Message*, SES, bucket S3) se declaran como código con **Terraform** (o AWS CDK) en `infra/`, para que cada ambiente sea reproducible.
+Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): menor costo, todos los servicios disponibles y buena latencia desde Colombia. Estados Unidos figura entre los países con nivel adecuado de protección de datos según la SIC, lo que habilita la transferencia internacional bajo la Ley 1581 (debe declararse en la política de tratamiento de datos).
+
+| Componente | Servicio de AWS | Notas |
+|---|---|---|
+| Frontend (Angular) | **S3 + CloudFront** | Sitio estático con HTTPS. La política **CSP** y demás encabezados de seguridad se aplican con una *response headers policy* de CloudFront |
+| Backend (FastAPI) | **ECS Fargate** detrás de un **Application Load Balancer** | Contenedores sin administrar servidores; imágenes en **ECR** |
+| Base de datos | **RDS PostgreSQL** | En subred privada, cifrada, con backups automáticos. Multi-AZ en producción |
+| Archivos | **S3** (bucket privado) | Comprobantes, fotos, PDFs; acceso solo con URLs firmadas |
+| Identidad | **Cognito User Pool** + Lambda *Custom Message* | Ver [sección 4.1](#41-autenticación-con-amazon-cognito) |
+| Email | **SES** con dominio propio (SPF, DKIM, DMARC) | Lo usan Cognito y el `NotificationService` |
+| Tareas programadas | **EventBridge Scheduler** | Invoca los endpoints `/api/v1/cron/*` con el `CRON_SECRET` |
+| Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET`, secretos de webhooks de pago |
+| Protección | **AWS WAF** en CloudFront y en el ALB | Reglas administradas contra ataques comunes y límite de peticiones en el API |
+| DNS y certificados | **Route 53** + **ACM** | Dominio de tuCasa y subdominio del API |
+| Logs y alarmas | **CloudWatch** | Logs del backend, alarmas de errores 5xx, CPU y conexiones de base de datos |
+
+**Red:** una VPC con subredes públicas (solo el ALB) y privadas (ECS y RDS). La base de datos no es accesible desde internet.
+
+**Permisos:** el backend usa un **rol IAM** con los permisos mínimos (operaciones administrativas de Cognito sobre su User Pool, lectura y escritura en su bucket, envío por SES, lectura de sus secretos). No hay llaves de AWS en el código ni en variables de entorno.
+
+**Ambientes:** `dev` y `prod` para el MVP (se agrega `staging` cuando haya clientes en producción). Cada ambiente tiene su propio User Pool, base de datos y bucket.
+
+**Infraestructura como código:** todo se declara con **Terraform** en `infra/`, con módulos por componente y un directorio por ambiente.
+
+**Despliegue continuo (GitHub Actions):** la conexión a AWS se hace con OIDC, sin llaves guardadas en GitHub.
+- **Backend:** pruebas → imagen Docker → ECR → migraciones de Alembic (tarea única en ECS) → actualización del servicio ECS.
+- **Frontend:** pruebas → `ng build` → subida a S3 → invalidación de CloudFront.
+
+**Desarrollo local:** `docker-compose.yml` con PostgreSQL y MinIO (equivalente local de S3). Cognito no tiene emulador oficial, así que en local se usa el User Pool de `dev`. En las pruebas automáticas el backend valida tokens firmados con una llave local en lugar de llamar a Cognito.
 
 ---
 
@@ -368,7 +394,8 @@ Monorepo con dos aplicaciones independientes:
 admin-tu-casa/
 ├── frontend/                 # Angular
 ├── backend/                  # FastAPI
-├── infra/                    # Terraform/CDK: Cognito, Lambda de plantillas de email, SES, S3
+├── infra/                    # Terraform: red, ECS, RDS, S3, CloudFront, Cognito, SES, WAF, EventBridge
+├── .github/workflows/        # CI/CD hacia AWS
 ├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
 └── README.md
 ```
@@ -503,6 +530,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
 - [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
+- [ ] `infra/` (Terraform) para `dev`: VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM.
 - [ ] `infra/`: User Pool de Cognito para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
 - [ ] Backend: proyecto FastAPI con uv, configuración, SQLAlchemy async, Alembic, ruff, mypy y pytest.
 - [ ] Modelos completos (sección 5) con índices y restricciones únicas, y migración inicial.
@@ -510,13 +538,14 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] `identity_service.py` (invitar, reenviar, restablecer contraseña y MFA, deshabilitar y desloguear usuarios en Cognito).
 - [ ] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
 - [ ] `scripts/seed.py`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión). Crea los usuarios demo también en el User Pool de `dev`.
-- [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Tailwind, Angular Material, ESLint y Vitest.
+- [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Angular Material (tema de tuCasa), Tailwind, ESLint y Vitest.
 - [ ] Integración con Cognito (`aws-amplify/auth`) y `AuthService` que encadena los retos.
 - [ ] Pantallas propias de identidad: login, nueva contraseña (primer ingreso), configurar y verificar MFA, recuperar contraseña (solicitar y confirmar), invitación vencida y cierre de sesión.
 - [ ] Mi cuenta: perfil (con cambio de email verificado), seguridad (cambio de contraseña, activar/desactivar MFA, cerrar sesión en todos los dispositivos).
 - [ ] Generación del cliente desde OpenAPI, interceptores (Bearer token, `X-Conjunto-Id`, errores) y guards.
 - [ ] Pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
 - [ ] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
+- [ ] CI/CD con GitHub Actions: pruebas en cada PR y despliegue automático a `dev` (backend a ECS, frontend a S3 + CloudFront).
 
 ### Fase 2 — Censo y administración de unidades
 
@@ -545,7 +574,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 - [ ] Configuración de conceptos de cobro, tasa de mora (con validación del tope) y día límite.
 - [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
-- [ ] Endpoints de cron para generación de cartera y recálculo diario de mora.
+- [ ] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
 - [ ] Residente: listado y detalle de cuentas de cobro (vista imprimible o PDF) y subida de comprobante.
 - [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
 - [ ] Stub del webhook de pagos con validación de firma e idempotencia.
@@ -607,16 +636,16 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 
 ## 11. Decisiones pendientes
 
-1. **Librería de componentes:** ¿Angular Material + Tailwind (recomendado por estabilidad y accesibilidad), PrimeNG (más componentes listos, como calendario y tablas avanzadas) o spartan/ui (estilo shadcn)?
-2. **Proveedor de base de datos y hosting:** con Cognito ya estamos en AWS. Lo natural sería **RDS PostgreSQL**, **S3** para archivos, **SES** para email, **ECS Fargate o App Runner** para el backend y **S3 + CloudFront** (o Amplify Hosting) para el frontend. ¿Todo en AWS o se mantiene Supabase/Neon para la base de datos?
-3. **Plan de Cognito:** ¿*Essentials* (suficiente para el MVP con pantallas propias) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
-4. **Email transaccional:** ¿se unifica todo en SES (recomendado, Cognito ya lo usa) o se mantiene Resend para las notificaciones de la app?
-5. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
-6. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
-7. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
-8. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
-9. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
-10. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
+**Decisiones ya tomadas:** frontend Angular + backend FastAPI · identidad con Amazon Cognito y pantallas propias de tuCasa · tokens en `localStorage` con CSP estricta · Angular Material + Tailwind · toda la infraestructura en AWS (RDS, S3, SES, ECS Fargate, CloudFront, EventBridge Scheduler).
+
+**Pendientes:**
+
+1. **Plan de Cognito:** ¿*Essentials* (suficiente para el MVP con pantallas propias) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
+2. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
+3. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
+4. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
+5. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
+6. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
 
 ---
 
@@ -629,5 +658,5 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
-- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. Las credenciales de AWS se obtienen del rol IAM del servicio, nunca de variables en el repositorio.
+- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoRegion`, `cognitoUserPoolId`, `cognitoClientId` (son identificadores públicos, no secretos).
