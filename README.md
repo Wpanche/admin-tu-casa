@@ -7,7 +7,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 - **Ley 675 de 2001** — Régimen de Propiedad Horizontal (coeficientes, expensas, asamblea).
 - **Ley 1581 de 2012** — Protección de Datos Personales (Habeas Data).
 
-**Arquitectura:** frontend **Angular** (SPA/PWA) + backend **FastAPI** (API REST) + **PostgreSQL**.
+**Arquitectura:** frontend **Angular** (SPA/PWA) + backend **FastAPI** (API REST) + **PostgreSQL** + **Amazon Cognito** (identidad y JWT).
 
 ---
 
@@ -16,7 +16,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 1. [Visión y principios](#1-visión-y-principios)
 2. [Alcance del MVP](#2-alcance-del-mvp)
 3. [Stack tecnológico](#3-stack-tecnológico)
-4. [Roles y control de acceso](#4-roles-y-control-de-acceso-rbac)
+4. [Autenticación, roles y control de acceso](#4-autenticación-roles-y-control-de-acceso)
 5. [Modelo de datos](#5-modelo-de-datos)
 6. [Reglas de negocio](#6-reglas-de-negocio)
 7. [Arquitectura y estructura del proyecto](#7-arquitectura-y-estructura-del-proyecto)
@@ -65,6 +65,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | UI | **Tailwind CSS** + **Angular Material / CDK** | Ver [decisiones pendientes](#11-decisiones-pendientes) |
 | Formularios | Reactive Forms tipados | Validación espejo de los esquemas del backend |
 | Cliente HTTP | Cliente TypeScript **generado desde el OpenAPI** de FastAPI | Tipos de extremo a extremo sin duplicarlos a mano |
+| Autenticación | **`angular-auth-oidc-client`** contra Cognito (Authorization Code + PKCE) | Maneja el inicio de sesión, la renovación de tokens y el cierre de sesión |
 | PWA | `@angular/pwa` (service worker) | Instalable en las tablets de portería y en los celulares |
 | QR | `angularx-qrcode` (generar) + `@zxing/ngx-scanner` (escanear con la cámara) | |
 | Pruebas | **Vitest** (unitarias) + **Playwright** (E2E) | |
@@ -77,34 +78,87 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | ORM | **SQLAlchemy 2.x** (async) | |
 | Migraciones | **Alembic** | |
 | Validación | **Pydantic v2** | Esquemas de entrada y salida por módulo |
-| Autenticación | **OAuth2 password flow + JWT** (access token corto + refresh token) | Hash de contraseñas con Argon2 (`pwdlib`) |
+| Identidad | **Amazon Cognito User Pool** | Registro, contraseñas, recuperación, MFA y protección contra ataques quedan a cargo de Cognito |
+| Autorización | Validación de **JWT de Cognito** (`PyJWT` + JWKS en caché) | El backend no guarda contraseñas ni emite tokens |
+| SDK de AWS | **boto3** | Crear e invitar usuarios en Cognito, S3, SES |
 | Base de datos | **PostgreSQL** (Supabase o Neon) | Zona horaria de negocio: `America/Bogota` |
 | Archivos | **S3 / Supabase Storage** (`boto3`) | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
-| Email | **Resend** (SDK de Python) | Detrás de `NotificationService` |
+| Email | **Amazon SES** (recomendado, ya lo necesita Cognito) o Resend | Detrás de `NotificationService` |
 | WhatsApp / Push | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
 | Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por un programador externo | Evita duplicar ejecuciones con varios *workers* |
 | Gestión de dependencias | **uv** | |
 | Calidad | **ruff** (lint y formato) + **mypy** + **pytest** | |
 
-### Infraestructura local
+### Infraestructura
 
 - `docker-compose.yml` con PostgreSQL y MinIO (S3 local) para desarrollo.
+- Cognito no tiene emulador oficial: se usa **un User Pool por ambiente** (`dev`, `staging`, `prod`). En las pruebas automáticas, el backend valida tokens firmados con una llave local de prueba en lugar de llamar a Cognito.
+- Los recursos de AWS (User Pool, app client, dominio, grupos, SES, bucket S3) se declaran como código con **Terraform** (o AWS CDK) en `infra/`, para que cada ambiente sea reproducible.
 
 ---
 
-## 4. Roles y control de acceso (RBAC)
+## 4. Autenticación, roles y control de acceso
+
+### 4.1 Autenticación con Amazon Cognito
+
+**Cognito resuelve quién es el usuario. tuCasa resuelve qué puede hacer.**
+
+| Responsabilidad | Dónde vive |
+|---|---|
+| Contraseñas, política de complejidad, hash | Cognito |
+| Recuperación de contraseña ("olvidé mi contraseña") y cambio de contraseña | Cognito (pantallas de **Managed Login**) |
+| Contraseña temporal y cambio obligatorio en el primer ingreso | Cognito |
+| Verificación de email | Cognito |
+| MFA (TOTP): obligatorio para `SUPER_ADMIN` y `ADMIN`, opcional para el resto | Cognito |
+| Bloqueo por intentos fallidos, detección de credenciales filtradas, autenticación adaptativa | Cognito (*threat protection*, ver [decisiones pendientes](#11-decisiones-pendientes)) |
+| Emisión y renovación de JWT (ID, access, refresh) con rotación del refresh token | Cognito |
+| Rol de plataforma `SUPER_ADMIN` | Cognito (grupo `super-admin`) |
+| Membresías por conjunto (ADMIN, GUARD, RESIDENT) y unidades | Base de datos de tuCasa |
+| Consentimiento de Habeas Data | Base de datos de tuCasa |
+
+**Por qué los roles por conjunto no van en Cognito:** un mismo usuario puede ser ADMIN de un conjunto y RESIDENT de otro, con una o varias unidades. Eso no cabe en grupos planos de Cognito. Además, si se guardara en el token, al quitarle un rol a alguien seguiría vigente hasta que el token expire.
+
+**Configuración del User Pool:**
+
+- El email es el nombre de usuario. **Auto-registro deshabilitado:** solo entran usuarios invitados por un ADMIN o por el SUPER_ADMIN.
+- **Managed Login** (las pantallas de inicio de sesión alojadas por Cognito) con la marca de tuCasa y en español. No se construyen pantallas de login, recuperación ni cambio de contraseña.
+- App client **público** (sin *client secret*) con Authorization Code + PKCE. Scopes: `openid`, `email`, `profile`.
+- Duración de tokens: access e ID de 60 minutos y refresh de 30 días con rotación. Las tablets de portería usan una sesión por guarda.
+- Envío de correos de Cognito por **SES** con un dominio propio. El correo integrado de Cognito tiene un límite diario muy bajo y no sirve en producción.
+
+**Flujo de inicio de sesión:**
+
+```
+Angular ──(redirect + PKCE)──▶ Cognito Managed Login ──(code)──▶ Angular /auth/callback
+Angular ──(code + verifier)──▶ Cognito /oauth2/token ──▶ access, ID y refresh token
+Angular ──(Authorization: Bearer <access token>, X-Conjunto-Id)──▶ FastAPI
+FastAPI: valida firma (JWKS), iss, client_id, token_use = access y exp
+       → busca User por cognito_sub → valida Membership en el conjunto → ejecuta
+```
+
+**Flujo de invitación (reemplaza el registro con token propio):**
+
+1. El ADMIN registra al residente o guarda (nombre, email, unidad, rol) en tuCasa.
+2. El backend llama a `AdminCreateUser` en Cognito. Cognito envía el email de bienvenida con una contraseña temporal y el enlace de ingreso.
+3. El backend guarda `User.cognito_sub` y crea la `Membership`.
+4. En el primer ingreso, Cognito obliga a cambiar la contraseña. Luego tuCasa pide aceptar Habeas Data.
+5. Si el email ya existe en Cognito (por ejemplo, porque la persona vive en otro conjunto), solo se crea la nueva `Membership` y se le notifica.
+
+Desactivar a un residente quita su `Membership` en tuCasa. Si ya no tiene ninguna membresía activa, el backend también deshabilita el usuario en Cognito (`AdminDisableUser`) y revoca sus sesiones (`AdminUserGlobalSignOut`).
+
+### 4.2 Roles
 
 Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelve por **membresía** (`Membership`) y nunca solo por usuario.
 
 | Rol | Código | Permisos principales | Restricciones |
 |---|---|---|---|
-| Super Admin | `SUPER_ADMIN` | Crear conjuntos, gestionar suscripciones SaaS, ver métricas globales | Rol de plataforma, no de conjunto |
+| Super Admin | `SUPER_ADMIN` | Crear conjuntos, gestionar suscripciones SaaS, ver métricas globales | Rol de plataforma: grupo `super-admin` de Cognito (claim `cognito:groups`), con MFA obligatorio |
 | Administrador PH | `ADMIN` | CRUD de unidades, residentes, cartera, comunicados, zonas comunes, PQRS, documentos y reportes | Solo sobre sus conjuntos |
 | Guarda / Portería | `GUARD` | Visitantes, validación de QR, correspondencia y domicilios, minuta | **Sin información financiera**, sin teléfonos completos |
 | Residente / Propietario | `RESIDENT` | Estado de cuenta, comprobantes, QR de invitados, reservas, PQRS | Solo datos de **su** unidad |
 
-### Matriz de permisos por recurso
+### 4.3 Matriz de permisos por recurso
 
 | Recurso | ADMIN | GUARD | RESIDENT |
 |---|---|---|---|
@@ -120,13 +174,14 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Zonas comunes y reservas | Configurar y aprobar | Lectura del día | Reservar y cancelar las propias |
 | Documentos PH | CRUD | — | Lectura (si `visible_para_residentes`) |
 
-### Estrategia de aislamiento
+### 4.4 Estrategia de aislamiento
 
 1. **El backend es la única autoridad.** Los *guards* de rutas en Angular solo mejoran la experiencia; la seguridad real vive en FastAPI.
-2. **Contexto de tenant por petición:** el frontend envía el conjunto activo en el encabezado `X-Conjunto-Id`. La dependencia `get_tenant_context()` valida que el usuario tenga una membresía activa en ese conjunto y devuelve `TenantContext(user, conjunto_id, rol, unidad_ids)`.
-3. **Autorización declarativa:** cada endpoint declara `Depends(require_roles("ADMIN", ...))`.
-4. **Filtro automático:** los repositorios aplican `conjunto_id` en todas las consultas de modelos *tenant-scoped* (con `with_loader_criteria` de SQLAlchemy), y los de residente filtran además por sus `unidad_ids`.
-5. **Defensa en profundidad (opcional en el MVP):** políticas RLS de PostgreSQL con `SET LOCAL app.conjunto_id` por transacción.
+2. **Identidad:** la dependencia `get_current_user()` valida el access token de Cognito y resuelve el `User` por `cognito_sub`.
+3. **Contexto de tenant por petición:** el frontend envía el conjunto activo en el encabezado `X-Conjunto-Id`. La dependencia `get_tenant_context()` valida que el usuario tenga una membresía activa en ese conjunto y devuelve `TenantContext(user, conjunto_id, rol, unidad_ids)`. Las membresías se leen de la base de datos en cada petición, así que un rol retirado deja de valer de inmediato.
+4. **Autorización declarativa:** cada endpoint declara `Depends(require_roles("ADMIN", ...))`. Los endpoints de plataforma exigen el grupo `super-admin` en el token.
+5. **Filtro automático:** los repositorios aplican `conjunto_id` en todas las consultas de modelos *tenant-scoped* (con `with_loader_criteria` de SQLAlchemy), y los de residente filtran además por sus `unidad_ids`.
+6. **Defensa en profundidad (opcional en el MVP):** políticas RLS de PostgreSQL con `SET LOCAL app.conjunto_id` por transacción.
 
 ---
 
@@ -140,9 +195,8 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 |---|---|
 | **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `tasa_interes_mora_mensual`, `dia_limite_pago`, `logo_url`, `activo` |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
-| **User** | `email` (único), `telefono`, `nombre_completo`, `documento_identidad`, `password_hash`, `acepto_habeas_data`, `fecha_habeas_data`, `es_super_admin` |
-| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo` |
-| **Invitacion** | `conjunto_id`, `email`, `rol`, `unidad_id?`, `token` (único), `expira_en`, `usada_en?`. Alimenta el registro por invitación |
+| **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo`, `invitado_por_id`, `invitado_en` |
 | **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
 | **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
 
@@ -186,7 +240,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | Entidad | Campos clave |
 |---|---|
 | **DocumentoPH** | `titulo`, `categoria` (REGLAMENTO_PH, MANUAL_CONVIVENCIA, ACTA_ASAMBLEA, ESTADOS_FINANCIEROS), `archivo_url`, `visible_para_residentes` |
-| **AuditLog** | `conjunto_id`, `user_id`, `accion`, `entidad`, `entidad_id`, `datos` (JSONB). Registra la aprobación y el rechazo de pagos, los cambios de coeficientes y la generación de cartera |
+| **AuditLog** | `conjunto_id`, `user_id`, `accion`, `entidad`, `entidad_id`, `datos` (JSONB). Registra la aprobación y el rechazo de pagos, los cambios de coeficientes, la generación de cartera y el alta o baja de usuarios y membresías |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -250,9 +304,10 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
 
-- En el primer inicio de sesión, el backend responde `403 HABEAS_DATA_REQUERIDO` en todos los endpoints (salvo los de aceptación y perfil) hasta que el usuario acepte explícitamente la política de tratamiento de datos. El frontend redirige a la pantalla de consentimiento. Se guardan `acepto_habeas_data` y `fecha_habeas_data` (y la versión de la política).
+- En el primer inicio de sesión (después del cambio de contraseña obligatorio de Cognito), el backend responde `403 HABEAS_DATA_REQUERIDO` en todos los endpoints (salvo los de aceptación y perfil) hasta que el usuario acepte explícitamente la política de tratamiento de datos. El frontend redirige a la pantalla de consentimiento. Se guardan `acepto_habeas_data` y `fecha_habeas_data` (y la versión de la política).
 - El **GUARD** nunca recibe del API teléfonos completos (se enmascaran, ej. `300 *** **45`) ni saldos: los esquemas Pydantic de salida para portería excluyen esos campos. Solo ve los nombres autorizados y un botón **"Notificar vía App/WhatsApp"**, que se ejecuta en el servidor.
 - Los archivos (comprobantes, evidencias) se sirven solo con URLs firmadas de corta duración.
+- Cognito almacena el mínimo de datos personales (email y nombre). Teléfono, documento de identidad y demás datos de la copropiedad viven en la base de datos de tuCasa. La política de tratamiento de datos debe mencionar a AWS como encargado del tratamiento.
 
 ---
 
@@ -264,6 +319,7 @@ Monorepo con dos aplicaciones independientes:
 admin-tu-casa/
 ├── frontend/                 # Angular
 ├── backend/                  # FastAPI
+├── infra/                    # Terraform/CDK: Cognito, SES, S3
 ├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
 └── README.md
 ```
@@ -279,7 +335,7 @@ backend/
 │   ├── main.py                       # App FastAPI, CORS, routers, manejo de errores
 │   ├── core/
 │   │   ├── config.py                 # Settings (pydantic-settings) desde variables de entorno
-│   │   ├── security.py               # JWT, hash de contraseñas
+│   │   ├── security.py               # Validación de JWT de Cognito (JWKS en caché, claims)
 │   │   └── money.py                  # Decimal, redondeo y mayor residuo
 │   ├── db/
 │   │   ├── session.py                # Engine y AsyncSession
@@ -289,7 +345,8 @@ backend/
 │   ├── api/
 │   │   ├── deps.py                   # get_db, get_current_user, get_tenant_context, require_roles
 │   │   └── v1/
-│   │       ├── auth.py               # login, refresh, invitaciones, habeas data
+│   │       ├── me.py                 # perfil, membresías del usuario, aceptación de habeas data
+│   │       ├── usuarios.py           # invitar, desactivar y reactivar usuarios (vía Cognito)
 │   │       ├── conjuntos.py          # SUPER_ADMIN
 │   │       ├── unidades.py           # unidades, residentes, vehículos, mascotas, CSV
 │   │       ├── porteria.py           # QR, accesos, correspondencia, minuta
@@ -302,6 +359,7 @@ backend/
 │   │       ├── webhooks.py           # Wompi / ePayco (stub)
 │   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr
 │   ├── services/
+│   │   ├── identity_service.py       # Cognito: AdminCreateUser, AdminDisableUser, GlobalSignOut
 │   │   ├── cartera_service.py        # Coeficientes, facturación, mora, imputación
 │   │   ├── porteria_service.py       # Tokens QR, accesos, correspondencia
 │   │   ├── reservas_service.py       # Disponibilidad y bloqueo por mora
@@ -333,14 +391,14 @@ frontend/
 │   │   ├── app.routes.ts                    # Rutas con lazy loading por rol
 │   │   ├── core/
 │   │   │   ├── api/                         # Cliente generado desde OpenAPI (no editar a mano)
-│   │   │   ├── auth/                        # AuthService (signals), tokens, refresh
+│   │   │   ├── auth/                        # Configuración OIDC de Cognito, AuthService (signals)
 │   │   │   ├── tenant/                      # Conjunto activo (signal) + selector
 │   │   │   ├── interceptors/                # Bearer token, X-Conjunto-Id, manejo de errores
 │   │   │   └── guards/                      # authGuard, roleGuard, habeasDataGuard
 │   │   ├── shared/                          # Componentes UI, pipes (moneda COP, fechas), directivas
 │   │   ├── layout/                          # Shell con sidebar según rol
 │   │   └── features/
-│   │       ├── auth/                        # login, registro por invitación, habeas data
+│   │       ├── auth/                        # callback de Cognito, habeas data, sin conjuntos asignados
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
@@ -368,9 +426,11 @@ frontend/
 
 | Ruta | Rol | Contenido |
 |---|---|---|
-| `/login` | Público | Inicio de sesión |
-| `/registro/:token` | Público | Registro por invitación |
+| `/auth/callback` | Público | Recibe el código de Cognito y completa el inicio de sesión |
 | `/habeas-data` | Autenticado | Consentimiento obligatorio |
+| `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
+
+No hay rutas de login, registro, recuperación ni cambio de contraseña en Angular: todas son pantallas de Cognito Managed Login. El botón "Cambiar contraseña" del perfil redirige a Cognito.
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
 | `/admin/**` | ADMIN | Dashboard, unidades, cartera, comunicados, documentos, zonas comunes, PQRS |
 | `/porteria/**` | GUARD | Inicio rápido, correspondencia, minuta |
@@ -391,14 +451,17 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
 - [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
+- [ ] `infra/`: User Pool de Cognito para `dev` (Managed Login en español, auto-registro deshabilitado, MFA, grupo `super-admin`, app client con PKCE) y SES.
 - [ ] Backend: proyecto FastAPI con uv, configuración, SQLAlchemy async, Alembic, ruff, mypy y pytest.
 - [ ] Modelos completos (sección 5) con índices y restricciones únicas, y migración inicial.
-- [ ] Autenticación JWT (login, refresh), `get_tenant_context` y `require_roles`.
+- [ ] Validación de JWT de Cognito, `get_current_user`, `get_tenant_context` y `require_roles`, con pruebas que usan tokens firmados localmente.
+- [ ] `identity_service.py` (crear, deshabilitar y desloguear usuarios en Cognito).
 - [ ] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
-- [ ] `scripts/seed.py`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión).
+- [ ] `scripts/seed.py`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión). Crea los usuarios demo también en el User Pool de `dev`.
 - [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Tailwind, Angular Material, ESLint y Vitest.
-- [ ] Generación del cliente desde OpenAPI, interceptores (token, `X-Conjunto-Id`, errores) y guards.
-- [ ] Login, pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
+- [ ] Integración OIDC con Cognito (`angular-auth-oidc-client`), ruta `/auth/callback` y cierre de sesión.
+- [ ] Generación del cliente desde OpenAPI, interceptores (Bearer token, `X-Conjunto-Id`, errores) y guards.
+- [ ] Pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
 - [ ] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
 
 ### Fase 2 — Censo y administración de unidades
@@ -406,7 +469,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
 - [ ] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
 - [ ] Importación de unidades por CSV con vista previa y validación fila a fila.
-- [ ] Invitaciones por email para asignar propietarios, arrendatarios, familiares y guardas.
+- [ ] Invitación de propietarios, arrendatarios, familiares y guardas vía Cognito (`AdminCreateUser`), y desactivación de usuarios con revocación de sesiones.
 - [ ] Gestión de vehículos y mascotas por unidad.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
@@ -420,7 +483,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
   - [ ] Inventario de correspondencia pendiente y entrega.
   - [ ] Minuta digital con filtros por fecha y categoría.
-- [ ] `NotificationService` con Resend y un stub de WhatsApp.
+- [ ] `NotificationService` con email (SES) y un stub de WhatsApp.
 - [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
 
 ### Fase 4 — Cartera y recaudo
@@ -453,6 +516,9 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
+- [ ] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
+- [ ] Un usuario desactivado pierde el acceso de inmediato aunque su token aún no haya vencido.
+- [ ] Recuperar y cambiar la contraseña funcionan de punta a punta sin código propio (Cognito Managed Login).
 - [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
 - [ ] `python -m scripts.seed` deja una demo funcional para presentaciones comerciales.
 
@@ -465,32 +531,36 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | # | Hallazgo | Ajuste propuesto |
 |---|---|---|
 | 1 | Stack original: Next.js + Prisma | **Angular** (frontend) + **FastAPI** (backend), con SQLAlchemy, Alembic y Pydantic, y un cliente TypeScript generado desde OpenAPI en lugar de Zod compartido |
-| 2 | `SUPER_ADMIN` no existe en el enum de `Membership.rol`, que siempre exige un conjunto | Bandera `User.es_super_admin` (rol de plataforma) |
-| 3 | `CuentaCobro` no tiene relación con `ConceptoCobro`, aunque puede haber varios conceptos por periodo | Nueva tabla `CuentaCobroItem` |
-| 4 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
-| 5 | La imputación descuenta "de la más antigua" sin distinguir interés y capital | Abonar primero a intereses y luego a capital (Art. 1653 C.C.), con trazabilidad en `AplicacionPago` |
-| 6 | Un pago puede cubrir varias cuentas o dejar excedente | `AplicacionPago` (N:M) y saldo a favor |
-| 7 | La tasa de mora no tiene tope | Validar contra el máximo legal (Art. 30 Ley 675) |
-| 8 | El radicado de PQRS puede colisionar si se generan dos a la vez | Tabla `Consecutivo` con bloqueo de fila |
-| 9 | El registro por invitación no tiene modelo de datos | Nueva tabla `Invitacion` |
-| 10 | El webhook de pagos no tiene idempotencia | `Pago.id_externo` único y `proveedor_externo` |
-| 11 | No hay trazabilidad de acciones financieras | `AuditLog` |
-| 12 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
-| 13 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
-| 14 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidad_id, periodo)` |
+| 2 | Autenticación propia con `password_hash` | **Amazon Cognito**: contraseñas, recuperación, MFA y protección contra ataques fuera del código. `User` pierde `password_hash` y gana `cognito_sub` |
+| 3 | `SUPER_ADMIN` no existe en el enum de `Membership.rol`, que siempre exige un conjunto | Grupo `super-admin` de Cognito (rol de plataforma), con MFA obligatorio |
+| 4 | `CuentaCobro` no tiene relación con `ConceptoCobro`, aunque puede haber varios conceptos por periodo | Nueva tabla `CuentaCobroItem` |
+| 5 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
+| 6 | La imputación descuenta "de la más antigua" sin distinguir interés y capital | Abonar primero a intereses y luego a capital (Art. 1653 C.C.), con trazabilidad en `AplicacionPago` |
+| 7 | Un pago puede cubrir varias cuentas o dejar excedente | `AplicacionPago` (N:M) y saldo a favor |
+| 8 | La tasa de mora no tiene tope | Validar contra el máximo legal (Art. 30 Ley 675) |
+| 9 | El radicado de PQRS puede colisionar si se generan dos a la vez | Tabla `Consecutivo` con bloqueo de fila |
+| 10 | El registro por invitación (`/register-invite/[token]`) no tiene modelo de datos | Se reemplaza por la invitación de Cognito (`AdminCreateUser` + contraseña temporal). No hace falta tabla `Invitacion` ni ruta de registro |
+| 11 | El rol en un token seguiría vigente aunque se le retire a alguien | Los roles por conjunto se leen de la base de datos en cada petición, no del token |
+| 12 | El webhook de pagos no tiene idempotencia | `Pago.id_externo` único y `proveedor_externo` |
+| 13 | No hay trazabilidad de acciones financieras | `AuditLog` |
+| 14 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
+| 15 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
+| 16 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidad_id, periodo)` |
 
 ---
 
 ## 11. Decisiones pendientes
 
 1. **Librería de componentes:** ¿Angular Material + Tailwind (recomendado por estabilidad y accesibilidad), PrimeNG (más componentes listos, como calendario y tablas avanzadas) o spartan/ui (estilo shadcn)?
-2. **Proveedor de base de datos y hosting:** ¿Supabase o Neon + S3? ¿Dónde se despliegan el backend (Railway, Render, Fly.io, Cloud Run) y el frontend (Vercel, Netlify, Cloudflare Pages)?
-3. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
-4. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
-5. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
-6. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
-7. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
-8. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
+2. **Proveedor de base de datos y hosting:** con Cognito ya estamos en AWS. Lo natural sería **RDS PostgreSQL**, **S3** para archivos, **SES** para email, **ECS Fargate o App Runner** para el backend y **S3 + CloudFront** (o Amplify Hosting) para el frontend. ¿Todo en AWS o se mantiene Supabase/Neon para la base de datos?
+3. **Plan de Cognito:** ¿*Essentials* (Managed Login con marca propia; suficiente para el MVP) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
+4. **Email transaccional:** ¿se unifica todo en SES (recomendado, Cognito ya lo usa) o se mantiene Resend para las notificaciones de la app?
+5. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
+6. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
+7. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
+8. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
+9. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
+10. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
 
 ---
 
@@ -503,5 +573,5 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
-- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`, `CORS_ORIGINS`, `RESEND_API_KEY`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`.
-- **Frontend** (`frontend/src/environments/`): `apiUrl`.
+- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. Las credenciales de AWS se obtienen del rol IAM del servicio, nunca de variables en el repositorio.
+- **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoAuthority`, `cognitoClientId`, `cognitoDomain`, `redirectUrl`.
