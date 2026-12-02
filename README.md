@@ -92,7 +92,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
 | WhatsApp | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
 | Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
-| Pagos | Carga manual de comprobante (cuotas) + **Wompi** (parqueadero de visitantes) | Cada conjunto conecta su propia cuenta Wompi, para que el dinero llegue directo al conjunto. Métodos: Nequi y llaves Bre-B, más los demás que el conjunto tenga habilitados en Wompi |
+| Pagos | **Wompi** (cuotas y parqueadero), **llave Bre-B directa** a la cuenta bancaria del conjunto y carga de comprobante | Cada conjunto elige qué canales habilita. Wompi usa la cuenta de comercio del propio conjunto. Cualquier cambio en los canales requiere aprobación del consejo (sección 6.12) |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
 | Gestión de dependencias | **uv** | |
 | Calidad | **ruff** (lint y formato) + **mypy** + **pytest** | |
@@ -258,24 +258,27 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 |---|---|---|---|
 | Super Admin | `SUPER_ADMIN` | Crear conjuntos, gestionar suscripciones SaaS, ver métricas globales | Rol de plataforma: grupo `super-admin` de Cognito (claim `cognito:groups`), con MFA obligatorio |
 | Administrador PH | `ADMIN` | CRUD de unidades, residentes, cartera, comunicados, zonas comunes, PQRS, documentos y reportes | Solo sobre sus conjuntos |
+| Consejo de administración | `CONSEJO` | Consultar reportes financieros, recaudo y conciliaciones; **aprobar cambios sensibles** (canales de recaudo, cuentas y llaves de pago); recibir el informe mensual de recaudo | Solo lectura en lo operativo. Lo designa el SUPER_ADMIN con el acta de nombramiento, **no el ADMIN** |
 | Guarda / Portería | `GUARD` | Visitantes, validación de QR, correspondencia y domicilios, minuta | **Sin información financiera**, sin teléfonos completos |
 | Residente / Propietario | `RESIDENT` | Estado de cuenta, comprobantes, QR de invitados, reservas, PQRS | Solo datos de **su** unidad |
 
 ### 4.3 Matriz de permisos por recurso
 
-| Recurso | ADMIN | GUARD | RESIDENT |
-|---|---|---|---|
-| Unidades y residentes | CRUD | Lectura limitada (torre, número, nombres autorizados) | Su unidad |
-| Vehículos y mascotas | CRUD | Lectura (placa, tipo) | CRUD de su unidad |
-| Autorizaciones de visita (QR) | Lectura | Validar | CRUD propias |
-| Registro de accesos | Lectura | Crear y actualizar salida | Lectura de su unidad |
-| Correspondencia | Lectura | Crear y entregar | Lectura de su unidad |
-| Minuta | Lectura | Crear y leer | — |
-| Cuentas de cobro y pagos | CRUD, aprobar o rechazar | — | Lectura propia, subir comprobante |
-| Comunicados | CRUD | Lectura | Lectura |
-| PQRS | Gestionar y responder | — | Crear y responder las propias |
-| Zonas comunes y reservas | Configurar y aprobar | Lectura del día | Reservar y cancelar las propias |
-| Documentos PH | CRUD | — | Lectura (si `visible_para_residentes`) |
+| Recurso | ADMIN | CONSEJO | GUARD | RESIDENT |
+|---|---|---|---|---|
+| Unidades y residentes | CRUD | Lectura | Lectura limitada (torre, número, nombres autorizados) | Su unidad |
+| Vehículos y mascotas | CRUD | — | Lectura (placa, tipo) | CRUD de su unidad |
+| Autorizaciones de visita (QR) | Lectura | — | Validar | CRUD propias |
+| Registro de accesos | Lectura | — | Crear y actualizar salida | Lectura de su unidad |
+| Correspondencia | Lectura | — | Crear y entregar | Lectura de su unidad |
+| Minuta | Lectura | — | Crear y leer | — |
+| Cuentas de cobro y pagos | CRUD, aprobar o rechazar | Lectura y reportes | — | Lectura propia, subir comprobante |
+| Comunicados | CRUD | Lectura | Lectura | Lectura |
+| PQRS | Gestionar y responder | Lectura | — | Crear y responder las propias |
+| Zonas comunes y reservas | Configurar y aprobar | Lectura | Lectura del día | Reservar y cancelar las propias |
+| Documentos PH | CRUD | Lectura | — | Lectura (si `visible_para_residentes`) |
+| Canales de recaudo (Wompi, llave Bre-B) | Proponer cambios | **Aprobar o rechazar** | — | Ver los canales aprobados |
+| Recaudo y conciliación bancaria | CRUD | Lectura | — | — |
 
 ### 4.4 Estrategia de aislamiento
 
@@ -296,11 +299,11 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `aprobaciones_requeridas_consejo` (por defecto 1), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
-| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo`, `invitado_por_id`, `invitado_en` |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo`, `invitado_por_id`, `invitado_en` |
 | **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
 | **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
 
@@ -320,8 +323,12 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **ConceptoCobro** | `nombre`, `calculo_por_coeficiente`, `valor_base` (presupuesto mensual si es por coeficiente, valor fijo si no), `activo` |
 | **CuentaCobro** | `unidad_id`, `periodo` (`YYYY-MM`), `fecha_emision`, `fecha_vencimiento`, `valor_capital`, `valor_interes_mora`, `valor_total`, `saldo_pendiente`, `estado` (PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA). Única por `(unidad_id, periodo)` |
 | **CuentaCobroItem** | `cuenta_cobro_id`, `concepto_cobro_id`, `descripcion`, `valor`. Desglose por concepto |
-| **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `metodo` (PSE, NEQUI, DAVIPLATA, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (EN_REVISION, APROBADO, RECHAZADO), `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
+| **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `canal` (WOMPI, LLAVE_BRE_B, COMPROBANTE, EFECTIVO), `metodo` (PSE, NEQUI, DAVIPLATA, TARJETA, BRE_B, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (PENDIENTE_PASARELA, EN_REVISION, APROBADO, RECHAZADO), `movimiento_bancario_id?`, `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
 | **AplicacionPago** | `pago_id`, `cuenta_cobro_id`, `monto_interes`, `monto_capital`. Traza cómo se imputó cada pago |
+| **ConfiguracionRecaudo** | `conjunto_id` (única), `version`, `wompi_habilitado`, `wompi_modo` (PRUEBAS, PRODUCCION), `wompi_llave_publica`, `wompi_secreto_ref` (referencia a Secrets Manager; las llaves privadas nunca se guardan en la base de datos), `llave_bre_b_habilitada`, `llave_bre_b` (valor), `tipo_llave` (NIT, CELULAR, CORREO, ALFANUMERICA), `banco`, `titular`, `nit_titular`, `canales_cuotas`, `canales_parqueadero`, `aprobada_en`. Solo cambia mediante una solicitud aprobada |
+| **SolicitudCambioRecaudo** | `conjunto_id`, `propuesta_por_id`, `cambios` (JSONB: valor anterior y nuevo, con las llaves privadas enmascaradas), `motivo`, `estado` (PENDIENTE, APROBADA, RECHAZADA, CANCELADA, VENCIDA), `aprobaciones_requeridas`, `expira_en` |
+| **AprobacionCambio** | `solicitud_id`, `consejero_id`, `decision` (APROBAR, RECHAZAR), `comentario`, `fecha`. Un consejero no puede aprobar una solicitud propuesta por él mismo |
+| **MovimientoBancario** | `conjunto_id`, `fecha`, `valor`, `descripcion`, `referencia`, `origen_archivo`, `importado_por_id`, `conciliado`. Líneas del extracto bancario importado para conciliar pagos por llave Bre-B y transferencias |
 
 ### 5.4 Documentos PDF y envíos de correo
 
@@ -374,10 +381,10 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **OcupacionParqueadero** | `conjunto_id`, `parqueadero_id`, `tipo` (RESIDENTE, VISITANTE), `unidad_id`, `registro_acceso_id?`, `placa`, `inicio`, `fin_previsto?`, `fin?`, `registrada_por_id`. La ocupación abierta (`fin` nulo) es el estado actual de la celda |
 | **AvisoLlegada** | `conjunto_id`, `parqueadero_id`, `unidad_id`, `creado_por_id`, `hora_estimada`, `estado` (ACTIVO, CELDA_LIBERADA, CUMPLIDO, CANCELADO, VENCIDO), `atendido_por_id?`, `atendido_en?` |
 | **SorteoParqueaderos** | `conjunto_id`, `realizado_por_id`, `fecha`, `vigencia_hasta`, `semilla`, `participantes` (JSONB), `resultado` (JSONB). Sorteo auditable de celdas comunales |
-| **ConfiguracionCobroParqueadero** | `conjunto_id` (única), `cobro_activo`, `modo_inicio_cobro` (DESDE_FIN_TIEMPO_GRATIS, DESDE_INGRESO), `unidad_cobro` (HORA_O_FRACCION, FRACCION_MINUTOS, MINUTO), `minutos_fraccion?`, `metodos_permitidos` (EFECTIVO, WOMPI, CARGO_A_UNIDAD), `wompi_modo` (PRUEBAS, PRODUCCION), `wompi_llave_publica`, `wompi_secreto_ref` (referencia al secreto en Secrets Manager; las llaves privadas nunca se guardan en la base de datos) |
+| **ConfiguracionCobroParqueadero** | `conjunto_id` (única), `cobro_activo`, `modo_inicio_cobro` (DESDE_FIN_TIEMPO_GRATIS, DESDE_INGRESO), `unidad_cobro` (HORA_O_FRACCION, FRACCION_MINUTOS, MINUTO), `minutos_fraccion?`, `metodos_permitidos` (EFECTIVO, WOMPI, LLAVE_BRE_B, CARGO_A_UNIDAD). Los datos de Wompi y de la llave están en `ConfiguracionRecaudo` |
 | **TarifaParqueaderoVisitante** | `conjunto_id`, `tipo_vehiculo` (CARRO, MOTO, BICICLETA), `minutos_gratis`, `valor_hora`, `tope_diario?`, `vigente_desde`, `registrada_por_id`. Versionada: un cambio no afecta cobros ya calculados |
 | **CobroParqueadero** | `conjunto_id`, `numero` (consecutivo por conjunto), `ocupacion_id`, `unidad_visitada_id`, `placa`, `tipo_vehiculo`, `entrada`, `salida`, `minutos_totales`, `minutos_gratis`, `minutos_cobrados`, `tarifa_id`, `valor_calculado`, `exoneracion?`, `motivo_exoneracion?`, `valor_final`, `estado` (PENDIENTE, PAGADO, EXONERADO, CARGADO_A_UNIDAD), `cuenta_cobro_id?` |
-| **PagoParqueadero** | `cobro_id`, `metodo` (EFECTIVO, WOMPI_NEQUI, WOMPI_BRE_B, WOMPI_OTRO), `monto`, `wompi_transaccion_id?` (único), `estado` (PENDIENTE, APROBADO, RECHAZADO, ANULADO), `recibido_por_id?`, `turno_caja_id?`, `fecha` |
+| **PagoParqueadero** | `cobro_id`, `metodo` (EFECTIVO, WOMPI_NEQUI, WOMPI_OTRO, LLAVE_BRE_B), `monto`, `wompi_transaccion_id?` (único), `referencia_transferencia?`, `estado` (PENDIENTE, APROBADO, POR_CONCILIAR, RECHAZADO, ANULADO), `recibido_por_id?`, `turno_caja_id?`, `fecha` |
 | **TurnoCaja** | `conjunto_id`, `guarda_id`, `apertura`, `cierre?`, `efectivo_esperado`, `efectivo_entregado?`, `diferencia?`, `observaciones`, `recibido_por_id?`. Cuadre del efectivo que recibe cada guarda en su turno |
 
 ### Diagrama de relaciones (simplificado)
@@ -433,6 +440,19 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
    - se recalcula `Unidad.estado_cartera` y se escribe en `AuditLog`.
 3. Si lo **rechaza**, `observacion_admin` es obligatoria y se notifica al residente.
 4. El webhook de pasarela (`POST /api/v1/webhooks/wompi/{conjunto_id}`, el mismo del cobro de parqueadero) valida la firma, es idempotente por `id_externo` y crea pagos ya `APROBADO`, que pasan por la misma rutina de imputación.
+
+#### Canales de pago de cuotas para el residente
+
+Cada conjunto habilita uno o varios canales (sección 6.12). En "Pagos", el residente elige pagar una cuenta o todo su saldo pendiente con:
+
+| Canal | Cómo paga el residente | Cómo se confirma |
+|---|---|---|
+| **Wompi** | Checkout de Wompi con los métodos que tenga el conjunto (Nequi, PSE, tarjeta, Bre-B, etc.). La referencia identifica la unidad y la cuenta | Automático por webhook: el pago se aprueba, se imputa y se envía el recibo PDF sin intervención del admin |
+| **Llave Bre-B del conjunto** | La app muestra la llave aprobada del conjunto (y su QR), el titular y el banco. El residente transfiere desde su banco poniendo como descripción el código de su unidad, y registra el pago con la referencia | `EN_REVISION` hasta que se **concilia contra el extracto bancario** importado (coincidencia de valor, fecha y referencia). Con coincidencia exacta, la aprobación es en un clic |
+| **Comprobante** | Transferencia o consignación tradicional, subiendo el soporte | Revisión del admin, idealmente también contra el extracto |
+
+- La llave Bre-B lleva el dinero **directo a la cuenta bancaria del conjunto**, que suele exigir firma del consejo para retiros. Por eso es el canal preferido cuando el conjunto no quiere tener saldo en una cuenta de pasarela.
+- **Conciliación con extracto:** el ADMIN importa el extracto del banco (CSV o Excel). El sistema propone las coincidencias con los pagos en revisión, y un pago aprobado queda ligado a su movimiento bancario. El consejo puede ver qué pagos se aprobaron **sin** movimiento bancario asociado.
 
 ### 6.5 Zonas comunes
 
@@ -647,11 +667,33 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
 - **Reporte de recaudo para la administración:** por día, mes, método de pago, tipo de vehículo y guarda, con exoneraciones y cargos a unidades. Se puede exportar a CSV o Excel.
 - Los pagos por Wompi llegan directamente a la cuenta del conjunto; el reporte permite cuadrarlos contra los desembolsos de Wompi.
 
-#### Configuración de Wompi por conjunto
+- **Llave Bre-B en portería:** si el conjunto la habilita, la tablet muestra la llave aprobada del conjunto; el guarda registra la referencia que muestra el visitante en su celular, y el pago queda `POR_CONCILIAR` hasta cruzarlo con el extracto bancario.
+- Los canales de pago y sus datos se configuran en la sección 6.12.
 
-- Cada conjunto abre su propia cuenta de comercio en Wompi, a nombre del conjunto y con su NIT, y el ADMIN registra sus llaves en la configuración de parqueaderos.
-- La llave pública se guarda en la base de datos; la llave privada y los secretos de eventos e integridad van a **Secrets Manager**. La pantalla solo permite escribirlos, nunca leerlos.
-- Modo **pruebas** (sandbox de Wompi) para validar antes de activar el modo **producción**.
+### 6.12 Canales de recaudo y control del consejo
+
+**Riesgo que se busca cubrir:** muchos conjuntos tienen una cuenta bancaria que no permite retiros sin autorización del consejo. Con una pasarela como Wompi, el dinero queda primero en la cuenta de comercio, y un administrador con malas intenciones podría cambiar la cuenta de desembolso o desviar el saldo. Lo mismo pasaría si pudiera cambiar, sin control, la llave Bre-B o la cuenta que la app muestra a los residentes.
+
+**Controles:**
+
+1. **El conjunto decide los canales.** Wompi, llave Bre-B y comprobante se habilitan por separado, para cuotas y para parqueadero. Un conjunto puede operar **solo con llave Bre-B**, sin Wompi.
+2. **Doble control para cambios sensibles.** El ADMIN no puede modificar directamente:
+   - activar o desactivar Wompi, o cambiar sus llaves;
+   - activar o desactivar la llave Bre-B, o cambiar la llave, el banco o el titular;
+   - cambiar los canales habilitados.
+
+   El ADMIN crea una **solicitud de cambio** con motivo. Los miembros del **CONSEJO** reciben una notificación (push y correo) y deben aprobarla. Se necesitan `aprobaciones_requeridas_consejo` aprobaciones (1 por defecto) de consejeros distintos de quien propuso el cambio. La solicitud vence a los 7 días. Hasta que se aprueba, sigue vigente la configuración anterior.
+3. **El ADMIN no designa al consejo.** Los usuarios con rol CONSEJO los crea el SUPER_ADMIN de tuCasa a partir del **acta de nombramiento** del consejo, que queda guardada en el repositorio documental. Así el administrador no puede crearse un "consejero" falso para aprobarse sus propios cambios.
+4. **Transparencia hacia el consejo:**
+   - cada aprobación, rechazo y cambio aplicado queda en `AuditLog` y se notifica a todos los consejeros;
+   - el **informe mensual de recaudo** en PDF (total por canal, pagos Wompi, pagos por llave, pagos aprobados sin movimiento bancario asociado, exoneraciones de parqueadero) se envía automáticamente por correo al consejo;
+   - el consejo tiene acceso de lectura a recaudo, conciliación y reportes en cualquier momento.
+5. **Recomendaciones operativas para el conjunto** (lista de verificación al activar Wompi):
+   - la cuenta Wompi debe estar a nombre del conjunto, con su NIT;
+   - la cuenta de desembolso de Wompi debe ser la cuenta bancaria del conjunto que exige firmas del consejo;
+   - el acceso al panel de Wompi debe tenerlo también un consejero o el revisor fiscal;
+   - conviene comparar cada mes el informe de recaudo de tuCasa con los desembolsos que muestra el extracto bancario.
+6. **Seguridad de las llaves:** la llave pública de Wompi se guarda en la base de datos; la llave privada y los secretos de eventos e integridad van a **Secrets Manager**. La pantalla solo permite escribirlos, nunca leerlos. Wompi tiene modo **pruebas** para validar antes de pasar a **producción**.
 
 ---
 
@@ -706,6 +748,7 @@ backend/
 │   │       ├── dashboard.py          # KPIs
 │   │       ├── webhooks.py           # Wompi por conjunto (firma de eventos, idempotencia)
 │   │       ├── cobros_parqueadero.py # Tarifas, cobros, pagos, exoneraciones, turnos de caja, reportes
+│   │       ├── recaudo.py            # Canales de recaudo, solicitudes de cambio y aprobaciones del consejo, extractos
 │   │       ├── suscripciones.py      # SUPER_ADMIN: tarifas, suscripciones, facturas y pagos
 │   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr, facturar-suscripciones
 │   ├── services/
@@ -718,6 +761,7 @@ backend/
 │   │   ├── notification_service.py   # Email / Web Push / WhatsApp
 │   │   ├── parqueaderos_service.py   # Estado de celdas, asignación a visitantes, préstamos, avisos, sorteo
 │   │   ├── cobro_parqueadero_service.py # Cálculo de tarifas, cierre de salida, caja, recaudo
+│   │   ├── recaudo_service.py        # Doble control de canales, conciliación con extracto, informe mensual
 │   │   ├── wompi_client.py           # Transacciones Nequi, enlaces de pago, consulta y verificación de eventos
 │   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
 │   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
@@ -759,7 +803,8 @@ frontend/
 │   │   └── features/
 │   │       ├── auth/                        # login, nueva contraseña, MFA, recuperación, habeas data, sin acceso
 │   │       ├── cuenta/                      # perfil, seguridad (cambio de contraseña, MFA, sesiones)
-│   │       ├── plataforma/                  # SUPER_ADMIN: conjuntos y sus administradores
+│   │       ├── plataforma/                  # SUPER_ADMIN: conjuntos, administradores y consejeros (con acta)
+│   │       ├── consejo/                     # CONSEJO: solicitudes por aprobar, recaudo, conciliación, informes
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
@@ -799,6 +844,7 @@ frontend/
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, comunicados, documentos, zonas comunes, PQRS |
 | `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
 | `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS |
+| `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, recaudo, conciliación e informes |
 | `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
 
 ### 7.4 Flujo de contrato API → frontend
@@ -868,8 +914,9 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
 - [ ] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
 - [ ] Cobro de parqueadero: configuración por conjunto (minutos gratis, inicio del cobro, valor por hora por tipo de vehículo, unidad de cobro, tope diario, métodos), cálculo y valor acumulado en vivo en el mapa.
+- [ ] Rol CONSEJO (designado por el SUPER_ADMIN con acta), `ConfiguracionRecaudo` y flujo de solicitudes de cambio con aprobación del consejo.
 - [ ] Integración con Wompi: llaves por conjunto en Secrets Manager, cobro Nequi, enlace de pago con QR (Bre-B y otros métodos), webhook con verificación de firma e idempotencia, modo pruebas y producción.
-- [ ] Salida con cobro: efectivo, Wompi, cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
+- [ ] Salida con cobro: efectivo, Wompi, llave Bre-B (por conciliar), cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
 - [ ] Turnos de caja de los guardas y reporte de recaudo exportable.
 
 ### Fase 5 — Cartera y recaudo
@@ -882,7 +929,11 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Seguimiento de entregas y rebotes, y reenvío de documentos desde la administración.
 - [ ] Residente: listado y detalle de cuentas de cobro con descarga del PDF, y subida de comprobante.
 - [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
-- [ ] Imputación de pagos que llegan por el webhook de Wompi (la integración se construye en la Fase 4) e inclusión de cargos de parqueadero en la cuenta de cobro.
+- [ ] Pago de cuotas en línea por Wompi (reutiliza la integración de la Fase 4): checkout desde la app del residente, aprobación e imputación automáticas por webhook y recibo PDF.
+- [ ] Pago de cuotas por llave Bre-B del conjunto: datos aprobados por el consejo, registro del pago por el residente con referencia.
+- [ ] Importación del extracto bancario (CSV/Excel) y conciliación asistida de pagos por llave, transferencia y comprobante.
+- [ ] Informe mensual de recaudo en PDF enviado automáticamente al consejo, y pantallas de consulta del consejo.
+- [ ] Inclusión de cargos de parqueadero en la cuenta de cobro de la unidad.
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
 - [ ] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado.
 
@@ -920,6 +971,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Un pago Nequi aprobado en Wompi marca el cobro como pagado en la tablet en segundos, y un evento de Wompi repetido no duplica el pago.
 - [ ] No se puede cerrar la salida de un visitante con saldo pendiente sin pago, cargo a la unidad o exoneración con motivo.
 - [ ] El cierre de turno de caja muestra el efectivo esperado y registra cualquier diferencia.
+- [ ] Un pago de cuota por Wompi aprobado se imputa automáticamente y genera el recibo PDF sin intervención del admin.
+- [ ] El ADMIN no puede cambiar las llaves de Wompi, la llave Bre-B ni los canales de recaudo sin la aprobación del consejo; mientras tanto sigue vigente la configuración anterior.
+- [ ] Un usuario no puede aprobar una solicitud que él mismo propuso, y el ADMIN no puede crear ni asignar el rol CONSEJO.
+- [ ] Un pago por llave Bre-B se concilia con su movimiento del extracto bancario importado.
 - [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
@@ -963,7 +1018,8 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 19 | La cuenta de cobro solo se ve en pantalla | PDF como evidencia, inmutable y con hash, enviado por correo con seguimiento de entrega |
 | 20 | La especificación no contempla parqueaderos más allá del tipo de unidad PARQUEADERO | Módulo de parqueaderos con modalidades privado, comunal y mixto, ocupación en tiempo real, asignación temporal a visitantes, préstamo de celdas, aviso "voy llegando" y sorteo |
 | 21 | Las notificaciones push quedaban como stub | Web Push real en el MVP, porque los avisos de parqueadero y de visitantes deben llegar al instante |
-| 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para el cobro de parqueadero de visitantes (Nequi, llaves Bre-B) |
+| 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para cuotas de administración y parqueadero de visitantes |
+| 23 | Habilitar una pasarela permite que un administrador desvíe el recaudo | Canal de llave Bre-B directo a la cuenta del conjunto, rol CONSEJO designado por tuCasa con acta, doble aprobación de cambios en canales de recaudo, conciliación con extracto e informe mensual al consejo |
 
 ---
 
@@ -981,6 +1037,8 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas. El costo es parametrizable: tarifa base general con tramos, condiciones negociadas por conjunto y descuento por pago anual.
 - **Parqueaderos** con modalidades privado, comunal y mixto, mapa de ocupación en tiempo real, asignación temporal a visitantes y aviso "voy llegando" para liberar la celda del residente.
 - **Cobro de parqueadero a visitantes** parametrizable por conjunto (minutos gratis, inicio del cobro, valor por hora), con registro del recaudo, turnos de caja y pago en línea con **Wompi** (Nequi y llaves Bre-B).
+- **Pago de cuotas en línea** por Wompi y por **llave Bre-B directa** a la cuenta bancaria del conjunto, con conciliación contra el extracto.
+- **Control del consejo:** rol CONSEJO designado por tuCasa con el acta, y aprobación obligatoria del consejo para cualquier cambio en los canales y datos de recaudo.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
