@@ -65,7 +65,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | UI | **Tailwind CSS** + **Angular Material / CDK** | Ver [decisiones pendientes](#11-decisiones-pendientes) |
 | Formularios | Reactive Forms tipados | Validación espejo de los esquemas del backend |
 | Cliente HTTP | Cliente TypeScript **generado desde el OpenAPI** de FastAPI | Tipos de extremo a extremo sin duplicarlos a mano |
-| Autenticación | **`angular-auth-oidc-client`** contra Cognito (Authorization Code + PKCE) | Maneja el inicio de sesión, la renovación de tokens y el cierre de sesión |
+| Autenticación | **`aws-amplify/auth`** (solo la librería, sin componentes visuales) contra Cognito | Pantallas propias de tuCasa; login con SRP, retos de MFA y renovación de tokens |
 | PWA | `@angular/pwa` (service worker) | Instalable en las tablets de portería y en los celulares |
 | QR | `angularx-qrcode` (generar) + `@zxing/ngx-scanner` (escanear con la cámara) | |
 | Pruebas | **Vitest** (unitarias) + **Playwright** (E2E) | |
@@ -94,7 +94,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 
 - `docker-compose.yml` con PostgreSQL y MinIO (S3 local) para desarrollo.
 - Cognito no tiene emulador oficial: se usa **un User Pool por ambiente** (`dev`, `staging`, `prod`). En las pruebas automáticas, el backend valida tokens firmados con una llave local de prueba en lugar de llamar a Cognito.
-- Los recursos de AWS (User Pool, app client, dominio, grupos, SES, bucket S3) se declaran como código con **Terraform** (o AWS CDK) en `infra/`, para que cada ambiente sea reproducible.
+- Los recursos de AWS (User Pool, app client, grupos, Lambda *Custom Message*, SES, bucket S3) se declaran como código con **Terraform** (o AWS CDK) en `infra/`, para que cada ambiente sea reproducible.
 
 ---
 
@@ -102,47 +102,95 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 
 ### 4.1 Autenticación con Amazon Cognito
 
-**Cognito resuelve quién es el usuario. tuCasa resuelve qué puede hacer.**
+**Cognito resuelve quién es el usuario y guarda las credenciales. tuCasa resuelve qué puede hacer.** Todas las pantallas son **propias de tuCasa** (Angular, con la marca de tuCasa y en español). No se usan las pantallas de AWS (Managed Login / Hosted UI) en ningún flujo.
 
-| Responsabilidad | Dónde vive |
-|---|---|
-| Contraseñas, política de complejidad, hash | Cognito |
-| Recuperación de contraseña ("olvidé mi contraseña") y cambio de contraseña | Cognito (pantallas de **Managed Login**) |
-| Contraseña temporal y cambio obligatorio en el primer ingreso | Cognito |
-| Verificación de email | Cognito |
-| MFA (TOTP): obligatorio para `SUPER_ADMIN` y `ADMIN`, opcional para el resto | Cognito |
-| Bloqueo por intentos fallidos, detección de credenciales filtradas, autenticación adaptativa | Cognito (*threat protection*, ver [decisiones pendientes](#11-decisiones-pendientes)) |
-| Emisión y renovación de JWT (ID, access, refresh) con rotación del refresh token | Cognito |
-| Rol de plataforma `SUPER_ADMIN` | Cognito (grupo `super-admin`) |
-| Membresías por conjunto (ADMIN, GUARD, RESIDENT) y unidades | Base de datos de tuCasa |
-| Consentimiento de Habeas Data | Base de datos de tuCasa |
+| Responsabilidad | Motor (backend de identidad) | Pantalla |
+|---|---|---|
+| Contraseñas, política de complejidad, hash | Cognito | tuCasa |
+| Inicio de sesión | Cognito (SRP) | tuCasa |
+| Contraseña temporal y cambio obligatorio en el primer ingreso | Cognito (reto `NEW_PASSWORD_REQUIRED`) | tuCasa |
+| Recuperación de contraseña ("olvidé mi contraseña") | Cognito (código por email) | tuCasa |
+| Cambio de contraseña con sesión iniciada | Cognito | tuCasa |
+| Verificación y cambio de email | Cognito (código por email) | tuCasa |
+| MFA por app autenticadora (TOTP): obligatorio para `SUPER_ADMIN` y `ADMIN`, opcional para el resto | Cognito | tuCasa |
+| Bloqueo por intentos fallidos, detección de credenciales filtradas, autenticación adaptativa | Cognito (*threat protection*, ver [decisiones pendientes](#11-decisiones-pendientes)) | Mensajes en tuCasa |
+| Emisión y renovación de JWT (ID, access, refresh) con rotación del refresh token | Cognito | — |
+| Emails de invitación, códigos de verificación y de recuperación | Cognito vía SES | **Plantillas de tuCasa** (trigger *Custom Message*) |
+| Rol de plataforma `SUPER_ADMIN` | Cognito (grupo `super-admin`) | — |
+| Membresías por conjunto (ADMIN, GUARD, RESIDENT) y unidades | Base de datos de tuCasa | tuCasa |
+| Consentimiento de Habeas Data | Base de datos de tuCasa | tuCasa |
 
 **Por qué los roles por conjunto no van en Cognito:** un mismo usuario puede ser ADMIN de un conjunto y RESIDENT de otro, con una o varias unidades. Eso no cabe en grupos planos de Cognito. Además, si se guardara en el token, al quitarle un rol a alguien seguiría vigente hasta que el token expire.
 
-**Configuración del User Pool:**
+#### Cómo se conecta el frontend con Cognito
+
+- Angular habla **directamente con la API de Cognito** usando el módulo `aws-amplify/auth` (solo la librería de autenticación, sin componentes visuales de Amplify): `signIn`, `confirmSignIn`, `resetPassword`, `confirmResetPassword`, `updatePassword`, `setUpTOTP`, `verifyTOTPSetup`, `updateMFAPreference`, `updateUserAttribute`, `confirmUserAttribute`, `fetchAuthSession`, `signOut`.
+- El login usa **SRP** (*Secure Remote Password*): la contraseña nunca viaja ni pasa por el backend de tuCasa.
+- El backend de FastAPI **nunca recibe contraseñas**. Solo valida JWT y ejecuta las operaciones administrativas de Cognito (invitar, deshabilitar, restablecer).
+
+#### Configuración del User Pool
 
 - El email es el nombre de usuario. **Auto-registro deshabilitado:** solo entran usuarios invitados por un ADMIN o por el SUPER_ADMIN.
-- **Managed Login** (las pantallas de inicio de sesión alojadas por Cognito) con la marca de tuCasa y en español. No se construyen pantallas de login, recuperación ni cambio de contraseña.
-- App client **público** (sin *client secret*) con Authorization Code + PKCE. Scopes: `openid`, `email`, `profile`.
+- **Sin dominio ni Managed Login.** App client **público** (sin *client secret*) con los flujos `ALLOW_USER_SRP_AUTH` y `ALLOW_REFRESH_TOKEN_AUTH` únicamente.
+- Política de contraseñas: mínimo 10 caracteres, con mayúscula, minúscula y número. Las pantallas de tuCasa validan y muestran la misma política en vivo.
+- **Prevención de enumeración de usuarios activada:** login y recuperación responden igual exista o no el correo. Las pantallas muestran mensajes genéricos ("Si el correo está registrado, te enviamos un código").
+- Recuperación solo por **email verificado**.
+- MFA: TOTP. Obligatorio para ADMIN y SUPER_ADMIN (si no lo tienen configurado, el login los lleva a la pantalla de configuración), opcional para residentes y guardas.
 - Duración de tokens: access e ID de 60 minutos y refresh de 30 días con rotación. Las tablets de portería usan una sesión por guarda.
-- Envío de correos de Cognito por **SES** con un dominio propio. El correo integrado de Cognito tiene un límite diario muy bajo y no sirve en producción.
+- **Trigger *Custom Message* (Lambda)**: reemplaza los textos por defecto de AWS con plantillas HTML de tuCasa en español para la invitación, el código de recuperación y la verificación de email. Los enlaces apuntan a las pantallas de tuCasa.
+- Envío de correos por **SES** con dominio propio. El correo integrado de Cognito tiene un límite diario muy bajo y no sirve en producción.
 
-**Flujo de inicio de sesión:**
+#### Pantallas de identidad que construye tuCasa
+
+| Ruta | Pantalla | Funcionalidad de Cognito que habilita |
+|---|---|---|
+| `/auth/login` | Inicio de sesión (email y contraseña) | `signIn` con SRP. Según el reto que devuelva Cognito, redirige a la siguiente pantalla |
+| `/auth/nueva-contrasena` | Primer ingreso: definir contraseña | Reto `NEW_PASSWORD_REQUIRED` (llega desde el email de invitación con contraseña temporal) |
+| `/auth/configurar-mfa` | Activar app autenticadora: QR + código de 6 dígitos | Reto `MFA_SETUP` / `setUpTOTP` + `verifyTOTPSetup` |
+| `/auth/verificar-mfa` | Ingresar código de la app autenticadora | Reto `SOFTWARE_TOKEN_MFA` |
+| `/auth/recuperar` | "¿Olvidaste tu contraseña?": pedir el correo | `resetPassword` (Cognito envía el código) |
+| `/auth/recuperar/confirmar` | Código recibido + nueva contraseña | `confirmResetPassword` |
+| `/auth/invitacion-vencida` | La contraseña temporal expiró | Indica pedir al administrador que reenvíe la invitación |
+| `/habeas-data` | Aceptación de la política de tratamiento de datos | (tuCasa) |
+| `/sin-acceso` | El usuario no tiene membresías activas | (tuCasa) |
+| `/cuenta/seguridad` | Mi cuenta → Seguridad | `updatePassword` (cambiar contraseña), activar/desactivar MFA (`updateMFAPreference`), "Cerrar sesión en todos los dispositivos" (`signOut({ global: true })`) |
+| `/cuenta/perfil` | Mi cuenta → Perfil | Datos personales (tuCasa) y cambio de email con código (`updateUserAttribute` + `confirmUserAttribute`) |
+
+**Pantallas administrativas de usuarios** (ADMIN en su conjunto, SUPER_ADMIN para los admins de cada conjunto). Se ejecutan en el backend con permisos IAM:
+
+| Acción | Operación de Cognito |
+|---|---|
+| Invitar usuario | `AdminCreateUser` (envía la plantilla de invitación de tuCasa) |
+| Reenviar invitación | `AdminCreateUser` con `MessageAction=RESEND` |
+| Forzar restablecimiento de contraseña | `AdminResetUserPassword` |
+| Restablecer MFA (perdió el celular) | `AdminSetUserMFAPreference` (lo desactiva para que vuelva a configurarlo en el siguiente ingreso) |
+| Desactivar / reactivar usuario | `AdminDisableUser` / `AdminEnableUser` + `AdminUserGlobalSignOut` |
+| Ver estado de la cuenta | `AdminGetUser` (pendiente de primer ingreso, activa, deshabilitada, MFA activo) |
+
+#### Flujo de inicio de sesión
 
 ```
-Angular ──(redirect + PKCE)──▶ Cognito Managed Login ──(code)──▶ Angular /auth/callback
-Angular ──(code + verifier)──▶ Cognito /oauth2/token ──▶ access, ID y refresh token
-Angular ──(Authorization: Bearer <access token>, X-Conjunto-Id)──▶ FastAPI
+/auth/login ──signIn (SRP)──▶ Cognito
+   ├─ NEW_PASSWORD_REQUIRED ──▶ /auth/nueva-contrasena ──confirmSignIn──┐
+   ├─ MFA_SETUP ──────────────▶ /auth/configurar-mfa ───confirmSignIn──┤
+   ├─ SOFTWARE_TOKEN_MFA ─────▶ /auth/verificar-mfa ────confirmSignIn──┤
+   └─ DONE ◀────────────────────────────────────────────────────────────┘
+        └─▶ tokens (access, ID, refresh) ──▶ GET /api/v1/me
+              ├─ sin Habeas Data ──▶ /habeas-data
+              ├─ sin membresías ───▶ /sin-acceso
+              └─ OK ──▶ selector de conjunto ──▶ /admin | /porteria | /residente
+
+Cada petición: Authorization: Bearer <access token> + X-Conjunto-Id ──▶ FastAPI
 FastAPI: valida firma (JWKS), iss, client_id, token_use = access y exp
        → busca User por cognito_sub → valida Membership en el conjunto → ejecuta
 ```
 
-**Flujo de invitación (reemplaza el registro con token propio):**
+#### Flujo de invitación
 
 1. El ADMIN registra al residente o guarda (nombre, email, unidad, rol) en tuCasa.
-2. El backend llama a `AdminCreateUser` en Cognito. Cognito envía el email de bienvenida con una contraseña temporal y el enlace de ingreso.
+2. El backend llama a `AdminCreateUser`. Cognito envía, con la plantilla de tuCasa, el email de bienvenida con una contraseña temporal y el enlace a `/auth/login`.
 3. El backend guarda `User.cognito_sub` y crea la `Membership`.
-4. En el primer ingreso, Cognito obliga a cambiar la contraseña. Luego tuCasa pide aceptar Habeas Data.
+4. En el primer ingreso, la pantalla `/auth/nueva-contrasena` obliga a definir la contraseña; los ADMIN pasan además por `/auth/configurar-mfa`. Luego tuCasa pide aceptar Habeas Data.
 5. Si el email ya existe en Cognito (por ejemplo, porque la persona vive en otro conjunto), solo se crea la nueva `Membership` y se le notifica.
 
 Desactivar a un residente quita su `Membership` en tuCasa. Si ya no tiene ninguna membresía activa, el backend también deshabilita el usuario en Cognito (`AdminDisableUser`) y revoca sus sesiones (`AdminUserGlobalSignOut`).
@@ -319,7 +367,7 @@ Monorepo con dos aplicaciones independientes:
 admin-tu-casa/
 ├── frontend/                 # Angular
 ├── backend/                  # FastAPI
-├── infra/                    # Terraform/CDK: Cognito, SES, S3
+├── infra/                    # Terraform/CDK: Cognito, Lambda de plantillas de email, SES, S3
 ├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
 └── README.md
 ```
@@ -391,17 +439,20 @@ frontend/
 │   │   ├── app.routes.ts                    # Rutas con lazy loading por rol
 │   │   ├── core/
 │   │   │   ├── api/                         # Cliente generado desde OpenAPI (no editar a mano)
-│   │   │   ├── auth/                        # Configuración OIDC de Cognito, AuthService (signals)
+│   │   │   ├── auth/                        # Configuración de Amplify Auth, AuthService (signals), manejo de retos
 │   │   │   ├── tenant/                      # Conjunto activo (signal) + selector
 │   │   │   ├── interceptors/                # Bearer token, X-Conjunto-Id, manejo de errores
 │   │   │   └── guards/                      # authGuard, roleGuard, habeasDataGuard
 │   │   ├── shared/                          # Componentes UI, pipes (moneda COP, fechas), directivas
 │   │   ├── layout/                          # Shell con sidebar según rol
 │   │   └── features/
-│   │       ├── auth/                        # callback de Cognito, habeas data, sin conjuntos asignados
+│   │       ├── auth/                        # login, nueva contraseña, MFA, recuperación, habeas data, sin acceso
+│   │       ├── cuenta/                      # perfil, seguridad (cambio de contraseña, MFA, sesiones)
+│   │       ├── plataforma/                  # SUPER_ADMIN: conjuntos y sus administradores
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
+│   │       │   ├── usuarios/                # Invitar, reenviar, restablecer contraseña/MFA, desactivar
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
 │   │       │   ├── comunicados/
 │   │       │   ├── documentos/
@@ -426,15 +477,15 @@ frontend/
 
 | Ruta | Rol | Contenido |
 |---|---|---|
-| `/auth/callback` | Público | Recibe el código de Cognito y completa el inicio de sesión |
+| `/auth/**` | Público | Login, nueva contraseña, MFA, recuperación (detalle en la [sección 4.1](#41-autenticación-con-amazon-cognito)) |
 | `/habeas-data` | Autenticado | Consentimiento obligatorio |
 | `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
-
-No hay rutas de login, registro, recuperación ni cambio de contraseña en Angular: todas son pantallas de Cognito Managed Login. El botón "Cambiar contraseña" del perfil redirige a Cognito.
+| `/cuenta/**` | Autenticado | Perfil y seguridad de la cuenta |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
-| `/admin/**` | ADMIN | Dashboard, unidades, cartera, comunicados, documentos, zonas comunes, PQRS |
+| `/admin/**` | ADMIN | Dashboard, unidades, usuarios, cartera, comunicados, documentos, zonas comunes, PQRS |
 | `/porteria/**` | GUARD | Inicio rápido, correspondencia, minuta |
 | `/residente/**` | RESIDENT | Inicio, accesos, pagos, reservas, documentos, PQRS |
+| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, suscripciones |
 
 ### 7.4 Flujo de contrato API → frontend
 
@@ -451,15 +502,17 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
 - [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
-- [ ] `infra/`: User Pool de Cognito para `dev` (Managed Login en español, auto-registro deshabilitado, MFA, grupo `super-admin`, app client con PKCE) y SES.
+- [ ] `infra/`: User Pool de Cognito para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
 - [ ] Backend: proyecto FastAPI con uv, configuración, SQLAlchemy async, Alembic, ruff, mypy y pytest.
 - [ ] Modelos completos (sección 5) con índices y restricciones únicas, y migración inicial.
 - [ ] Validación de JWT de Cognito, `get_current_user`, `get_tenant_context` y `require_roles`, con pruebas que usan tokens firmados localmente.
-- [ ] `identity_service.py` (crear, deshabilitar y desloguear usuarios en Cognito).
+- [ ] `identity_service.py` (invitar, reenviar, restablecer contraseña y MFA, deshabilitar y desloguear usuarios en Cognito).
 - [ ] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
 - [ ] `scripts/seed.py`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión). Crea los usuarios demo también en el User Pool de `dev`.
 - [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Tailwind, Angular Material, ESLint y Vitest.
-- [ ] Integración OIDC con Cognito (`angular-auth-oidc-client`), ruta `/auth/callback` y cierre de sesión.
+- [ ] Integración con Cognito (`aws-amplify/auth`) y `AuthService` que encadena los retos.
+- [ ] Pantallas propias de identidad: login, nueva contraseña (primer ingreso), configurar y verificar MFA, recuperar contraseña (solicitar y confirmar), invitación vencida y cierre de sesión.
+- [ ] Mi cuenta: perfil (con cambio de email verificado), seguridad (cambio de contraseña, activar/desactivar MFA, cerrar sesión en todos los dispositivos).
 - [ ] Generación del cliente desde OpenAPI, interceptores (Bearer token, `X-Conjunto-Id`, errores) y guards.
 - [ ] Pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
 - [ ] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
@@ -469,7 +522,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
 - [ ] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
 - [ ] Importación de unidades por CSV con vista previa y validación fila a fila.
-- [ ] Invitación de propietarios, arrendatarios, familiares y guardas vía Cognito (`AdminCreateUser`), y desactivación de usuarios con revocación de sesiones.
+- [ ] Pantalla de usuarios del conjunto: invitar propietarios, arrendatarios, familiares y guardas (`AdminCreateUser`), ver el estado de cada cuenta, reenviar invitación, forzar restablecimiento de contraseña, restablecer MFA y desactivar o reactivar con revocación de sesiones.
+- [ ] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos e invitar a sus administradores.
 - [ ] Gestión de vehículos y mascotas por unidad.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
@@ -518,7 +572,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
 - [ ] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
 - [ ] Un usuario desactivado pierde el acceso de inmediato aunque su token aún no haya vencido.
-- [ ] Recuperar y cambiar la contraseña funcionan de punta a punta sin código propio (Cognito Managed Login).
+- [ ] Login, primer ingreso, MFA, recuperación y cambio de contraseña funcionan de punta a punta **solo con pantallas de tuCasa**: ningún flujo muestra pantallas ni correos con la apariencia por defecto de AWS.
+- [ ] La recuperación de contraseña no revela si un correo está registrado.
 - [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
 - [ ] `python -m scripts.seed` deja una demo funcional para presentaciones comerciales.
 
@@ -531,7 +586,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | # | Hallazgo | Ajuste propuesto |
 |---|---|---|
 | 1 | Stack original: Next.js + Prisma | **Angular** (frontend) + **FastAPI** (backend), con SQLAlchemy, Alembic y Pydantic, y un cliente TypeScript generado desde OpenAPI en lugar de Zod compartido |
-| 2 | Autenticación propia con `password_hash` | **Amazon Cognito**: contraseñas, recuperación, MFA y protección contra ataques fuera del código. `User` pierde `password_hash` y gana `cognito_sub` |
+| 2 | Autenticación propia con `password_hash` | **Amazon Cognito** como motor de identidad (contraseñas, recuperación, MFA, protección contra ataques) con **pantallas y correos propios de tuCasa**. `User` pierde `password_hash` y gana `cognito_sub` |
 | 3 | `SUPER_ADMIN` no existe en el enum de `Membership.rol`, que siempre exige un conjunto | Grupo `super-admin` de Cognito (rol de plataforma), con MFA obligatorio |
 | 4 | `CuentaCobro` no tiene relación con `ConceptoCobro`, aunque puede haber varios conceptos por periodo | Nueva tabla `CuentaCobroItem` |
 | 5 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
@@ -553,7 +608,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 
 1. **Librería de componentes:** ¿Angular Material + Tailwind (recomendado por estabilidad y accesibilidad), PrimeNG (más componentes listos, como calendario y tablas avanzadas) o spartan/ui (estilo shadcn)?
 2. **Proveedor de base de datos y hosting:** con Cognito ya estamos en AWS. Lo natural sería **RDS PostgreSQL**, **S3** para archivos, **SES** para email, **ECS Fargate o App Runner** para el backend y **S3 + CloudFront** (o Amplify Hosting) para el frontend. ¿Todo en AWS o se mantiene Supabase/Neon para la base de datos?
-3. **Plan de Cognito:** ¿*Essentials* (Managed Login con marca propia; suficiente para el MVP) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
+3. **Plan de Cognito:** ¿*Essentials* (suficiente para el MVP con pantallas propias) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
 4. **Email transaccional:** ¿se unifica todo en SES (recomendado, Cognito ya lo usa) o se mantiene Resend para las notificaciones de la app?
 5. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
 6. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
@@ -561,6 +616,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 8. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
 9. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
 10. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
+11. **Almacenamiento de tokens en el navegador:** Amplify los guarda por defecto en `localStorage` (la sesión sobrevive al cerrar la pestaña, útil en las tablets de portería). La alternativa más estricta es `sessionStorage` (hay que iniciar sesión cada vez que se abre el navegador). Recomiendo `localStorage` con una política CSP estricta.
 
 ---
 
@@ -574,4 +630,4 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
   - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
 - **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. Las credenciales de AWS se obtienen del rol IAM del servicio, nunca de variables en el repositorio.
-- **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoAuthority`, `cognitoClientId`, `cognitoDomain`, `redirectUrl`.
+- **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoRegion`, `cognitoUserPoolId`, `cognitoClientId` (son identificadores públicos, no secretos).
