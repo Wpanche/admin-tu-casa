@@ -796,14 +796,13 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Los visitantes **no tienen login**: el residente registra la visita con fecha y franja horaria.
 - La **tasa de mora es parametrizable por conjunto**, con historial de vigencias.
 - La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas.
-- Cuentas de cobro y recibos se generan en **PDF como evidencia** y se envían por correo.
+- Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
 **Pendientes:**
 
 1. **Tarifas de la suscripción:** definir los tramos de viviendas, el valor por vivienda, el mínimo mensual, la duración del periodo de prueba y si habrá descuento por pago anual.
-2. **Recibo de pago en PDF:** se incluyó junto a la cuenta de cobro. ¿Confirmas que también se envíe?
 
 ---
 
