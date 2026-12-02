@@ -52,8 +52,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 5 | Repositorio documental | Admin, Residente | Media |
 | 6 | Documentos PDF y envío por correo (cuentas de cobro, recibos de pago) | Admin, Residente | **Alta** |
 | 7 | Plataforma SaaS: suscripción por conjunto según cantidad de viviendas | Super Admin | Media |
+| 8 | Parqueaderos: ocupación en tiempo real, asignación temporal a visitantes y aviso de llegada del residente | Guarda, Residente, Admin | **Alta** |
 
-**Fuera del alcance del MVP:** login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, integración real con pasarelas de pago y WhatsApp (estas quedan como *stubs* con interfaz definida).
+**Fuera del alcance del MVP:** cobro por el uso de parqueaderos de visitantes, cámaras de lectura automática de placas (LPR), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, integración real con pasarelas de pago y WhatsApp (estas quedan como *stubs* con interfaz definida).
 
 ---
 
@@ -88,7 +89,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Email | **Amazon SES** | Detrás de `NotificationService`; el mismo que usa Cognito. Soporta adjuntos PDF |
 | PDF | **WeasyPrint** + plantillas **Jinja2** (HTML/CSS) | Cuentas de cobro, recibos de pago y facturas de suscripción |
 | Cola de trabajos | **Amazon SQS** + *worker* en ECS | Generación de PDFs y envío de correos en segundo plano, con reintentos |
-| WhatsApp / Push | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
+| Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
+| WhatsApp | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
+| Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
 | Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
 | Gestión de dependencias | **uv** | |
@@ -293,7 +296,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
@@ -354,10 +357,23 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **TarifaSuscripcion** | `nombre`, `viviendas_desde`, `viviendas_hasta?`, `valor_por_vivienda`, `valor_minimo_mensual`, `vigente_desde`. Tramos de precio que define el SUPER_ADMIN |
-| **Suscripcion** | `conjunto_id` (única), `estado` (PRUEBA, ACTIVA, EN_MORA, SUSPENDIDA, CANCELADA), `fecha_inicio`, `fin_prueba?`, `periodicidad` (MENSUAL, ANUAL), `descuento_pct`, `dias_gracia` |
-| **FacturaSuscripcion** | `suscripcion_id`, `periodo`, `cantidad_viviendas` (foto del momento), `valor_por_vivienda`, `valor_total`, `fecha_vencimiento`, `estado` (PENDIENTE, PAGADA, VENCIDA, ANULADA), `documento_id` (PDF) |
+| **PlanTarifario** | `nombre`, `vigente_desde`, `valor_minimo_mensual`, `descuento_pago_anual_pct`, `dias_prueba`, `dias_gracia`, `activo`. **Tarifa base general** que define el SUPER_ADMIN |
+| **TramoTarifa** | `plan_tarifario_id`, `viviendas_desde`, `viviendas_hasta?`, `valor_por_vivienda` |
+| **Suscripcion** | `conjunto_id` (única), `plan_tarifario_id`, `estado` (PRUEBA, ACTIVA, EN_MORA, SUSPENDIDA, CANCELADA), `fecha_inicio`, `fin_prueba?`, `periodicidad` (MENSUAL, ANUAL) |
+| **CondicionNegociada** | `suscripcion_id`, `tipo` (PRECIO_POR_VIVIENDA, PRECIO_FIJO_MENSUAL, DESCUENTO_PCT, MINIMO_MENSUAL, DESCUENTO_ANUAL_PCT, DIAS_PRUEBA, DIAS_GRACIA), `valor`, `vigente_desde`, `vigente_hasta?`, `motivo`, `aprobada_por_id`. Opciones de negociación por conjunto que reemplazan el valor de la tarifa base mientras estén vigentes |
+| **FacturaSuscripcion** | `suscripcion_id`, `periodo` (mes, o año si es anual), `cantidad_viviendas` (foto del momento), `valor_base`, `descuentos` (JSONB con el detalle), `valor_total`, `fecha_vencimiento`, `estado` (PENDIENTE, PAGADA, VENCIDA, ANULADA), `documento_id` (PDF) |
 | **PagoSuscripcion** | `factura_id`, `monto`, `metodo`, `referencia`, `fecha_pago`, `registrado_por_id` |
+
+### 5.9 Parqueaderos
+
+| Entidad | Campos clave |
+|---|---|
+| **Parqueadero** | `conjunto_id`, `codigo` (ej. `S1-045`), `zona` (sótano, nivel, bloque), `tipo_vehiculo` (CARRO, MOTO, BICICLETA), `categoria` (PRIVADO, COMUNAL, VISITANTE, MOVILIDAD_REDUCIDA), `unidad_privada_id?` (si el parqueadero es una unidad privada con coeficiente propio, `Unidad.tipo = PARQUEADERO`), `fuera_de_servicio`, `activo`. Una celda física |
+| **AsignacionParqueadero** | `parqueadero_id`, `unidad_id`, `vehiculo_id?`, `origen` (PROPIEDAD, ASIGNACION_ADMIN, SORTEO), `fecha_inicio`, `fecha_fin?`. Qué vivienda usa cada celda privada o comunal; conserva el historial |
+| **DisponibilidadPrestamo** | `parqueadero_id`, `unidad_id`, `creada_por_id`, `desde`, `hasta`, `estado` (ACTIVA, FINALIZADA, CANCELADA). El residente ofrece su celda para visitantes mientras no la usa |
+| **OcupacionParqueadero** | `conjunto_id`, `parqueadero_id`, `tipo` (RESIDENTE, VISITANTE), `unidad_id`, `registro_acceso_id?`, `placa`, `inicio`, `fin_previsto?`, `fin?`, `registrada_por_id`. La ocupación abierta (`fin` nulo) es el estado actual de la celda |
+| **AvisoLlegada** | `conjunto_id`, `parqueadero_id`, `unidad_id`, `creado_por_id`, `hora_estimada`, `estado` (ACTIVO, CELDA_LIBERADA, CUMPLIDO, CANCELADO, VENCIDO), `atendido_por_id?`, `atendido_en?` |
+| **SorteoParqueaderos** | `conjunto_id`, `realizado_por_id`, `fecha`, `vigencia_hasta`, `semilla`, `participantes` (JSONB), `resultado` (JSONB). Sorteo auditable de celdas comunales |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -370,7 +386,9 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* Comunicado, DocumentoPH, MinutaBitacora
    ├─* Pqrs 1─* PqrsMensaje
    ├─* TasaMora, DocumentoGenerado 1─* EnvioCorreo
-   └─1 Suscripcion 1─* FacturaSuscripcion 1─* PagoSuscripcion
+   ├─* Parqueadero 1─* (AsignacionParqueadero, DisponibilidadPrestamo, OcupacionParqueadero, AvisoLlegada)
+   └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
+       PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
 ```
 
 ---
@@ -496,17 +514,88 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
 ### 6.9 Suscripción del conjunto (SaaS)
 
 - Cada conjunto residencial tiene **una suscripción**, y su valor depende de la **cantidad de viviendas**: unidades activas de tipo APARTAMENTO o CASA. Locales y parqueaderos no cuentan.
-- El precio se calcula por **tramos** (`TarifaSuscripcion`): `valor_total = max(viviendas × valor_por_vivienda del tramo, valor_minimo_mensual)`, menos el descuento de la suscripción si lo hay.
-- El primer día de cada periodo, un cron genera la `FacturaSuscripcion` con la **foto** de la cantidad de viviendas en ese momento, y el worker genera y envía el PDF.
+- **Todo el costo es parametrizable** desde la pantalla de plataforma del SUPER_ADMIN:
+  - **Tarifa base general** (`PlanTarifario` + `TramoTarifa`): tramos de viviendas con su valor por vivienda, valor mínimo mensual, descuento por pago anual, días de prueba y días de gracia. Cambiar la tarifa base crea una nueva versión con fecha de vigencia; las facturas ya emitidas no cambian.
+  - **Opciones de negociación por conjunto** (`CondicionNegociada`): precio por vivienda especial, precio fijo mensual, descuento porcentual, mínimo distinto, descuento anual distinto, más días de prueba o de gracia. Cada condición tiene vigencia, motivo y quién la aprobó, y queda en `AuditLog`.
+- **Cálculo de la factura**, en este orden:
+  1. Viviendas activas al momento de facturar.
+  2. **Valor base:** si hay `PRECIO_FIJO_MENSUAL` negociado vigente, se usa ese valor; si no, viviendas × valor por vivienda (el negociado o el del tramo de la tarifa base).
+  3. Se aplica el **mínimo mensual** (el negociado o el de la tarifa base).
+  4. Se resta el **descuento negociado** (`DESCUENTO_PCT`), si lo hay.
+  5. **Pago anual:** si la periodicidad es ANUAL, se factura una vez por año: valor mensual × 12 × (1 − descuento anual). El descuento anual es el negociado o, si no hay, el de la tarifa base.
+  6. La factura guarda el detalle de cada paso en `descuentos`, y el PDF lo muestra.
+- En una suscripción anual, si el conjunto agrega viviendas durante el año, la diferencia se cobra en la siguiente renovación.
+- Al inicio de cada periodo, un cron genera la `FacturaSuscripcion` y el worker genera y envía el PDF.
 - En el MVP el pago de la suscripción lo registra el SUPER_ADMIN manualmente (transferencia); la pasarela queda para después.
 - **Estados:**
   - `PRUEBA`: periodo de prueba sin cobro.
   - `ACTIVA`: al día.
   - `EN_MORA`: factura vencida; la administración ve un aviso.
-  - `SUSPENDIDA`: pasados los `dias_gracia` (por defecto 15), la administración queda en **solo lectura**. **Portería y residentes siguen funcionando**, porque la seguridad del conjunto no se puede interrumpir.
+  - `SUSPENDIDA`: pasados los días de gracia (15 por defecto), la administración queda en **solo lectura**. **Portería y residentes siguen funcionando**, porque la seguridad del conjunto no se puede interrumpir.
   - `CANCELADA`: sin acceso; los datos se conservan según la política de retención.
 - La factura de suscripción es un documento comercial; la factura electrónica ante la DIAN la emite tuCasa con su proveedor de facturación por fuera del sistema (fuera del alcance del MVP).
 
+### 6.10 Parqueaderos
+
+#### Modalidades (configurables por conjunto)
+
+| Modalidad | Cómo funciona | Celdas que se pueden asignar a visitantes |
+|---|---|---|
+| **PRIVADO** | Cada celda pertenece a una vivienda (o es una unidad privada con coeficiente propio) | Celdas de visitantes, y las celdas privadas que su residente ofrezca mientras no las usa |
+| **COMUNAL** | Las celdas son bienes comunes. La administración las asigna a viviendas, manualmente o por **sorteo** | Celdas de visitantes, y las celdas comunales libres o sin asignar, según el reglamento del conjunto |
+| **MIXTO** | Combina celdas privadas y comunales | Las dos reglas anteriores, según la categoría de cada celda |
+| **SIN_PARQUEADERO** | El módulo no se muestra | — |
+
+#### Estado en tiempo real de cada celda
+
+| Estado | Significado | Color en el mapa |
+|---|---|---|
+| `LIBRE` | Disponible: celda de visitantes, comunal sin uso o privada ofrecida por su residente | Verde |
+| `OCUPADA_RESIDENTE` | El vehículo de la vivienda asignada está dentro | Gris |
+| `OCUPADA_VISITANTE` | Hay un visitante asignado; muestra placa, apartamento visitado y hora límite | Azul |
+| `PRESTADA` | Celda de un residente ocupada temporalmente por un visitante | Morado |
+| `RESIDENTE_EN_CAMINO` | El residente avisó que viene llegando; no se puede asignar a nadie más | Naranja |
+| `TIEMPO_EXCEDIDO` | El visitante superó su hora límite | Rojo |
+| `FUERA_DE_SERVICIO` | Celda inhabilitada por mantenimiento u otra razón | Negro |
+
+El estado se calcula a partir de la ocupación abierta, las asignaciones, los préstamos vigentes y los avisos de llegada activos. Cada cambio se publica por SSE a las tablets de portería y a los residentes afectados.
+
+#### Asignación temporal a visitantes
+
+1. Cuando un visitante con vehículo es validado en portería (sección 6.6), la pantalla ofrece **"Asignar parqueadero"** con el mapa de celdas libres.
+2. El sistema sugiere primero las **celdas de visitantes**; si no hay, las celdas privadas ofrecidas o las comunales libres (según la modalidad y `permite_prestamo_parqueadero`). Se respeta el tipo de vehículo y la categoría de movilidad reducida.
+3. Al asignar se crea una `OcupacionParqueadero` de tipo VISITANTE, con `fin_previsto` igual al menor valor entre el fin de la autorización y `horas_max_visitante`.
+4. El residente que recibe la visita ve en su app en qué celda quedó su visitante.
+5. Al registrar la salida del visitante, la ocupación se cierra y la celda vuelve a `LIBRE`.
+6. Si se excede la hora límite, la celda pasa a `TIEMPO_EXCEDIDO`, se alerta al guarda y se notifica al residente anfitrión.
+
+#### Préstamo de la celda del residente
+
+- En "Mi parqueadero", el residente puede marcar **"Mi celda está libre hasta las hh:mm"** (`DisponibilidadPrestamo`). Mientras esté vigente, portería puede asignarla a visitantes.
+- En conjuntos COMUNALES, la celda asignada que esté vacía también puede usarse para visitantes si el reglamento lo permite (`permite_prestamo_parqueadero`).
+
+#### Aviso "voy llegando"
+
+1. El residente con celda asignada pulsa **"Voy llegando"** en la app y, opcionalmente, indica en cuántos minutos llega.
+2. **Si la celda está libre:** pasa a `RESIDENTE_EN_CAMINO` y portería no puede asignarla a nadie mientras el aviso esté vigente (`minutos_vigencia_aviso_llegada`, 30 por defecto).
+3. **Si la celda está ocupada por un visitante:** la tablet de portería recibe una **alerta prioritaria** con la celda, la placa del visitante y el apartamento que visita. El residente anfitrión recibe la notificación "Tu visitante debe mover su vehículo".
+4. El guarda **reasigna** al visitante a otra celda libre (un toque en el mapa) o coordina su salida. Al liberar la celda, el residente que viene en camino recibe la confirmación "Tu parqueadero está libre".
+5. Cuando el residente llega, el guarda marca la entrada (o el residente la confirma desde la app) y la celda pasa a `OCUPADA_RESIDENTE`. Si no llega antes del vencimiento, el aviso pasa a `VENCIDO` y la celda vuelve a estar disponible.
+
+#### Entradas y salidas de vehículos de residentes
+
+- Para que la ocupación sea real, cada entrada o salida de un vehículo de residente se registra: el guarda busca la placa y la marca con un toque, o el residente marca "Salí" o "Llegué" desde su app.
+- La integración con cámaras de lectura automática de placas (LPR) queda para después del MVP; el modelo ya la soporta porque toda ocupación se registra por placa.
+
+#### Sorteo de parqueaderos comunales
+
+- El ADMIN define las celdas, la vigencia del sorteo y quién participa. Excluir a las unidades en mora es opcional, según lo que diga el reglamento.
+- El sistema asigna al azar con una semilla registrada, guarda participantes y resultado en `SorteoParqueaderos` y en `AuditLog`, y notifica a cada vivienda su celda. Con la semilla, cualquiera puede repetir el sorteo y verificar que el resultado es el mismo.
+
+#### Privacidad
+
+- El guarda ve la placa, la celda y el apartamento, pero nunca el teléfono del residente ni del visitante. Las notificaciones salen del servidor.
+- Las ocupaciones de visitantes se anonimizan con el mismo plazo que los demás datos de visitantes (sección 6.6).
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -549,6 +638,9 @@ backend/
 │   │       ├── conjuntos.py          # SUPER_ADMIN
 │   │       ├── unidades.py           # unidades, residentes, vehículos, mascotas, CSV
 │   │       ├── porteria.py           # QR, accesos, correspondencia, minuta
+│   │       ├── parqueaderos.py       # celdas, asignaciones, préstamos, ocupación, avisos de llegada, sorteos
+│   │       ├── eventos.py            # SSE: flujo de eventos en tiempo real por conjunto y usuario
+│   │       ├── push.py               # Suscripción del navegador a notificaciones Web Push
 │   │       ├── cartera.py            # conceptos, cuentas de cobro, pagos, conciliación
 │   │       ├── comunicados.py
 │   │       ├── documentos.py
@@ -565,7 +657,9 @@ backend/
 │   │   ├── reservas_service.py       # Disponibilidad y bloqueo por mora
 │   │   ├── pqrs_service.py           # Radicados y flujo de estados
 │   │   ├── storage_service.py        # Subida y URLs firmadas
-│   │   ├── notification_service.py   # Email / WhatsApp / Push
+│   │   ├── notification_service.py   # Email / Web Push / WhatsApp
+│   │   ├── parqueaderos_service.py   # Estado de celdas, asignación a visitantes, préstamos, avisos, sorteo
+│   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
 │   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
 │   │   ├── documentos_service.py     # Generar, guardar (S3 + hash) y enviar documentos
 │   │   └── suscripcion_service.py    # Tramos, cálculo por viviendas, estados de la suscripción
@@ -613,16 +707,19 @@ frontend/
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
 │   │       │   ├── comunicados/
 │   │       │   ├── documentos/
+│   │       │   ├── parqueaderos/            # Celdas, modalidad, asignaciones, sorteo, reglas y reportes de ocupación
 │   │       │   ├── zonas-comunes/
 │   │       │   └── pqrs/
 │   │       ├── porteria/
 │   │       │   ├── inicio/                  # Escanear QR / registrar visita / paquetes
+│   │       │   ├── parqueaderos/            # Mapa en tiempo real, asignar visitante, alertas de llegada
 │   │       │   ├── correspondencia/
 │   │       │   └── minuta/
 │   │       └── residente/
 │   │           ├── inicio/                  # Estado de cuenta, paquetes, avisos
 │   │           ├── accesos/                 # QR de invitados + historial
 │   │           ├── pagos/
+│   │           ├── parqueadero/             # Mi celda: prestar, "voy llegando", salí/llegué
 │   │           ├── reservas/
 │   │           ├── documentos/
 │   │           └── pqrs/
@@ -639,10 +736,10 @@ frontend/
 | `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
 | `/cuenta/**` | Autenticado | Perfil y seguridad de la cuenta |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
-| `/admin/**` | ADMIN | Dashboard, unidades, usuarios, cartera, comunicados, documentos, zonas comunes, PQRS |
-| `/porteria/**` | GUARD | Inicio rápido, correspondencia, minuta |
-| `/residente/**` | RESIDENT | Inicio, accesos, pagos, reservas, documentos, PQRS |
-| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, suscripciones |
+| `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, comunicados, documentos, zonas comunes, PQRS |
+| `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
+| `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS |
+| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
 
 ### 7.4 Flujo de contrato API → frontend
 
@@ -697,11 +794,21 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
   - [ ] Inventario de correspondencia pendiente y entrega.
   - [ ] Minuta digital con filtros por fecha y categoría.
-- [ ] `NotificationService` con email (SES) y un stub de WhatsApp.
+- [ ] `NotificationService` con email (SES) y un stub de WhatsApp (Web Push se agrega en la Fase 4).
 - [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
 - [ ] Límite de intentos de códigos cortos, aviso de privacidad en portería y cron de anonimización de visitantes.
 
-### Fase 4 — Cartera y recaudo
+### Fase 4 — Parqueaderos
+
+- [ ] Configuración del conjunto: modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
+- [ ] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
+- [ ] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` y Web Push en la PWA.
+- [ ] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.
+- [ ] Residente: "Mi parqueadero" con estado, préstamo de la celda por horas, botón "Voy llegando", "Salí/Llegué" y dónde quedó su visitante.
+- [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
+- [ ] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
+
+### Fase 5 — Cartera y recaudo
 
 - [ ] Configuración del conjunto: conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
 - [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
@@ -715,7 +822,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
 - [ ] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado.
 
-### Fase 5 — Zonas comunes, comunicados y PQRS
+### Fase 6 — Zonas comunes, comunicados y PQRS
 
 - [ ] Configuración de zonas comunes y calendario de reservas.
 - [ ] Validación en servidor de horario, cruces y bloqueo por mora. Aprobación o rechazo por el admin.
@@ -724,10 +831,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
 - [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
 
-### Fase 6 — Plataforma SaaS y suscripciones
+### Fase 7 — Plataforma SaaS y suscripciones
 
-- [ ] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifas por tramos y suscripciones.
-- [ ] `suscripcion_service.py`: conteo de viviendas, cálculo por tramos, generación mensual de facturas (cron) con PDF y envío por correo.
+- [ ] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifa base general (tramos, mínimo, descuento anual, prueba y gracia) con versiones, condiciones negociadas por conjunto y suscripciones.
+- [ ] `suscripcion_service.py`: conteo de viviendas, cálculo con tarifa base y condiciones negociadas, periodicidad mensual o anual con descuento, generación de facturas (cron) con detalle del cálculo, PDF y envío por correo.
 - [ ] Registro manual de pagos de suscripción y transición automática de estados (EN_MORA, SUSPENDIDA con solo lectura para la administración).
 - [ ] Métricas globales: conjuntos activos, viviendas totales, ingresos recurrentes y suscripciones en mora.
 
@@ -741,6 +848,11 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
 - [ ] Un visitante sin celular puede ingresar con su cédula si tiene una autorización vigente, y un QR o código corto ya usado o fuera de horario es rechazado.
 - [ ] Los datos de visitantes se anonimizan al cumplirse el plazo de retención del conjunto.
+- [ ] El mapa de parqueaderos de portería refleja una asignación o liberación en menos de 3 segundos, sin recargar la página.
+- [ ] Una celda con aviso "Voy llegando" vigente no se puede asignar a un visitante, y si estaba prestada, portería recibe la alerta y el residente la confirmación al liberarse.
+- [ ] Un visitante nunca recibe una celda privada que su residente no haya ofrecido (modalidad PRIVADO).
+- [ ] El sorteo de parqueaderos comunales se puede reproducir con su semilla y da el mismo resultado.
+- [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
 - [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
 - [ ] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
@@ -776,11 +888,13 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 12 | El webhook de pagos no tiene idempotencia | `Pago.id_externo` único y `proveedor_externo` |
 | 13 | No hay trazabilidad de acciones financieras | `AuditLog` |
 | 14 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
-| 15 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
+| 15 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 6 |
 | 16 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidad_id, periodo)` |
 | 17 | La especificación pide Habeas Data para "visitantes recurrentes" con login | Los visitantes no tienen cuenta: el residente registra la visita con fecha y franja horaria |
 | 18 | Las suscripciones SaaS no tienen modelo de datos | `TarifaSuscripcion`, `Suscripcion`, `FacturaSuscripcion` y `PagoSuscripcion`, con precio por cantidad de viviendas |
 | 19 | La cuenta de cobro solo se ve en pantalla | PDF como evidencia, inmutable y con hash, enviado por correo con seguimiento de entrega |
+| 20 | La especificación no contempla parqueaderos más allá del tipo de unidad PARQUEADERO | Módulo de parqueaderos con modalidades privado, comunal y mixto, ocupación en tiempo real, asignación temporal a visitantes, préstamo de celdas, aviso "voy llegando" y sorteo |
+| 21 | Las notificaciones push quedaban como stub | Web Push real en el MVP, porque los avisos de parqueadero y de visitantes deben llegar al instante |
 
 ---
 
@@ -795,14 +909,13 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Toda la infraestructura en **AWS**, declarada con **CloudFormation**.
 - Los visitantes **no tienen login**: el residente registra la visita con fecha y franja horaria.
 - La **tasa de mora es parametrizable por conjunto**, con historial de vigencias.
-- La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas.
+- La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas. El costo es parametrizable: tarifa base general con tramos, condiciones negociadas por conjunto y descuento por pago anual.
+- **Parqueaderos** con modalidades privado, comunal y mixto, mapa de ocupación en tiempo real, asignación temporal a visitantes y aviso "voy llegando" para liberar la celda del residente.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
-**Pendientes:**
-
-1. **Tarifas de la suscripción:** definir los tramos de viviendas, el valor por vivienda, el mínimo mensual, la duración del periodo de prueba y si habrá descuento por pago anual.
+**Pendientes:** ninguna para iniciar el desarrollo. Los valores concretos de la tarifa base los carga el SUPER_ADMIN desde la plataforma antes de la Fase 7.
 
 ---
 
