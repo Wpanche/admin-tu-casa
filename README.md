@@ -137,6 +137,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 - Recuperación solo por **email verificado**.
 - MFA: TOTP. Obligatorio para ADMIN y SUPER_ADMIN (si no lo tienen configurado, el login los lleva a la pantalla de configuración), opcional para residentes y guardas.
 - Duración de tokens: access e ID de 60 minutos y refresh de 30 días con rotación. Las tablets de portería usan una sesión por guarda.
+- **Tokens en `localStorage`** (almacenamiento por defecto de Amplify): la sesión sobrevive al cerrar el navegador, lo que evita que las tablets de portería pierdan la sesión. Para mitigar el riesgo de XSS: política **CSP estricta** (sin `unsafe-inline` ni `unsafe-eval` en scripts, `connect-src` limitado al API de tuCasa y a Cognito), sin HTML de usuario renderizado sin sanitizar (Angular sanitiza por defecto; el Markdown de comunicados se sanitiza antes de mostrarse) y access token de vida corta (60 minutos). Al cerrar sesión se ejecuta `signOut()`, que revoca el refresh token y limpia el almacenamiento.
 - **Trigger *Custom Message* (Lambda)**: reemplaza los textos por defecto de AWS con plantillas HTML de tuCasa en español para la invitación, el código de recuperación y la verificación de email. Los enlaces apuntan a las pantallas de tuCasa.
 - Envío de correos por **SES** con dominio propio. El correo integrado de Cognito tiene un límite diario muy bajo y no sirve en producción.
 
@@ -616,7 +617,6 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 8. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
 9. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
 10. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
-11. **Almacenamiento de tokens en el navegador:** Amplify los guarda por defecto en `localStorage` (la sesión sobrevive al cerrar la pestaña, útil en las tablets de portería). La alternativa más estricta es `sessionStorage` (hay que iniciar sesión cada vez que se abre el navegador). Recomiendo `localStorage` con una política CSP estricta.
 
 ---
 
