@@ -7,6 +7,8 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 - **Ley 675 de 2001** — Régimen de Propiedad Horizontal (coeficientes, expensas, asamblea).
 - **Ley 1581 de 2012** — Protección de Datos Personales (Habeas Data).
 
+**Arquitectura:** frontend **Angular** (SPA/PWA) + backend **FastAPI** (API REST) + **PostgreSQL**.
+
 ---
 
 ## Tabla de contenido
@@ -30,11 +32,11 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 
 | Principio | Qué significa en la práctica |
 |---|---|
-| **Multi-tenant estricto** | Una sola base de datos PostgreSQL con aislamiento lógico por `conjuntoId`. Ninguna consulta transaccional se ejecuta sin ese filtro. |
-| **Mobile-first para portería y residentes** | Tablets en portería con botones grandes, y la experiencia de residentes pensada primero para el celular. |
+| **Multi-tenant estricto** | Una sola base de datos PostgreSQL con aislamiento lógico por `conjunto_id`. Ninguna consulta transaccional se ejecuta sin ese filtro. |
+| **Mobile-first para portería y residentes** | Tablets en portería con botones grandes, y la experiencia de residentes pensada primero para el celular (PWA instalable). |
 | **Desktop-first para administración** | Tablas, filtros, importación masiva y conciliación pensadas para pantalla grande. |
 | **Baja fricción en portería** | Registrar una visita o un domicilio debe tomar **menos de 15 segundos** y **3 clics o menos** desde la pantalla principal. |
-| **Cumplimiento legal por diseño** | Coeficientes, mora, imputación de pagos y Habeas Data están en la lógica de negocio, no solo en la interfaz. |
+| **Cumplimiento legal por diseño** | Coeficientes, mora, imputación de pagos y Habeas Data están en la lógica del backend, no solo en la interfaz. |
 
 ---
 
@@ -55,20 +57,39 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 
 ## 3. Stack tecnológico
 
+### Frontend
+
 | Capa | Tecnología | Notas |
 |---|---|---|
-| Framework | **Next.js** (App Router, última versión estable) + **TypeScript** en modo `strict` | Server Components y Server Actions para mutaciones |
-| UI | **Tailwind CSS** + **shadcn/ui** + **Lucide Icons** | |
+| Framework | **Angular** (última versión estable) + **TypeScript** en modo `strict` | Componentes *standalone*, **signals**, detección de cambios *zoneless*, control de flujo nativo (`@if`, `@for`) |
+| UI | **Tailwind CSS** + **Angular Material / CDK** | Ver [decisiones pendientes](#11-decisiones-pendientes) |
+| Formularios | Reactive Forms tipados | Validación espejo de los esquemas del backend |
+| Cliente HTTP | Cliente TypeScript **generado desde el OpenAPI** de FastAPI | Tipos de extremo a extremo sin duplicarlos a mano |
+| PWA | `@angular/pwa` (service worker) | Instalable en las tablets de portería y en los celulares |
+| QR | `angularx-qrcode` (generar) + `@zxing/ngx-scanner` (escanear con la cámara) | |
+| Pruebas | **Vitest** (unitarias) + **Playwright** (E2E) | |
+
+### Backend
+
+| Capa | Tecnología | Notas |
+|---|---|---|
+| Framework | **FastAPI** sobre **Python 3.12+** | API REST versionada en `/api/v1`, documentación OpenAPI automática |
+| ORM | **SQLAlchemy 2.x** (async) | |
+| Migraciones | **Alembic** | |
+| Validación | **Pydantic v2** | Esquemas de entrada y salida por módulo |
+| Autenticación | **OAuth2 password flow + JWT** (access token corto + refresh token) | Hash de contraseñas con Argon2 (`pwdlib`) |
 | Base de datos | **PostgreSQL** (Supabase o Neon) | Zona horaria de negocio: `America/Bogota` |
-| ORM | **Prisma** | Se elige Prisma sobre Drizzle por la madurez de sus migraciones y del seed |
-| Autenticación | **Auth.js** (credenciales + JWT) | Ver [decisiones pendientes](#11-decisiones-pendientes) |
-| Validación | **Zod** | Esquemas compartidos entre cliente y servidor |
-| Archivos | **Supabase Storage / S3** | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
-| QR | `qrcode.react` (generación) y lector por cámara en portería | |
-| Email | **Resend** | Detrás de `NotificationService` |
+| Archivos | **S3 / Supabase Storage** (`boto3`) | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
+| Email | **Resend** (SDK de Python) | Detrás de `NotificationService` |
 | WhatsApp / Push | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
-| Pagos | Carga manual de comprobante + webhook desacoplado | Lista para Wompi o ePayco (PSE, Nequi, Daviplata) |
-| Pruebas | **Vitest** (unitarias y de servicios) + **Playwright** (flujos críticos E2E) | |
+| Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
+| Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por un programador externo | Evita duplicar ejecuciones con varios *workers* |
+| Gestión de dependencias | **uv** | |
+| Calidad | **ruff** (lint y formato) + **mypy** + **pytest** | |
+
+### Infraestructura local
+
+- `docker-compose.yml` con PostgreSQL y MinIO (S3 local) para desarrollo.
 
 ---
 
@@ -97,73 +118,75 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Comunicados | CRUD | Lectura | Lectura |
 | PQRS | Gestionar y responder | — | Crear y responder las propias |
 | Zonas comunes y reservas | Configurar y aprobar | Lectura del día | Reservar y cancelar las propias |
-| Documentos PH | CRUD | — | Lectura (si `visibleParaResidentes`) |
+| Documentos PH | CRUD | — | Lectura (si `visible_para_residentes`) |
 
 ### Estrategia de aislamiento
 
-1. **Capa de aplicación (obligatoria):** helper `requireMembership(conjuntoId, roles[])` en cada Server Action y Route Handler, más una extensión del cliente Prisma que inyecta `conjuntoId` en todas las consultas de modelos *tenant-scoped*.
-2. **Filtro por unidad para RESIDENT:** toda consulta de residente filtra además por las `unidadId` de sus membresías activas.
-3. **Defensa en profundidad (opcional en el MVP):** políticas RLS de PostgreSQL con `set_config('app.conjunto_id', …)` por transacción.
+1. **El backend es la única autoridad.** Los *guards* de rutas en Angular solo mejoran la experiencia; la seguridad real vive en FastAPI.
+2. **Contexto de tenant por petición:** el frontend envía el conjunto activo en el encabezado `X-Conjunto-Id`. La dependencia `get_tenant_context()` valida que el usuario tenga una membresía activa en ese conjunto y devuelve `TenantContext(user, conjunto_id, rol, unidad_ids)`.
+3. **Autorización declarativa:** cada endpoint declara `Depends(require_roles("ADMIN", ...))`.
+4. **Filtro automático:** los repositorios aplican `conjunto_id` en todas las consultas de modelos *tenant-scoped* (con `with_loader_criteria` de SQLAlchemy), y los de residente filtran además por sus `unidad_ids`.
+5. **Defensa en profundidad (opcional en el MVP):** políticas RLS de PostgreSQL con `SET LOCAL app.conjunto_id` por transacción.
 
 ---
 
 ## 5. Modelo de datos
 
-Se implementa en `prisma/schema.prisma`. Todas las tablas transaccionales llevan `conjuntoId` con índice. Montos en `Decimal(14,2)` (pesos colombianos), coeficientes en `Decimal(7,4)` y todos los `id` en UUID o cuid.
+Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migraciones de **Alembic**. Todas las tablas transaccionales llevan `conjunto_id` con índice. Montos en `NUMERIC(14,2)` (pesos colombianos; `Decimal` en Python, nunca `float`), coeficientes en `NUMERIC(7,4)` y todos los `id` en UUID. Nombres de tablas y columnas en `snake_case`.
 
 ### 5.1 Núcleo multi-tenant y copropiedad
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `tasaInteresMoraMensual`, `diaLimitePago`, `logoUrl`, `activo` |
-| **Unidad** | `conjuntoId`, `torreBloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estadoCartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjuntoId, torreBloque, numero)` |
-| **User** | `email` (único), `telefono`, `nombreCompleto`, `documentoIdentidad`, `passwordHash`, `aceptoHabeasData`, `fechaHabeasData`, `esSuperAdmin` |
-| **Membership** | `userId`, `conjuntoId`, `unidadId?`, `rol` (ADMIN, GUARD, RESIDENT), `tipoResidente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo` |
-| **Invitacion** | `conjuntoId`, `email`, `rol`, `unidadId?`, `token` (único), `expiraEn`, `usadaEn?`. Alimenta `/register-invite/[token]` |
-| **Vehiculo** | `conjuntoId`, `unidadId`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marcaColor` |
-| **Mascota** | `conjuntoId`, `unidadId`, `nombre`, `especie`, `raza` |
+| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `tasa_interes_mora_mensual`, `dia_limite_pago`, `logo_url`, `activo` |
+| **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
+| **User** | `email` (único), `telefono`, `nombre_completo`, `documento_identidad`, `password_hash`, `acepto_habeas_data`, `fecha_habeas_data`, `es_super_admin` |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo` |
+| **Invitacion** | `conjunto_id`, `email`, `rol`, `unidad_id?`, `token` (único), `expira_en`, `usada_en?`. Alimenta el registro por invitación |
+| **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
+| **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
 
 ### 5.2 Portería y control de acceso
 
 | Entidad | Campos clave |
 |---|---|
-| **AutorizacionVisita** | `unidadId`, `creadoPorId`, `nombreVisitante`, `documentoVisitante`, `placaVehiculo?`, `codigoQr` (UUID único), `fechaInicio`, `fechaFin`, `estado` (PENDIENTE, USADO, EXPIRADO, CANCELADO) |
-| **RegistroAcceso** | `unidadId`, `guardaId`, `autorizacionId?`, `tipo` (VISITANTE, DOMICILIO, PROVEEDOR), `nombrePersona`, `documento`, `placa`, `observaciones`, `horaEntrada`, `horaSalida?` |
-| **Correspondencia** | `unidadId`, `guardaId`, `tipo` (PAQUETE, SOBRE, DOMICILIO, RECIBO_PUBLICO), `remitente`, `fotoUrl?`, `estado` (EN_PORTERIA, ENTREGADO), `fechaRecepcion`, `fechaEntrega?`, `recibidoPorNombre?` |
-| **MinutaBitacora** | `guardaId`, `categoria` (NOVEDAD, RONDA, INCIDENTE, ENTREGA_TURNO), `descripcion`, `fotoUrl?` |
+| **AutorizacionVisita** | `unidad_id`, `creado_por_id`, `nombre_visitante`, `documento_visitante`, `placa_vehiculo?`, `codigo_qr` (UUID único), `fecha_inicio`, `fecha_fin`, `estado` (PENDIENTE, USADO, EXPIRADO, CANCELADO) |
+| **RegistroAcceso** | `unidad_id`, `guarda_id`, `autorizacion_id?`, `tipo` (VISITANTE, DOMICILIO, PROVEEDOR), `nombre_persona`, `documento`, `placa`, `observaciones`, `hora_entrada`, `hora_salida?` |
+| **Correspondencia** | `unidad_id`, `guarda_id`, `tipo` (PAQUETE, SOBRE, DOMICILIO, RECIBO_PUBLICO), `remitente`, `foto_url?`, `estado` (EN_PORTERIA, ENTREGADO), `fecha_recepcion`, `fecha_entrega?`, `recibido_por_nombre?` |
+| **MinutaBitacora** | `guarda_id`, `categoria` (NOVEDAD, RONDA, INCIDENTE, ENTREGA_TURNO), `descripcion`, `foto_url?` |
 
 ### 5.3 Cartera y recaudo
 
 | Entidad | Campos clave |
 |---|---|
-| **ConceptoCobro** | `nombre`, `calculoPorCoeficiente`, `valorBase` (presupuesto mensual si es por coeficiente, valor fijo si no), `activo` |
-| **CuentaCobro** | `unidadId`, `periodo` (`YYYY-MM`), `fechaEmision`, `fechaVencimiento`, `valorCapital`, `valorInteresMora`, `valorTotal`, `saldoPendiente`, `estado` (PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA). Única por `(unidadId, periodo)` |
-| **CuentaCobroItem** | `cuentaCobroId`, `conceptoCobroId`, `descripcion`, `valor`. Desglose por concepto |
-| **Pago** | `unidadId`, `cuentaCobroId?`, `registradoPorId`, `monto`, `metodo` (PSE, NEQUI, DAVIPLATA, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobanteUrl?`, `estado` (EN_REVISION, APROBADO, RECHAZADO), `observacionAdmin?`, `fechaPago`, `proveedorExterno?`, `idExterno?` (único, para que el webhook sea idempotente) |
-| **AplicacionPago** | `pagoId`, `cuentaCobroId`, `montoInteres`, `montoCapital`. Traza cómo se imputó cada pago |
+| **ConceptoCobro** | `nombre`, `calculo_por_coeficiente`, `valor_base` (presupuesto mensual si es por coeficiente, valor fijo si no), `activo` |
+| **CuentaCobro** | `unidad_id`, `periodo` (`YYYY-MM`), `fecha_emision`, `fecha_vencimiento`, `valor_capital`, `valor_interes_mora`, `valor_total`, `saldo_pendiente`, `estado` (PENDIENTE, PAGO_PARCIAL, PAGADA, VENCIDA). Única por `(unidad_id, periodo)` |
+| **CuentaCobroItem** | `cuenta_cobro_id`, `concepto_cobro_id`, `descripcion`, `valor`. Desglose por concepto |
+| **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `metodo` (PSE, NEQUI, DAVIPLATA, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (EN_REVISION, APROBADO, RECHAZADO), `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
+| **AplicacionPago** | `pago_id`, `cuenta_cobro_id`, `monto_interes`, `monto_capital`. Traza cómo se imputó cada pago |
 
 ### 5.4 Comunicación y PQRS
 
 | Entidad | Campos clave |
 |---|---|
-| **Comunicado** | `autorId`, `titulo`, `contenido` (Markdown), `categoria` (GENERAL, MANTENIMIENTO, SEGURIDAD, ASAMBLEA), `adjuntoUrl?`, `fijado` |
-| **Pqrs** | `unidadId`, `creadoPorId`, `radicado` (ej. `PQRS-2026-0042`, único por conjunto), `tipo` (PETICION, QUEJA, RECLAMO, SUGERENCIA), `asunto`, `descripcion`, `evidenciaUrl?`, `estado` (ABIERTO, EN_PROCESO, RESUELTO, CERRADO) |
-| **PqrsMensaje** | `pqrsId`, `autorId`, `mensaje`, `esRespuestaOficial` |
-| **Consecutivo** | `conjuntoId`, `tipo`, `anio`, `ultimo`. Genera radicados sin colisiones bajo concurrencia |
+| **Comunicado** | `autor_id`, `titulo`, `contenido` (Markdown), `categoria` (GENERAL, MANTENIMIENTO, SEGURIDAD, ASAMBLEA), `adjunto_url?`, `fijado` |
+| **Pqrs** | `unidad_id`, `creado_por_id`, `radicado` (ej. `PQRS-2026-0042`, único por conjunto), `tipo` (PETICION, QUEJA, RECLAMO, SUGERENCIA), `asunto`, `descripcion`, `evidencia_url?`, `estado` (ABIERTO, EN_PROCESO, RESUELTO, CERRADO) |
+| **PqrsMensaje** | `pqrs_id`, `autor_id`, `mensaje`, `es_respuesta_oficial` |
+| **Consecutivo** | `conjunto_id`, `tipo`, `anio`, `ultimo`. Genera radicados sin colisiones bajo concurrencia (`SELECT … FOR UPDATE`) |
 
 ### 5.5 Zonas comunes
 
 | Entidad | Campos clave |
 |---|---|
-| **ZonaComun** | `nombre`, `descripcion`, `capacidad`, `valorAlquiler`, `requiereAprobacion`, `bloquearSiEnMora`, `horarioApertura`, `horarioCierre`, `activa` |
-| **ReservaZona** | `zonaComunId`, `unidadId`, `solicitanteId`, `fechaReserva`, `horaInicio`, `horaFin`, `estado` (PENDIENTE_PAGO, CONFIRMADA, RECHAZADA, CANCELADA), `aceptoReglamento` |
+| **ZonaComun** | `nombre`, `descripcion`, `capacidad`, `valor_alquiler`, `requiere_aprobacion`, `bloquear_si_en_mora`, `horario_apertura`, `horario_cierre`, `activa` |
+| **ReservaZona** | `zona_comun_id`, `unidad_id`, `solicitante_id`, `fecha_reserva`, `hora_inicio`, `hora_fin`, `estado` (PENDIENTE_PAGO, CONFIRMADA, RECHAZADA, CANCELADA), `acepto_reglamento` |
 
 ### 5.6 Documentos y auditoría
 
 | Entidad | Campos clave |
 |---|---|
-| **DocumentoPH** | `titulo`, `categoria` (REGLAMENTO_PH, MANUAL_CONVIVENCIA, ACTA_ASAMBLEA, ESTADOS_FINANCIEROS), `archivoUrl`, `visibleParaResidentes` |
-| **AuditLog** | `conjuntoId`, `userId`, `accion`, `entidad`, `entidadId`, `datos` (JSON). Registra la aprobación y el rechazo de pagos, los cambios de coeficientes y la generación de cartera |
+| **DocumentoPH** | `titulo`, `categoria` (REGLAMENTO_PH, MANUAL_CONVIVENCIA, ACTA_ASAMBLEA, ESTADOS_FINANCIEROS), `archivo_url`, `visible_para_residentes` |
+| **AuditLog** | `conjunto_id`, `user_id`, `accion`, `entidad`, `entidad_id`, `datos` (JSONB). Registra la aprobación y el rechazo de pagos, los cambios de coeficientes y la generación de cartera |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -181,23 +204,25 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
 
 ## 6. Reglas de negocio
 
+Toda esta lógica vive en la capa de servicios del backend (`backend/app/services/`).
+
 ### 6.1 Expensas comunes por coeficiente (Art. 25, Ley 675)
 
-- Si el concepto es por coeficiente: `valorUnidad = valorBase × (coeficiente / 100)`.
+- Si el concepto es por coeficiente: `valor_unidad = valor_base × (coeficiente / 100)`.
 - **Redondeo sin pérdidas:** se redondea a pesos enteros con el *método del mayor residuo*. La suma de las cuotas debe ser **exactamente** igual al presupuesto.
 - **Validación:** la suma de coeficientes de las unidades activas debe ser `100.0000`. Si no lo es, el panel del admin muestra una alerta con el desfase y se bloquea la generación de cartera por coeficiente hasta corregirlo (con opción de forzarla, que queda registrada en `AuditLog`).
 
 ### 6.2 Facturación mensual
 
-- La acción **"Generar facturación del mes"** (manual o por cron en `/api/cron/generar-cartera`) crea una `CuentaCobro` por unidad activa con un `CuentaCobroItem` por concepto activo.
-- **Idempotente:** la restricción única `(unidadId, periodo)` impide duplicar cuentas.
-- `fechaVencimiento` se calcula a partir de `Conjunto.diaLimitePago`.
+- La acción **"Generar facturación del mes"** (manual o por `POST /api/v1/cron/generar-cartera`) crea una `CuentaCobro` por unidad activa con un `CuentaCobroItem` por concepto activo.
+- **Idempotente:** la restricción única `(unidad_id, periodo)` impide duplicar cuentas.
+- `fecha_vencimiento` se calcula a partir de `Conjunto.dia_limite_pago`.
 
 ### 6.3 Mora e intereses
 
-- Una unidad pasa a `EN_MORA` si tiene al menos una `CuentaCobro` con `fechaVencimiento < hoy` y `saldoPendiente > 0`. En caso contrario queda `AL_DIA`.
-- El `estadoCartera` se recalcula al aprobar pagos, al generar facturación y en un cron diario.
-- El interés de mora se calcula sobre el **capital vencido**, sin cobrar intereses sobre intereses, con `Conjunto.tasaInteresMoraMensual`. La tasa configurada no puede superar el tope legal (Art. 30 Ley 675: 1,5 veces el interés bancario corriente, sin exceder la usura). Por eso hay que validar la tasa al configurarla.
+- Una unidad pasa a `EN_MORA` si tiene al menos una `CuentaCobro` con `fecha_vencimiento < hoy` y `saldo_pendiente > 0`. En caso contrario queda `AL_DIA`.
+- El `estado_cartera` se recalcula al aprobar pagos, al generar facturación y en un cron diario.
+- El interés de mora se calcula sobre el **capital vencido**, sin cobrar intereses sobre intereses, con `Conjunto.tasa_interes_mora_mensual`. La tasa configurada no puede superar el tope legal (Art. 30 Ley 675: 1,5 veces el interés bancario corriente, sin exceder la usura). Por eso hay que validar la tasa al configurarla.
 
 ### 6.4 Pagos e imputación
 
@@ -205,116 +230,180 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
 2. Cuando el ADMIN lo **aprueba**, en una sola transacción atómica:
    - se imputa el monto a las cuentas con saldo, **de la más antigua a la más reciente**;
    - dentro de cada cuenta se abona **primero a intereses y luego a capital** (Art. 1653 del Código Civil);
-   - se registran filas en `AplicacionPago` y se actualizan `saldoPendiente` y el `estado` de cada cuenta;
+   - se registran filas en `AplicacionPago` y se actualizan `saldo_pendiente` y el `estado` de cada cuenta;
    - un excedente queda como **saldo a favor** de la unidad;
-   - se recalcula `Unidad.estadoCartera` y se escribe en `AuditLog`.
-3. Si lo **rechaza**, `observacionAdmin` es obligatoria y se notifica al residente.
-4. El webhook de pasarela (`/api/webhooks/pagos`) valida la firma, es idempotente por `idExterno` y crea pagos ya `APROBADO`, que pasan por la misma rutina de imputación.
+   - se recalcula `Unidad.estado_cartera` y se escribe en `AuditLog`.
+3. Si lo **rechaza**, `observacion_admin` es obligatoria y se notifica al residente.
+4. El webhook de pasarela (`POST /api/v1/webhooks/pagos`) valida la firma, es idempotente por `id_externo` y crea pagos ya `APROBADO`, que pasan por la misma rutina de imputación.
 
 ### 6.5 Zonas comunes
 
-- Si `ZonaComun.bloquearSiEnMora` es verdadero y la unidad está `EN_MORA`, el **backend** rechaza la reserva con un mensaje claro ("Tu unidad presenta saldo vencido; ponte al día para reservar").
-- La reserva se valida en el servidor: no puede cruzarse con otras reservas activas de la misma zona, debe caer dentro del horario de la zona y requiere `aceptoReglamento`.
-- Si `requiereAprobacion` o `valorAlquiler > 0`, la reserva nace en `PENDIENTE_PAGO`. En caso contrario nace `CONFIRMADA`.
+- Si `ZonaComun.bloquear_si_en_mora` es verdadero y la unidad está `EN_MORA`, el **backend** rechaza la reserva (HTTP 409) con un mensaje claro ("Tu unidad presenta saldo vencido; ponte al día para reservar").
+- La reserva se valida en el servidor: no puede cruzarse con otras reservas activas de la misma zona, debe caer dentro del horario de la zona y requiere `acepto_reglamento`.
+- Si `requiere_aprobacion` o `valor_alquiler > 0`, la reserva nace en `PENDIENTE_PAGO`. En caso contrario nace `CONFIRMADA`.
 
 ### 6.6 Portería
 
-- Al validar un QR se comprueba que exista, que pertenezca al conjunto del guarda, que esté `PENDIENTE` y que la hora actual esté dentro de `[fechaInicio, fechaFin]`. Si todo cuadra, pasa a `USADO` y se crea `RegistroAcceso` en la misma transacción.
+- Al validar un QR se comprueba que exista, que pertenezca al conjunto del guarda, que esté `PENDIENTE` y que la hora actual esté dentro de `[fecha_inicio, fecha_fin]`. Si todo cuadra, pasa a `USADO` y se crea `RegistroAcceso` en la misma transacción.
 - Las autorizaciones vencidas pasan a `EXPIRADO` (cron, o al consultarlas).
-- Registrar correspondencia dispara `NotificationService.notifyPackageArrival()`.
+- Registrar correspondencia dispara `NotificationService.notify_package_arrival()`.
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
 
-- En el primer inicio de sesión, el dashboard queda bloqueado hasta que el usuario acepte explícitamente la política de tratamiento de datos. Se guardan `aceptoHabeasData` y `fechaHabeasData` (y la versión de la política).
-- El **GUARD** nunca ve teléfonos completos (se enmascaran, ej. `300 *** **45`) ni saldos. Solo ve los nombres autorizados y un botón **"Notificar vía App/WhatsApp"**, que se ejecuta en el servidor.
+- En el primer inicio de sesión, el backend responde `403 HABEAS_DATA_REQUERIDO` en todos los endpoints (salvo los de aceptación y perfil) hasta que el usuario acepte explícitamente la política de tratamiento de datos. El frontend redirige a la pantalla de consentimiento. Se guardan `acepto_habeas_data` y `fecha_habeas_data` (y la versión de la política).
+- El **GUARD** nunca recibe del API teléfonos completos (se enmascaran, ej. `300 *** **45`) ni saldos: los esquemas Pydantic de salida para portería excluyen esos campos. Solo ve los nombres autorizados y un botón **"Notificar vía App/WhatsApp"**, que se ejecuta en el servidor.
 - Los archivos (comprobantes, evidencias) se sirven solo con URLs firmadas de corta duración.
 
 ---
 
 ## 7. Arquitectura y estructura del proyecto
 
+Monorepo con dos aplicaciones independientes:
+
 ```
-src/
+admin-tu-casa/
+├── frontend/                 # Angular
+├── backend/                  # FastAPI
+├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
+└── README.md
+```
+
+### 7.1 Backend (FastAPI)
+
+```
+backend/
+├── pyproject.toml                    # Dependencias con uv
+├── alembic.ini
+├── alembic/versions/                 # Migraciones
 ├── app/
-│   ├── (auth)/
-│   │   ├── login/page.tsx
-│   │   ├── habeas-data/page.tsx            # Consentimiento obligatorio
-│   │   └── register-invite/[token]/page.tsx
-│   ├── (dashboard)/
-│   │   ├── layout.tsx                      # Sidebar según rol + selector de conjunto
-│   │   ├── page.tsx                        # Redirección según rol
-│   │   ├── admin/
-│   │   │   ├── page.tsx                    # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
-│   │   │   ├── unidades/page.tsx           # Torres, unidades, coeficientes, residentes, importación CSV
-│   │   │   ├── cartera/page.tsx            # Generación masiva y conciliación de pagos
-│   │   │   ├── comunicados/page.tsx        # Circulares
-│   │   │   ├── documentos/page.tsx         # Repositorio documental
-│   │   │   ├── zonas-comunes/page.tsx      # Configuración y aprobación de reservas
-│   │   │   └── pqrs/page.tsx               # Bandeja de tickets
-│   │   ├── porteria/
-│   │   │   ├── page.tsx                    # Escanear QR / registrar visita / paquetes
-│   │   │   ├── correspondencia/page.tsx
-│   │   │   └── minuta/page.tsx
-│   │   └── residente/
-│   │       ├── page.tsx                    # Estado de cuenta, paquetes, avisos
-│   │       ├── accesos/page.tsx            # QR de invitados + historial
-│   │       ├── pagos/page.tsx              # Cuentas de cobro + comprobantes
-│   │       ├── reservas/page.tsx           # Calendario de zonas comunes
-│   │       ├── documentos/page.tsx
-│   │       └── pqrs/page.tsx
-│   └── api/
-│       ├── webhooks/pagos/route.ts         # Wompi / ePayco (stub)
-│       └── cron/
-│           ├── generar-cartera/route.ts
-│           └── recalcular-mora/route.ts
-├── components/                             # UI compartida (shadcn/ui + componentes propios)
-├── lib/
-│   ├── db.ts                               # Prisma singleton + extensión multi-tenant
-│   ├── auth.ts                             # Sesión, membresía activa y rol
-│   ├── permissions.ts                      # requireMembership / guards por rol
-│   ├── money.ts                            # Decimal, redondeo y mayor residuo
+│   ├── main.py                       # App FastAPI, CORS, routers, manejo de errores
+│   ├── core/
+│   │   ├── config.py                 # Settings (pydantic-settings) desde variables de entorno
+│   │   ├── security.py               # JWT, hash de contraseñas
+│   │   └── money.py                  # Decimal, redondeo y mayor residuo
+│   ├── db/
+│   │   ├── session.py                # Engine y AsyncSession
+│   │   └── base.py                   # Base declarativa, mixins (id, timestamps, TenantMixin)
+│   ├── models/                       # Modelos SQLAlchemy por módulo
+│   ├── schemas/                      # Esquemas Pydantic (entrada/salida) por módulo y rol
+│   ├── api/
+│   │   ├── deps.py                   # get_db, get_current_user, get_tenant_context, require_roles
+│   │   └── v1/
+│   │       ├── auth.py               # login, refresh, invitaciones, habeas data
+│   │       ├── conjuntos.py          # SUPER_ADMIN
+│   │       ├── unidades.py           # unidades, residentes, vehículos, mascotas, CSV
+│   │       ├── porteria.py           # QR, accesos, correspondencia, minuta
+│   │       ├── cartera.py            # conceptos, cuentas de cobro, pagos, conciliación
+│   │       ├── comunicados.py
+│   │       ├── documentos.py
+│   │       ├── zonas_comunes.py
+│   │       ├── pqrs.py
+│   │       ├── dashboard.py          # KPIs
+│   │       ├── webhooks.py           # Wompi / ePayco (stub)
+│   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr
 │   ├── services/
-│   │   ├── cartera.service.ts              # Coeficientes, facturación, mora, imputación
-│   │   ├── porteria.service.ts             # Tokens QR, accesos, correspondencia
-│   │   ├── reservas.service.ts             # Disponibilidad y bloqueo por mora
-│   │   ├── pqrs.service.ts                 # Radicados y flujo de estados
-│   │   ├── storage.service.ts              # Subida y URLs firmadas
-│   │   └── notifications.service.ts        # Email / WhatsApp / Push
-│   └── validators/                         # Esquemas Zod por módulo
-prisma/
-├── schema.prisma
-└── seed.ts                                 # "Conjunto Residencial Los Arrayanes"
-tests/
-├── unit/                                   # Servicios: cartera, reservas, porteria
-└── e2e/                                    # Playwright: flujos críticos y aislamiento
+│   │   ├── cartera_service.py        # Coeficientes, facturación, mora, imputación
+│   │   ├── porteria_service.py       # Tokens QR, accesos, correspondencia
+│   │   ├── reservas_service.py       # Disponibilidad y bloqueo por mora
+│   │   ├── pqrs_service.py           # Radicados y flujo de estados
+│   │   ├── storage_service.py        # Subida y URLs firmadas
+│   │   └── notification_service.py   # Email / WhatsApp / Push
+│   └── repositories/                 # Acceso a datos con filtro de tenant
+├── scripts/
+│   └── seed.py                       # "Conjunto Residencial Los Arrayanes"
+└── tests/
+    ├── unit/                         # Servicios: cartera, reservas, porteria
+    └── api/                          # Endpoints y aislamiento multi-tenant
 ```
 
-**Patrones:**
+**Patrones del backend:**
 
-- La lógica de negocio vive en `lib/services`. Las Server Actions y Route Handlers solo validan (Zod), autorizan (`requireMembership`) y delegan.
-- Toda mutación financiera se hace en `prisma.$transaction`.
-- El conjunto activo se guarda en la sesión o en una cookie y **siempre se revalida** contra las membresías del usuario.
+- Los routers solo validan (Pydantic), autorizan (dependencias) y delegan en `services/`.
+- Toda mutación financiera ocurre en una sola transacción (`async with session.begin()`).
+- Errores de negocio como excepciones de dominio con código (`HABEAS_DATA_REQUERIDO`, `UNIDAD_EN_MORA`, `QR_EXPIRADO`…) traducidas a respuestas HTTP consistentes.
+
+### 7.2 Frontend (Angular)
+
+```
+frontend/
+├── angular.json
+├── src/
+│   ├── app/
+│   │   ├── app.config.ts                    # provideRouter, provideHttpClient, interceptores, zoneless
+│   │   ├── app.routes.ts                    # Rutas con lazy loading por rol
+│   │   ├── core/
+│   │   │   ├── api/                         # Cliente generado desde OpenAPI (no editar a mano)
+│   │   │   ├── auth/                        # AuthService (signals), tokens, refresh
+│   │   │   ├── tenant/                      # Conjunto activo (signal) + selector
+│   │   │   ├── interceptors/                # Bearer token, X-Conjunto-Id, manejo de errores
+│   │   │   └── guards/                      # authGuard, roleGuard, habeasDataGuard
+│   │   ├── shared/                          # Componentes UI, pipes (moneda COP, fechas), directivas
+│   │   ├── layout/                          # Shell con sidebar según rol
+│   │   └── features/
+│   │       ├── auth/                        # login, registro por invitación, habeas data
+│   │       ├── admin/
+│   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
+│   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
+│   │       │   ├── cartera/                 # Generación masiva y conciliación
+│   │       │   ├── comunicados/
+│   │       │   ├── documentos/
+│   │       │   ├── zonas-comunes/
+│   │       │   └── pqrs/
+│   │       ├── porteria/
+│   │       │   ├── inicio/                  # Escanear QR / registrar visita / paquetes
+│   │       │   ├── correspondencia/
+│   │       │   └── minuta/
+│   │       └── residente/
+│   │           ├── inicio/                  # Estado de cuenta, paquetes, avisos
+│   │           ├── accesos/                 # QR de invitados + historial
+│   │           ├── pagos/
+│   │           ├── reservas/
+│   │           ├── documentos/
+│   │           └── pqrs/
+│   └── environments/
+└── e2e/                                     # Playwright
+```
+
+### 7.3 Rutas del frontend
+
+| Ruta | Rol | Contenido |
+|---|---|---|
+| `/login` | Público | Inicio de sesión |
+| `/registro/:token` | Público | Registro por invitación |
+| `/habeas-data` | Autenticado | Consentimiento obligatorio |
+| `/` | Autenticado | Redirección según el rol en el conjunto activo |
+| `/admin/**` | ADMIN | Dashboard, unidades, cartera, comunicados, documentos, zonas comunes, PQRS |
+| `/porteria/**` | GUARD | Inicio rápido, correspondencia, minuta |
+| `/residente/**` | RESIDENT | Inicio, accesos, pagos, reservas, documentos, PQRS |
+
+### 7.4 Flujo de contrato API → frontend
+
+1. FastAPI publica `/openapi.json`.
+2. Un script (`npm run api:generate`) genera el cliente TypeScript en `frontend/src/app/core/api/`.
+3. Si el contrato cambia, el frontend deja de compilar hasta ajustarse: los tipos nunca se desincronizan.
 
 ---
 
 ## 8. Plan de construcción por fases
 
-Cada fase cierra con `npm run build`, `tsc --noEmit`, lint y las pruebas de la fase en verde.
+Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ruff`, `mypy` y `pytest`, y las pruebas de la fase en verde.
 
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
-- [ ] Inicializar Next.js + TypeScript strict + Tailwind + shadcn/ui + Prisma + ESLint/Prettier + Vitest.
-- [ ] `prisma/schema.prisma` completo (sección 5) con índices y restricciones únicas.
-- [ ] `lib/db.ts` con la extensión multi-tenant, y `lib/permissions.ts`.
-- [ ] Autenticación (login, sesión, selector de conjunto) y middleware de protección por rol.
-- [ ] Pantalla de consentimiento de Habeas Data que bloquea el dashboard.
-- [ ] Layout del dashboard con sidebar según rol y redirección inteligente.
-- [ ] `prisma/seed.ts`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión).
-- [ ] Prueba de aislamiento: un residente no accede a datos de otra unidad ni de otro conjunto.
+- [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
+- [ ] Backend: proyecto FastAPI con uv, configuración, SQLAlchemy async, Alembic, ruff, mypy y pytest.
+- [ ] Modelos completos (sección 5) con índices y restricciones únicas, y migración inicial.
+- [ ] Autenticación JWT (login, refresh), `get_tenant_context` y `require_roles`.
+- [ ] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
+- [ ] `scripts/seed.py`: "Conjunto Residencial Los Arrayanes" con 2 torres, 20 apartamentos con coeficientes que suman 100 %, 1 admin, 1 guarda y 3 residentes (al día, en mora y con pago en revisión).
+- [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Tailwind, Angular Material, ESLint y Vitest.
+- [ ] Generación del cliente desde OpenAPI, interceptores (token, `X-Conjunto-Id`, errores) y guards.
+- [ ] Login, pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
+- [ ] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
 
 ### Fase 2 — Censo y administración de unidades
 
-- [ ] CRUD de torres y unidades, edición de coeficientes.
+- [ ] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
 - [ ] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
 - [ ] Importación de unidades por CSV con vista previa y validación fila a fila.
 - [ ] Invitaciones por email para asignar propietarios, arrendatarios, familiares y guardas.
@@ -323,23 +412,23 @@ Cada fase cierra con `npm run build`, `tsc --noEmit`, lint y las pruebas de la f
 
 ### Fase 3 — Portería y control de acceso (prioridad operativa)
 
-- [ ] Residente: crear `AutorizacionVisita`, ver el QR (`qrcode.react`), compartirlo por WhatsApp y consultar el historial.
-- [ ] Portería (optimizada para tablet):
+- [ ] Residente: crear `AutorizacionVisita`, ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
+- [ ] Portería (optimizada para tablet, PWA):
   - [ ] Buscador instantáneo por torre y apartamento o por placa.
-  - [ ] Escaneo y validación de QR, que crea `RegistroAcceso`.
+  - [ ] Escaneo con cámara (`@zxing/ngx-scanner`) y validación de QR, que crea `RegistroAcceso`.
   - [ ] Registro manual de visita, domicilio o proveedor, y marcación de salida.
   - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
   - [ ] Inventario de correspondencia pendiente y entrega.
   - [ ] Minuta digital con filtros por fecha y categoría.
 - [ ] `NotificationService` con Resend y un stub de WhatsApp.
-- [ ] Enmascaramiento de datos sensibles para el rol GUARD.
+- [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
 
 ### Fase 4 — Cartera y recaudo
 
 - [ ] Configuración de conceptos de cobro, tasa de mora (con validación del tope) y día límite.
-- [ ] `cartera.service.ts`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
-- [ ] Cron de generación de cartera y de recálculo diario de mora.
-- [ ] Residente: listado y detalle de cuentas de cobro (HTML imprimible o PDF) y subida de comprobante.
+- [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
+- [ ] Endpoints de cron para generación de cartera y recálculo diario de mora.
+- [ ] Residente: listado y detalle de cuentas de cobro (vista imprimible o PDF) y subida de comprobante.
 - [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
 - [ ] Stub del webhook de pagos con validación de firma e idempotencia.
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
@@ -352,7 +441,7 @@ Cada fase cierra con `npm run build`, `tsc --noEmit`, lint y las pruebas de la f
 - [ ] Muro de comunicados con anuncios fijados y adjuntos.
 - [ ] PQRS con radicado consecutivo, evidencia, hilo de mensajes, respuesta oficial y flujo de estados.
 - [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
-- [ ] Pruebas E2E de los criterios de aceptación.
+- [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
 
 ---
 
@@ -360,11 +449,12 @@ Cada fase cierra con `npm run build`, `tsc --noEmit`, lint y las pruebas de la f
 
 - [ ] Un usuario `RESIDENT` de la Torre 1 Apto 101 **no puede** ver ni consultar por API datos de la Torre 1 Apto 102 ni de otro conjunto.
 - [ ] El cálculo masivo de cuentas de cobro distribuye el presupuesto **exactamente** según el coeficiente de cada unidad, sin errores de redondeo (la suma de las cuotas es igual al presupuesto).
-- [ ] Una unidad con cartera vencida es bloqueada automáticamente al intentar reservar una zona con `bloquearSiEnMora = true`.
+- [ ] Una unidad con cartera vencida es bloqueada automáticamente al intentar reservar una zona con `bloquear_si_en_mora = true`.
 - [ ] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
-- [ ] Aprobar un pago actualiza `saldoPendiente`, el estado de la cuenta y `estadoCartera` en una sola transacción.
-- [ ] Ningún usuario accede al dashboard sin haber aceptado la política de Habeas Data.
-- [ ] El proyecto compila sin errores (`tsc --noEmit`, `npm run build`) y `npm run db:seed` deja una demo funcional.
+- [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
+- [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
+- [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
+- [ ] `python -m scripts.seed` deja una demo funcional para presentaciones comerciales.
 
 ---
 
@@ -374,38 +464,44 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 
 | # | Hallazgo | Ajuste propuesto |
 |---|---|---|
-| 1 | `SUPER_ADMIN` no existe en el enum de `Membership.rol`, que siempre exige un conjunto | Bandera `User.esSuperAdmin` (rol de plataforma) |
-| 2 | `CuentaCobro` no tiene relación con `ConceptoCobro`, aunque puede haber varios conceptos por periodo | Nueva tabla `CuentaCobroItem` |
-| 3 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
-| 4 | La imputación descuenta "de la más antigua" sin distinguir interés y capital | Abonar primero a intereses y luego a capital (Art. 1653 C.C.), con trazabilidad en `AplicacionPago` |
-| 5 | Un pago puede cubrir varias cuentas o dejar excedente | `AplicacionPago` (N:M) y saldo a favor |
-| 6 | La tasa de mora no tiene tope | Validar contra el máximo legal (Art. 30 Ley 675) |
-| 7 | El radicado de PQRS puede colisionar si se generan dos a la vez | Tabla `Consecutivo` con bloqueo de fila |
-| 8 | La ruta `/register-invite/[token]` no tiene modelo de datos | Nueva tabla `Invitacion` |
-| 9 | El webhook de pagos no tiene idempotencia | `Pago.idExterno` único y `proveedorExterno` |
-| 10 | No hay trazabilidad de acciones financieras | `AuditLog` |
-| 11 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
-| 12 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
-| 13 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidadId, periodo)` |
+| 1 | Stack original: Next.js + Prisma | **Angular** (frontend) + **FastAPI** (backend), con SQLAlchemy, Alembic y Pydantic, y un cliente TypeScript generado desde OpenAPI en lugar de Zod compartido |
+| 2 | `SUPER_ADMIN` no existe en el enum de `Membership.rol`, que siempre exige un conjunto | Bandera `User.es_super_admin` (rol de plataforma) |
+| 3 | `CuentaCobro` no tiene relación con `ConceptoCobro`, aunque puede haber varios conceptos por periodo | Nueva tabla `CuentaCobroItem` |
+| 4 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
+| 5 | La imputación descuenta "de la más antigua" sin distinguir interés y capital | Abonar primero a intereses y luego a capital (Art. 1653 C.C.), con trazabilidad en `AplicacionPago` |
+| 6 | Un pago puede cubrir varias cuentas o dejar excedente | `AplicacionPago` (N:M) y saldo a favor |
+| 7 | La tasa de mora no tiene tope | Validar contra el máximo legal (Art. 30 Ley 675) |
+| 8 | El radicado de PQRS puede colisionar si se generan dos a la vez | Tabla `Consecutivo` con bloqueo de fila |
+| 9 | El registro por invitación no tiene modelo de datos | Nueva tabla `Invitacion` |
+| 10 | El webhook de pagos no tiene idempotencia | `Pago.id_externo` único y `proveedor_externo` |
+| 11 | No hay trazabilidad de acciones financieras | `AuditLog` |
+| 12 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
+| 13 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
+| 14 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidad_id, periodo)` |
 
 ---
 
 ## 11. Decisiones pendientes
 
-1. **Autenticación:** ¿Auth.js con credenciales propias (recomendado, encaja con Prisma) o Supabase Auth?
-2. **Proveedor de base de datos y hosting:** ¿Supabase (BD + Storage + Auth en un solo lugar) o Neon + S3? ¿Vercel para el despliegue?
+1. **Librería de componentes:** ¿Angular Material + Tailwind (recomendado por estabilidad y accesibilidad), PrimeNG (más componentes listos, como calendario y tablas avanzadas) o spartan/ui (estilo shadcn)?
+2. **Proveedor de base de datos y hosting:** ¿Supabase o Neon + S3? ¿Dónde se despliegan el backend (Railway, Render, Fly.io, Cloud Run) y el frontend (Vercel, Netlify, Cloudflare Pages)?
 3. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
-4. **Tasa de mora:** ¿la administra el admin manualmente cada mes o se automatiza la consulta del tope legal vigente?
+4. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
 5. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
-6. **PDF de la cuenta de cobro:** ¿basta con HTML imprimible o se requiere un PDF generado en el servidor?
+6. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
 7. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
+8. **Programador de tareas:** ¿cron del proveedor de hosting, GitHub Actions u otro servicio para invocar los endpoints `/cron/*`?
 
 ---
 
 ## 12. Convenciones de desarrollo
 
-- **Idioma:** dominio y modelos en español (como en la especificación). Código de infraestructura en inglés cuando sea estándar (`db.ts`, `auth.ts`).
+- **Idioma:** dominio y modelos en español (como en la especificación). Código de infraestructura en inglés cuando sea estándar.
+- **Nombres:** `snake_case` en Python y base de datos, `camelCase` en TypeScript. Los esquemas Pydantic exponen el JSON en `camelCase` (`alias_generator`) para que el cliente generado sea idiomático en Angular.
 - **Ramas:** `main` estable y ramas `feat/<modulo>-<descripcion>`, una por fase o funcionalidad.
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`…).
-- **Scripts previstos:** `dev`, `build`, `lint`, `typecheck`, `test`, `test:e2e`, `db:migrate`, `db:seed`.
-- **Variables de entorno** (`.env.example`): `DATABASE_URL`, `AUTH_SECRET`, `RESEND_API_KEY`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`.
+- **Comandos previstos:**
+  - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
+  - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
+- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS`, `CORS_ORIGINS`, `RESEND_API_KEY`, `STORAGE_*`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`.
+- **Frontend** (`frontend/src/environments/`): `apiUrl`.
