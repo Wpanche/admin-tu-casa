@@ -23,7 +23,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 8. [Plan de construcción por fases](#8-plan-de-construcción-por-fases)
 9. [Criterios de aceptación (Definition of Done)](#9-criterios-de-aceptación-definition-of-done)
 10. [Ajustes al requerimiento original](#10-ajustes-al-requerimiento-original)
-11. [Decisiones pendientes](#11-decisiones-pendientes)
+11. [Decisiones](#11-decisiones)
 12. [Convenciones de desarrollo](#12-convenciones-de-desarrollo)
 
 ---
@@ -50,8 +50,10 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 3 | Comunicados y PQRS | Admin, Residente | Media |
 | 4 | Zonas comunes y reservas | Admin, Residente | Media |
 | 5 | Repositorio documental | Admin, Residente | Media |
+| 6 | Documentos PDF y envío por correo (cuentas de cobro, recibos de pago) | Admin, Residente | **Alta** |
+| 7 | Plataforma SaaS: suscripción por conjunto según cantidad de viviendas | Super Admin | Media |
 
-**Fuera del alcance del MVP:** contabilidad completa (PUC y causación), facturación electrónica DIAN, asambleas virtuales con votación por coeficiente, nómina, app nativa, integración real con pasarelas de pago y WhatsApp (estas quedan como *stubs* con interfaz definida).
+**Fuera del alcance del MVP:** login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, integración real con pasarelas de pago y WhatsApp (estas quedan como *stubs* con interfaz definida).
 
 ---
 
@@ -83,7 +85,9 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | SDK de AWS | **boto3** | Crear e invitar usuarios en Cognito, S3, SES |
 | Base de datos | **PostgreSQL** en **Amazon RDS** | Zona horaria de negocio: `America/Bogota` |
 | Archivos | **Amazon S3** (`boto3`) | Buckets privados y URLs firmadas: comprobantes, fotos de paquetes y minuta, PDFs |
-| Email | **Amazon SES** | Detrás de `NotificationService`; el mismo que usa Cognito |
+| Email | **Amazon SES** | Detrás de `NotificationService`; el mismo que usa Cognito. Soporta adjuntos PDF |
+| PDF | **WeasyPrint** + plantillas **Jinja2** (HTML/CSS) | Cuentas de cobro, recibos de pago y facturas de suscripción |
+| Cola de trabajos | **Amazon SQS** + *worker* en ECS | Generación de PDFs y envío de correos en segundo plano, con reintentos |
 | WhatsApp / Push | Interfaz abstracta en `NotificationService` | Lista para Twilio o WhatsApp Cloud API |
 | Pagos | Carga manual de comprobante + webhook desacoplado | Listo para Wompi o ePayco (PSE, Nequi, Daviplata) |
 | Tareas programadas | Endpoints `/api/v1/cron/*` protegidos con `CRON_SECRET`, invocados por **EventBridge Scheduler** | Evita duplicar ejecuciones con varios contenedores |
@@ -102,6 +106,8 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 | Archivos | **S3** (bucket privado) | Comprobantes, fotos, PDFs; acceso solo con URLs firmadas |
 | Identidad | **Cognito User Pool** + Lambda *Custom Message* | Ver [sección 4.1](#41-autenticación-con-amazon-cognito) |
 | Email | **SES** con dominio propio (SPF, DKIM, DMARC) | Lo usan Cognito y el `NotificationService` |
+| Trabajos en segundo plano | **SQS** (con cola de mensajes fallidos) + servicio **worker** en ECS Fargate | Misma imagen del backend con otro comando; genera PDFs y envía correos |
+| Eventos de correo | **SES → SNS → SQS** | Entregas, rebotes y quejas, para dejar evidencia del envío |
 | Tareas programadas | **EventBridge Scheduler** | Invoca los endpoints `/api/v1/cron/*` con el `CRON_SECRET` |
 | Secretos | **Secrets Manager** | Credenciales de la base de datos, `CRON_SECRET`, secretos de webhooks de pago |
 | Protección | **AWS WAF** en CloudFront y en el ALB | Reglas administradas contra ataques comunes y límite de peticiones en el API |
@@ -114,10 +120,27 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 
 **Ambientes:** `dev` y `prod` para el MVP (se agrega `staging` cuando haya clientes en producción). Cada ambiente tiene su propio User Pool, base de datos y bucket.
 
-**Infraestructura como código:** todo se declara con **Terraform** en `infra/`, con módulos por componente y un directorio por ambiente.
+**Infraestructura como código:** todo se declara con **AWS CloudFormation** (plantillas YAML) en `infra/`, dividido en *stacks* que se despliegan en orden:
+
+| Stack | Recursos |
+|---|---|
+| `network` | VPC, subredes públicas y privadas, NAT, *security groups* |
+| `data` | RDS PostgreSQL, bucket S3 de archivos, secretos de la base de datos |
+| `identity` | Cognito User Pool, app client, grupo `super-admin`, Lambda *Custom Message*, SES (identidad de dominio, *configuration set*) |
+| `messaging` | Colas SQS (trabajos y eventos de correo) con sus colas de fallidos, tópico SNS de eventos de SES |
+| `compute` | ECR, clúster ECS, servicios `api` y `worker`, ALB, roles IAM, logs y alarmas de CloudWatch |
+| `edge` | Bucket del frontend, CloudFront con *response headers policy* (CSP), WAF, certificados ACM y registros de Route 53 |
+| `scheduler` | Programaciones de EventBridge Scheduler |
+
+- Los *stacks* se comunican con **exports/imports** (por ejemplo, `compute` importa las subredes de `network`).
+- Un archivo de parámetros por ambiente: `infra/parameters/dev.json` y `infra/parameters/prod.json`.
+- Despliegue con `aws cloudformation deploy` usando **change sets** (se revisan los cambios antes de aplicarlos) y protección contra borrado en los *stacks* `data` e `identity`.
+- **`cfn-lint`** valida las plantillas en cada PR.
+- El código de la Lambda *Custom Message* se empaqueta con `aws cloudformation package`.
 
 **Despliegue continuo (GitHub Actions):** la conexión a AWS se hace con OIDC, sin llaves guardadas en GitHub.
-- **Backend:** pruebas → imagen Docker → ECR → migraciones de Alembic (tarea única en ECS) → actualización del servicio ECS.
+- **Infraestructura:** `cfn-lint` → change set → aprobación manual en `prod` → ejecución.
+- **Backend:** pruebas → imagen Docker → ECR → migraciones de Alembic (tarea única en ECS) → actualización de los servicios `api` y `worker` en ECS.
 - **Frontend:** pruebas → `ng build` → subida a S3 → invalidación de CloudFront.
 
 **Desarrollo local:** `docker-compose.yml` con PostgreSQL y MinIO (equivalente local de S3). Cognito no tiene emulador oficial, así que en local se usa el User Pool de `dev`. En las pruebas automáticas el backend valida tokens firmados con una llave local en lugar de llamar a Cognito.
@@ -139,7 +162,7 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 | Cambio de contraseña con sesión iniciada | Cognito | tuCasa |
 | Verificación y cambio de email | Cognito (código por email) | tuCasa |
 | MFA por app autenticadora (TOTP): obligatorio para `SUPER_ADMIN` y `ADMIN`, opcional para el resto | Cognito | tuCasa |
-| Bloqueo por intentos fallidos, detección de credenciales filtradas, autenticación adaptativa | Cognito (*threat protection*, ver [decisiones pendientes](#11-decisiones-pendientes)) | Mensajes en tuCasa |
+| Bloqueo temporal por intentos fallidos de inicio de sesión | Cognito, plan **Essentials** | Mensajes en tuCasa |
 | Emisión y renovación de JWT (ID, access, refresh) con rotación del refresh token | Cognito | — |
 | Emails de invitación, códigos de verificación y de recuperación | Cognito vía SES | **Plantillas de tuCasa** (trigger *Custom Message*) |
 | Rol de plataforma `SUPER_ADMIN` | Cognito (grupo `super-admin`) | — |
@@ -155,6 +178,8 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 - El backend de FastAPI **nunca recibe contraseñas**. Solo valida JWT y ejecuta las operaciones administrativas de Cognito (invitar, deshabilitar, restablecer).
 
 #### Configuración del User Pool
+
+Plan **Essentials**. La *threat protection* del plan Plus (credenciales filtradas, autenticación adaptativa) queda para después del MVP.
 
 - El email es el nombre de usuario. **Auto-registro deshabilitado:** solo entran usuarios invitados por un ADMIN o por el SUPER_ADMIN.
 - **Sin dominio ni Managed Login.** App client **público** (sin *client secret*) con los flujos `ALLOW_USER_SRP_AUTH` y `ALLOW_REFRESH_TOKEN_AUTH` únicamente.
@@ -268,7 +293,8 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `tasa_interes_mora_mensual`, `dia_limite_pago`, `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `logo_url`, `activo` |
+| **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
 | **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo`, `invitado_por_id`, `invitado_en` |
@@ -294,7 +320,14 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **Pago** | `unidad_id`, `cuenta_cobro_id?`, `registrado_por_id`, `monto`, `metodo` (PSE, NEQUI, DAVIPLATA, TRANSFERENCIA, EFECTIVO), `referencia`, `comprobante_url?`, `estado` (EN_REVISION, APROBADO, RECHAZADO), `observacion_admin?`, `fecha_pago`, `proveedor_externo?`, `id_externo?` (único, para que el webhook sea idempotente) |
 | **AplicacionPago** | `pago_id`, `cuenta_cobro_id`, `monto_interes`, `monto_capital`. Traza cómo se imputó cada pago |
 
-### 5.4 Comunicación y PQRS
+### 5.4 Documentos PDF y envíos de correo
+
+| Entidad | Campos clave |
+|---|---|
+| **DocumentoGenerado** | `conjunto_id`, `tipo` (CUENTA_COBRO, RECIBO_PAGO, FACTURA_SUSCRIPCION), `entidad_id`, `numero` (consecutivo por conjunto y tipo), `archivo_url`, `hash_sha256`, `generado_en`. Inmutable: si hay que corregir, se genera una nueva versión y la anterior se conserva |
+| **EnvioCorreo** | `conjunto_id`, `documento_id?`, `tipo`, `destinatario`, `ses_message_id`, `estado` (EN_COLA, ENVIADO, ENTREGADO, REBOTADO, QUEJA, FALLIDO), `intentos`, `enviado_en`, `actualizado_en`. Evidencia del envío y de la entrega |
+
+### 5.5 Comunicación y PQRS
 
 | Entidad | Campos clave |
 |---|---|
@@ -303,19 +336,28 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **PqrsMensaje** | `pqrs_id`, `autor_id`, `mensaje`, `es_respuesta_oficial` |
 | **Consecutivo** | `conjunto_id`, `tipo`, `anio`, `ultimo`. Genera radicados sin colisiones bajo concurrencia (`SELECT … FOR UPDATE`) |
 
-### 5.5 Zonas comunes
+### 5.6 Zonas comunes
 
 | Entidad | Campos clave |
 |---|---|
 | **ZonaComun** | `nombre`, `descripcion`, `capacidad`, `valor_alquiler`, `requiere_aprobacion`, `bloquear_si_en_mora`, `horario_apertura`, `horario_cierre`, `activa` |
 | **ReservaZona** | `zona_comun_id`, `unidad_id`, `solicitante_id`, `fecha_reserva`, `hora_inicio`, `hora_fin`, `estado` (PENDIENTE_PAGO, CONFIRMADA, RECHAZADA, CANCELADA), `acepto_reglamento` |
 
-### 5.6 Documentos y auditoría
+### 5.7 Documentos y auditoría
 
 | Entidad | Campos clave |
 |---|---|
 | **DocumentoPH** | `titulo`, `categoria` (REGLAMENTO_PH, MANUAL_CONVIVENCIA, ACTA_ASAMBLEA, ESTADOS_FINANCIEROS), `archivo_url`, `visible_para_residentes` |
 | **AuditLog** | `conjunto_id`, `user_id`, `accion`, `entidad`, `entidad_id`, `datos` (JSONB). Registra la aprobación y el rechazo de pagos, los cambios de coeficientes, la generación de cartera y el alta o baja de usuarios y membresías |
+
+### 5.8 Plataforma SaaS (suscripciones)
+
+| Entidad | Campos clave |
+|---|---|
+| **TarifaSuscripcion** | `nombre`, `viviendas_desde`, `viviendas_hasta?`, `valor_por_vivienda`, `valor_minimo_mensual`, `vigente_desde`. Tramos de precio que define el SUPER_ADMIN |
+| **Suscripcion** | `conjunto_id` (única), `estado` (PRUEBA, ACTIVA, EN_MORA, SUSPENDIDA, CANCELADA), `fecha_inicio`, `fin_prueba?`, `periodicidad` (MENSUAL, ANUAL), `descuento_pct`, `dias_gracia` |
+| **FacturaSuscripcion** | `suscripcion_id`, `periodo`, `cantidad_viviendas` (foto del momento), `valor_por_vivienda`, `valor_total`, `fecha_vencimiento`, `estado` (PENDIENTE, PAGADA, VENCIDA, ANULADA), `documento_id` (PDF) |
+| **PagoSuscripcion** | `factura_id`, `monto`, `metodo`, `referencia`, `fecha_pago`, `registrado_por_id` |
 
 ### Diagrama de relaciones (simplificado)
 
@@ -326,7 +368,9 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* ConceptoCobro ─* CuentaCobroItem *─1 CuentaCobro ─* AplicacionPago *─1 Pago
    ├─* ZonaComun 1─* ReservaZona
    ├─* Comunicado, DocumentoPH, MinutaBitacora
-   └─* Pqrs 1─* PqrsMensaje
+   ├─* Pqrs 1─* PqrsMensaje
+   ├─* TasaMora, DocumentoGenerado 1─* EnvioCorreo
+   └─1 Suscripcion 1─* FacturaSuscripcion 1─* PagoSuscripcion
 ```
 
 ---
@@ -351,7 +395,9 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 
 - Una unidad pasa a `EN_MORA` si tiene al menos una `CuentaCobro` con `fecha_vencimiento < hoy` y `saldo_pendiente > 0`. En caso contrario queda `AL_DIA`.
 - El `estado_cartera` se recalcula al aprobar pagos, al generar facturación y en un cron diario.
-- El interés de mora se calcula sobre el **capital vencido**, sin cobrar intereses sobre intereses, con `Conjunto.tasa_interes_mora_mensual`. La tasa configurada no puede superar el tope legal (Art. 30 Ley 675: 1,5 veces el interés bancario corriente, sin exceder la usura). Por eso hay que validar la tasa al configurarla.
+- El interés de mora se calcula sobre el **capital vencido**, sin cobrar intereses sobre intereses.
+- **La tasa es parametrizable por conjunto:** el ADMIN la registra en la configuración de su conjunto con una fecha de vigencia (`TasaMora`). Cada mes se aplica la tasa vigente en ese mes, de modo que cambiar la tasa no altera los intereses ya causados.
+- La responsabilidad legal sobre la tasa es del conjunto. La ley la limita a 1,5 veces el interés bancario corriente sin exceder la usura (Art. 30 Ley 675). La pantalla muestra ese recordatorio, pide confirmar el cambio y lo registra en `AuditLog`.
 
 ### 6.4 Pagos e imputación
 
@@ -373,6 +419,9 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 
 ### 6.6 Portería
 
+- **Los visitantes no tienen cuenta ni inician sesión.** El residente registra la visita desde su app con el nombre y documento del visitante, la placa (opcional) y la **fecha y franja horaria** de llegada (`fecha_inicio`, `fecha_fin`). El sistema genera el QR que el residente comparte por WhatsApp.
+- El residente declara que informó al visitante sobre el uso de sus datos; la portería muestra un aviso de privacidad visible para quienes ingresan.
+
 - Al validar un QR se comprueba que exista, que pertenezca al conjunto del guarda, que esté `PENDIENTE` y que la hora actual esté dentro de `[fecha_inicio, fecha_fin]`. Si todo cuadra, pasa a `USADO` y se crea `RegistroAcceso` en la misma transacción.
 - Las autorizaciones vencidas pasan a `EXPIRADO` (cron, o al consultarlas).
 - Registrar correspondencia dispara `NotificationService.notify_package_arrival()`.
@@ -384,6 +433,43 @@ Toda esta lógica vive en la capa de servicios del backend (`backend/app/service
 - Los archivos (comprobantes, evidencias) se sirven solo con URLs firmadas de corta duración.
 - Cognito almacena el mínimo de datos personales (email y nombre). Teléfono, documento de identidad y demás datos de la copropiedad viven en la base de datos de tuCasa. La política de tratamiento de datos debe mencionar a AWS como encargado del tratamiento.
 
+### 6.8 Documentos PDF y envío por correo
+
+Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y se envía por correo:
+
+| Documento | Cuándo se genera | Destinatarios |
+|---|---|---|
+| **Cuenta de cobro** | Al generar la facturación del mes | Propietarios y arrendatarios activos de la unidad |
+| **Recibo de pago** | Cuando el ADMIN aprueba un pago (o llega aprobado por webhook) | Quien registró el pago, más propietarios y arrendatarios de la unidad |
+| **Factura de suscripción** | Al generar la factura mensual de la suscripción | `email_administracion` del conjunto |
+
+**Flujo:**
+
+1. La acción de negocio (por ejemplo, generar la facturación) guarda los datos y publica un mensaje en **SQS** por documento. La respuesta al usuario no espera a que se generen los PDFs.
+2. El **worker** genera el PDF con WeasyPrint a partir de una plantilla con el logo y los datos del conjunto, lo sube a S3, calcula su hash SHA-256 y crea el `DocumentoGenerado`.
+3. El worker envía el correo por **SES** con el PDF adjunto y un enlace para verlo en tuCasa, y registra el `EnvioCorreo`.
+4. SES notifica entregas, rebotes y quejas (SES → SNS → SQS) y el worker actualiza el estado del `EnvioCorreo`.
+5. Si algo falla, SQS reintenta; tras 3 intentos el mensaje pasa a la cola de fallidos y se dispara una alarma.
+
+**Evidencia:**
+- Los PDFs no se sobrescriben ni se borran: el bucket tiene **versionado** y el hash permite demostrar que el documento no fue alterado.
+- El ADMIN ve, por cada documento, a quién se envió, cuándo y si fue entregado o rebotó, y puede **reenviarlo**.
+- El residente descarga sus cuentas de cobro y recibos desde la app en cualquier momento.
+
+### 6.9 Suscripción del conjunto (SaaS)
+
+- Cada conjunto residencial tiene **una suscripción**, y su valor depende de la **cantidad de viviendas**: unidades activas de tipo APARTAMENTO o CASA. Locales y parqueaderos no cuentan.
+- El precio se calcula por **tramos** (`TarifaSuscripcion`): `valor_total = max(viviendas × valor_por_vivienda del tramo, valor_minimo_mensual)`, menos el descuento de la suscripción si lo hay.
+- El primer día de cada periodo, un cron genera la `FacturaSuscripcion` con la **foto** de la cantidad de viviendas en ese momento, y el worker genera y envía el PDF.
+- En el MVP el pago de la suscripción lo registra el SUPER_ADMIN manualmente (transferencia); la pasarela queda para después.
+- **Estados:**
+  - `PRUEBA`: periodo de prueba sin cobro.
+  - `ACTIVA`: al día.
+  - `EN_MORA`: factura vencida; la administración ve un aviso.
+  - `SUSPENDIDA`: pasados los `dias_gracia` (por defecto 15), la administración queda en **solo lectura**. **Portería y residentes siguen funcionando**, porque la seguridad del conjunto no se puede interrumpir.
+  - `CANCELADA`: sin acceso; los datos se conservan según la política de retención.
+- La factura de suscripción es un documento comercial; la factura electrónica ante la DIAN la emite tuCasa con su proveedor de facturación por fuera del sistema (fuera del alcance del MVP).
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -394,7 +480,7 @@ Monorepo con dos aplicaciones independientes:
 admin-tu-casa/
 ├── frontend/                 # Angular
 ├── backend/                  # FastAPI
-├── infra/                    # Terraform: red, ECS, RDS, S3, CloudFront, Cognito, SES, WAF, EventBridge
+├── infra/                    # CloudFormation: plantillas por stack + parámetros por ambiente
 ├── .github/workflows/        # CI/CD hacia AWS
 ├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
 └── README.md
@@ -433,7 +519,8 @@ backend/
 │   │       ├── pqrs.py
 │   │       ├── dashboard.py          # KPIs
 │   │       ├── webhooks.py           # Wompi / ePayco (stub)
-│   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr
+│   │       ├── suscripciones.py      # SUPER_ADMIN: tarifas, suscripciones, facturas y pagos
+│   │       └── cron.py               # generar-cartera, recalcular-mora, expirar-qr, facturar-suscripciones
 │   ├── services/
 │   │   ├── identity_service.py       # Cognito: AdminCreateUser, AdminDisableUser, GlobalSignOut
 │   │   ├── cartera_service.py        # Coeficientes, facturación, mora, imputación
@@ -441,7 +528,12 @@ backend/
 │   │   ├── reservas_service.py       # Disponibilidad y bloqueo por mora
 │   │   ├── pqrs_service.py           # Radicados y flujo de estados
 │   │   ├── storage_service.py        # Subida y URLs firmadas
-│   │   └── notification_service.py   # Email / WhatsApp / Push
+│   │   ├── notification_service.py   # Email / WhatsApp / Push
+│   │   ├── pdf_service.py            # Render de plantillas Jinja2 a PDF con WeasyPrint
+│   │   ├── documentos_service.py     # Generar, guardar (S3 + hash) y enviar documentos
+│   │   └── suscripcion_service.py    # Tramos, cálculo por viviendas, estados de la suscripción
+│   ├── worker/                       # Consumidor de SQS: PDFs, correos y eventos de SES
+│   ├── templates/pdf/                # cuenta_cobro.html, recibo_pago.html, factura_suscripcion.html
 │   └── repositories/                 # Acceso a datos con filtro de tenant
 ├── scripts/
 │   └── seed.py                       # "Conjunto Residencial Los Arrayanes"
@@ -530,8 +622,8 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
 - [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
-- [ ] `infra/` (Terraform) para `dev`: VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM.
-- [ ] `infra/`: User Pool de Cognito para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
+- [ ] `infra/` (CloudFormation) para `dev`: stacks `network`, `data`, `compute`, `edge` (VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM) y `cfn-lint` en CI.
+- [ ] Stack `identity`: User Pool de Cognito (plan Essentials) para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
 - [ ] Backend: proyecto FastAPI con uv, configuración, SQLAlchemy async, Alembic, ruff, mypy y pytest.
 - [ ] Modelos completos (sección 5) con índices y restricciones únicas, y migración inicial.
 - [ ] Validación de JWT de Cognito, `get_current_user`, `get_tenant_context` y `require_roles`, con pruebas que usan tokens firmados localmente.
@@ -559,7 +651,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 3 — Portería y control de acceso (prioridad operativa)
 
-- [ ] Residente: crear `AutorizacionVisita`, ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
+- [ ] Residente: registrar la visita (nombre, documento, placa opcional, fecha y franja horaria), ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
 - [ ] Portería (optimizada para tablet, PWA):
   - [ ] Buscador instantáneo por torre y apartamento o por placa.
   - [ ] Escaneo con cámara (`@zxing/ngx-scanner`) y validación de QR, que crea `RegistroAcceso`.
@@ -572,10 +664,13 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 4 — Cartera y recaudo
 
-- [ ] Configuración de conceptos de cobro, tasa de mora (con validación del tope) y día límite.
+- [ ] Configuración del conjunto: conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
 - [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
 - [ ] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
-- [ ] Residente: listado y detalle de cuentas de cobro (vista imprimible o PDF) y subida de comprobante.
+- [ ] Stack `messaging` (SQS, SNS de eventos de SES) y servicio `worker` en ECS.
+- [ ] `pdf_service` y `documentos_service`: plantillas de cuenta de cobro y recibo de pago, guardado en S3 con hash, envío por SES con adjunto y registro de `EnvioCorreo`.
+- [ ] Seguimiento de entregas y rebotes, y reenvío de documentos desde la administración.
+- [ ] Residente: listado y detalle de cuentas de cobro con descarga del PDF, y subida de comprobante.
 - [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
 - [ ] Stub del webhook de pagos con validación de firma e idempotencia.
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
@@ -589,6 +684,13 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] PQRS con radicado consecutivo, evidencia, hilo de mensajes, respuesta oficial y flujo de estados.
 - [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
 - [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
+
+### Fase 6 — Plataforma SaaS y suscripciones
+
+- [ ] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifas por tramos y suscripciones.
+- [ ] `suscripcion_service.py`: conteo de viviendas, cálculo por tramos, generación mensual de facturas (cron) con PDF y envío por correo.
+- [ ] Registro manual de pagos de suscripción y transición automática de estados (EN_MORA, SUSPENDIDA con solo lectura para la administración).
+- [ ] Métricas globales: conjuntos activos, viviendas totales, ingresos recurrentes y suscripciones en mora.
 
 ---
 
@@ -604,6 +706,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Un usuario desactivado pierde el acceso de inmediato aunque su token aún no haya vencido.
 - [ ] Login, primer ingreso, MFA, recuperación y cambio de contraseña funcionan de punta a punta **solo con pantallas de tuCasa**: ningún flujo muestra pantallas ni correos con la apariencia por defecto de AWS.
 - [ ] La recuperación de contraseña no revela si un correo está registrado.
+- [ ] Al generar la facturación del mes, cada propietario y arrendatario recibe por correo el PDF de su cuenta de cobro, y el ADMIN ve el estado de entrega de cada envío.
+- [ ] Un PDF generado nunca se sobrescribe y su hash coincide con el archivo guardado.
+- [ ] Cambiar la tasa de mora de un conjunto no altera los intereses de meses anteriores.
+- [ ] Con la suscripción `SUSPENDIDA`, la administración queda en solo lectura pero portería y residentes siguen operando.
 - [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
 - [ ] `python -m scripts.seed` deja una demo funcional para presentaciones comerciales.
 
@@ -622,7 +728,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 5 | Las reglas hablan de "unidades activas", pero `Unidad` no tiene campo `activa` | Agregar `Unidad.activa` |
 | 6 | La imputación descuenta "de la más antigua" sin distinguir interés y capital | Abonar primero a intereses y luego a capital (Art. 1653 C.C.), con trazabilidad en `AplicacionPago` |
 | 7 | Un pago puede cubrir varias cuentas o dejar excedente | `AplicacionPago` (N:M) y saldo a favor |
-| 8 | La tasa de mora no tiene tope | Validar contra el máximo legal (Art. 30 Ley 675) |
+| 8 | La tasa de mora está en `Conjunto` sin historial ni tope | Parametrizable por conjunto con historial de vigencias (`TasaMora`), recordatorio del tope legal (Art. 30 Ley 675) y registro en `AuditLog` |
 | 9 | El radicado de PQRS puede colisionar si se generan dos a la vez | Tabla `Consecutivo` con bloqueo de fila |
 | 10 | El registro por invitación (`/register-invite/[token]`) no tiene modelo de datos | Se reemplaza por la invitación de Cognito (`AdminCreateUser` + contraseña temporal). No hace falta tabla `Invitacion` ni ruta de registro |
 | 11 | El rol en un token seguiría vigente aunque se le retire a alguien | Los roles por conjunto se leen de la base de datos en cada petición, no del token |
@@ -631,21 +737,31 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 14 | El redondeo de cuotas no está definido | Método del mayor residuo sobre pesos enteros |
 | 15 | No hay ruta de documentos para el residente, ni gestión de vehículos y mascotas en las fases | Se agregan rutas y tareas en las fases 2 y 5 |
 | 16 | `CuentaCobro` puede duplicarse si el cron corre dos veces | Restricción única `(unidad_id, periodo)` |
+| 17 | La especificación pide Habeas Data para "visitantes recurrentes" con login | Los visitantes no tienen cuenta: el residente registra la visita con fecha y franja horaria |
+| 18 | Las suscripciones SaaS no tienen modelo de datos | `TarifaSuscripcion`, `Suscripcion`, `FacturaSuscripcion` y `PagoSuscripcion`, con precio por cantidad de viviendas |
+| 19 | La cuenta de cobro solo se ve en pantalla | PDF como evidencia, inmutable y con hash, enviado por correo con seguimiento de entrega |
 
 ---
 
-## 11. Decisiones pendientes
+## 11. Decisiones
 
-**Decisiones ya tomadas:** frontend Angular + backend FastAPI · identidad con Amazon Cognito y pantallas propias de tuCasa · tokens en `localStorage` con CSP estricta · Angular Material + Tailwind · toda la infraestructura en AWS (RDS, S3, SES, ECS Fargate, CloudFront, EventBridge Scheduler).
+**Tomadas:**
+
+- Frontend **Angular** + backend **FastAPI**.
+- Identidad con **Amazon Cognito (plan Essentials)** y pantallas y correos propios de tuCasa.
+- Tokens en `localStorage` con CSP estricta.
+- **Angular Material** + Tailwind.
+- Toda la infraestructura en **AWS**, declarada con **CloudFormation**.
+- Los visitantes **no tienen login**: el residente registra la visita con fecha y franja horaria.
+- La **tasa de mora es parametrizable por conjunto**, con historial de vigencias.
+- La **suscripción es por conjunto** y su valor depende de la cantidad de viviendas.
+- Cuentas de cobro y recibos se generan en **PDF como evidencia** y se envían por correo.
 
 **Pendientes:**
 
-1. **Plan de Cognito:** ¿*Essentials* (suficiente para el MVP con pantallas propias) o *Plus* (agrega *threat protection*: credenciales filtradas y autenticación adaptativa, con mayor costo por usuario activo)?
-2. **"Visitante recurrente" con login:** la especificación pide Habeas Data para visitantes recurrentes, pero no define un rol para ellos. ¿Se excluye del MVP?
-3. **Tasa de mora:** ¿la administra el admin manualmente o se automatiza la consulta del tope legal vigente?
-4. **Suscripciones SaaS:** ¿el MVP incluye planes y cobro a los conjuntos, o solo la creación de conjuntos por el Super Admin?
-5. **PDF de la cuenta de cobro:** ¿basta con una vista imprimible en Angular o se requiere un PDF generado en el backend (WeasyPrint)?
-6. **Lector de QR en portería:** ¿cámara de la tablet (web) o lector físico tipo teclado?
+1. **Lector de QR en portería:** ¿cámara de la tablet, lector físico tipo teclado, o ambos? (Recomendación: ambos, más un código corto para digitar a mano.)
+2. **Tarifas de la suscripción:** definir los tramos de viviendas, el valor por vivienda, el mínimo mensual, la duración del periodo de prueba y si habrá descuento por pago anual.
+3. **Recibo de pago en PDF:** se incluyó junto a la cuenta de cobro. ¿Confirmas que también se envíe?
 
 ---
 
@@ -658,5 +774,5 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run alembic upgrade head`, `uv run python -m scripts.seed`.
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
-- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
+- **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `PAYMENTS_WEBHOOK_SECRET`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoRegion`, `cognitoUserPoolId`, `cognitoClientId` (son identificadores públicos, no secretos).
