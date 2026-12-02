@@ -1495,16 +1495,16 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Entran al MVP: **paz y salvo y certificado de deuda**, **fondo de imprevistos**, **tope automático de la tasa de mora**, **trasteos**, **exportación contable**, **recaudo referenciado**, **sanciones con debido proceso**, **mascotas con vacunas y pólizas**, **revisor fiscal**, **mantenimientos, contratos y pólizas**, **llamada de portería por la app** y **facturación electrónica de ingresos gravados** (sujeta al concepto tributario).
-- **Aprobación de egresos por el consejo** antes de pagarse: mayoría hasta el umbral y unanimidad por encima. El umbral es de **$5.000.000 por defecto** y se cambia con aprobación del consejo.
+- **Aprobación de egresos por el consejo** antes de pagarse: mayoría hasta el umbral y unanimidad por encima. El umbral es de **$5.000.000 por defecto**, configurable por conjunto con aprobación del consejo.
+- Los **arrendatarios no ven los informes de transparencia** (valor por defecto del conjunto).
 - Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
 **Pendientes:**
 
-1. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
-2. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
-3. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
-4. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
+1. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
+2. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
+3. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
 
 ---
 
