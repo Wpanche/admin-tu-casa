@@ -53,6 +53,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 6 | Documentos PDF y envío por correo (cuentas de cobro, recibos de pago) | Admin, Residente | **Alta** |
 | 7 | Plataforma SaaS: suscripción por conjunto según cantidad de viviendas | Super Admin | Media |
 | 8 | Parqueaderos: ocupación en tiempo real, asignación temporal a visitantes, aviso de llegada del residente y **cobro al visitante** con pago en línea (Wompi) | Guarda, Residente, Admin | **Alta** |
+| 9 | Transparencia: propietarios auditores, registro de egresos con soporte e informes periódicos para la comunidad de propietarios | Auditor, Consejo, Propietarios, Admin | **Alta** |
 
 **Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación), facturación electrónica DIAN (ni de cuentas de cobro ni de la suscripción), asambleas virtuales con votación por coeficiente, nómina, app nativa, WhatsApp (queda como *stub* con interfaz definida). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
 
@@ -258,27 +259,35 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 |---|---|---|---|
 | Super Admin | `SUPER_ADMIN` | Crear conjuntos, gestionar suscripciones SaaS, ver métricas globales | Rol de plataforma: grupo `super-admin` de Cognito (claim `cognito:groups`), con MFA obligatorio |
 | Administrador PH | `ADMIN` | CRUD de unidades, residentes, cartera, comunicados, zonas comunes, PQRS, documentos y reportes | Solo sobre sus conjuntos |
-| Consejo de administración | `CONSEJO` | Consultar reportes financieros, recaudo y conciliaciones; **aprobar cambios sensibles** (canales de recaudo, cuentas y llaves de pago); recibir el informe mensual de recaudo | Solo lectura en lo operativo. Lo designa el SUPER_ADMIN con el acta de nombramiento, **no el ADMIN** |
+| Consejo de administración | `CONSEJO` | Consultar reportes financieros, recaudo y conciliaciones; **aprobar por unanimidad todo cambio de configuración**; recibir el informe mensual de recaudo | Debe ser propietario. Solo lectura en lo operativo. Lo designa el SUPER_ADMIN con el acta de nombramiento, **no el ADMIN** |
+| Propietario auditor | `AUDITOR` | Lectura completa de la información financiera y de control (cartera, pagos, conciliaciones, egresos y soportes, caja, exoneraciones, configuración e historial); registrar **hallazgos** que la administración debe responder | Debe ser propietario. Solo lectura. Lo elige la asamblea (o el mecanismo que defina el reglamento) y lo registra el SUPER_ADMIN con el acta. Acepta un compromiso de confidencialidad y cada consulta de datos de unidades queda registrada |
 | Guarda / Portería | `GUARD` | Visitantes, validación de QR, correspondencia y domicilios, minuta | **Sin información financiera**, sin teléfonos completos |
-| Residente / Propietario | `RESIDENT` | Estado de cuenta, comprobantes, QR de invitados, reservas, PQRS | Solo datos de **su** unidad |
+| Residente | `RESIDENT` | Según su tipo (sección 6.16): **propietario** (residente o no), **arrendatario** o **familiar**. Estado de cuenta, pagos, visitas, parqueadero, reservas, PQRS e informes de transparencia (propietarios) | Solo datos de **su** unidad |
 
 ### 4.3 Matriz de permisos por recurso
 
-| Recurso | ADMIN | CONSEJO | GUARD | RESIDENT |
-|---|---|---|---|---|
-| Unidades y residentes | CRUD | Lectura | Lectura limitada (torre, número, nombres autorizados) | Su unidad |
-| Vehículos y mascotas | CRUD | — | Lectura (placa, tipo) | CRUD de su unidad |
-| Autorizaciones de visita (QR) | Lectura | — | Validar | CRUD propias |
-| Registro de accesos | Lectura | — | Crear y actualizar salida | Lectura de su unidad |
-| Correspondencia | Lectura | — | Crear y entregar | Lectura de su unidad |
-| Minuta | Lectura | — | Crear y leer | — |
-| Cuentas de cobro y pagos | CRUD, aprobar o rechazar | Lectura y reportes | — | Lectura propia, subir comprobante |
-| Comunicados | CRUD | Lectura | Lectura | Lectura |
-| PQRS | Gestionar y responder | Lectura | — | Crear y responder las propias |
-| Zonas comunes y reservas | Configurar y aprobar | Lectura | Lectura del día | Reservar y cancelar las propias |
-| Documentos PH | CRUD | Lectura | — | Lectura (si `visible_para_residentes`) |
-| Canales de recaudo (Wompi, llave Bre-B) | Proponer cambios | **Aprobar o rechazar** | — | Ver los canales aprobados |
-| Recaudo y conciliación bancaria | CRUD | Lectura | — | — |
+"Ocupante" significa propietario que reside en la unidad, arrendatario o familiar.
+
+| Recurso | ADMIN | CONSEJO | AUDITOR | GUARD | Propietario | Arrendatario |
+|---|---|---|---|---|---|---|
+| Unidades y ocupantes | CRUD | Lectura | Lectura | Lectura limitada (torre, número, nombres autorizados) | Su unidad: ver ocupantes, invitar arrendatarios y familiares, terminar un arriendo | Su unidad: invitar familiares de su hogar |
+| Vehículos y mascotas | CRUD | — | — | Lectura (placa, tipo) | CRUD de su unidad | CRUD de su unidad |
+| Visitas (QR) y accesos | Lectura | — | — | Validar y registrar | Si reside en la unidad | Sí |
+| Correspondencia | Lectura | — | — | Crear y entregar | Si reside en la unidad | Sí |
+| Minuta | Lectura | Lectura | Lectura | Crear y leer | — | — |
+| Mi parqueadero (préstamo, "voy llegando") | Configura | — | — | Opera | Si reside en la unidad | Sí |
+| Cuentas de cobro y pagos de su unidad | — | — | — | — | Todo el historial, pagar | Desde el inicio de su arriendo, pagar |
+| Cartera y pagos de todas las unidades | CRUD, aprobar o rechazar | Lectura y reportes | Lectura detallada | — | — | — |
+| Recaudo, conciliación, caja y exoneraciones | CRUD | Lectura | Lectura | Su propio turno de caja | — | — |
+| Egresos y soportes | CRUD | Lectura | Lectura | — | Resumen en los informes | — |
+| Configuración del conjunto | Proponer cambios | **Aprobar (unanimidad)** | Lectura | — | Ver canales de pago aprobados | Ver canales de pago aprobados |
+| Historial de configuración y auditoría | Lectura | Lectura | Lectura | — | — | — |
+| Hallazgos de auditoría | Responder | Lectura y responder | Crear y hacer seguimiento | — | Ver los publicados | — |
+| Informes de transparencia | Publicación automática | Lectura | Lectura | — | Lectura | Según configuración (por defecto no) |
+| Comunicados | CRUD | Lectura | Lectura | Lectura | Lectura | Lectura |
+| PQRS | Gestionar y responder | Lectura | Estadísticas | — | Crear y responder las propias | Crear y responder las propias |
+| Zonas comunes y reservas | Configurar y aprobar reservas | Lectura | — | Lectura del día | Reservar si reside | Reservar |
+| Documentos PH | CRUD | Lectura | Lectura | — | Lectura | Lectura de los marcados para residentes (no estados financieros) |
 
 ### 4.4 Estrategia de aislamiento
 
@@ -299,11 +308,11 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `informes_visibles_arrendatarios` (por defecto no), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
-| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `activo`, `invitado_por_id`, `invitado_en` |
+| **Membership** | `user_id`, `conjunto_id`, `unidad_id?`, `rol` (ADMIN, CONSEJO, AUDITOR, GUARD, RESIDENT), `tipo_residente?` (PROPIETARIO, ARRENDATARIO, FAMILIAR), `reside_en_unidad` (para propietarios), `hogar_de_id?` (el familiar pertenece al hogar del propietario o del arrendatario), `fecha_inicio`, `fecha_fin?` (periodo del arriendo), `acta_documento_id?` (obligatoria para CONSEJO y AUDITOR), `acepto_confidencialidad_en?` (AUDITOR), `activo`, `invitado_por_id`, `invitado_en` |
 | **Vehiculo** | `conjunto_id`, `unidad_id`, `placa`, `tipo` (CARRO, MOTO, BICICLETA), `marca_color` |
 | **Mascota** | `conjunto_id`, `unidad_id`, `nombre`, `especie`, `raza` |
 
@@ -387,6 +396,17 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 | **PagoParqueadero** | `cobro_id`, `metodo` (EFECTIVO, WOMPI_NEQUI, WOMPI_OTRO, LLAVE_BRE_B), `monto`, `wompi_transaccion_id?` (único), `referencia_transferencia?`, `estado` (PENDIENTE, APROBADO, POR_CONCILIAR, RECHAZADO, ANULADO), `recibido_por_id?`, `turno_caja_id?`, `fecha` |
 | **TurnoCaja** | `conjunto_id`, `guarda_id`, `apertura`, `cierre?`, `efectivo_esperado`, `efectivo_entregado?`, `diferencia?`, `observaciones`, `recibido_por_id?`. Cuadre del efectivo que recibe cada guarda en su turno |
 
+### 5.10 Transparencia y auditoría
+
+| Entidad | Campos clave |
+|---|---|
+| **CategoriaEgreso** | `conjunto_id`, `nombre` (ej. Vigilancia, Aseo, Servicios públicos comunes, Mantenimiento, Honorarios, Seguros, Fondo de imprevistos), `presupuesto_anual`, `anio` |
+| **Egreso** | `conjunto_id`, `fecha`, `categoria_id`, `proveedor`, `nit_proveedor`, `descripcion`, `valor`, `medio_pago`, `soporte_url` (factura o cuenta de cobro, obligatoria), `comprobante_pago_url?`, `movimiento_bancario_id?`, `registrado_por_id`, `estado` (REGISTRADO, ANULADO), `motivo_anulacion?`. No se borra: se anula con motivo |
+| **HallazgoAuditoria** | `conjunto_id`, `auditor_id`, `titulo`, `descripcion`, `evidencias` (JSONB con referencias a pagos, egresos o movimientos), `severidad` (OBSERVACION, ALERTA, CRITICO), `estado` (ABIERTO, RESPONDIDO, CERRADO), `fecha_limite_respuesta`, `publicado_a_propietarios` |
+| **HallazgoRespuesta** | `hallazgo_id`, `autor_id`, `mensaje`, `adjuntos`, `fecha` |
+| **AccesoDatosSensibles** | `conjunto_id`, `user_id`, `rol`, `recurso`, `entidad_id`, `fecha`. Registro de cada consulta de datos financieros por unidad hecha por consejeros y auditores |
+| **InformeTransparencia** | `conjunto_id`, `tipo` (MENSUAL, ANUAL_ASAMBLEA), `periodo`, `datos` (JSONB con las cifras), `documento_id` (PDF), `publicado_en`, `enviado_a_propietarios` |
+
 ### Diagrama de relaciones (simplificado)
 
 ```
@@ -399,6 +419,7 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* Pqrs 1─* PqrsMensaje
    ├─* TasaMora, DocumentoGenerado 1─* EnvioCorreo
    ├─* Parqueadero 1─* (AsignacionParqueadero, DisponibilidadPrestamo, OcupacionParqueadero, AvisoLlegada)
+   ├─* CategoriaEgreso 1─* Egreso ; HallazgoAuditoria 1─* HallazgoRespuesta ; InformeTransparencia
    └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
        PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
 ```
@@ -519,7 +540,8 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
 
 | Documento | Cuándo se genera | Destinatarios |
 |---|---|---|
-| **Cuenta de cobro** | Al generar la facturación del mes | Propietarios y arrendatarios activos de la unidad |
+| **Cuenta de cobro** | Al generar la facturación del mes | Propietarios y arrendatarios activos de la unidad (Ley 675, Art. 29: son solidarios en el pago de expensas) |
+| **Informe de transparencia** | Cada mes y antes de la asamblea ordinaria | Todos los propietarios activos, el consejo y los auditores (y arrendatarios si el conjunto lo habilita) |
 | **Recibo de pago** | Cuando el ADMIN aprueba un pago (o llega aprobado por webhook) | Quien registró el pago, más propietarios y arrendatarios de la unidad |
 | **Factura de suscripción** | Al generar la factura mensual de la suscripción | `email_administracion` del conjunto |
 
@@ -733,6 +755,82 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 - Para pasar a `EN_OPERACION`, tuCasa debe haber registrado al consejo con su acta, y el consejo debe **aprobar por unanimidad la configuración inicial completa**, que se presenta como una sola solicitud.
 - Desde ese momento todo cambio de configuración pasa por el flujo de aprobación.
 - Si el conjunto no tiene consejo (por ejemplo, un edificio pequeño donde la asamblea no lo eligió), el SUPER_ADMIN puede designar a quienes cumplan esa función según el reglamento, siempre con el acta de la asamblea que los nombra.
+
+### 6.14 Propietarios auditores
+
+**Objetivo:** que propietarios independientes de la administración y del consejo puedan revisar la información financiera y de control, para dar transparencia y prevenir fraudes.
+
+- **Designación:** la asamblea, o el mecanismo que defina el reglamento, elige uno o más propietarios auditores. El SUPER_ADMIN los registra con el acta, igual que al consejo. Ni el ADMIN ni el consejo pueden crear o retirar auditores.
+- **Requisitos:**
+  - debe ser propietario activo del conjunto;
+  - no puede ser al mismo tiempo ADMIN ni CONSEJO;
+  - acepta un **compromiso de confidencialidad** antes de su primer acceso.
+- **Qué puede ver** (solo lectura): cartera y pagos de todas las unidades, conciliaciones y extractos, egresos con sus soportes, turnos de caja, cobros y exoneraciones de parqueadero, solicitudes de configuración y votos del consejo, `AuditLog` e informes.
+- **Hallazgos:** el auditor registra un hallazgo con descripción, evidencias (enlaces a los pagos, egresos o movimientos revisados) y severidad.
+  - La administración debe responder antes de la fecha límite (15 días por defecto).
+  - El consejo ve todos los hallazgos.
+  - Los hallazgos sin respuesta a tiempo se marcan en rojo en el informe a propietarios.
+  - El auditor decide si **publica** el hallazgo y su respuesta a los propietarios.
+- **Control del control:** cada vez que un auditor o consejero consulta datos financieros de una unidad específica, queda registrado (`AccesoDatosSensibles`). El consejo y los demás auditores pueden ver ese registro.
+- **Alertas automáticas para auditores y consejo:**
+  - pagos aprobados sin movimiento bancario asociado después de 30 días;
+  - egresos sin soporte o con soporte duplicado;
+  - exoneraciones de parqueadero por encima de un umbral;
+  - diferencias en cierres de caja;
+  - cambios de configuración aprobados.
+
+### 6.15 Informes de transparencia para la comunidad de propietarios
+
+Se generan **automáticamente**, sin que la administración pueda editarlos, a partir de los datos del sistema. Se publican en la app, en la sección "Transparencia", y se envían en PDF por correo.
+
+**Informe mensual** (los primeros días de cada mes, sobre el mes anterior):
+
+| Bloque | Contenido |
+|---|---|
+| **Ingresos** | Facturado vs. recaudado por concepto (administración, extraordinarias, intereses, parqueadero de visitantes, alquiler de zonas comunes), y recaudo por canal (Wompi, llave Bre-B, comprobante, efectivo) |
+| **Cartera** | Cartera total, % de unidades al día, cartera por edad (0–30, 31–60, 61–90, más de 90 días) y su evolución mes a mes. **Sin nombres ni números de unidad** |
+| **Egresos** | Gastos por categoría, ejecución del presupuesto (acumulado vs. presupuestado), y los 10 egresos más altos del mes con proveedor y concepto |
+| **Bancos** | Saldo final según el último extracto importado y conciliación del mes (pagos conciliados vs. por conciliar) |
+| **Control** | Cambios de configuración aprobados (qué cambió y quién votó), exoneraciones de parqueadero (cantidad y valor), diferencias de caja, hallazgos de auditoría publicados y su estado |
+| **Gestión** | PQRS recibidas, resueltas y tiempo promedio de respuesta; uso de zonas comunes; novedades de seguridad registradas en la minuta (cantidad por categoría) |
+
+**Informe anual para la asamblea ordinaria:** el consolidado del año con los mismos bloques, más la comparación con el año anterior y el estado de los hallazgos de auditoría. Sirve de apoyo al informe de gestión del administrador (Ley 675, Art. 51).
+
+**Reglas de privacidad:**
+- Los informes a la comunidad **nunca muestran datos personales ni deudas de unidades identificables**. La jurisprudencia de la Corte Constitucional ha considerado que publicar listas de morosos vulnera el buen nombre. Las cifras de cartera son siempre agregadas.
+- El detalle por unidad solo lo ven el ADMIN, el CONSEJO y los AUDITORES, con registro de cada consulta.
+- Cada propietario ve siempre su propio estado de cuenta.
+
+**Integridad:** el PDF de cada informe queda guardado con su hash (sección 6.8) y no se puede modificar después de publicado. Si una cifra cambia porque se corrigió un dato del mes, el informe siguiente lo indica como **ajuste de periodos anteriores**.
+
+#### Registro de egresos
+
+Para que los informes reflejen en qué se gasta el dinero, el ADMIN registra cada egreso con:
+- categoría presupuestal;
+- proveedor y NIT;
+- valor y medio de pago;
+- **soporte obligatorio** (factura o cuenta de cobro del proveedor).
+
+Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en el informe. Se pueden ligar al movimiento del extracto bancario que los respalda. No es contabilidad completa (fuera del alcance), sino el registro mínimo para la transparencia.
+
+### 6.16 Propietarios, arrendatarios y familiares
+
+| Tipo | Quién es | Qué puede hacer |
+|---|---|---|
+| **Propietario residente** | Dueño que vive en la unidad (`reside_en_unidad = true`) | Todo lo de su unidad: estado de cuenta completo, pagos, visitas, parqueadero, reservas, PQRS, informes de transparencia. Puede ser consejero o auditor |
+| **Propietario no residente** | Dueño que arrienda o no habita la unidad | Estado de cuenta completo, pagos, PQRS, informes de transparencia, ver quién ocupa su unidad, invitar o retirar al arrendatario. **No** autoriza visitas, no usa el parqueadero ni reserva zonas comunes de una unidad que no ocupa. Puede ser consejero o auditor |
+| **Arrendatario** | Quien habita la unidad por contrato de arriendo, con `fecha_inicio` y `fecha_fin` | Estado de cuenta y pagos **desde el inicio de su arriendo**, visitas, correspondencia, parqueadero, reservas, PQRS. No ve informes de transparencia salvo que el conjunto lo habilite. No puede ser consejero ni auditor |
+| **Familiar** | Integrante del hogar del propietario residente o del arrendatario | Visitas, correspondencia, parqueadero, reservas y PQRS. No ve información financiera, salvo que el titular del hogar se lo permita |
+
+**Reglas:**
+- **Pago de expensas:** el propietario y el arrendatario son solidarios (Ley 675, Art. 29), así que los dos reciben la cuenta de cobro y pueden pagarla. El arrendatario no ve deudas de periodos anteriores a su arriendo.
+- **Bloqueo por mora:** es por unidad. Si la unidad está en mora, la restricción para reservar zonas comunes aplica a quien la ocupe, y el mensaje explica que se trata de la cuenta de la unidad.
+- **Gestión de ocupantes:**
+  - el propietario puede invitar a su arrendatario y a sus familiares, y dar por terminado un arriendo;
+  - el arrendatario puede invitar a los familiares de su hogar;
+  - el ADMIN recibe aviso de cada cambio y puede hacer lo mismo;
+  - al terminar un arriendo (`fecha_fin`), el arrendatario y su hogar pierden el acceso a la unidad, y sus autorizaciones de visita futuras se cancelan.
+- **Votaciones de asamblea** (fuera del alcance del MVP): solo propietarios, por coeficiente.
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -784,6 +882,9 @@ backend/
 │   │       ├── zonas_comunes.py
 │   │       ├── pqrs.py
 │   │       ├── dashboard.py          # KPIs
+│   │       ├── auditoria.py          # Hallazgos, respuestas, alertas, registro de accesos a datos sensibles
+│   │       ├── transparencia.py      # Informes mensuales y anuales para propietarios
+│   │       ├── egresos.py            # Categorías, presupuesto, egresos con soporte, anulaciones
 │   │       ├── webhooks.py           # Wompi por conjunto (firma de eventos, idempotencia)
 │   │       ├── cobros_parqueadero.py # Tarifas, cobros, pagos, exoneraciones, turnos de caja, reportes
 │   │       ├── configuracion.py      # Parámetros del conjunto, borradores, solicitudes de cambio y votos del consejo
@@ -801,6 +902,8 @@ backend/
 │   │   ├── parqueaderos_service.py   # Estado de celdas, asignación a visitantes, préstamos, avisos, sorteo
 │   │   ├── cobro_parqueadero_service.py # Cálculo de tarifas, cierre de salida, caja, recaudo
 │   │   ├── configuracion_service.py  # Solicitudes, unanimidad, aplicación atómica de cambios y versiones
+│   │   ├── informes_service.py       # Cálculo de cifras agregadas e informes de transparencia
+│   │   ├── auditoria_service.py      # Hallazgos, alertas automáticas y registro de accesos
 │   │   ├── recaudo_service.py        # Conciliación con extracto, informe mensual
 │   │   ├── wompi_client.py           # Transacciones Nequi, enlaces de pago, consulta y verificación de eventos
 │   │   ├── realtime_service.py       # Publicar y escuchar eventos con LISTEN/NOTIFY
@@ -845,6 +948,7 @@ frontend/
 │   │       ├── cuenta/                      # perfil, seguridad (cambio de contraseña, MFA, sesiones)
 │   │       ├── plataforma/                  # SUPER_ADMIN: conjuntos, administradores y consejeros (con acta)
 │   │       ├── consejo/                     # CONSEJO: solicitudes por aprobar, recaudo, conciliación, informes
+│   │       ├── auditoria/                   # AUDITOR: consultas financieras, hallazgos, alertas, registro de accesos
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
@@ -867,6 +971,8 @@ frontend/
 │   │           ├── pagos/
 │   │           ├── parqueadero/             # Mi celda: prestar, "voy llegando", salí/llegué, pagar parqueadero del visitante
 │   │           ├── reservas/
+│   │           ├── transparencia/           # Informes para propietarios
+│   │           ├── ocupantes/               # Propietario: arrendatarios y familiares; arrendatario: familiares
 │   │           ├── documentos/
 │   │           └── pqrs/
 │   └── environments/
@@ -884,8 +990,9 @@ frontend/
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, comunicados, documentos, zonas comunes, PQRS |
 | `/porteria/**` | GUARD | Inicio rápido, parqueaderos en tiempo real, correspondencia, minuta |
-| `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS |
+| `/residente/**` | RESIDENT | Inicio, accesos, mi parqueadero, pagos, reservas, documentos, PQRS, ocupantes de la unidad y transparencia (las opciones dependen de si es propietario, arrendatario o familiar) |
 | `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
+| `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos y alertas |
 | `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
 | `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
 
@@ -931,6 +1038,9 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Rol CONSEJO y motor de configuración: ventana de configuración por pestañas (datos generales, coeficientes, usuarios y roles, historial), borradores, solicitudes de cambio con aprobación unánime del consejo, recordatorios, vencimiento y aplicación atómica.
 - [ ] Etapas del conjunto: configuración inicial sin aprobaciones y paso a operación con aprobación unánime de la configuración inicial.
 - [ ] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
+- [ ] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
+- [ ] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
+- [ ] Registro de propietarios auditores por el SUPER_ADMIN con acta y compromiso de confidencialidad.
 - [ ] Gestión de vehículos y mascotas por unidad.
 - [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
@@ -991,7 +1101,15 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
 - [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
 
-### Fase 7 — Plataforma SaaS y suscripciones
+### Fase 7 — Transparencia, auditoría e informes
+
+- [ ] Categorías y presupuesto de egresos, registro de egresos con soporte obligatorio, anulación con motivo y vínculo con el extracto bancario.
+- [ ] Módulo del auditor: consultas financieras en lectura, registro de accesos a datos sensibles, hallazgos con evidencias, respuestas y publicación.
+- [ ] Alertas automáticas para auditores y consejo (pagos sin respaldo bancario, egresos sin soporte o duplicados, exoneraciones altas, diferencias de caja, cambios de configuración).
+- [ ] `informes_service.py`: informe mensual y anual con cifras agregadas, PDF con hash, publicación en "Transparencia" y envío por correo a propietarios.
+- [ ] Pruebas que garanticen que ningún informe a la comunidad contiene datos personales ni unidades identificables.
+
+### Fase 8 — Plataforma SaaS y suscripciones
 
 - [ ] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifa base general (tramos, mínimo, descuento anual, prueba y gracia) con versiones, condiciones negociadas por conjunto y suscripciones.
 - [ ] `suscripcion_service.py`: conteo de viviendas, cálculo con tarifa base y condiciones negociadas, periodicidad mensual o anual con descuento, generación de facturas (cron) con detalle del cálculo, PDF y envío por correo.
@@ -1021,6 +1139,11 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Ningún parámetro de configuración cambia sin la aprobación de **todos** los consejeros activos; un solo rechazo rechaza la solicitud completa, y el ADMIN no puede crear ni asignar el rol CONSEJO.
 - [ ] Al aprobarse una solicitud, todos sus cambios se aplican juntos o ninguno, y el historial muestra el antes y el después de cada parámetro.
 - [ ] Un conjunto no pasa a operación sin consejo registrado con acta y sin la aprobación unánime de su configuración inicial.
+- [ ] Un AUDITOR puede consultar toda la información financiera pero no modificar nada, y cada consulta de datos de una unidad queda registrada.
+- [ ] Solo propietarios activos pueden tener rol CONSEJO o AUDITOR, y ni el ADMIN ni el consejo pueden asignar el rol AUDITOR.
+- [ ] El informe mensual de transparencia se genera y envía automáticamente a los propietarios, y no contiene nombres ni unidades identificables.
+- [ ] Un arrendatario no ve deudas anteriores al inicio de su arriendo y pierde el acceso al terminar el arriendo.
+- [ ] Un propietario no residente no puede autorizar visitas ni usar el parqueadero de la unidad que no ocupa.
 - [ ] Un pago por llave Bre-B se concilia con su movimiento del extracto bancario importado.
 - [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
 - [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
@@ -1068,6 +1191,9 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 | 22 | La pasarela de pagos quedaba como stub | Integración real con Wompi en el MVP, una cuenta por conjunto, para cuotas de administración y parqueadero de visitantes |
 | 23 | Habilitar una pasarela permite que un administrador desvíe el recaudo | Canal de llave Bre-B directo a la cuenta del conjunto, rol CONSEJO designado por tuCasa con acta, doble aprobación de cambios en canales de recaudo, conciliación con extracto e informe mensual al consejo |
 | 24 | Los parámetros del conjunto estaban repartidos en varias pantallas y los cambiaba el admin solo | Ventana única de configuración; todo cambio requiere aprobación unánime del consejo, con historial y versiones |
+| 25 | No existía control independiente de la administración y el consejo | Rol de propietario auditor, designado con acta, con acceso de lectura, hallazgos y registro de consultas |
+| 26 | La comunidad no tenía información sobre el manejo de los recursos | Informes de transparencia automáticos (mensual y anual) sin datos personales, y registro de egresos con soporte |
+| 27 | Propietarios, arrendatarios y familiares tenían los mismos permisos | Permisos según el tipo de residente, propietario residente o no residente, periodo de arriendo y gestión de ocupantes por el propietario |
 
 ---
 
@@ -1087,12 +1213,17 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Cobro de parqueadero a visitantes** parametrizable por conjunto (minutos gratis, inicio del cobro, valor por hora), con registro del recaudo, turnos de caja y pago en línea con **Wompi** (Nequi y llaves Bre-B).
 - **Pago de cuotas en línea** por Wompi y por **llave Bre-B directa** a la cuenta bancaria del conjunto, con conciliación contra el extracto.
 - **Control del consejo:** rol CONSEJO designado por tuCasa con el acta. **Todo cambio de configuración** del conjunto (incluidos canales de recaudo y administradores) requiere la aprobación de **todos** los consejeros.
-- **Ventana única de configuración** con todos los parámetros y usuarios del conjunto, borradores, envío a aprobación e historial.
+- **Ventana única de configuración** con todos los parámetros y usuarios del conjunto, borradores, envío a aprobación e historial. La unanimidad aplica a **todos** los parámetros, incluidos los operativos.
+- **Propietarios auditores** con acceso de lectura y hallazgos, e **informes de transparencia** automáticos para los propietarios.
+- **Arrendatarios y familiares** con permisos distintos a los de los propietarios.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
-**Pendientes:** ninguna para iniciar el desarrollo. Los valores concretos de la tarifa base los carga el SUPER_ADMIN desde la plataforma antes de la Fase 7.
+**Pendientes:**
+
+1. **Aprobación de egresos:** ¿los egresos que superen un valor deben ser aprobados por el consejo (o por unanimidad) antes de registrarse como pagados, o basta con registrarlos con soporte y que los revisen auditores y consejo?
+2. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
 
 ---
 
