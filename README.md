@@ -25,6 +25,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 10. [Ajustes al requerimiento original](#10-ajustes-al-requerimiento-original)
 11. [Decisiones](#11-decisiones)
 12. [Convenciones de desarrollo](#12-convenciones-de-desarrollo)
+13. [Investigación: integraciones y módulos propuestos](#13-investigación-integraciones-y-módulos-propuestos)
 
 ---
 
@@ -1314,6 +1315,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 
 1. **Aprobación de egresos:** ¿los egresos que superen un valor deben ser aprobados por el consejo (o por unanimidad) antes de registrarse como pagados, o basta con registrarlos con soporte y que los revisen auditores y consejo?
 2. **Informes para arrendatarios:** el valor por defecto es que no los vean. ¿Lo dejamos así?
+3. **Propuestas de la investigación (sección 13):** cuáles de P1 a P15 entran al MVP. La recomendación es incluir P1, P2, P3, P4, P6, P7, P8, P10 y P11, y pedir el concepto tributario de P5 antes de activar el cobro de parqueadero.
 
 ---
 
@@ -1328,3 +1330,53 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
 - **Variables de entorno** (`backend/.env.example`): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `WOMPI_SECRETS_PREFIX`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend** (`frontend/src/environments/`): `apiUrl`, `cognitoRegion`, `cognitoUserPoolId`, `cognitoClientId` (son identificadores públicos, no secretos).
+
+---
+
+## 13. Investigación: integraciones y módulos propuestos
+
+Revisión de prensa, conceptos oficiales (DIAN, Ministerio de Vivienda, Consejo Técnico de la Contaduría Pública), fallos judiciales, tesis universitarias y productos del mercado colombiano, para detectar lo que le falta al MVP. **Ninguna propuesta está aprobada todavía**: cada una queda pendiente de decisión.
+
+### 13.1 Lo que la investigación confirma del plan actual
+
+- **Transparencia financiera:** las quejas más citadas son la falta de claridad en el manejo del dinero y la dificultad para contactar a la administración. Una encuesta citada en prensa indica que cerca del 70 % de los copropietarios no recibe informes financieros mensuales. Los informes de transparencia (6.15) atacan este problema.
+- **Fraude:** los delitos más frecuentes de administradores son abuso de confianza, hurto agravado, estafa y falsedad en documento privado. Los fallos muestran patrones como ingresos no reportados y **extractos bancarios entregados tarde o no entregados**. La conciliación con el extracto, la llave Bre-B directa, los auditores y la revisión con IA cubren estos patrones.
+- **PQRS desde la app:** una tesis encontró que el 93 % de los propietarios encuestados prefiere radicar PQRS por una aplicación (muestra pequeña, solo Bogotá).
+
+### 13.2 Propuestas
+
+| # | Propuesta | Por qué (evidencia) | Recomendación |
+|---|---|---|---|
+| P1 | **Paz y salvo y certificado de deuda en PDF**, firmados por el administrador, con código de verificación pública | Se piden para vender o arrendar un inmueble. El certificado de deuda firmado por el administrador es el **título ejecutivo** del cobro judicial (Art. 48 Ley 675), y los jueces revisan su contenido literal (capital, intereses y tasa) | **MVP** (Fase 5) |
+| P2 | **Fondo de imprevistos** como concepto automático (mínimo 1 % del presupuesto, Art. 35 Ley 675), con saldo propio en los informes | No tenerlo es un incumplimiento legal frecuente. Debe verse separado del resto del dinero | **MVP** (Fase 5) |
+| P3 | **Tasa de mora con referencia oficial:** cada mes se carga el interés bancario corriente certificado por la Superintendencia Financiera; si la tasa del conjunto supera 1,5 veces ese valor, se bloquea la facturación y se avisa al consejo | Cobrar por encima de la usura es delito. Hoy el plan solo muestra un recordatorio | **MVP** (Fase 5) |
+| P4 | **Trasteos:** solicitud desde la app con fecha, franja, vehículo y datos del personal; la portería la ve en su lista del día | Es una fricción diaria en portería. La administración **no puede impedir un trasteo por deudas**, así que el sistema no debe bloquearlo por mora | **MVP** (Fase 3) |
+| P5 | **Facturación electrónica solo para ingresos gravados**, con un proveedor tecnológico autorizado por la DIAN (integración por API) | La DIAN dice que las cuotas de administración **no** requieren factura, pero cuando el conjunto **explota económicamente zonas comunes** se causa IVA y debe facturar. El cobro de parqueadero a visitantes y el alquiler de zonas comunes a terceros podrían entrar en ese caso | **Validar con un contador antes de lanzar el cobro de parqueadero**. Mientras tanto, interfaz definida y entrega en la Fase 4 o 5 si el concepto lo confirma |
+| P6 | **Exportación contable** (CSV o API) de ingresos, pagos y egresos hacia el software del contador (Siigo, World Office, Helisa), con un mapeo de cuentas del PUC por conjunto | La contabilidad completa está fuera del alcance, pero todo conjunto tiene contador. Sin exportación se digita dos veces y aparecen diferencias | **MVP** (Fase 7), solo exportación |
+| P7 | **WhatsApp real** para mensajes de servicio (paquete recibido, visita en portería, recordatorio y confirmación de pago) por WhatsApp Cloud API, con plantillas aprobadas y autorización del residente | Es el canal que usan los residentes. Los mensajes de servicio cuestan del orden de decenas de pesos cada uno, según proveedores | **MVP** para plantillas de servicio; el costo se carga por conjunto o se incluye por tramos en el plan |
+| P8 | **Recaudo referenciado por unidad** (por ejemplo, el convenio de recaudo del banco del conjunto) y lectores de extracto para los bancos más usados | Los bancos ofrecen identificar cada pago por una referencia, lo que permite conciliar automáticamente los pagos por transferencia, PSE o corresponsal | **MVP**: referencia por unidad y formatos de Bancolombia y Davivienda. Otros bancos después |
+| P9 | **Proceso de sanciones de convivencia con debido proceso:** queja, citación a descargos, decisión, recurso y, si queda en firme, multa como concepto de cobro | Las sanciones deben estar en el reglamento o en el manual de convivencia y respetar el debido proceso (Art. 59 Ley 675). El **comité de convivencia no puede imponer sanciones**; las impone la asamblea o el consejo, según el reglamento. Se anulan multas por no seguir el procedimiento | **Después del MVP**. En el MVP, una multa solo se cobra si el consejo la registra con el acta de la decisión |
+| P10 | **Mascotas:** carné de vacunación y, para razas potencialmente peligrosas, póliza de responsabilidad civil vigente, con alerta de vencimiento | Se exigen por ley. Las mascotas **no se pueden prohibir** en zonas comunes (Ley 2054 de 2020), solo regular | **MVP** (campos y alertas en la Fase 2) |
+| P11 | **Revisor fiscal** como rol externo de solo lectura, designado con acta | Es obligatorio en conjuntos comerciales o mixtos y opcional en los residenciales, según decida la asamblea | **MVP**: rol con los permisos del auditor, sin sorteo |
+| P12 | **Mantenimientos y vencimientos:** calendario de mantenimiento preventivo (ascensores, bombas, extintores, tanques), contratos de proveedores y la póliza obligatoria de zonas comunes (Art. 15 Ley 675), con alertas | Es parte de la gestión del administrador y del informe a la asamblea. Una póliza vencida es un riesgo para todos los propietarios | **Después del MVP**. En el MVP, solo el vencimiento de la póliza de zonas comunes |
+| P13 | **Asambleas virtuales:** registro de poderes, quórum en tiempo real y votación | Es la funcionalidad estrella de los competidores. Los fallos exigen que el quórum se mantenga durante toda la sesión y que conste en el acta, y que se respete el sistema de votación del reglamento (coeficiente o unidad) | **Después del MVP**, por su riesgo jurídico. En el MVP, el sistema ya guarda coeficientes y propietarios |
+| P14 | **Citofonía por la app:** llamada de la portería al celular del residente | Varias soluciones del mercado la ofrecen y reemplaza el citófono físico | **Después del MVP**; hoy está cubierto con la notificación al residente |
+| P15 | **Lectura de placas (LPR)** integrada a parqueaderos | Ya estaba fuera del alcance; se confirma como una integración con hardware de terceros | **Después del MVP**, sin cambios |
+
+### 13.3 Riesgos detectados
+
+- **IVA y facturación del parqueadero de visitantes y del alquiler de zonas comunes (P5):** es el principal riesgo legal del plan actual. Hay que pedir un concepto a un contador o asesor tributario antes de activar estos cobros en producción.
+- **Datos de placas y videovigilancia:** se rigen por la Ley 1581. Si se integra LPR, debe haber avisos visibles y autorización de la asamblea.
+- **Cifras de prensa y proveedores:** las cifras de mercado (residentes en propiedad horizontal, costos de WhatsApp, porcentajes de encuestas) vienen de prensa o de proveedores y deben verificarse antes de usarlas en material comercial.
+
+### 13.4 Fuentes principales
+
+- DIAN, [Concepto 106 de 2022](https://normograma.dian.gov.co/dian/compilacion/docs/pdf/concepto_tributario_dian_0000106_2022.pdf) y [Oficio 1048 (906442) de 2022](https://normograma.dian.gov.co/dian/compilacion/docs/oficio_dian_906442_2022.htm) (facturación en propiedad horizontal).
+- Ministerio de Vivienda: conceptos sobre [interés de mora](https://www.minvivienda.gov.co/sites/default/files/conceptos_juridicos/interes-por-mora.pdf), [reuniones virtuales](https://minvivienda.gov.co/sites/default/files/conceptos_juridicos/2024ee0040900-reuniones-virtuales-propiedad-horizontal.pdf), [quórum](https://www.minvivienda.gov.co/sites/default/files/conceptos_juridicos/2024ee0044176-consejo-y-quorum-en-las-asambleas-generales.pdf) y [revisoría fiscal](https://www.minvivienda.gov.co/sites/default/files/conceptos_juridicos/2024ee0030294.pdf).
+- CTCP, [Concepto 0291 de 2025](https://incp.org.co/wp-content/uploads/2025/12/Concepto-0291-de-2025-CTCP.pdf) (NIIF en conjuntos residenciales).
+- [Responsabilidad penal de los administradores de propiedad horizontal](https://www.affirmalegal.com/blog/responsabilidad-penal-administrador-propiedad-horizontal/) (Affirma Legal).
+- [Conflictos en conjuntos residenciales y soluciones tecnológicas](https://www.elcolombiano.com/tecnologia/conflictos-en-conjuntos-residenciales-soluciones-tecnologicas-JG27562975) (El Colombiano).
+- [Sanciones sin debido proceso](https://www.elpais.com.co/economia/le-pusieron-multa-en-su-conjunto-la-ley-prohibe-sanciones-sin-respetar-el-debido-proceso-2832.html) (El País) y [comité de convivencia](https://www.gerencie.com/comite-de-convivencia-en-la-propiedad-horizontal.html) (Gerencie).
+- [Fondo de imprevistos](https://blog.bancolombia.com/negocios/fondo-de-imprevistos-propiedad-horizontal-preguntas-frecuentes/) y [recaudo para administraciones](https://www.bancolombia.com/tu360/administraciones) (Bancolombia).
+- [Trasteos en conjuntos residenciales](https://colombiamove.com/blog/trasteos-conjuntos-residenciales-permisos-horarios-danos/) (Colombia Move).
+- Mercado: [Propiedata](https://www.portafolio.co/mis-finanzas/vivienda/propiedata-app-que-permite-gestionar-conjuntos-residenciales-y-hacer-asambleas-552711), [Wihom](https://www.valoraanalitik.com/?p=129693), [Vecindapp](https://www.infobip.com/es/cliente/vecindapp), [Comunidad Feliz](https://www.xataka.com.co/aplicaciones/buenas-noticias-para-residentes-conjuntos-residenciales-colombia-esta-plataforma-internacional-llega-para-facilitar-administracion-digitalizar-propiedad-horizontal-pais).
