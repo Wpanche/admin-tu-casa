@@ -596,6 +596,7 @@ El estado se calcula a partir de la ocupación abierta, las asignaciones, los pr
 
 - El guarda ve la placa, la celda y el apartamento, pero nunca el teléfono del residente ni del visitante. Las notificaciones salen del servidor.
 - Las ocupaciones de visitantes se anonimizan con el mismo plazo que los demás datos de visitantes (sección 6.6).
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
