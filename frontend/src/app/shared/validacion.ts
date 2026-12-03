@@ -1,0 +1,93 @@
+import { Directive, ElementRef, inject, OnDestroy, OnInit } from '@angular/core';
+import { type AbstractControl, FormGroupDirective, type ValidationErrors } from '@angular/forms';
+import { MAT_FORM_FIELD } from '@angular/material/form-field';
+
+/**
+ * Texto de error para un control según el validador que falla. Un solo lugar para los mensajes:
+ * así cada campo explica qué corregir sin escribir el texto en cada formulario (WCAG 3.3.1).
+ */
+export function mensajeDeValidacion(errores: ValidationErrors | null): string {
+  if (!errores) return '';
+  if (errores['required']) return 'Este campo es obligatorio.';
+  if (errores['email']) return 'Escribe un correo válido, por ejemplo nombre@dominio.com.';
+  if (errores['minlength']) {
+    return `Escribe al menos ${errores['minlength'].requiredLength} caracteres.`;
+  }
+  if (errores['maxlength']) {
+    return `Escribe máximo ${errores['maxlength'].requiredLength} caracteres.`;
+  }
+  if (errores['min']) return `El valor mínimo es ${errores['min'].min}.`;
+  if (errores['max']) return `El valor máximo es ${errores['max'].max}.`;
+  if (errores['pattern']) return 'El formato no es válido.';
+  // Validadores propios: si traen un mensaje (`{ clave: 'texto' }`), se muestra tal cual.
+  const propio = Object.values(errores).find((v) => typeof v === 'string');
+  return typeof propio === 'string' ? propio : 'Revisa este campo.';
+}
+
+/**
+ * `<mat-error tcErrorCampo />` dentro de un `mat-form-field`: muestra el mensaje del control del
+ * campo. Material ya lo asocia con `aria-describedby` y lo muestra solo cuando el campo está en
+ * error (tocado o formulario enviado).
+ */
+@Directive({
+  selector: 'mat-error[tcErrorCampo]',
+  host: { '[textContent]': 'mensaje()' },
+})
+export class ErrorCampo {
+  private readonly campo = inject(MAT_FORM_FIELD, { optional: true });
+
+  protected mensaje(): string {
+    const control = this.campo?._control?.ngControl;
+    return mensajeDeValidacion(control?.errors ?? null);
+  }
+}
+
+/**
+ * En todo `form[formGroup]`: si el formulario es inválido al enviarlo, no emite `ngSubmit`,
+ * marca los campos como tocados (para que muestren su error) y lleva el foco al primero inválido.
+ * Así el botón de enviar queda habilitado y quien lo pulsa sabe qué le falta.
+ */
+// Se aplica a todo formulario reactivo a propósito, sin atributo propio.
+// eslint-disable-next-line @angular-eslint/directive-selector
+@Directive({ selector: 'form[formGroup]' })
+export class ValidarAlEnviar implements OnInit, OnDestroy {
+  private readonly elemento = inject<ElementRef<HTMLFormElement>>(ElementRef).nativeElement;
+  private readonly grupo = inject(FormGroupDirective);
+  // En fase de captura corre antes del oyente de `FormGroupDirective` en el mismo elemento.
+  private readonly alEnviar = (evento: Event): void => {
+    const formulario: AbstractControl = this.grupo.form;
+    if (formulario.valid || formulario.pending) return;
+    evento.preventDefault();
+    evento.stopImmediatePropagation();
+    formulario.markAllAsTouched();
+    enfocarPrimerInvalido(this.elemento);
+  };
+
+  ngOnInit(): void {
+    this.elemento.addEventListener('submit', this.alEnviar, { capture: true });
+  }
+
+  ngOnDestroy(): void {
+    this.elemento.removeEventListener('submit', this.alEnviar, { capture: true });
+  }
+}
+
+const ENFOCABLE = 'input:not([type=hidden]), textarea, select, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Enfoca el primer control inválido del formulario. El estado `ng-invalid` puede estar en el
+ * propio campo (`input`, `mat-select`) o en un envoltorio (`mat-checkbox`, `mat-radio-group`).
+ */
+function enfocarPrimerInvalido(formulario: HTMLElement): void {
+  const invalido = formulario.querySelector<HTMLElement>(
+    '.ng-invalid[formControlName], .ng-invalid[formControl], .ng-invalid[ngModel]',
+  );
+  if (!invalido) return;
+  const destino = invalido.matches(ENFOCABLE)
+    ? invalido
+    : invalido.querySelector<HTMLElement>(ENFOCABLE);
+  destino?.focus();
+}
+
+/** Lo que importa cada componente con formularios reactivos. */
+export const VALIDACION = [ErrorCampo, ValidarAlEnviar] as const;

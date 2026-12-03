@@ -16,7 +16,7 @@ import { NOMBRE_DOCUMENTO, NOMBRE_ESTADO_CORREO } from './formato-cartera';
   template: `
     <div class="flex flex-col gap-3 pt-4">
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -41,7 +41,8 @@ import { NOMBRE_DOCUMENTO, NOMBRE_ESTADO_CORREO } from './formato-cartera';
           </div>
           <p class="m-0 break-all text-xs">SHA-256 {{ d.hashSha256 }}</p>
           @if (d.envios.length > 0) {
-            <table class="tc-tabla mt-2 w-full">
+            <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Documentos generados" tabindex="0">
+            <table class="tc-tabla w-full">
               <thead>
                 <tr>
                   <th scope="col">Destinatario</th>
@@ -66,6 +67,7 @@ import { NOMBRE_DOCUMENTO, NOMBRE_ESTADO_CORREO } from './formato-cartera';
                 }
               </tbody>
             </table>
+            </div>
           } @else {
             <p class="mb-0 mt-2 text-sm">Sin envíos por correo.</p>
           }

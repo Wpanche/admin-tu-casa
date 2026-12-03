@@ -7,7 +7,7 @@ import { SuscripcionesApi } from '../../core/api/suscripciones-api';
 import type { FacturaSuscripcion, SuscripcionConjunto } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   NOMBRE_ESTADO_FACTURA_SUSCRIPCION,
   NOMBRE_ESTADO_SUSCRIPCION,
@@ -22,7 +22,7 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
   template: `
     <h1 class="text-2xl">Suscripción a tuCasa</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -121,7 +121,7 @@ export class SuscripcionDelConjunto {
     try {
       abrirDescarga((await this.api.pdfFacturaConjunto(factura.id)).url);
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     }
   }
 }

@@ -1,1 +1,10 @@
 @import "tailwindcss";
+
+/* Tailwind 4 pinta los bordes con currentColor; en tuCasa el borde por defecto es el del tema. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--mat-sys-outline-variant);
+  }
+}

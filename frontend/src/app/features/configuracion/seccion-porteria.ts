@@ -10,6 +10,7 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 const PREFIJO = 'porteria.';
 /** Días ISO: 1 = lunes … 7 = domingo. */
@@ -41,6 +42,7 @@ type Campo =
     MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
+    VALIDACION,
   ],
   template: `
     <form [formGroup]="formulario" (ngSubmit)="proponer()" class="flex max-w-xl flex-col gap-1 pt-4">
@@ -48,11 +50,13 @@ type Campo =
         <mat-label>{{ etiqueta('minutos_espera_aprobacion') }}</mat-label>
         <input matInput type="number" formControlName="minutos_espera_aprobacion" />
         <mat-hint>Si el residente no responde en este tiempo, la portería aplica el protocolo del conjunto.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field class="mt-2">
         <mat-label>{{ etiqueta('meses_retencion_visitantes') }}</mat-label>
         <input matInput type="number" formControlName="meses_retencion_visitantes" />
         <mat-hint>Después de este plazo se anonimizan el nombre, el documento y el teléfono de los visitantes.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
 
       <h3 class="mt-4 text-base">Trasteos</h3>
@@ -67,10 +71,12 @@ type Campo =
         <mat-form-field class="flex-1">
           <mat-label>{{ etiqueta('trasteo_hora_inicio') }}</mat-label>
           <input matInput type="time" formControlName="trasteo_hora_inicio" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="flex-1">
           <mat-label>{{ etiqueta('trasteo_hora_fin') }}</mat-label>
           <input matInput type="time" formControlName="trasteo_hora_fin" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>
       @if (sinHorario()) {
@@ -84,7 +90,7 @@ type Campo =
       }
       @if (!soloLectura()) {
         <div class="mt-2">
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
           </button>
         </div>

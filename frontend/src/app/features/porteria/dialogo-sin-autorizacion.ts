@@ -8,11 +8,12 @@ import { PorteriaApi } from '../../core/api/porteria-api';
 import type { UnidadPorteria, VisitaPorteria } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { AvisoPrivacidad } from './aviso-privacidad';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Visitante que llega sin autorización: se registra y se pide aprobación al residente. */
 @Component({
   selector: 'tc-dialogo-sin-autorizacion',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, AvisoPrivacidad],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, AvisoPrivacidad, VALIDACION],
   template: `
     <h2 mat-dialog-title>Visitante para {{ unidad.torreBloque }} {{ unidad.numero }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="enviar()">
@@ -21,19 +22,23 @@ import { AvisoPrivacidad } from './aviso-privacidad';
         <mat-form-field>
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombreVisitante" autocomplete="off" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Documento de identidad</mat-label>
           <input matInput formControlName="documentoVisitante" autocomplete="off" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div class="flex gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Celular (opcional)</mat-label>
             <input matInput type="tel" formControlName="telefonoVisitante" autocomplete="off" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Placa (opcional)</mat-label>
             <input matInput formControlName="placaVehiculo" autocomplete="off" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         @if (error()) {
@@ -42,7 +47,7 @@ import { AvisoPrivacidad } from './aviso-privacidad';
       </mat-dialog-content>
       <mat-dialog-actions>
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Pedir aprobación</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Pedir aprobación</button>
       </mat-dialog-actions>
     </form>
   `,

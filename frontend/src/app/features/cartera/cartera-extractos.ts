@@ -16,6 +16,7 @@ import type {
 } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, NOMBRE_FORMATO_EXTRACTO } from './formato-cartera';
+import { VALIDACION } from '../../shared/validacion';
 
 const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
 
@@ -33,6 +34,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -51,10 +53,12 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
                   <mat-option [value]="f">{{ nombres[f] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Banco</mat-label>
               <input matInput formControlName="banco" maxlength="80" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           @if (generico()) {
@@ -65,22 +69,27 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
               <mat-form-field>
                 <mat-label>Columna de fecha</mat-label>
                 <input matInput formControlName="fecha" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Columna de valor (crédito)</mat-label>
                 <input matInput formControlName="valor" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Columna de débito (opcional)</mat-label>
                 <input matInput formControlName="debito" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Columna de descripción (opcional)</mat-label>
                 <input matInput formControlName="descripcion" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Columna de referencia (opcional)</mat-label>
                 <input matInput formControlName="referencia" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
           }
@@ -96,7 +105,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
         </form>
       }
       @if (ocupado()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -149,6 +158,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
         @if (importaciones().length === 0) {
           <p>Aún no se han importado archivos.</p>
         } @else {
+          <div class="tc-tabla-contenedor" role="region" aria-label="Importaciones" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
@@ -173,6 +183,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
               }
             </tbody>
           </table>
+          </div>
         }
       </section>
     </div>

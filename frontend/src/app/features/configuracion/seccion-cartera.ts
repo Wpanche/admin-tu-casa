@@ -11,6 +11,7 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 const PREFIJO = 'cartera.';
 const TASA = 'cartera.tasa_mora';
@@ -77,6 +78,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <form
@@ -88,6 +90,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
         <mat-form-field>
           <mat-label>{{ etiqueta('dia_emision') }}</mat-label>
           <input matInput type="number" formControlName="dia_emision" min="1" max="28" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>{{ etiqueta('dia_limite_pago') }}</mat-label>
@@ -95,11 +98,13 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
           <mat-hint
             >Desde el día siguiente la cuenta queda vencida y causa intereses de mora.</mat-hint
           >
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>{{ etiqueta('porcentaje_fondo_imprevistos') }}</mat-label>
           <input matInput formControlName="porcentaje_fondo_imprevistos" inputmode="decimal" />
           <mat-hint>Mínimo 1 % (Ley 675, art. 35). Se suma a cada cuenta de cobro.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>{{ etiqueta('vigencia_certificado_dias') }}</mat-label>
@@ -110,6 +115,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
             min="1"
             max="90"
           />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>
       <mat-checkbox formControlName="facturacion_automatica">{{
@@ -124,10 +130,12 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
           <mat-hint
             >No puede superar el tope legal (1,5 veces el interés bancario corriente).</mat-hint
           >
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Rige desde</mat-label>
           <input matInput type="month" formControlName="vigenteDesde" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>
 
@@ -145,6 +153,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
             <mat-form-field>
               <mat-label>Nombre</mat-label>
               <input matInput formControlName="nombre" maxlength="80" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Tipo</mat-label>
@@ -153,10 +162,12 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
                   <mat-option [value]="t.valor">{{ t.texto }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor base</mat-label>
               <input matInput type="number" formControlName="valorBase" min="0" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div class="flex flex-col">
               <mat-checkbox formControlName="porCoeficiente">Por coeficiente</mat-checkbox>
@@ -187,7 +198,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
       }
       @if (!soloLectura()) {
         <div class="mt-2">
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
           </button>
         </div>

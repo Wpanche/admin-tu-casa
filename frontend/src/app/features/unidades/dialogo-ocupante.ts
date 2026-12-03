@@ -10,6 +10,7 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { Ocupante, TipoResidente } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
+import { VALIDACION } from '../../shared/validacion';
 
 export interface DatosDialogoOcupante {
   readonly unidadId: string;
@@ -30,6 +31,7 @@ export interface DatosDialogoOcupante {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h2 mat-dialog-title>Invitar ocupante</h2>
@@ -42,14 +44,17 @@ export interface DatosDialogoOcupante {
               <mat-option [value]="t">{{ nombres[t] }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Nombre completo</mat-label>
           <input matInput formControlName="nombreCompleto" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
           <input matInput type="email" formControlName="email" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (tipo() === 'PROPIETARIO') {
           <mat-checkbox formControlName="resideEnUnidad">Reside en la unidad</mat-checkbox>
@@ -58,10 +63,12 @@ export interface DatosDialogoOcupante {
           <mat-form-field>
             <mat-label>Inicio del arriendo</mat-label>
             <input matInput type="date" formControlName="fechaInicio" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fin del arriendo</mat-label>
             <input matInput type="date" formControlName="fechaFin" required />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         @if (tipo() === 'FAMILIAR' && datos.esAdmin) {
@@ -72,6 +79,7 @@ export interface DatosDialogoOcupante {
                 <mat-option [value]="h.membresiaId">{{ h.nombreCompleto }} ({{ nombres[h.tipoResidente!] }})</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         <p class="text-sm">Recibirá un correo con una contraseña temporal válida por 7 días.</p>

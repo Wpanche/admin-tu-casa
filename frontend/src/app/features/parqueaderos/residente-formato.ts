@@ -6,12 +6,8 @@ export const MAX_HORAS_PRESTAMO = 24;
 export const MIN_MINUTOS_LLEGADA = 1;
 export const MAX_MINUTOS_LLEGADA = 180;
 
-const pesos = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
-
 /** Valor en pesos colombianos sin decimales: `6000` → `$6.000`. */
-export function formatearPesos(valor: number): string {
-  return `$${pesos.format(valor)}`;
-}
+export { pesos as formatearPesos } from '../../shared/formato';
 
 /** Duración legible: `45` → `45 min`, `125` → `2 h 5 min`. */
 export function formatearMinutos(minutos: number): string {
@@ -56,7 +52,9 @@ export function describirEstadoPago(pago: Pick<Pago, 'metodo' | 'estado'>): stri
     case 'POR_CONCILIAR':
       return 'Transferencia por verificar';
     case 'PENDIENTE':
-      return pago.metodo === 'WOMPI_NEQUI' || pago.metodo === 'WOMPI_OTRO' ? 'Pago en proceso' : 'Pendiente';
+      return pago.metodo === 'WOMPI_NEQUI' || pago.metodo === 'WOMPI_OTRO'
+        ? 'Pago en proceso'
+        : 'Pendiente';
     case 'RECHAZADO':
       return 'Rechazado';
     case 'ANULADO':
@@ -69,8 +67,14 @@ export function leerMinutosLlegada(texto: string): { minutos: number | null } | 
   const limpio = texto.trim();
   if (limpio === '') return { minutos: null };
   const minutos = Number(limpio);
-  if (!Number.isInteger(minutos) || minutos < MIN_MINUTOS_LLEGADA || minutos > MAX_MINUTOS_LLEGADA) {
-    return { error: `Indica un número entero entre ${MIN_MINUTOS_LLEGADA} y ${MAX_MINUTOS_LLEGADA} minutos.` };
+  if (
+    !Number.isInteger(minutos) ||
+    minutos < MIN_MINUTOS_LLEGADA ||
+    minutos > MAX_MINUTOS_LLEGADA
+  ) {
+    return {
+      error: `Indica un número entero entre ${MIN_MINUTOS_LLEGADA} y ${MAX_MINUTOS_LLEGADA} minutos.`,
+    };
   }
   return { minutos };
 }

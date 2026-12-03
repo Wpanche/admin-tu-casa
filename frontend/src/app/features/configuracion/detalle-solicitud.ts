@@ -35,6 +35,7 @@ import {
         </mat-card-subtitle>
       </mat-card-header>
       <mat-card-content>
+        <div class="tc-tabla-contenedor" role="region" aria-label="Cambios de la solicitud" tabindex="0">
         <table mat-table [dataSource]="s.cambios" class="w-full">
           <ng-container matColumnDef="seccion">
             <th mat-header-cell *matHeaderCellDef>Sección</th>
@@ -55,6 +56,7 @@ import {
           <tr mat-header-row *matHeaderRowDef="columnas"></tr>
           <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
         </table>
+        </div>
 
         @if (s.aprobadores.length > 0) {
           <h3 class="mt-4 text-base font-medium">Consejo</h3>

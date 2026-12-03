@@ -7,10 +7,11 @@ import { MatInputModule } from '@angular/material/input';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-dialogo-conjunto',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>Nuevo conjunto</h2>
     <form [formGroup]="formulario" (ngSubmit)="guardar()">
@@ -18,27 +19,33 @@ import { mensajeDeError } from '../../shared/errores';
         <mat-form-field>
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombre" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>NIT</mat-label>
           <input matInput formControlName="nit" />
           <mat-hint>Sin puntos; con dígito de verificación separado por guion.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Dirección</mat-label>
           <input matInput formControlName="direccion" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Ciudad</mat-label>
           <input matInput formControlName="ciudad" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Teléfono (opcional)</mat-label>
           <input matInput formControlName="telefono" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Correo de la administración (opcional)</mat-label>
           <input matInput type="email" formControlName="emailAdministracion" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
@@ -46,7 +53,7 @@ import { mensajeDeError } from '../../shared/errores';
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Crear</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Crear</button>
       </mat-dialog-actions>
     </form>
   `,

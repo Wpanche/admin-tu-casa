@@ -11,10 +11,11 @@ import { contrasenaSegura, contrasenasIguales } from '../../shared/contrasena';
 import { mensajeDeError } from '../../shared/errores';
 import { ReglasContrasena } from '../../shared/reglas-contrasena';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-recuperar-confirmar',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, ReglasContrasena],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, ReglasContrasena, VALIDACION],
   template: `
     <tc-marco-auth
       titulo="Nueva contraseña"
@@ -26,25 +27,29 @@ import { MarcoAuth } from './marco-auth';
           <mat-form-field>
             <mat-label>Correo electrónico</mat-label>
             <input matInput type="email" formControlName="email" autocomplete="username" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         <mat-form-field>
           <mat-label>Código recibido</mat-label>
           <input matInput formControlName="codigo" inputmode="numeric" autocomplete="one-time-code" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Nueva contraseña</mat-label>
           <input matInput type="password" formControlName="contrasena" autocomplete="new-password" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <tc-reglas-contrasena [valor]="contrasena() ?? ''" />
         <mat-form-field class="mt-2">
           <mat-label>Confirma la contraseña</mat-label>
           <input matInput type="password" formControlName="confirmacion" autocomplete="new-password" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Cambiar contraseña</button>
+        <button mat-flat-button type="submit" [disabled]="enviando()">Cambiar contraseña</button>
         <a mat-button routerLink="/auth/recuperar">Solicitar otro código</a>
       </form>
     </tc-marco-auth>

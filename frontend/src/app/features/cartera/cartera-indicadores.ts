@@ -31,7 +31,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
         <button mat-stroked-button type="submit" [disabled]="cargando()">Consultar</button>
       </form>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -47,6 +47,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
         </dl>
         <section aria-labelledby="edades-titulo">
           <h2 id="edades-titulo" class="mb-1 text-lg">Cartera vencida por edad</h2>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Cartera vencida por edad" tabindex="0">
           <table class="tc-tabla">
             <tbody>
               @for (t of d.carteraPorEdad; track t.tramo) {
@@ -57,6 +58,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
               }
             </tbody>
           </table>
+          </div>
         </section>
         <section aria-labelledby="morosos-titulo">
           <h2 id="morosos-titulo" class="mb-1 text-lg">

@@ -17,7 +17,7 @@ import type { Documento, Expediente as ExpedienteProceso } from '../../core/api/
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   NOMBRE_ACTUACION,
   NOMBRE_ESTADO_SANCION,
@@ -27,6 +27,7 @@ import {
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
 import { unidadesPropias } from '../visitas/unidades-propias';
+import { VALIDACION } from '../../shared/validacion';
 
 type ActuacionConTexto = 'descargos' | 'pruebas' | 'recurso';
 
@@ -53,11 +54,12 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <a mat-button routerLink="/convivencia"><mat-icon>arrow_back</mat-icon> Convivencia</a>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -212,6 +214,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
           <mat-form-field>
             <mat-label>Texto</mat-label>
             <textarea matInput formControlName="texto" rows="4" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
             <label class="text-sm">
@@ -224,7 +227,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             </label>
             <span class="flex-1"></span>
             <button mat-button type="button" (click)="modo.set(null)">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Enviar
             </button>
           </div>
@@ -254,13 +257,15 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
                 >Publica primero el acta en Documentos (categoría Acta de asamblea).</mat-hint
               >
             }
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Texto de la decisión</mat-label>
             <textarea matInput formControlName="texto" rows="3" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div>
-            <button mat-flat-button type="submit" [disabled]="asamblea.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Registrar decisión
             </button>
           </div>
@@ -462,7 +467,7 @@ export class Expediente {
     try {
       abrirDescarga((await obtener()).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -471,7 +476,7 @@ export class Expediente {
     try {
       this.expediente.set(await accion());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

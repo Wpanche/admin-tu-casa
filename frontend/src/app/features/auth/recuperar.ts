@@ -7,21 +7,23 @@ import { Router, RouterLink } from '@angular/router';
 import { AutenticacionService } from '../../core/auth/autenticacion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-recuperar',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, VALIDACION],
   template: `
     <tc-marco-auth titulo="Recuperar contraseña" subtitulo="Te enviaremos un código a tu correo." [cargando]="enviando()">
       <form [formGroup]="formulario" (ngSubmit)="enviar()" class="flex flex-col gap-2">
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
           <input matInput type="email" formControlName="email" autocomplete="username" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Enviar código</button>
+        <button mat-flat-button type="submit" [disabled]="enviando()">Enviar código</button>
         <a mat-button routerLink="/auth/login">Volver a ingresar</a>
       </form>
     </tc-marco-auth>

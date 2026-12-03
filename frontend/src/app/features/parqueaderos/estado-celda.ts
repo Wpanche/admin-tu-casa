@@ -42,7 +42,7 @@ export const COLOR_ESTADO_CELDA: Record<EstadoCelda, string> = {
   PRESTADA: '#00838f',
   TIEMPO_EXCEDIDO: '#c62828',
   OCUPADA_RESIDENTE: '#6a1b9a',
-  RESIDENTE_EN_CAMINO: '#ef6c00',
+  RESIDENTE_EN_CAMINO: '#b85300',
   RESERVADA: '#757575',
   FUERA_DE_SERVICIO: '#424242',
 };
@@ -62,12 +62,7 @@ export const NOMBRE_ESTADO_PAGO: Record<EstadoPago, string> = {
   ANULADO: 'Anulado',
 };
 
-/** Pesos colombianos sin decimales: `6000` → `$6.000`. */
-export function pesos(valor: number): string {
-  const entero = Math.round(Math.abs(valor));
-  const conPuntos = String(entero).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${valor < 0 && entero > 0 ? '-' : ''}$${conPuntos}`;
-}
+export { pesos } from '../../shared/formato';
 
 /** Minutos completos entre `desde` (ISO) y el instante `ahora` (ms), nunca negativos. */
 export function minutosDesde(desde: string, ahora: number): number {
@@ -111,7 +106,9 @@ export function agruparPorZona(celdas: readonly CeldaMapa[]): ZonaMapa[] {
 
 /** Un residente avisó que llega y un visitante está en su celda: hay que reubicarlo. */
 export function debeReubicar(c: CeldaMapa): boolean {
-  return c.aviso?.estado === 'ACTIVO' && c.ocupacion?.tipo === 'VISITANTE' && c.ocupacion.fin === null;
+  return (
+    c.aviso?.estado === 'ACTIVO' && c.ocupacion?.tipo === 'VISITANTE' && c.ocupacion.fin === null
+  );
 }
 
 export function tieneAvisoActivo(c: CeldaMapa): boolean {
@@ -119,11 +116,16 @@ export function tieneAvisoActivo(c: CeldaMapa): boolean {
 }
 
 /** Ingresos de visitantes que siguen adentro y todavía no tienen celda. */
-export function visitantesSinCelda(accesos: readonly Acceso[], celdas: readonly CeldaMapa[]): Acceso[] {
+export function visitantesSinCelda(
+  accesos: readonly Acceso[],
+  celdas: readonly CeldaMapa[],
+): Acceso[] {
   const conCelda = new Set(
     celdas.map((c) => c.ocupacion?.registroAccesoId).filter((id): id is string => !!id),
   );
-  return accesos.filter((a) => a.tipo === 'VISITANTE' && a.horaSalida === null && !conCelda.has(a.id));
+  return accesos.filter(
+    (a) => a.tipo === 'VISITANTE' && a.horaSalida === null && !conCelda.has(a.id),
+  );
 }
 
 /** Hay valores acumulándose: el mapa se refresca para mostrar lo que liquida el servidor. */
@@ -133,7 +135,10 @@ export function hayCobrosEnCurso(celdas: readonly CeldaMapa[]): boolean {
 
 /** Cuenta de celdas por estado, para la leyenda. */
 export function contarPorEstado(celdas: readonly CeldaMapa[]): Record<EstadoCelda, number> {
-  const cuenta = Object.fromEntries(ESTADOS_CELDA.map((e) => [e, 0])) as Record<EstadoCelda, number>;
+  const cuenta = Object.fromEntries(ESTADOS_CELDA.map((e) => [e, 0])) as Record<
+    EstadoCelda,
+    number
+  >;
   for (const c of celdas) cuenta[c.estado] += 1;
   return cuenta;
 }
@@ -141,4 +146,33 @@ export function contarPorEstado(celdas: readonly CeldaMapa[]): Record<EstadoCeld
 /** Enlace público del comprobante que el visitante abre al escanear el QR. */
 export function urlComprobante(origen: string, token: string): string {
   return `${origen.replace(/\/$/, '')}/comprobante/${encodeURIComponent(token)}`;
+}
+
+/** Hora local `HH:mm` de un instante ISO. */
+export function hora(iso: string): string {
+  const fecha = new Date(iso);
+  return `${String(fecha.getHours()).padStart(2, '0')}:${String(fecha.getMinutes()).padStart(2, '0')}`;
+}
+
+const MAX_CAMBIOS_ANUNCIADOS = 3;
+
+/**
+ * Resume para el lector de pantalla qué celdas cambiaron de estado entre dos lecturas del mapa
+ * (p. ej. «V-02: Ocupada por visitante (ABC123).»). Vacío si nada cambió.
+ */
+export function resumirCambios(
+  anteriores: readonly CeldaMapa[],
+  nuevas: readonly CeldaMapa[],
+): string {
+  const previo = new Map(anteriores.map((c) => [c.celda.id, c.estado]));
+  const cambios = nuevas
+    .filter((c) => previo.has(c.celda.id) && previo.get(c.celda.id) !== c.estado)
+    .map((c) => {
+      const placa = c.ocupacion?.placa ? ` (${c.ocupacion.placa})` : '';
+      return `${c.celda.codigo}: ${NOMBRE_ESTADO_CELDA[c.estado]}${placa}`;
+    });
+  if (cambios.length === 0) return '';
+  const visibles = cambios.slice(0, MAX_CAMBIOS_ANUNCIADOS).join('. ');
+  const resto = cambios.length - MAX_CAMBIOS_ANUNCIADOS;
+  return resto > 0 ? `${visibles}. Y ${resto} cambios más.` : `${visibles}.`;
 }

@@ -30,7 +30,7 @@ const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
         </mat-select>
       </mat-form-field>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

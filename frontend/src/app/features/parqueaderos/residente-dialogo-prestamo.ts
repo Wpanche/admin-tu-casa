@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 import { aFechaHoraLocal } from '../../shared/fechas';
 import { errorHastaPrestamo, MAX_HORAS_PRESTAMO } from './residente-formato';
+import { VALIDACION } from '../../shared/validacion';
 
 export interface DatosDialogoPrestamo {
   readonly codigoCelda: string;
@@ -18,7 +19,7 @@ const HORAS_SUGERIDAS = 2;
 /** «Mi parqueadero está libre hasta…»: pide la hora de fin del préstamo (máximo 24 h). */
 @Component({
   selector: 'tc-residente-dialogo-prestamo',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>Prestar la celda {{ datos.codigoCelda }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="aceptar()">
@@ -31,6 +32,7 @@ const HORAS_SUGERIDAS = 2;
           <mat-label>Libre hasta</mat-label>
           <input matInput type="datetime-local" formControlName="hasta" [min]="minimo" [max]="maximo" required />
           <mat-hint>Si vuelves antes, avisa con «Voy llegando».</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error m-0" role="alert">{{ error() }}</p>
@@ -38,7 +40,7 @@ const HORAS_SUGERIDAS = 2;
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid">Prestar</button>
+        <button mat-flat-button type="submit">Prestar</button>
       </mat-dialog-actions>
     </form>
   `,

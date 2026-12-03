@@ -29,7 +29,7 @@ const ACCION: Record<string, string> = {
       <input type="file" accept=".csv,text/csv" (change)="elegir($event)" />
     </label>
     @if (ocupado()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

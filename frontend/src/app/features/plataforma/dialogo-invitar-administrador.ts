@@ -8,10 +8,11 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-dialogo-invitar-administrador',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>Invitar administrador</h2>
     <form [formGroup]="formulario" (ngSubmit)="invitar()">
@@ -20,10 +21,12 @@ import { mensajeDeError } from '../../shared/errores';
         <mat-form-field>
           <mat-label>Nombre completo</mat-label>
           <input matInput formControlName="nombreCompleto" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
           <input matInput type="email" formControlName="email" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <p class="text-sm">Recibirá un correo con una contraseña temporal válida por 7 días.</p>
         @if (error()) {
@@ -32,7 +35,7 @@ import { mensajeDeError } from '../../shared/errores';
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Invitar</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Invitar</button>
       </mat-dialog-actions>
     </form>
   `,

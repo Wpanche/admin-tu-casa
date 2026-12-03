@@ -61,20 +61,24 @@ const CONSULTA_MS = 3000;
         <dd class="m-0">{{ metodos[datos.metodo] }}</dd>
       </dl>
 
+      <p class="sr-only" role="status">{{ anuncio() }}</p>
       @switch (fase()) {
         @case ('ESPERANDO') {
-          <div class="tc-alerta mt-4" aria-live="polite">
+          <div class="tc-alerta mt-4">
             <p class="m-0">
-              Esperando la respuesta del residente · quedan <strong>{{ restante() }}</strong>.
+              Esperando la respuesta del residente · quedan
+              <strong aria-live="off">{{ restante() }}</strong>.
             </p>
-            <p class="m-0 text-sm">Se le avisó por notificación. También puedes llamar a la unidad.</p>
+            <p class="m-0 text-sm">
+              Se le avisó por notificación. También puedes llamar a la unidad.
+            </p>
           </div>
         }
         @case ('PROTOCOLO') {
           <div class="tc-aviso mt-4">
             <p class="m-0">
-              El residente no respondió a tiempo. Aplica el protocolo del conjunto (por ejemplo, citófono) y describe qué
-              hiciste y quién autorizó.
+              El residente no respondió a tiempo. Aplica el protocolo del conjunto (por ejemplo,
+              citófono) y describe qué hiciste y quién autorizó.
             </p>
           </div>
           <mat-form-field class="mt-2 w-full">
@@ -83,17 +87,22 @@ const CONSULTA_MS = 3000;
           </mat-form-field>
         }
         @case ('RECHAZADA') {
-          <p class="tc-error mt-4 text-lg" role="alert"><strong>El residente rechazó el ingreso.</strong> No permitas el paso.</p>
+          <p class="tc-error mt-4 text-lg" role="alert">
+            <strong>El residente rechazó el ingreso.</strong> No permitas el paso.
+          </p>
         }
         @case ('NO_VIGENTE') {
           <p class="tc-error mt-4" role="alert">
-            Esta autorización no está vigente (vigencia {{ visita().fechaInicio | date: 'dd/MM HH:mm' }} –
+            Esta autorización no está vigente (vigencia
+            {{ visita().fechaInicio | date: 'dd/MM HH:mm' }} –
             {{ visita().fechaFin | date: 'dd/MM HH:mm' }}). No registres el ingreso.
           </p>
         }
         @case ('INGRESO') {
           @if (visita().origen === 'EN_PORTERIA') {
-            <p class="mt-4 text-lg"><mat-icon class="align-middle">check_circle</mat-icon> El residente aprobó el ingreso.</p>
+            <p class="mt-4 text-lg">
+              <mat-icon class="align-middle">check_circle</mat-icon> El residente aprobó el ingreso.
+            </p>
           }
         }
       }
@@ -116,10 +125,17 @@ const CONSULTA_MS = 3000;
     <mat-dialog-actions>
       <button mat-button type="button" mat-dialog-close>Cerrar</button>
       @if (fase() === 'ESPERANDO' || fase() === 'PROTOCOLO') {
-        <button mat-button type="button" (click)="ref.close('llamar')"><mat-icon>call</mat-icon> Llamar</button>
+        <button mat-button type="button" (click)="ref.close('llamar')">
+          <mat-icon>call</mat-icon> Llamar
+        </button>
       }
       @if (fase() === 'INGRESO') {
-        <button mat-flat-button type="button" [disabled]="!documentoVerificado || ocupado()" (click)="registrar()">
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="!documentoVerificado || ocupado()"
+          (click)="registrar()"
+        >
           Registrar ingreso
         </button>
       }
@@ -138,7 +154,8 @@ const CONSULTA_MS = 3000;
 })
 export class DialogoVisita {
   protected readonly datos = inject<DatosDialogoVisita>(MAT_DIALOG_DATA);
-  protected readonly ref = inject<MatDialogRef<DialogoVisita, ResultadoDialogoVisita>>(MatDialogRef);
+  protected readonly ref =
+    inject<MatDialogRef<DialogoVisita, ResultadoDialogoVisita>>(MatDialogRef);
   private readonly api = inject(PorteriaApi);
 
   protected readonly estados = NOMBRE_ESTADO_VISITA;
@@ -150,7 +167,9 @@ export class DialogoVisita {
   protected documentoVerificado = false;
   protected observaciones = '';
 
-  protected readonly fase = computed<'ESPERANDO' | 'PROTOCOLO' | 'RECHAZADA' | 'NO_VIGENTE' | 'INGRESO' | 'CERRADA'>(() => {
+  protected readonly fase = computed<
+    'ESPERANDO' | 'PROTOCOLO' | 'RECHAZADA' | 'NO_VIGENTE' | 'INGRESO' | 'CERRADA'
+  >(() => {
     const v = this.visita();
     if (v.estado === 'ESPERANDO_RESIDENTE') {
       return this.ahora() < new Date(v.fechaFin).getTime() ? 'ESPERANDO' : 'PROTOCOLO';
@@ -160,8 +179,26 @@ export class DialogoVisita {
     return 'CERRADA';
   });
 
+  /** Texto estable para el lector de pantalla: cambia solo cuando cambia la fase, no cada segundo. */
+  protected readonly anuncio = computed(() => {
+    switch (this.fase()) {
+      case 'ESPERANDO':
+        return 'Esperando la respuesta del residente.';
+      case 'PROTOCOLO':
+        return 'El residente no respondió a tiempo: aplica el protocolo del conjunto.';
+      case 'INGRESO':
+        return this.visita().origen === 'EN_PORTERIA' ? 'El residente aprobó el ingreso.' : '';
+      default:
+        // El rechazo y la autorización vencida ya se anuncian como alerta.
+        return '';
+    }
+  });
+
   protected readonly restante = computed(() => {
-    const segundos = Math.max(0, Math.round((new Date(this.visita().fechaFin).getTime() - this.ahora()) / 1000));
+    const segundos = Math.max(
+      0,
+      Math.round((new Date(this.visita().fechaFin).getTime() - this.ahora()) / 1000),
+    );
     return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;
   });
 

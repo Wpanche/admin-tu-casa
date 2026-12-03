@@ -10,29 +10,33 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
+import { VALIDACION } from '../../shared/validacion';
 
 const DIAS_POR_DEFECTO = 30;
 
 /** Quién del consejo, la auditoría o la revisoría consultó datos personales, y cuándo. */
 @Component({
   selector: 'tc-accesos-sensibles',
-  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <form [formGroup]="rango" (ngSubmit)="cargar()" class="flex flex-wrap items-center gap-3 pt-4">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Desde</mat-label>
         <input matInput type="date" formControlName="desde" />
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Hasta</mat-label>
         <input matInput type="date" formControlName="hasta" />
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
-      <button mat-stroked-button type="submit" [disabled]="rango.invalid">Consultar</button>
+      <button mat-stroked-button type="submit">Consultar</button>
     </form>
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <table class="tc-tabla mt-4 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Accesos a datos sensibles" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Fecha</th>
@@ -56,6 +60,7 @@ const DIAS_POR_DEFECTO = 30;
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class AccesosSensibles {

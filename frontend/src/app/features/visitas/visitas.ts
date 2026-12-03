@@ -11,11 +11,12 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { Visita } from '../../core/api/tipos';
 import { VisitasApi } from '../../core/api/visitas-api';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_VISITA } from '../../shared/etiquetas';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
 import { DialogoQr } from './dialogo-qr';
 import { unidadesPropias } from './unidades-propias';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Horas de validez propuestas al abrir el formulario; el residente las ajusta. */
 const HORAS_SUGERIDAS = 4;
@@ -32,6 +33,7 @@ const HORAS_SUGERIDAS = 4;
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Mis visitas</h1>
@@ -49,35 +51,42 @@ const HORAS_SUGERIDAS = 4;
                   <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           }
           <mat-form-field>
             <mat-label>Nombre del visitante</mat-label>
             <input matInput formControlName="nombreVisitante" autocomplete="off" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Documento de identidad</mat-label>
             <input matInput formControlName="documentoVisitante" autocomplete="off" />
             <mat-hint>Portería lo compara con el documento físico.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Celular (opcional)</mat-label>
               <input matInput formControlName="telefonoVisitante" type="tel" autocomplete="off" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Placa del vehículo (opcional)</mat-label>
               <input matInput formControlName="placaVehiculo" autocomplete="off" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
               <input matInput type="datetime-local" formControlName="fechaInicio" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
               <input matInput type="datetime-local" formControlName="fechaFin" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <mat-checkbox formControlName="avisoPrivacidadInformado">
@@ -88,7 +97,7 @@ const HORAS_SUGERIDAS = 4;
             <p class="tc-error" role="alert">{{ error() }}</p>
           }
           <div class="mt-2">
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Generar QR</button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Generar QR</button>
           </div>
         </form>
       </section>
@@ -96,8 +105,9 @@ const HORAS_SUGERIDAS = 4;
       <section class="mt-8 max-w-4xl" aria-labelledby="historial-visitas">
         <h2 id="historial-visitas" class="text-lg">Historial</h2>
         @if (cargando()) {
-          <mat-progress-bar mode="indeterminate" />
+          <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
         }
+        <div class="tc-tabla-contenedor" role="region" aria-label="Historial" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
@@ -127,6 +137,7 @@ const HORAS_SUGERIDAS = 4;
             }
           </tbody>
         </table>
+        </div>
       </section>
     }
   `,
@@ -226,7 +237,7 @@ export class Visitas {
       this.avisos.open('Autorización cancelada.', 'Cerrar', { duration: 4000 });
       await this.cargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

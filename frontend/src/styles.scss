@@ -1,6 +1,15 @@
 // Tema de tuCasa sobre Angular Material 3.
 @use '@angular/material' as mat;
 
+// Anillo de foco visible para teclado en todos los componentes de Material (WCAG 2.4.7).
+@include mat.strong-focus-indicators(
+  (
+    border-style: solid,
+    border-width: 3px,
+    border-radius: 6px,
+  )
+);
+
 html {
   height: 100%;
   @include mat.theme(
@@ -13,6 +22,27 @@ html {
       density: 0,
     )
   );
+  --mat-focus-indicator-border-color: var(--mat-sys-primary);
+
+  // Menú lateral de 256 px, sobre una superficie distinta al contenido.
+  @include mat.sidenav-overrides(
+    (
+      container-width: 256px,
+      container-background-color: var(--mat-sys-surface-container-low),
+      container-shape: 0,
+    )
+  );
+
+  // Los errores se distinguen de las confirmaciones.
+  .tc-snack-error {
+    @include mat.snack-bar-overrides(
+      (
+        container-color: var(--mat-sys-error-container),
+        supporting-text-color: var(--mat-sys-on-error-container),
+        button-color: var(--mat-sys-on-error-container),
+      )
+    );
+  }
 }
 
 body {
@@ -22,6 +52,54 @@ body {
   font: var(--mat-sys-body-medium);
   margin: 0;
   height: 100%;
+}
+
+// Jerarquía tipográfica común.
+.tc-titulo-pagina {
+  font: var(--mat-sys-headline-small);
+  margin: 0;
+}
+
+.tc-titulo-seccion {
+  font: var(--mat-sys-title-medium);
+  margin: 0;
+}
+
+.tc-secundario {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Cifras: alineadas a la derecha y con dígitos de ancho fijo para compararlas en columna.
+.tc-num {
+  text-align: end !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+// Contenedor de tablas anchas: se desplaza la tabla, no la página (WCAG 1.4.10).
+.tc-tabla-contenedor {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+// Barras de filtros compactas.
+.tc-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  @include mat.form-field-density(-3);
+  @include mat.button-toggle-density(-3);
+
+  .mat-mdc-form-field-subscript-wrapper {
+    display: none;
+  }
+}
+
+// Filas o elementos inactivos: atenuados sin bajar el contraste por debajo de 4,5:1.
+.tc-inactivo {
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .tc-tarjeta-auth {
@@ -54,6 +132,11 @@ body {
 
   th {
     font: var(--mat-sys-title-small);
+  }
+
+  th.tc-num,
+  td.tc-num {
+    text-align: end;
   }
 }
 
@@ -108,9 +191,53 @@ body {
     background: var(--mat-sys-error-container);
     color: var(--mat-sys-on-error-container);
   }
+
+  &.tc-espera {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+
+  &.tc-info {
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+}
+
+// Enlace para saltar al contenido: visible solo al recibir el foco.
+.tc-saltar {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 1000;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  font: var(--mat-sys-label-large);
+
+  &:focus {
+    top: 0.5rem;
+  }
+}
+
+// Foco visible en etiquetas que envuelven un input de archivo oculto.
+.tc-archivo:focus-within {
+  outline: 3px solid var(--mat-sys-primary);
+  outline-offset: 2px;
 }
 
 .mat-mdc-unelevated-button.tc-boton-peligro:not(:disabled) {
   background-color: var(--mat-sys-error);
   color: var(--mat-sys-on-error);
+}
+
+// Entrada activa del menú lateral.
+.mat-mdc-list-item.tc-menu-activo {
+  background-color: var(--mat-sys-secondary-container);
+  border-radius: 999px;
+}
+
+// Los títulos enfocados al navegar no muestran anillo (no son controles).
+h1[tabindex='-1']:focus {
+  outline: none;
 }

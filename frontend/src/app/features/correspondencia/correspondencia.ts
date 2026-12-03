@@ -14,7 +14,7 @@ import type { Correspondencia as Registro, EstadoCorrespondencia } from '../../c
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   ICONO_CORRESPONDENCIA,
   NOMBRE_ESTADO_CORRESPONDENCIA,
@@ -55,12 +55,13 @@ import {
       }
     </div>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <table class="tc-tabla mt-3 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-3 max-w-5xl" role="region" aria-label="Correspondencia" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Tipo</th>
@@ -99,6 +100,7 @@ import {
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Correspondencia {
@@ -146,7 +148,7 @@ export class Correspondencia {
     try {
       abrirDescarga((await this.api.fotoCorrespondencia(registro.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -164,7 +166,7 @@ export class Correspondencia {
       this.avisos.open('Entrega registrada.', 'Cerrar', { duration: 4000 });
       await this.cargar(this.estado());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

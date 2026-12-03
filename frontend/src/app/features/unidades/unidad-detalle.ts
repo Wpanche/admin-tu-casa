@@ -26,7 +26,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
 import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
@@ -50,7 +50,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
   template: `
     <a mat-button routerLink="/unidades"><mat-icon>arrow_back</mat-icon> Unidades</a>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -192,7 +192,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
                       <button mat-button type="button" (click)="descargar(m, adj.tipo)">Ver {{ adj.nombre }}</button>
                     }
                     @if (puedeEditar()) {
-                      <label class="inline-flex cursor-pointer items-center gap-1 text-sm">
+                      <label class="tc-archivo inline-flex cursor-pointer items-center gap-1 rounded px-1 text-sm">
                         <mat-icon>upload</mat-icon> {{ adj.archivo ? 'Reemplazar' : 'Subir' }} {{ adj.nombre }}
                         <input type="file" class="sr-only" accept="application/pdf,image/jpeg,image/png" (change)="adjuntar(m, adj.tipo, $event)" />
                       </label>
@@ -379,7 +379,7 @@ export class UnidadDetalle {
     try {
       abrirDescarga((await this.registrosApi.descargaAdjuntoMascota(m.id, tipo)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -388,7 +388,7 @@ export class UnidadDetalle {
       await ejecutar();
       this.avisos.open(mensaje, 'Cerrar', { duration: 4000 });
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
     await this.recargar();
   }

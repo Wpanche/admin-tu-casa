@@ -10,6 +10,7 @@ import { PorteriaApi } from '../../core/api/porteria-api';
 import type { Acceso, UnidadPorteria } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { AvisoPrivacidad } from './aviso-privacidad';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Ingreso manual de un domicilio o un proveedor hacia una unidad. */
 @Component({
@@ -23,6 +24,7 @@ import { AvisoPrivacidad } from './aviso-privacidad';
     MatFormFieldModule,
     MatInputModule,
     AvisoPrivacidad,
+    VALIDACION,
   ],
   template: `
     <h2 mat-dialog-title>Ingreso a {{ unidad.torreBloque }} {{ unidad.numero }}</h2>
@@ -36,20 +38,24 @@ import { AvisoPrivacidad } from './aviso-privacidad';
         <mat-form-field>
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombrePersona" autocomplete="off" cdkFocusInitial />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div class="flex gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Documento (opcional)</mat-label>
             <input matInput formControlName="documento" autocomplete="off" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Placa (opcional)</mat-label>
             <input matInput formControlName="placa" autocomplete="off" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <mat-form-field>
           <mat-label>Observaciones (opcional)</mat-label>
           <input matInput formControlName="observaciones" maxlength="500" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-checkbox formControlName="documentoVerificado">Verifiqué el documento de identidad físico.</mat-checkbox>
         @if (error()) {
@@ -58,7 +64,7 @@ import { AvisoPrivacidad } from './aviso-privacidad';
       </mat-dialog-content>
       <mat-dialog-actions>
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Registrar ingreso</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar ingreso</button>
       </mat-dialog-actions>
     </form>
   `,

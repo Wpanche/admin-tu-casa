@@ -9,10 +9,11 @@ import { CuentaApi } from '../../core/api/cuenta-api';
 import { CLIENTE_IDENTIDAD } from '../../core/auth/identidad';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-perfil',
-  imports: [ReactiveFormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h1 class="text-2xl">Mi perfil</h1>
     <div class="flex max-w-xl flex-col gap-4">
@@ -23,16 +24,19 @@ import { mensajeDeError } from '../../shared/errores';
             <mat-form-field>
               <mat-label>Nombre completo</mat-label>
               <input matInput formControlName="nombreCompleto" autocomplete="name" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Teléfono</mat-label>
               <input matInput formControlName="telefono" autocomplete="tel" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Documento de identidad</mat-label>
               <input matInput formControlName="documentoIdentidad" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <button mat-flat-button type="submit" class="self-start" [disabled]="datos.invalid || ocupado()">Guardar</button>
+            <button mat-flat-button type="submit" class="self-start" [disabled]="ocupado()">Guardar</button>
           </form>
         </mat-card-content>
       </mat-card>
@@ -48,8 +52,9 @@ import { mensajeDeError } from '../../shared/errores';
               <mat-form-field>
                 <mat-label>Nuevo correo</mat-label>
                 <input matInput type="email" formControlName="email" autocomplete="email" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
-              <button mat-stroked-button type="submit" class="self-start" [disabled]="correo.invalid || ocupado()">
+              <button mat-stroked-button type="submit" class="self-start" [disabled]="ocupado()">
                 Enviar código de verificación
               </button>
             </form>
@@ -59,8 +64,9 @@ import { mensajeDeError } from '../../shared/errores';
               <mat-form-field>
                 <mat-label>Código</mat-label>
                 <input matInput formControlName="codigo" inputmode="numeric" autocomplete="one-time-code" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
-              <button mat-flat-button type="submit" class="self-start" [disabled]="verificacion.invalid || ocupado()">
+              <button mat-flat-button type="submit" class="self-start" [disabled]="ocupado()">
                 Confirmar
               </button>
             </form>

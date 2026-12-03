@@ -10,7 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
     <main class="flex min-h-full items-center justify-center p-4">
       <mat-card class="tc-tarjeta-auth" appearance="outlined">
         @if (cargando()) {
-          <mat-progress-bar mode="indeterminate" />
+          <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
         }
         <mat-card-header>
           <mat-card-title><h1 class="m-0 text-2xl">{{ titulo() }}</h1></mat-card-title>

@@ -23,7 +23,7 @@ import { formatearPesos, NOMBRE_CANAL, NOMBRE_METODO } from './formato-cartera';
   template: `
     <div class="flex flex-col gap-3 pt-4">
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

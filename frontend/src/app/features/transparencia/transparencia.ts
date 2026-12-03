@@ -10,7 +10,7 @@ import type { CanalPagoCuota, DetalleInforme, Informe, TipoInforme } from '../..
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { formatearPesos, NOMBRE_CANAL } from '../cartera/formato-cartera';
 import {
   NOMBRE_ALERTA,
@@ -20,6 +20,7 @@ import {
   NOMBRE_SEVERIDAD,
   NOMBRE_TIPO_INFORME,
 } from './etiquetas-transparencia';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Cifras agregadas de un informe, tal como las publica el servidor. */
 interface DatosInforme {
@@ -95,6 +96,7 @@ function mesAnterior(): string {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Informes de transparencia</h1>
@@ -114,14 +116,16 @@ function mesAnterior(): string {
               <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field subscriptSizing="dynamic">
           <mat-label>{{
             formulario.controls.tipo.value === 'MENSUAL' ? 'Mes (AAAA-MM)' : 'Año (AAAA)'
           }}</mat-label>
           <input matInput formControlName="periodo" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+        <button mat-flat-button type="submit" [disabled]="ocupado()">
           Publicar y enviar a los propietarios
         </button>
       </form>
@@ -162,7 +166,8 @@ function mesAnterior(): string {
               }
             </p>
             @if (d.recaudo.meses.length > 0) {
-              <table class="tc-tabla w-full max-w-xl">
+              <div class="tc-tabla-contenedor max-w-xl" role="region" aria-label="Recaudo" tabindex="0">
+              <table class="tc-tabla w-full">
                 <thead>
                   <tr>
                     <th scope="col">Mes</th>
@@ -180,6 +185,7 @@ function mesAnterior(): string {
                   }
                 </tbody>
               </table>
+              </div>
             }
             @if (d.recaudo.canales.length > 0) {
               <ul>
@@ -195,6 +201,7 @@ function mesAnterior(): string {
               {{ pesos(d.cartera.fondoImprevistos) }}
             </p>
             <h3 class="text-base">Egresos pagados: {{ pesos(d.egresos.total) }}</h3>
+            <div class="tc-tabla-contenedor" role="region" aria-label="Cartera" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
@@ -225,6 +232,7 @@ function mesAnterior(): string {
                 }
               </tbody>
             </table>
+            </div>
             @if ((d.egresos.aprobacion | keyvalue).length > 0) {
               <p>
                 Aprobación:
@@ -335,7 +343,7 @@ export class Transparencia {
       await this.cargar();
       await this.ver(informe.id);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -345,7 +353,7 @@ export class Transparencia {
     try {
       abrirDescarga((await this.api.pdfInforme(id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 

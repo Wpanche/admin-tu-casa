@@ -8,7 +8,7 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { Configuracion as ConfiguracionVigente, Solicitud } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { DetalleSolicitud } from './detalle-solicitud';
 import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
@@ -54,7 +54,7 @@ import { SeccionEgresos } from './seccion-egresos';
       {{ soloLectura() ? 'Consejo de administración' : 'Configuración del conjunto' }}
     </h1>
     @if (cargando() && !configuracion()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -254,7 +254,7 @@ export class Configuracion {
       this.avisos.open('Configuración enviada al consejo.', 'Cerrar', { duration: 5000 });
       await this.recargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

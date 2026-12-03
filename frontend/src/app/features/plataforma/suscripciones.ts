@@ -25,7 +25,7 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
   template: `
     <h1 class="text-2xl">Suscripciones</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

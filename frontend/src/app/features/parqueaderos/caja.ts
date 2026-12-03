@@ -37,7 +37,7 @@ const DIAS_HISTORIAL = 30;
       <a mat-button routerLink="/parqueaderos/mapa"><mat-icon>local_parking</mat-icon> Mapa de parqueaderos</a>
     </div>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" class="mt-2" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" class="mt-2" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

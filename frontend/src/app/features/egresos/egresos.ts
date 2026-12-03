@@ -18,13 +18,14 @@ import type {
 } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../cartera/formato-cartera';
 import {
   NOMBRE_ESTADO_EGRESO,
   NOMBRE_MEDIO_PAGO_EGRESO,
 } from '../transparencia/etiquetas-transparencia';
+import { VALIDACION } from '../../shared/validacion';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;
@@ -41,11 +42,12 @@ import {
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Egresos</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -64,6 +66,7 @@ import {
             <mat-form-field>
               <mat-label>Fecha</mat-label>
               <input matInput type="date" formControlName="fecha" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Categoría</mat-label>
@@ -72,6 +75,7 @@ import {
                   <mat-option [value]="c.id">{{ c.nombre }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Proveedor</mat-label>
@@ -80,10 +84,12 @@ import {
                   <mat-option [value]="p.id">{{ p.nombre }} ({{ p.nit }})</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor</mat-label>
               <input matInput type="number" formControlName="valor" min="1" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Medio de pago</mat-label>
@@ -92,11 +98,13 @@ import {
                   <mat-option [value]="m[0]">{{ m[1] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <mat-form-field>
             <mat-label>Descripción</mat-label>
             <textarea matInput formControlName="descripcion" rows="2" maxlength="1000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
             <label class="text-sm">
@@ -111,8 +119,7 @@ import {
             <button
               mat-flat-button
               type="submit"
-              [disabled]="formulario.invalid || !soporte() || ocupado()"
-            >
+              [disabled]="!soporte() || ocupado()">
               Registrar
             </button>
           </div>
@@ -133,7 +140,8 @@ import {
           </mat-select>
         </mat-form-field>
       </div>
-      <table class="tc-tabla mt-2 w-full max-w-5xl">
+      <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Egresos registrados" tabindex="0">
+      <table class="tc-tabla w-full">
         <thead>
           <tr>
             <th scope="col">Número</th>
@@ -172,6 +180,7 @@ import {
           }
         </tbody>
       </table>
+      </div>
     </section>
   `,
 })
@@ -257,7 +266,7 @@ export class Egresos {
       });
       await this.router.navigate(['/egresos', egreso.id]);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

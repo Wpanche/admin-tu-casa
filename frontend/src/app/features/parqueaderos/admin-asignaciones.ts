@@ -12,7 +12,7 @@ import { ParqueaderosApi } from '../../core/api/parqueaderos-api';
 import { RegistrosApi } from '../../core/api/registros-api';
 import type { Asignacion, Celda, Unidad, Vehiculo } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 
 export const NOMBRE_ORIGEN_ASIGNACION: Record<Asignacion['origen'], string> = {
@@ -50,7 +50,7 @@ interface Fila {
         <input matInput type="search" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" />
       </mat-form-field>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -328,7 +328,7 @@ export class AdminAsignaciones {
       this.porLiberar.set(null);
       await this.cargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

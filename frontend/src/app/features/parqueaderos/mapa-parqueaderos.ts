@@ -33,10 +33,12 @@ import {
   duracion,
   ESTADOS_CELDA,
   hayCobrosEnCurso,
+  hora,
   ICONO_ESTADO_CELDA,
   minutosDesde,
   NOMBRE_ESTADO_CELDA,
   pesos,
+  resumirCambios,
   tieneAvisoActivo,
   visitantesSinCelda,
 } from './estado-celda';
@@ -50,7 +52,14 @@ const PARAM_PLACA = 'placa';
 /** Mapa de parqueaderos en tiempo real para la tableta de portería. */
 @Component({
   selector: 'tc-mapa-parqueaderos',
-  imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule],
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
+    MatProgressBarModule,
+  ],
   styles: `
     .celda {
       background: color-mix(in srgb, var(--tono) 18%, var(--mat-sys-surface));
@@ -66,12 +75,15 @@ const PARAM_PLACA = 'placa';
       background: color-mix(in srgb, var(--tono) 18%, var(--mat-sys-surface));
       border: 2px solid var(--tono);
     }
+    .fuera-servicio {
+      border-style: dashed;
+    }
     .aviso-llegada {
       box-shadow: 0 0 0 4px var(--mat-sys-tertiary);
     }
     .reubicar {
       box-shadow: 0 0 0 4px var(--mat-sys-error);
-      animation: latido 1.2s ease-in-out infinite;
+      animation: latido 1.2s ease-in-out 6;
     }
     @keyframes latido {
       50% {
@@ -88,7 +100,13 @@ const PARAM_PLACA = 'placa';
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="m-0 flex-1 text-2xl">Parqueaderos</h1>
       @if (esGuarda()) {
-        <button mat-flat-button type="button" class="!h-12" [disabled]="!mapa()" (click)="asignarVisitante()">
+        <button
+          mat-flat-button
+          type="button"
+          class="!h-12"
+          [disabled]="!mapa()"
+          (click)="asignarVisitante()"
+        >
           <mat-icon>add_circle</mat-icon> Asignar visitante
           @if (sinCelda().length > 0) {
             <span class="tc-pastilla ml-1">{{ sinCelda().length }}</span>
@@ -102,7 +120,7 @@ const PARAM_PLACA = 'placa';
     </div>
 
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" class="mt-2" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" class="mt-2" />
     }
     @if (error()) {
       <p class="tc-error text-lg" role="alert">
@@ -111,32 +129,42 @@ const PARAM_PLACA = 'placa';
       </p>
     }
 
-    @if (porReubicar().length > 0) {
-      <section aria-label="Visitantes por reubicar" class="mt-3 flex flex-col gap-2" role="alert">
-        @for (c of porReubicar(); track c.celda.id) {
-          <div class="tc-alerta flex flex-wrap items-center gap-2 !bg-[var(--mat-sys-error-container)] !text-[var(--mat-sys-on-error-container)]">
-            <mat-icon aria-hidden="true">warning</mat-icon>
-            <span class="flex-1 text-lg">
-              <strong>Celda {{ c.celda.codigo }}:</strong> el residente de {{ c.aviso?.unidadEtiqueta }} llega
-              cerca de las {{ c.aviso?.horaEstimada | date: 'HH:mm' }} y hay un visitante
-              @if (c.ocupacion?.placa) {
-                (<span class="font-mono">{{ c.ocupacion?.placa }}</span>)
-              }
-              en su celda.
-            </span>
-            @if (esGuarda()) {
-              <button mat-flat-button type="button" (click)="reasignar(c)">Reubicar visitante</button>
+    <p class="sr-only" role="status">{{ anuncio() }}</p>
+    <!-- La región de alerta queda montada siempre: así se anuncian los avisos que llegan después. -->
+    <section
+      aria-label="Visitantes por reubicar"
+      class="flex flex-col gap-2"
+      [class.mt-3]="porReubicar().length > 0"
+      role="alert"
+    >
+      @for (c of porReubicar(); track c.celda.id) {
+        <div
+          class="tc-alerta flex flex-wrap items-center gap-2 !bg-[var(--mat-sys-error-container)] !text-[var(--mat-sys-on-error-container)]"
+        >
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <span class="flex-1 text-lg">
+            <strong>Celda {{ c.celda.codigo }}:</strong> el residente de
+            {{ c.aviso?.unidadEtiqueta }} llega cerca de las
+            {{ c.aviso?.horaEstimada | date: 'HH:mm' }} y hay un visitante
+            @if (c.ocupacion?.placa) {
+              (<span class="font-mono">{{ c.ocupacion?.placa }}</span
+              >)
             }
-          </div>
-        }
-      </section>
-    }
+            en su celda.
+          </span>
+          @if (esGuarda()) {
+            <button mat-flat-button type="button" (click)="reasignar(c)">Reubicar visitante</button>
+          }
+        </div>
+      }
+    </section>
     @if (enCamino().length > 0) {
       <section aria-label="Residentes en camino" class="tc-aviso mt-3">
         <mat-icon aria-hidden="true" class="align-middle">directions_car</mat-icon>
         Llegan pronto:
         @for (c of enCamino(); track c.celda.id; let ultimo = $last) {
-          <strong>{{ c.celda.codigo }}</strong> ({{ c.aviso?.unidadEtiqueta }}, {{ c.aviso?.horaEstimada | date: 'HH:mm' }}){{ ultimo ? '' : ',' }}
+          <strong>{{ c.celda.codigo }}</strong> ({{ c.aviso?.unidadEtiqueta }},
+          {{ c.aviso?.horaEstimada | date: 'HH:mm' }}){{ ultimo ? '' : ',' }}
         }
       </section>
     }
@@ -144,7 +172,11 @@ const PARAM_PLACA = 'placa';
     <ul class="mt-3 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" aria-label="Convenciones">
       @for (e of estados; track e) {
         <li class="flex items-center gap-1">
-          <span class="muestra inline-flex h-5 w-5 items-center justify-center rounded" [style.--tono]="colores[e]" aria-hidden="true">
+          <span
+            class="muestra inline-flex h-5 w-5 items-center justify-center rounded"
+            [style.--tono]="colores[e]"
+            aria-hidden="true"
+          >
             <mat-icon class="!h-4 !w-4 !text-base !leading-4">{{ iconos[e] }}</mat-icon>
           </span>
           {{ nombres[e] }} ({{ cuenta()[e] }})
@@ -163,6 +195,7 @@ const PARAM_PLACA = 'placa';
                 class="celda flex h-full min-h-32 w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg p-2 text-left"
                 [class.aviso-llegada]="tieneAviso(c) && !reubicar(c)"
                 [class.reubicar]="reubicar(c)"
+                [class.fuera-servicio]="c.estado === 'FUERA_DE_SERVICIO'"
                 [style.--tono]="colores[c.estado]"
                 [matMenuTriggerFor]="menu"
                 (click)="seleccionada.set(c)"
@@ -189,7 +222,9 @@ const PARAM_PLACA = 'placa';
                     <span class="tc-pastilla tc-mal">Excedido</span>
                   }
                 } @else if (c.celda.unidadPrivadaEtiqueta || c.asignacion) {
-                  <span class="text-sm">{{ c.asignacion?.unidadEtiqueta ?? c.celda.unidadPrivadaEtiqueta }}</span>
+                  <span class="text-sm">{{
+                    c.asignacion?.unidadEtiqueta ?? c.celda.unidadPrivadaEtiqueta
+                  }}</span>
                 }
                 @if (tieneAviso(c)) {
                   <span class="tc-pastilla" [class.tc-mal]="reubicar(c)">
@@ -211,7 +246,8 @@ const PARAM_PLACA = 'placa';
       <ng-template matMenuContent>
         @if (seleccionada(); as c) {
           <div class="max-w-72 px-4 py-2 text-sm" role="presentation">
-            <strong>Celda {{ c.celda.codigo }}</strong> · {{ c.celda.zona }} · {{ tiposVehiculo[c.celda.tipoVehiculo] }}
+            <strong>Celda {{ c.celda.codigo }}</strong> · {{ c.celda.zona }} ·
+            {{ tiposVehiculo[c.celda.tipoVehiculo] }}
             @if (c.celda.fueraDeServicio && c.celda.motivoFueraServicio) {
               <span class="block">Motivo: {{ c.celda.motivoFueraServicio }}</span>
             }
@@ -231,7 +267,11 @@ const PARAM_PLACA = 'placa';
             </button>
           }
           @if (esGuarda() && c.ocupacion?.tipo === 'RESIDENTE') {
-            <button mat-menu-item type="button" (click)="vehiculoResidente(c.ocupacion?.placa ?? null)">
+            <button
+              mat-menu-item
+              type="button"
+              (click)="vehiculoResidente(c.ocupacion?.placa ?? null)"
+            >
               <mat-icon>logout</mat-icon> Salida del residente
             </button>
           }
@@ -241,7 +281,12 @@ const PARAM_PLACA = 'placa';
                 <mat-icon>build_circle</mat-icon> Volver a servicio
               </button>
             } @else {
-              <button mat-menu-item type="button" [disabled]="!!c.ocupacion" (click)="cambiarServicio(c, true)">
+              <button
+                mat-menu-item
+                type="button"
+                [disabled]="!!c.ocupacion"
+                (click)="cambiarServicio(c, true)"
+              >
                 <mat-icon>block</mat-icon> Poner fuera de servicio
               </button>
             }
@@ -271,6 +316,8 @@ export class MapaParqueaderos {
   protected readonly tieneAviso = tieneAvisoActivo;
 
   protected readonly mapa = signal<Mapa | null>(null);
+  /** Resumen de lo que cambió en la última actualización en tiempo real (región `status`). */
+  protected readonly anuncio = signal('');
   /** Celda cuyo menú de acciones está abierto. */
   protected readonly seleccionada = signal<CeldaMapa | null>(null);
   private readonly accesos = signal<Acceso[]>([]);
@@ -290,7 +337,9 @@ export class MapaParqueaderos {
   protected readonly zonas = computed(() => agruparPorZona(this.celdas()));
   protected readonly cuenta = computed(() => contarPorEstado(this.celdas()));
   protected readonly porReubicar = computed(() => this.celdas().filter(debeReubicar));
-  protected readonly enCamino = computed(() => this.celdas().filter((c) => tieneAvisoActivo(c) && !debeReubicar(c)));
+  protected readonly enCamino = computed(() =>
+    this.celdas().filter((c) => tieneAvisoActivo(c) && !debeReubicar(c)),
+  );
   protected readonly sinCelda = computed(() => visitantesSinCelda(this.accesos(), this.celdas()));
 
   constructor() {
@@ -337,11 +386,21 @@ export class MapaParqueaderos {
       if (o.placa) partes.push(`placa ${o.placa}`);
       partes.push(o.unidadEtiqueta, duracion(this.minutos(o.inicio)));
       if (c.enCurso) partes.push(`lleva ${pesos(c.enCurso.valor)}`);
+      if (c.enCurso && c.enCurso.minutosGratisRestantes > 0) {
+        partes.push(`${c.enCurso.minutosGratisRestantes} min gratis`);
+      }
       if (o.excedida) partes.push('tiempo excedido');
+    } else {
+      const unidad = c.asignacion?.unidadEtiqueta ?? c.celda.unidadPrivadaEtiqueta;
+      if (unidad) partes.push(unidad);
     }
-    if (debeReubicar(c)) partes.push('el residente viene llegando: reubicar visitante');
-    else if (tieneAvisoActivo(c)) partes.push('residente en camino');
-    return partes.join(', ');
+    const llegada = c.aviso?.horaEstimada ? `llega a las ${hora(c.aviso.horaEstimada)}` : '';
+    if (debeReubicar(c)) partes.push('el residente viene llegando: reubicar visitante', llegada);
+    else if (tieneAvisoActivo(c)) {
+      if (c.estado !== 'RESIDENTE_EN_CAMINO') partes.push('residente en camino');
+      partes.push(llegada);
+    }
+    return partes.filter((p) => p !== '').join(', ');
   }
 
   /** Recarga el mapa; las solicitudes que llegan durante una carga se agrupan en una sola. */
@@ -369,6 +428,8 @@ export class MapaParqueaderos {
       ]);
       this.desfase = Date.parse(mapa.ahora) - Date.now();
       this.reloj.set(Date.now());
+      const anterior = this.mapa();
+      if (anterior) this.anuncio.set(resumirCambios(anterior.celdas, mapa.celdas));
       this.mapa.set(mapa);
       this.accesos.set(accesos);
       this.error.set('');
@@ -393,29 +454,40 @@ export class MapaParqueaderos {
     if (this.esGuarda()) void this.asignarVisitante(solicitud.registroAccesoId, solicitud.placa);
   }
 
-  protected async asignarVisitante(registroAccesoId: string | null = null, placa: string | null = null): Promise<void> {
-    const ref = this.dialogo.open<DialogoAsignarVisitante, DatosAsignarVisitante, Ocupacion>(DialogoAsignarVisitante, {
-      data: { accesos: this.sinCelda(), registroAccesoId, placa },
-      width: '100%',
-      maxWidth: '640px',
-    });
+  protected async asignarVisitante(
+    registroAccesoId: string | null = null,
+    placa: string | null = null,
+  ): Promise<void> {
+    const ref = this.dialogo.open<DialogoAsignarVisitante, DatosAsignarVisitante, Ocupacion>(
+      DialogoAsignarVisitante,
+      {
+        data: { accesos: this.sinCelda(), registroAccesoId, placa },
+        width: '100%',
+        maxWidth: '640px',
+      },
+    );
     const ocupacion = await firstValueFrom(ref.afterClosed());
     if (ocupacion) {
-      const celda = this.celdas().find((c) => c.celda.id === ocupacion.parqueaderoId)?.celda.codigo ?? '';
+      const celda =
+        this.celdas().find((c) => c.celda.id === ocupacion.parqueaderoId)?.celda.codigo ?? '';
       this.aviso(`Visitante asignado a la celda ${celda}.`);
       await this.recargar();
     }
   }
 
   protected async reasignar(c: CeldaMapa): Promise<void> {
-    const ref = this.dialogo.open<DialogoReasignarVisitante, CeldaMapa, Ocupacion>(DialogoReasignarVisitante, {
-      data: c,
-      width: '100%',
-      maxWidth: '560px',
-    });
+    const ref = this.dialogo.open<DialogoReasignarVisitante, CeldaMapa, Ocupacion>(
+      DialogoReasignarVisitante,
+      {
+        data: c,
+        width: '100%',
+        maxWidth: '560px',
+      },
+    );
     const ocupacion = await firstValueFrom(ref.afterClosed());
     if (ocupacion) {
-      const destino = this.celdas().find((x) => x.celda.id === ocupacion.parqueaderoId)?.celda.codigo ?? '';
+      const destino =
+        this.celdas().find((x) => x.celda.id === ocupacion.parqueaderoId)?.celda.codigo ?? '';
       this.aviso(`Vehículo reubicado de ${c.celda.codigo} a ${destino}.`);
       await this.recargar();
     }
@@ -424,23 +496,29 @@ export class MapaParqueaderos {
   protected async salidaVisitante(c: CeldaMapa): Promise<void> {
     const ocupacion = c.ocupacion;
     if (!ocupacion) return;
-    const ref = this.dialogo.open<DialogoSalidaVisitante, DatosSalidaVisitante, boolean>(DialogoSalidaVisitante, {
-      data: { ocupacionId: ocupacion.id, celdaCodigo: c.celda.codigo },
-      width: '100%',
-      maxWidth: '600px',
-    });
+    const ref = this.dialogo.open<DialogoSalidaVisitante, DatosSalidaVisitante, boolean>(
+      DialogoSalidaVisitante,
+      {
+        data: { ocupacionId: ocupacion.id, celdaCodigo: c.celda.codigo },
+        width: '100%',
+        maxWidth: '600px',
+      },
+    );
     await firstValueFrom(ref.afterClosed());
     await this.recargar();
   }
 
   protected async vehiculoResidente(placa: string | null): Promise<void> {
-    const ref = this.dialogo.open<DialogoVehiculoResidente, DatosVehiculoResidente, ResultadoVehiculoResidente>(
+    const ref = this.dialogo.open<
       DialogoVehiculoResidente,
-      { data: { placa }, width: '100%', maxWidth: '480px' },
-    );
+      DatosVehiculoResidente,
+      ResultadoVehiculoResidente
+    >(DialogoVehiculoResidente, { data: { placa }, width: '100%', maxWidth: '480px' });
     const resultado = await firstValueFrom(ref.afterClosed());
     if (!resultado) return;
-    const celda = this.celdas().find((c) => c.celda.id === resultado.ocupacion.parqueaderoId)?.celda.codigo ?? '';
+    const celda =
+      this.celdas().find((c) => c.celda.id === resultado.ocupacion.parqueaderoId)?.celda.codigo ??
+      '';
     this.aviso(
       resultado.movimiento === 'ENTRADA'
         ? `Entrada registrada en la celda ${celda}.`
@@ -462,7 +540,11 @@ export class MapaParqueaderos {
     }
     try {
       await this.api.cambiarServicio(c.celda.id, fueraDeServicio, motivo);
-      this.aviso(fueraDeServicio ? `Celda ${c.celda.codigo} fuera de servicio.` : `Celda ${c.celda.codigo} de nuevo en servicio.`);
+      this.aviso(
+        fueraDeServicio
+          ? `Celda ${c.celda.codigo} fuera de servicio.`
+          : `Celda ${c.celda.codigo} de nuevo en servicio.`,
+      );
       await this.recargar();
     } catch (error) {
       this.aviso(mensajeDeError(error));

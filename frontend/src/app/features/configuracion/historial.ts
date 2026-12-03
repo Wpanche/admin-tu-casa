@@ -25,7 +25,7 @@ import { DetalleSolicitud } from './detalle-solicitud';
       </mat-select>
     </mat-form-field>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

@@ -51,7 +51,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
         }
       </form>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -143,6 +143,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
             </button>
           </div>
           <h3 class="mb-1 text-base">Conceptos</h3>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Conceptos" tabindex="0">
           <table class="tc-tabla w-full">
             <tbody>
               @for (i of d.items; track i.id) {
@@ -153,8 +154,10 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
               }
             </tbody>
           </table>
+          </div>
           @if (d.intereses.length > 0) {
             <h3 class="mb-1 text-base">Intereses de mora</h3>
+            <div class="tc-tabla-contenedor" role="region" aria-label="Intereses de mora" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
@@ -175,6 +178,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                 }
               </tbody>
             </table>
+            </div>
           }
           @if (d.aplicaciones.length > 0) {
             <h3 class="mb-1 text-base">Pagos aplicados</h3>

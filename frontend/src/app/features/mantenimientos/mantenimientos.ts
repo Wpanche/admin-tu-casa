@@ -22,7 +22,7 @@ import { Proveedores } from './proveedores';
   template: `
     <h1 class="text-2xl">Mantenimientos y contratos</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

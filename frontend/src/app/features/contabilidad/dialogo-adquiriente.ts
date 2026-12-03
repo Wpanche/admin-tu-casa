@@ -18,6 +18,7 @@ import type {
   TipoAdquiriente,
   TipoDocumentoAdquiriente,
 } from '../../core/api/tipos';
+import { VALIDACION } from '../../shared/validacion';
 
 const NOMBRE_TIPO: Record<TipoAdquiriente, string> = {
   CONSUMIDOR_FINAL: 'Consumidor final',
@@ -45,6 +46,7 @@ const DOCUMENTO = /^[0-9A-Za-z.\- ]{3,20}$/;
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h2 mat-dialog-title>Corregir y reenviar</h2>
@@ -60,6 +62,7 @@ const DOCUMENTO = /^[0-9A-Za-z.\- ]{3,20}$/;
               <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (identificado()) {
           @if (tipo() === 'PERSONA_NATURAL') {
@@ -70,6 +73,7 @@ const DOCUMENTO = /^[0-9A-Za-z.\- ]{3,20}$/;
                   <mat-option [value]="d[0]">{{ d[1] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           }
           <mat-form-field>
@@ -80,16 +84,19 @@ const DOCUMENTO = /^[0-9A-Za-z.\- ]{3,20}$/;
             @if (tipo() === 'PERSONA_JURIDICA') {
               <mat-hint>Con o sin dígito de verificación (900123456-8)</mat-hint>
             }
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>{{
               tipo() === 'PERSONA_JURIDICA' ? 'Razón social' : 'Nombre completo'
             }}</mat-label>
             <input matInput formControlName="nombre" maxlength="200" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Correo para enviar la factura (opcional)</mat-label>
             <input matInput type="email" formControlName="correo" maxlength="254" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
       </mat-dialog-content>

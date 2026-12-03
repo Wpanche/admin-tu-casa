@@ -19,7 +19,7 @@ import type {
 } from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   NOMBRE_ESTADO_FACTURA_SUSCRIPCION,
   NOMBRE_ESTADO_SUSCRIPCION,
@@ -29,6 +29,7 @@ import {
 } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../parqueaderos/residente-formato';
+import { VALIDACION } from '../../shared/validacion';
 
 const TIPOS_CONDICION = Object.keys(NOMBRE_TIPO_CONDICION) as TipoCondicion[];
 const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];
@@ -48,6 +49,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <section class="mt-6" aria-labelledby="suscripcion">
@@ -123,8 +125,9 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             <mat-form-field>
               <mat-label>Último día de «{{ nombresCondicion[c.tipo] }}»</mat-label>
               <input matInput type="date" formControlName="vigenteHasta" [min]="hoy" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="ocupado() || fin.invalid">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Terminar condición
             </button>
             <button mat-button type="button" (click)="condicionATerminar.set(null)">
@@ -146,26 +149,31 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                     <mat-option [value]="t">{{ nombresCondicion[t] }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Valor</mat-label>
                 <input matInput formControlName="valor" inputmode="decimal" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Desde</mat-label>
                 <input matInput type="date" formControlName="vigenteDesde" [min]="hoy" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Hasta (opcional)</mat-label>
                 <input matInput type="date" formControlName="vigenteHasta" [min]="hoy" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <mat-form-field>
               <mat-label>Motivo de la negociación</mat-label>
               <input matInput formControlName="motivo" maxlength="500" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div>
-              <button mat-stroked-button type="submit" [disabled]="ocupado() || condicion.invalid">
+              <button mat-stroked-button type="submit" [disabled]="ocupado()">
                 Registrar condición
               </button>
             </div>
@@ -220,7 +228,8 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             <h4 id="factura-detalle" class="m-0 text-base font-medium">
               Factura {{ f.numero }} · {{ nombresEstadoFactura[f.estado] }}
             </h4>
-            <table class="tc-tabla mt-2 w-full">
+            <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Facturas de la suscripción" tabindex="0">
+            <table class="tc-tabla w-full">
               <tbody>
                 @for (p of f.pasos; track $index) {
                   <tr>
@@ -239,6 +248,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                 </tr>
               </tbody>
             </table>
+            </div>
             @if (f.motivoAnulacion) {
               <p>Anulada: {{ f.motivoAnulacion }}</p>
             }
@@ -264,6 +274,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                   <mat-form-field>
                     <mat-label>Monto</mat-label>
                     <input matInput type="number" formControlName="monto" min="1" [max]="f.saldo" />
+                    <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                   <mat-form-field>
                     <mat-label>Método</mat-label>
@@ -272,18 +283,21 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                         <mat-option [value]="m">{{ nombresMetodo[m] }}</mat-option>
                       }
                     </mat-select>
+                    <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                   <mat-form-field>
                     <mat-label>Referencia</mat-label>
                     <input matInput formControlName="referencia" maxlength="100" />
+                    <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                   <mat-form-field>
                     <mat-label>Fecha del pago</mat-label>
                     <input matInput type="date" formControlName="fechaPago" [max]="hoy" />
+                    <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button mat-flat-button type="submit" [disabled]="ocupado() || pago.invalid">
+                  <button mat-flat-button type="submit" [disabled]="ocupado()">
                     Registrar pago
                   </button>
                   @if (f.valorPagado === 0) {
@@ -310,12 +324,14 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                 <mat-option [value]="p">{{ nombresPeriodicidad[p] }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha de inicio</mat-label>
             <input matInput type="date" formControlName="fechaInicio" [min]="hoy" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="ocupado() || nueva.invalid">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             Crear suscripción
           </button>
         </form>
@@ -469,7 +485,7 @@ export class SeccionSuscripcion {
         fechaPago: this.hoy,
       });
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -496,7 +512,7 @@ export class SeccionSuscripcion {
     try {
       abrirDescarga((await this.api.pdfFactura(factura.id)).url);
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -508,7 +524,7 @@ export class SeccionSuscripcion {
       this.avisos.open(mensaje, 'Cerrar', { duration: 5000 });
       return true;
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
       return false;
     } finally {
       await this.cargar(this.conjuntoId());

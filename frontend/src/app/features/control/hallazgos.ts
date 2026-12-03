@@ -10,8 +10,9 @@ import { Router, RouterLink } from '@angular/router';
 import type { Hallazgo, SeveridadHallazgo } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiquetas-transparencia';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Hallazgos de auditoría y revisoría; los propietarios ven los que se les publicaron. */
 @Component({
@@ -24,6 +25,7 @@ import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiqu
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     @if (error()) {
@@ -37,6 +39,7 @@ import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiqu
             <mat-form-field>
               <mat-label>Título</mat-label>
               <input matInput formControlName="titulo" maxlength="200" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Severidad</mat-label>
@@ -45,21 +48,24 @@ import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiqu
                   <mat-option [value]="s[0]">{{ s[1] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <mat-form-field>
             <mat-label>Descripción</mat-label>
             <textarea matInput formControlName="descripcion" rows="4" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Registrar hallazgo
             </button>
           </div>
         </form>
       </section>
     }
-    <table class="tc-tabla mt-4 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Registrar un hallazgo" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Número</th>
@@ -94,6 +100,7 @@ import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiqu
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Hallazgos {
@@ -145,7 +152,7 @@ export class Hallazgos {
       });
       await this.router.navigate(['/control/hallazgos', hallazgo.id]);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

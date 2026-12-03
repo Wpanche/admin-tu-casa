@@ -8,25 +8,28 @@ import { AutenticacionService, rutaDelPaso } from '../../core/auth/autenticacion
 import { ErrorIdentidad } from '../../core/auth/identidad';
 import { mensajeDeError } from '../../shared/errores';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-login',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, VALIDACION],
   template: `
     <tc-marco-auth titulo="Ingresar a tuCasa" [cargando]="enviando()">
       <form [formGroup]="formulario" (ngSubmit)="ingresar()" class="flex flex-col gap-2">
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
           <input matInput type="email" formControlName="email" autocomplete="username" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Contraseña</mat-label>
           <input matInput type="password" formControlName="contrasena" autocomplete="current-password" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Ingresar</button>
+        <button mat-flat-button type="submit" [disabled]="enviando()">Ingresar</button>
         <a mat-button routerLink="/auth/recuperar">¿Olvidaste tu contraseña?</a>
       </form>
     </tc-marco-auth>

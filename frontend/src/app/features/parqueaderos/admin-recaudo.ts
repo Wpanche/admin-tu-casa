@@ -47,7 +47,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
         </button>
       </div>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

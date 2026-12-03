@@ -10,6 +10,7 @@ import { CLIENTE_IDENTIDAD, type ConfiguracionTotp } from '../../core/auth/ident
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 /**
  * Activa la app autenticadora. Atiende dos casos: el reto MFA_SETUP durante el
@@ -18,7 +19,7 @@ import { MarcoAuth } from './marco-auth';
  */
 @Component({
   selector: 'tc-configurar-mfa',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, QRCodeComponent],
+  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, QRCodeComponent, VALIDACION],
   template: `
     <tc-marco-auth
       titulo="Verificación en dos pasos"
@@ -37,11 +38,12 @@ import { MarcoAuth } from './marco-auth';
           <mat-form-field>
             <mat-label>Código de 6 dígitos</mat-label>
             <input matInput formControlName="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           @if (error()) {
             <p class="tc-error" role="alert">{{ error() }}</p>
           }
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Activar</button>
+          <button mat-flat-button type="submit" [disabled]="enviando()">Activar</button>
         </form>
       } @else if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

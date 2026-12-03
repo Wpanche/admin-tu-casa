@@ -13,11 +13,12 @@ import { ComunidadApi } from '../../core/api/comunidad-api';
 import type { EstadoReserva, FranjaOcupada, Reserva, ZonaComun } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
 import { unidadesPropias } from '../visitas/unidades-propias';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Días que muestra el calendario de ocupación de una zona. */
 const DIAS_CALENDARIO = 14;
@@ -43,11 +44,12 @@ interface DiaOcupacion {
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Zonas comunes</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -136,35 +138,41 @@ interface DiaOcupacion {
                   <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           }
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Fecha</mat-label>
               <input matInput type="date" formControlName="fecha" [min]="hoy" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
               <input matInput type="time" formControlName="horaInicio" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
               <input matInput type="time" formControlName="horaFin" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="w-32">
               <mat-label>Asistentes</mat-label>
               <input matInput type="number" formControlName="asistentes" min="1" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <mat-form-field>
             <mat-label>Observaciones (opcional)</mat-label>
             <textarea matInput formControlName="observaciones" rows="2" maxlength="1000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-checkbox formControlName="aceptoReglamento"
             >Acepto el reglamento de uso de la zona</mat-checkbox
           >
           <div>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Reservar
             </button>
           </div>
@@ -188,7 +196,8 @@ interface DiaOcupacion {
             </mat-select>
           </mat-form-field>
         </div>
-        <table class="tc-tabla mt-2 w-full max-w-5xl">
+        <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Reservas" tabindex="0">
+        <table class="tc-tabla w-full">
           <thead>
             <tr>
               <th scope="col">Zona</th>
@@ -253,6 +262,7 @@ interface DiaOcupacion {
             }
           </tbody>
         </table>
+        </div>
       </section>
     }
   `,
@@ -440,7 +450,7 @@ export class Reservas {
         zonaId ? this.cargarOcupacion(zonaId) : Promise.resolve(),
       ]);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

@@ -11,11 +11,12 @@ import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Politica } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 /** SUPER_ADMIN: versiones de la política de tratamiento de datos. */
 @Component({
   selector: 'tc-politicas-datos',
-  imports: [ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h1 class="text-2xl">Política de tratamiento de datos</h1>
     @if (!sesion.perfil()?.politicaDatosPublicada) {
@@ -29,19 +30,22 @@ import { mensajeDeError } from '../../shared/errores';
             <mat-form-field>
               <mat-label>Versión</mat-label>
               <input matInput formControlName="version" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Vigente desde (opcional, por defecto hoy)</mat-label>
               <input matInput type="date" formControlName="vigenteDesde" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Texto completo de la política</mat-label>
               <textarea matInput formControlName="texto" rows="12"></textarea>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             @if (error()) {
               <p class="tc-error" role="alert">{{ error() }}</p>
             }
-            <button mat-flat-button type="submit" class="self-start" [disabled]="formulario.invalid || ocupado()">Publicar</button>
+            <button mat-flat-button type="submit" class="self-start" [disabled]="ocupado()">Publicar</button>
           </form>
         </mat-card-content>
       </mat-card>

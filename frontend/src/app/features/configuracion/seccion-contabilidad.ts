@@ -20,6 +20,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_FORMATO_CONTABLE } from '../transparencia/etiquetas-transparencia';
 import { CuentaFactus } from './cuenta-factus';
 import { type CampoEscalar, SeccionEscalares } from './seccion-escalares';
+import { VALIDACION } from '../../shared/validacion';
 
 const CODIGO = /^[A-Za-z0-9-]{1,10}$/;
 const CUENTA = /^[0-9]{4,10}$/;
@@ -36,6 +37,7 @@ const RANGO_MAXIMO = 2_147_483_647;
     MatInputModule,
     CuentaFactus,
     SeccionEscalares,
+    VALIDACION,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
@@ -85,10 +87,12 @@ const RANGO_MAXIMO = 2_147_483_647;
               <mat-form-field>
                 <mat-label>Cuenta</mat-label>
                 <input matInput formControlName="cuenta" inputmode="numeric" maxlength="10" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Centro de costo</mat-label>
                 <input matInput formControlName="centroCosto" maxlength="20" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
           }
@@ -98,7 +102,7 @@ const RANGO_MAXIMO = 2_147_483_647;
         }
         @if (!soloLectura()) {
           <div>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               {{ enOperacion() ? 'Enviar cuentas al consejo' : 'Guardar cuentas' }}
             </button>
           </div>

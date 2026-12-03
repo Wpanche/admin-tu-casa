@@ -1,8 +1,11 @@
+import { registerLocaleData } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import localeEsCo from '@angular/common/locales/es-CO';
 import {
   type ApplicationConfig,
   inject,
   isDevMode,
+  LOCALE_ID,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
@@ -22,12 +25,17 @@ import { NotificacionesPushService } from './core/push/notificaciones-push.servi
 
 /** Raíz de composición: aquí se eligen las implementaciones concretas. */
 export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConfig {
+  // Fechas, números y pipes en español de Colombia.
+  registerLocaleData(localeEsCo);
   return {
     providers: [
       provideBrowserGlobalErrorListeners(),
       provideZonelessChangeDetection(),
       provideRouter(routes, withComponentInputBinding()),
-      provideHttpClient(withInterceptors([tokenInterceptor, conjuntoInterceptor, erroresInterceptor])),
+      provideHttpClient(
+        withInterceptors([tokenInterceptor, conjuntoInterceptor, erroresInterceptor]),
+      ),
+      { provide: LOCALE_ID, useValue: 'es-CO' },
       { provide: CONFIGURACION, useValue: config },
       { provide: CLIENTE_IDENTIDAD, useClass: ClienteCognito },
       // PWA: caché de la app y notificaciones push (solo en compilaciones de producción).

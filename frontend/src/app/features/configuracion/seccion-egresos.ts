@@ -12,6 +12,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { claveConcepto } from './seccion-cartera';
 import { type CampoEscalar, SeccionEscalares } from './seccion-escalares';
+import { VALIDACION } from '../../shared/validacion';
 
 const CATEGORIA = 'egresos.categoria.';
 const CATEGORIA_NUEVA = 'egresos.categoria.nueva.';
@@ -45,6 +46,7 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
     MatIconModule,
     MatInputModule,
     SeccionEscalares,
+    VALIDACION,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
@@ -71,10 +73,12 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
               <mat-form-field>
                 <mat-label>Categoría</mat-label>
                 <input matInput formControlName="nombre" maxlength="100" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Presupuesto {{ anio }}</mat-label>
                 <input matInput type="number" formControlName="presupuesto" min="0" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               @if (grupo.controls.id.value) {
                 <mat-checkbox formControlName="activa">Activa</mat-checkbox>
@@ -99,7 +103,7 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
         }
         @if (!soloLectura()) {
           <div>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               {{ enOperacion() ? 'Enviar categorías al consejo' : 'Guardar categorías' }}
             </button>
           </div>

@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angu
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
+import { VALIDACION } from './validacion';
 
 export interface DatosDialogoTexto {
   readonly titulo: string;
@@ -17,7 +18,7 @@ export interface DatosDialogoTexto {
 /** Pide un texto corto al usuario (motivo de un cambio, comentario de un voto). */
 @Component({
   selector: 'tc-dialogo-texto',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>{{ datos.titulo }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="aceptar()">
@@ -28,11 +29,12 @@ export interface DatosDialogoTexto {
         <mat-form-field class="w-full">
           <mat-label>{{ datos.etiqueta }}</mat-label>
           <textarea matInput formControlName="texto" rows="3" maxlength="1000"></textarea>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid">{{ datos.accion }}</button>
+        <button mat-flat-button type="submit">{{ datos.accion }}</button>
       </mat-dialog-actions>
     </form>
   `,

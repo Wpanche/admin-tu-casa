@@ -14,10 +14,11 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { contrasenaSegura, contrasenasIguales } from '../../shared/contrasena';
 import { mensajeDeError } from '../../shared/errores';
 import { ReglasContrasena } from '../../shared/reglas-contrasena';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-seguridad',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, ReglasContrasena],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, ReglasContrasena, VALIDACION],
   template: `
     <h1 class="text-2xl">Seguridad</h1>
     <div class="flex max-w-xl flex-col gap-4">
@@ -28,17 +29,20 @@ import { ReglasContrasena } from '../../shared/reglas-contrasena';
             <mat-form-field>
               <mat-label>Contraseña actual</mat-label>
               <input matInput type="password" formControlName="actual" autocomplete="current-password" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Nueva contraseña</mat-label>
               <input matInput type="password" formControlName="contrasena" autocomplete="new-password" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <tc-reglas-contrasena [valor]="contrasena() ?? ''" />
             <mat-form-field class="mt-2">
               <mat-label>Confirma la nueva contraseña</mat-label>
               <input matInput type="password" formControlName="confirmacion" autocomplete="new-password" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <button mat-flat-button type="submit" class="self-start" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" class="self-start" [disabled]="ocupado()">
               Cambiar contraseña
             </button>
           </form>

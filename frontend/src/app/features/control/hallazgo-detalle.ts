@@ -11,13 +11,14 @@ import type { DetalleHallazgo } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import {
   NOMBRE_ESTADO_HALLAZGO,
   NOMBRE_EVIDENCIA,
   NOMBRE_SEVERIDAD,
 } from '../transparencia/etiquetas-transparencia';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Un hallazgo con sus respuestas: la administración responde; el autor lo publica o lo cierra. */
 @Component({
@@ -30,11 +31,12 @@ import {
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    VALIDACION,
   ],
   template: `
     <p><a routerLink="/control">← Control y auditoría</a></p>
     @if (!detalle() && !error()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -84,6 +86,7 @@ import {
           <mat-form-field>
             <mat-label>Respuesta</mat-label>
             <textarea matInput formControlName="mensaje" rows="3" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <label class="text-sm">
             Adjunto (opcional)
@@ -94,7 +97,7 @@ import {
             />
           </label>
           <div>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Responder
             </button>
           </div>
@@ -156,7 +159,7 @@ export class HallazgoDetalle {
       this.detalle.set(await accion());
       this.avisos.open(mensaje, 'Cerrar', { duration: 5000 });
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -191,7 +194,7 @@ export class HallazgoDetalle {
     try {
       abrirDescarga((await this.api.adjuntoRespuesta(this.hallazgoId(), respuestaId)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

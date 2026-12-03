@@ -16,11 +16,12 @@ import { TrasteosApi } from '../../core/api/trasteos-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_TRASTEO, NOMBRE_TIPO_TRASTEO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { DialogoTrasteoPorteria } from './dialogo-trasteo-porteria';
+import { VALIDACION } from '../../shared/validacion';
 
 const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 
@@ -40,11 +41,12 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Trasteos</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -87,6 +89,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
                     <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             }
             <mat-button-toggle-group formControlName="tipo" aria-label="Tipo de trasteo" class="self-center">
@@ -99,24 +102,29 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
             <mat-form-field class="flex-1">
               <mat-label>Fecha</mat-label>
               <input matInput type="date" formControlName="fecha" [min]="hoy" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
               <input matInput type="time" formControlName="horaInicio" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
               <input matInput type="time" formControlName="horaFin" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Placa del vehículo</mat-label>
               <input matInput formControlName="placaVehiculo" autocomplete="off" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Empresa de mudanzas (opcional)</mat-label>
               <input matInput formControlName="empresa" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <h3 class="m-0 text-base">Personal</h3>
@@ -126,10 +134,12 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
                 <mat-form-field class="flex-1">
                   <mat-label>Nombre</mat-label>
                   <input matInput formControlName="nombre" />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
                 <mat-form-field class="flex-1">
                   <mat-label>Documento</mat-label>
                   <input matInput formControlName="documento" />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
                 <button mat-icon-button type="button" (click)="quitarPersona(i)" [disabled]="personal.length === 1" aria-label="Quitar persona">
                   <mat-icon>remove_circle_outline</mat-icon>
@@ -140,7 +150,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           <div class="flex gap-2">
             <button mat-button type="button" (click)="agregarPersona()"><mat-icon>add</mat-icon> Agregar persona</button>
             <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Solicitar</button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Solicitar</button>
           </div>
         </form>
       </section>
@@ -161,7 +171,8 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           </mat-form-field>
         }
       </div>
-      <table class="tc-tabla mt-2 w-full max-w-5xl">
+      <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Trasteos" tabindex="0">
+      <table class="tc-tabla w-full">
         <thead>
           <tr>
             <th scope="col">Unidad</th>
@@ -206,6 +217,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           }
         </tbody>
       </table>
+      </div>
     </section>
   `,
 })
@@ -349,7 +361,7 @@ export class Trasteos {
     try {
       abrirDescarga((await this.api.foto(trasteo.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -359,7 +371,7 @@ export class Trasteos {
       await accion();
       await this.recargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

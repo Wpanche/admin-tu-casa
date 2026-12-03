@@ -12,7 +12,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto, Documento, Miembro } from '../../core/api/tipos';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { SeccionSuscripcion } from './seccion-suscripcion';
 
@@ -38,7 +38,7 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
   template: `
     <a mat-button routerLink="/plataforma/conjuntos"><mat-icon>arrow_back</mat-icon> Conjuntos</a>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -236,7 +236,7 @@ export class ConjuntoDetalle {
       await this.cargar(this.conjuntoId());
       return true;
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
       return false;
     }
   }

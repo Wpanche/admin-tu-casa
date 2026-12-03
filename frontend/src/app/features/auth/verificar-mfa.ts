@@ -7,21 +7,23 @@ import { Router } from '@angular/router';
 import { AutenticacionService, rutaDelPaso } from '../../core/auth/autenticacion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-verificar-mfa',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth],
+  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, VALIDACION],
   template: `
     <tc-marco-auth titulo="Verificación en dos pasos" subtitulo="Ingresa el código de tu app autenticadora." [cargando]="enviando()">
       <form [formGroup]="formulario" (ngSubmit)="verificar()" class="flex flex-col gap-2">
         <mat-form-field>
           <mat-label>Código de 6 dígitos</mat-label>
           <input matInput formControlName="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Verificar</button>
+        <button mat-flat-button type="submit" [disabled]="enviando()">Verificar</button>
       </form>
     </tc-marco-auth>
   `,

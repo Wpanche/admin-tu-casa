@@ -72,7 +72,7 @@ const CELULAR = /^3\d{9}$/;
     <h2 mat-dialog-title>Salida · celda {{ datos.celdaCodigo }}</h2>
     <mat-dialog-content class="flex flex-col gap-3">
       @if (ocupado()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (salida(); as s) {
         <p class="m-0">

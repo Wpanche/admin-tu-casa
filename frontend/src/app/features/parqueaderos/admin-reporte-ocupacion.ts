@@ -38,7 +38,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
     <div class="flex flex-col gap-2 pt-4">
       <tc-admin-periodo (consultar)="consultar($event)" />
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

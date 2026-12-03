@@ -18,6 +18,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ORGANO } from '../../shared/etiquetas';
 import { claveConcepto } from './seccion-cartera';
+import { VALIDACION } from '../../shared/validacion';
 
 const PREFIJO = 'convivencia.';
 const CONDUCTA = 'convivencia.conducta.';
@@ -48,6 +49,7 @@ function esConducta(valor: unknown): valor is ConductaJson {
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <form
@@ -78,10 +80,12 @@ function esConducta(valor: unknown): valor is ConductaJson {
             <mat-form-field>
               <mat-label>Conducta</mat-label>
               <input matInput formControlName="nombre" maxlength="200" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Artículo del reglamento</mat-label>
               <input matInput formControlName="articulo" maxlength="80" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Decide</mat-label>
@@ -90,10 +94,12 @@ function esConducta(valor: unknown): valor is ConductaJson {
                   <mat-option [value]="o[0]">{{ o[1] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Multa</mat-label>
               <input matInput type="number" formControlName="valorMulta" min="0" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             @if (grupo.controls.id.value) {
               <mat-checkbox formControlName="activa">Activa</mat-checkbox>
@@ -125,7 +131,7 @@ function esConducta(valor: unknown): valor is ConductaJson {
       }
       @if (!soloLectura()) {
         <div>
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
           </button>
         </div>

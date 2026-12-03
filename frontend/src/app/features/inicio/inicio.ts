@@ -16,7 +16,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
   imports: [DecimalPipe, RouterLink, MatCardModule, MatProgressBarModule],
   template: `
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
