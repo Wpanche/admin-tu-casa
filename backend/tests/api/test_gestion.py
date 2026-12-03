@@ -242,6 +242,44 @@ async def test_proceso_con_votos_del_consejo_firmeza_y_multa(  # noqa: PLR0915
     assert cobrado.json()["proceso"]["cobrada"] is True
 
 
+async def test_consejero_que_sale_sin_votar_y_unidad_sin_cuota(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    proceso_id = await _abrir(cliente, c, "Art. 25")
+    url = f"/api/v1/convivencia/procesos/{proceso_id}"
+    descargos = await cliente.post(
+        f"{url}/descargos", headers=c.residente.encabezados(c.id), data={"texto": "No fui yo"}
+    )
+    assert descargos.json()["proceso"]["estado"] == "EN_DECISION"
+    voto = await cliente.post(
+        f"{url}/votos",
+        headers=c.consejeros[0].encabezados(c.id),
+        json={"sancionar": True, "comentario": "Hay pruebas"},
+    )
+    assert voto.json()["proceso"]["estado"] == "EN_DECISION"
+
+    # Sin cuota ordinaria vigente el tope del Art. 59 es cero: no hay multa.
+    escenario.consultar(
+        "UPDATE conceptos_cobro SET activo = false WHERE conjunto_id = %s RETURNING id", (c.id,)
+    )
+    # El otro convocado sale del consejo sin votar: la tarea diaria decide con quien queda.
+    escenario.consultar(
+        "UPDATE membresias SET activo = false WHERE usuario_id = %s AND conjunto_id = %s "
+        "RETURNING id",
+        (c.consejeros[1].id, c.id),
+    )
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["rondasConsejo"] >= 1
+    decidido = await cliente.get(url, headers=c.admin.encabezados(c.id))
+    proceso = decidido.json()["proceso"]
+    assert proceso["estado"] == "SANCIONADO"
+    assert proceso["valorMulta"] == 0
+    decision = next(a for a in decidido.json()["actuaciones"] if a["tipo"] == "DECISION")
+    assert "No se impone multa" in decision["texto"]
+    assert "1 consejeros habilitados" in decision["texto"]
+
+
 async def test_recurso_revoca_la_sancion(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
     c = await _conjunto(cliente, escenario)
     proceso_id = await _abrir(cliente, c, "Art. 25")
@@ -457,6 +495,55 @@ async def test_mantenimientos_contratos_polizas_y_tablero(  # noqa: PLR0915
     assert certificado.status_code == 200, certificado.text
     tablero = await cliente.get("/api/v1/tablero", headers=admin)
     assert tablero.json()["mantenimientosVencidos"] == 0
+
+    # Una ejecución atrasada se registra, pero no reprograma el plan que ya avanzó.
+    atrasada = await cliente.post(
+        url,
+        headers=admin,
+        data={
+            "fecha": (hoy - timedelta(days=10)).isoformat(),
+            "certificadoVence": vence.isoformat(),
+        },
+        files={"certificado": ("certificado.pdf", PDF, "application/pdf")},
+    )
+    assert atrasada.status_code == 201, atrasada.text
+    planes = await cliente.get("/api/v1/mantenimientos/planes", headers=admin)
+    assert planes.json()[0]["proximaFecha"] == (hoy + timedelta(days=30)).isoformat()
+
+    # Otra póliza del mismo tipo con otro número no reemplaza a la que está por vencer, y un
+    # contrato ya vencido no cuenta como "por vencer".
+    otra = await cliente.post(
+        "/api/v1/polizas",
+        headers=admin,
+        data={
+            "tipo": "AREAS_COMUNES",
+            "aseguradora": "Aseguradora de pruebas",
+            "numero": "P-2",
+            "valorAsegurado": "500000000",
+            "inicio": (hoy - timedelta(days=30)).isoformat(),
+            "vence": (hoy + timedelta(days=330)).isoformat(),
+        },
+        files={"documento": ("poliza.pdf", PDF, "application/pdf")},
+    )
+    assert otra.status_code == 201, otra.text
+    vencido = await cliente.post(
+        "/api/v1/contratos",
+        headers=admin,
+        data={
+            "proveedorId": proveedor_id,
+            "objeto": "Vigilancia del año anterior",
+            "valorMensual": "900000",
+            "inicio": (hoy - timedelta(days=400)).isoformat(),
+            "fin": (hoy - timedelta(days=5)).isoformat(),
+            "renovacionAutomatica": "false",
+            "diasAlerta": "30",
+        },
+        files={"documento": ("contrato.pdf", PDF, "application/pdf")},
+    )
+    assert vencido.status_code == 201, vencido.text
+    tablero = await cliente.get("/api/v1/tablero", headers=admin)
+    assert tablero.json()["polizasPorVencer"] == 1
+    assert tablero.json()["contratosPorVencer"] == 1
 
     terminado = await cliente.post(
         f"/api/v1/contratos/{contrato.json()['id']}/terminar", headers=admin

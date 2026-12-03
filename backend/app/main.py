@@ -40,7 +40,7 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
-from app.application.convivencia import firmar_vencidos
+from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
 from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
@@ -236,6 +236,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "sancionesEnFirme": lambda uow: firmar_vencidos(
             uow, dependencias.notificaciones, hoy, ahora
         ),
+        "rondasConsejo": lambda uow: revisar_rondas(uow, dependencias.notificaciones, hoy, ahora),
         "alertasVencimientos": lambda uow: alertar_vencimientos(
             uow, dependencias.notificaciones, hoy, ahora
         ),
