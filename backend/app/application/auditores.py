@@ -1,0 +1,477 @@
+"""Propietarios auditores (sección 6.12).
+
+Los propietarios se inscriben en una lista de disponibilidad. Cada mes se sortean los auditores
+del mes siguiente (desde el día 25; antes de esa fecha se completa el mes en curso):
+    - Se descarta a quien tenga un rol de administración, consejo o revisoría, a quien ya no
+      sea propietario de la unidad inscrita, a quien sea proveedor del conjunto (su documento
+      coincide con el NIT de un proveedor con egresos en el último año), a quien esté
+      en mora si así se configura y a quien ya tuvo turno en ese mes.
+    - Rotación: primero quien menos turnos ha cumplido, luego quien lleva más tiempo sin
+      auditar; nadie audita dos meses seguidos salvo que sea el único candidato.
+    - Entre empatados decide el SHA-256 de ``semilla:usuario``. La semilla es aleatoria y queda
+      registrada con la lista ordenada de candidatos: cualquiera puede reproducir el orden.
+
+El sorteado acepta (con el compromiso de confidencialidad) dentro del plazo; si declina o no
+responde, se sortea un reemplazo. Al aceptar recibe el rol AUDITOR, de solo lectura, desde el
+primer día del mes hasta el fin del plazo de cierre. Si no presenta el informe de cierre a
+tiempo el turno queda SIN_CIERRE.
+"""
+
+import calendar
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from uuid import UUID
+
+from app.application.notificaciones import ServicioNotificaciones
+from app.application.reservas import unidad_en_mora
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.cartera import periodo_de
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, NuevaMembresia, Usuario
+from app.domain.enums import (
+    ROLES_DE_CONTROL,
+    EstadoTurnoAuditoria,
+    EtapaConjunto,
+    Rol,
+    TipoResidente,
+)
+from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
+from app.domain.transparencia import (
+    Candidato,
+    Inscripcion,
+    NuevoTurno,
+    TurnoAuditoria,
+    ordenar_candidatos,
+)
+
+DIA_SORTEO = 25
+# Un proveedor con egresos en el último año no puede auditar.
+DIAS_CONFLICTO = 365
+_MAX_INFORME = 5000
+_VIGENTES = frozenset({EstadoTurnoAuditoria.ASIGNADO, EstadoTurnoAuditoria.ACEPTADO})
+_ROLES_INCOMPATIBLES = (Rol.ADMIN, Rol.CONSEJO, Rol.REVISOR_FISCAL)
+
+
+@dataclass(frozen=True, slots=True)
+class Mes:
+    periodo: str
+    inicio: date
+    fin: date
+
+
+def mes(periodo: str) -> Mes:
+    anio, numero = (int(p) for p in periodo.split("-"))
+    ultimo = calendar.monthrange(anio, numero)[1]
+    return Mes(periodo, date(anio, numero, 1), date(anio, numero, ultimo))
+
+
+def periodo_objetivo(hoy: date) -> str:
+    """Desde el día del sorteo se prepara el mes siguiente; antes, se completa el actual."""
+    if hoy.day < DIA_SORTEO:
+        return periodo_de(hoy)
+    siguiente = hoy.replace(day=1) + timedelta(days=32)
+    return periodo_de(siguiente)
+
+
+def periodo_anterior(periodo: str) -> str:
+    return periodo_de(mes(periodo).inicio - timedelta(days=1))
+
+
+def _documento(texto: str | None) -> str:
+    return "".join(c for c in (texto or "") if c.isdigit())
+
+
+async def _usuarios(uow: UnidadDeTrabajo, conjunto_id: UUID, *roles: Rol) -> list[Usuario]:
+    usuarios: list[Usuario] = []
+    for rol in roles:
+        usuarios.extend(m.usuario for m in await uow.membresias.buscar(conjunto_id, rol=rol))
+    return usuarios
+
+
+async def _avisar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    conjunto_id: UUID,
+    usuarios: Sequence[Usuario],
+    titulo: str,
+    cuerpo: str,
+    etiqueta: str,
+) -> None:
+    await notificaciones.notificar(
+        uow,
+        conjunto_id,
+        usuarios,
+        AvisoInmediato(
+            tipo="AUDITORIA",
+            titulo=titulo,
+            cuerpo=cuerpo,
+            ruta="/auditoria",
+            etiqueta=etiqueta,
+        ),
+    )
+
+
+async def _auditar(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    usuario_id: UUID | None,
+    accion: str,
+    entidad_id: UUID,
+    datos: dict[str, object],
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="turno_auditoria",
+            entidad_id=str(entidad_id),
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos=datos,
+        )
+    )
+
+
+# -- inscripción -----------------------------------------------------------------------------
+
+
+def _es_propietario(contexto: ContextoConjunto, unidad_id: UUID) -> bool:
+    return any(
+        m.tipo_residente == TipoResidente.PROPIETARIO for m in contexto.residencias(unidad_id)
+    )
+
+
+async def inscribirse(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID, ahora: datetime
+) -> Inscripcion:
+    if not _es_propietario(contexto, unidad_id):
+        raise AccesoDenegado(
+            "SOLO_PROPIETARIOS", "Solo los propietarios de la unidad pueden inscribirse"
+        )
+    if contexto.tiene_rol(*_ROLES_INCOMPATIBLES):
+        raise Conflicto(
+            "ROL_INCOMPATIBLE",
+            "La administración, el consejo y la revisoría fiscal no pueden ser auditores",
+        )
+    inscripcion = await uow.auditores.inscribir(
+        contexto.conjunto_id, contexto.usuario.id, unidad_id, ahora
+    )
+    if inscripcion is None:
+        raise Conflicto("YA_INSCRITO", "Ya estás en la lista de disponibilidad")
+    return inscripcion
+
+
+async def retirarse(uow: UnidadDeTrabajo, contexto: ContextoConjunto, ahora: datetime) -> None:
+    if not await uow.auditores.retirar(contexto.conjunto_id, contexto.usuario.id, ahora):
+        raise NoEncontrado("SIN_INSCRIPCION", "No estás en la lista de disponibilidad")
+
+
+async def inscripciones(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> Sequence[Inscripcion]:
+    """La administración y los órganos de control ven la lista; un propietario, la suya."""
+    if contexto.tiene_rol(*ROLES_DE_CONTROL):
+        return await uow.auditores.inscripciones(contexto.conjunto_id)
+    return await uow.auditores.inscripciones(contexto.conjunto_id, usuario_id=contexto.usuario.id)
+
+
+# -- sorteo ----------------------------------------------------------------------------------
+
+
+async def _elegibles(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, periodo: str, hoy: date
+) -> list[Candidato]:
+    configuracion = await uow.auditores.configuracion(conjunto_id)
+    ya_sorteados = {t.auditor_id for t in await uow.auditores.turnos(conjunto_id, periodo=periodo)}
+    proveedores = await uow.auditores.documentos_proveedores(
+        conjunto_id, hoy - timedelta(days=DIAS_CONFLICTO)
+    )
+    elegibles: list[Candidato] = []
+    for candidato in await uow.auditores.candidatos(conjunto_id, hoy):
+        if candidato.usuario_id in ya_sorteados:
+            continue
+        documento = _documento(candidato.documento)
+        if documento and documento in proveedores:
+            continue
+        if configuracion.excluir_en_mora and await unidad_en_mora(
+            uow, conjunto_id, candidato.unidad_id, hoy
+        ):
+            continue
+        elegibles.append(candidato)
+    return elegibles
+
+
+async def sortear(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    conjunto_id: UUID,
+    periodo: str,
+    hoy: date,
+    ahora: datetime,
+) -> list[TurnoAuditoria]:
+    """Completa los cupos del mes con un sorteo. Devuelve los turnos creados."""
+    configuracion = await uow.auditores.configuracion(conjunto_id)
+    vigentes = [
+        t
+        for t in await uow.auditores.turnos(conjunto_id, periodo=periodo)
+        if t.estado != EstadoTurnoAuditoria.DECLINADO
+    ]
+    cupos = configuracion.auditores_por_mes - len(vigentes)
+    if cupos <= 0:
+        return []
+    elegibles = await _elegibles(uow, conjunto_id, periodo, hoy)
+    if not elegibles:
+        return []
+    semilla = secrets.token_hex(32)
+    ordenados = ordenar_candidatos(elegibles, semilla, periodo_anterior(periodo))
+    registro = [
+        {
+            "usuarioId": str(o.candidato.usuario_id),
+            "turnos": o.candidato.turnos,
+            "ultimoPeriodo": o.candidato.ultimo_periodo,
+            "desempate": o.desempate,
+        }
+        for o in ordenados
+    ]
+    del_mes = mes(periodo)
+    creados: list[TurnoAuditoria] = []
+    for elegido in ordenados[:cupos]:
+        turno = await uow.auditores.crear_turno(
+            NuevoTurno(
+                conjunto_id=conjunto_id,
+                periodo=periodo,
+                auditor_id=elegido.candidato.usuario_id,
+                unidad_id=elegido.candidato.unidad_id,
+                semilla=semilla,
+                candidatos=registro,
+                sorteado_en=ahora,
+                acepta_antes_de=ahora + timedelta(days=configuracion.dias_aceptar),
+                inicio=del_mes.inicio,
+                fin=del_mes.fin,
+                fin_cierre=del_mes.fin + timedelta(days=configuracion.dias_cierre),
+            )
+        )
+        await _auditar(uow, conjunto_id, None, "AUDITOR_SORTEADO", turno.id, {"periodo": periodo})
+        usuario = await uow.usuarios.por_id(turno.auditor_id)
+        if usuario is not None:
+            await _avisar(
+                uow,
+                notificaciones,
+                conjunto_id,
+                [usuario],
+                f"Fuiste sorteado como auditor de {periodo}",
+                f"Acepta o declina el turno antes del {turno.acepta_antes_de:%d/%m/%Y %H:%M}.",
+                f"turno-{turno.id}",
+            )
+        creados.append(turno)
+    return creados
+
+
+# -- turno -----------------------------------------------------------------------------------
+
+
+async def _turno_propio(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, turno_id: UUID
+) -> TurnoAuditoria:
+    turno = await uow.auditores.turno(contexto.conjunto_id, turno_id, bloquear=True)
+    if turno is None:
+        raise NoEncontrado("TURNO_NO_ENCONTRADO", "El turno no existe")
+    if turno.auditor_id != contexto.usuario.id:
+        raise AccesoDenegado("TURNO_AJENO", "El turno es de otra persona")
+    return turno
+
+
+async def aceptar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    turno_id: UUID,
+    acepta_confidencialidad: bool,
+    ahora: datetime,
+) -> TurnoAuditoria:
+    turno = await _turno_propio(uow, contexto, turno_id)
+    if turno.estado != EstadoTurnoAuditoria.ASIGNADO or ahora > turno.acepta_antes_de:
+        raise Conflicto("TURNO_NO_DISPONIBLE", "El turno ya no se puede aceptar")
+    if not acepta_confidencialidad:
+        raise DatosInvalidos(
+            "CONFIDENCIALIDAD_REQUERIDA",
+            "Para auditar debes aceptar el compromiso de confidencialidad",
+        )
+    conjunto_id = contexto.conjunto_id
+    actual = next(
+        (
+            m.membresia
+            for m in await uow.membresias.buscar(conjunto_id, rol=Rol.AUDITOR)
+            if m.usuario.id == contexto.usuario.id
+        ),
+        None,
+    )
+    if actual is not None:
+        await uow.auditores.extender_membresia(actual.id, turno.fin_cierre)
+        membresia_id = actual.id
+    else:
+        membresia = await uow.membresias.crear(
+            NuevaMembresia(
+                usuario_id=contexto.usuario.id,
+                conjunto_id=conjunto_id,
+                rol=Rol.AUDITOR,
+                invitado_por_id=None,
+                fecha_inicio=turno.inicio,
+                fecha_fin=turno.fin_cierre,
+            )
+        )
+        membresia_id = membresia.id
+    await uow.auditores.aceptar(turno.id, membresia_id, ahora)
+    await _auditar(
+        uow,
+        conjunto_id,
+        contexto.usuario.id,
+        "TURNO_AUDITORIA_ACEPTADO",
+        turno.id,
+        {"confidencialidad": True},
+    )
+    await _avisar(
+        uow,
+        notificaciones,
+        conjunto_id,
+        await _usuarios(uow, conjunto_id, Rol.ADMIN, Rol.CONSEJO),
+        f"Auditor de {turno.periodo}",
+        f"{contexto.usuario.nombre_completo} aceptó el turno de auditoría de {turno.periodo}.",
+        f"turno-{turno.id}",
+    )
+    return await _recargar(uow, conjunto_id, turno.id)
+
+
+async def declinar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    turno_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> TurnoAuditoria:
+    turno = await _turno_propio(uow, contexto, turno_id)
+    if turno.estado != EstadoTurnoAuditoria.ASIGNADO:
+        raise Conflicto("TURNO_NO_DISPONIBLE", "Solo se declina un turno asignado")
+    await uow.auditores.declinar(turno.id, ahora)
+    await _auditar(
+        uow, contexto.conjunto_id, contexto.usuario.id, "TURNO_AUDITORIA_DECLINADO", turno.id, {}
+    )
+    await sortear(uow, notificaciones, contexto.conjunto_id, turno.periodo, hoy, ahora)
+    return await _recargar(uow, contexto.conjunto_id, turno.id)
+
+
+async def _terminar_membresia(
+    uow: UnidadDeTrabajo, turno: TurnoAuditoria, fecha_fin: date, ahora: datetime
+) -> None:
+    """Retira el rol AUDITOR salvo que la misma membresía cubra otro turno aceptado."""
+    if turno.membresia_id is None:
+        return
+    otros = [
+        t
+        for t in await uow.auditores.turnos(turno.conjunto_id, auditor_id=turno.auditor_id)
+        if t.id != turno.id
+        and t.membresia_id == turno.membresia_id
+        and t.estado == EstadoTurnoAuditoria.ACEPTADO
+    ]
+    if not otros:
+        await uow.membresias.terminar(turno.conjunto_id, turno.membresia_id, fecha_fin, ahora)
+
+
+async def cerrar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    turno_id: UUID,
+    informe: str,
+    hoy: date,
+    ahora: datetime,
+) -> TurnoAuditoria:
+    turno = await _turno_propio(uow, contexto, turno_id)
+    if turno.estado != EstadoTurnoAuditoria.ACEPTADO:
+        raise Conflicto("TURNO_NO_ACTIVO", "Solo se cierra un turno aceptado")
+    if hoy < turno.inicio:
+        raise Conflicto("TURNO_NO_INICIADO", "El turno aún no ha comenzado")
+    texto = " ".join(informe.split())
+    if not texto or len(texto) > _MAX_INFORME:
+        raise DatosInvalidos(
+            "INFORME_INVALIDO", f"El informe es obligatorio (máximo {_MAX_INFORME} caracteres)"
+        )
+    await uow.auditores.cerrar(turno.id, informe.strip(), ahora)
+    await _terminar_membresia(uow, turno, max(hoy, turno.inicio), ahora)
+    await _auditar(
+        uow, contexto.conjunto_id, contexto.usuario.id, "TURNO_AUDITORIA_CERRADO", turno.id, {}
+    )
+    await _avisar(
+        uow,
+        notificaciones,
+        contexto.conjunto_id,
+        await _usuarios(uow, contexto.conjunto_id, Rol.ADMIN, Rol.CONSEJO, Rol.REVISOR_FISCAL),
+        f"Informe de auditoría {turno.periodo}",
+        f"{contexto.usuario.nombre_completo} presentó el informe de cierre de su turno.",
+        f"turno-{turno.id}",
+    )
+    return await _recargar(uow, contexto.conjunto_id, turno.id)
+
+
+async def _recargar(uow: UnidadDeTrabajo, conjunto_id: UUID, turno_id: UUID) -> TurnoAuditoria:
+    turno = await uow.auditores.turno(conjunto_id, turno_id)
+    if turno is None:
+        raise NoEncontrado("TURNO_NO_ENCONTRADO", "El turno no existe")
+    return turno
+
+
+async def turnos(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, periodo: str | None
+) -> Sequence[TurnoAuditoria]:
+    """La administración y los órganos de control ven todos los turnos con su sorteo; los
+    demás, solo los propios."""
+    if contexto.tiene_rol(*ROLES_DE_CONTROL):
+        return await uow.auditores.turnos(contexto.conjunto_id, periodo=periodo)
+    return await uow.auditores.turnos(
+        contexto.conjunto_id, periodo=periodo, auditor_id=contexto.usuario.id
+    )
+
+
+def turno_activo(turnos_usuario: Sequence[TurnoAuditoria], hoy: date) -> TurnoAuditoria | None:
+    return next(
+        (
+            t
+            for t in turnos_usuario
+            if t.estado == EstadoTurnoAuditoria.ACEPTADO and t.inicio <= hoy <= t.fin_cierre
+        ),
+        None,
+    )
+
+
+# -- tarea periódica -------------------------------------------------------------------------
+
+
+async def gestionar_turnos(
+    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
+) -> int:
+    """Vence los turnos no aceptados (con reemplazo), marca los que no se cerraron a tiempo y
+    completa los sorteos del mes objetivo. Devuelve cuántos turnos sorteó."""
+    sorteados = 0
+    for turno in await uow.auditores.asignados_vencidos(ahora):
+        await uow.auditores.declinar(turno.id, ahora)
+        await _auditar(uow, turno.conjunto_id, None, "TURNO_AUDITORIA_VENCIDO", turno.id, {})
+        nuevos = await sortear(uow, notificaciones, turno.conjunto_id, turno.periodo, hoy, ahora)
+        sorteados += len(nuevos)
+    for turno in await uow.auditores.aceptados_sin_cierre(hoy):
+        await uow.auditores.marcar_sin_cierre(turno.id)
+        await _terminar_membresia(uow, turno, turno.fin_cierre, ahora)
+        await _avisar(
+            uow,
+            notificaciones,
+            turno.conjunto_id,
+            await _usuarios(uow, turno.conjunto_id, Rol.CONSEJO),
+            f"Turno de auditoría {turno.periodo} sin cierre",
+            f"{turno.auditor_nombre} no presentó el informe de cierre a tiempo.",
+            f"turno-{turno.id}",
+        )
+    periodo = periodo_objetivo(hoy)
+    for conjunto in await uow.conjuntos.listar():
+        if conjunto.etapa != EtapaConjunto.EN_OPERACION:
+            continue
+        nuevos = await sortear(uow, notificaciones, conjunto.id, periodo, hoy, ahora)
+        sorteados += len(nuevos)
+    return sorteados

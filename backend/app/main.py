@@ -34,6 +34,8 @@ from app.api.v1 import (
     trasteos,
     visitas,
 )
+from app.application.alertas import revisar_controles
+from app.application.auditores import gestionar_turnos
 from app.application.avisos import Avisos, despachar_correos
 from app.application.cartera import (
     cargar_tasa_referencia,
@@ -240,6 +242,12 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "rondasConsejo": lambda uow: revisar_rondas(uow, dependencias.notificaciones, hoy, ahora),
         "votacionesEgresos": lambda uow: revisar_votaciones(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "turnosAuditoria": lambda uow: gestionar_turnos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "alertasControl": lambda uow: revisar_controles(
             uow, dependencias.notificaciones, hoy, ahora
         ),
         "alertasVencimientos": lambda uow: alertar_vencimientos(

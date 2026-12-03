@@ -2,7 +2,7 @@
 de control."""
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -10,7 +10,9 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.api.deps import Dependencias
+from app.application.auditores import periodo_objetivo
 from app.domain.enums import Rol, TipoResidente
+from app.domain.transparencia import desempate
 from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
 
@@ -319,3 +321,285 @@ async def test_recordatorio_y_consejero_que_sale(
     detalle = await cliente.get(f"/api/v1/egresos/{egreso_id}", headers=c.de(c.admin))
     assert detalle.json()["egreso"]["estado"] == "APROBADO"
     assert detalle.json()["escrutinio"]["habilitados"] == 1
+
+
+# -- propietarios auditores, hallazgos y accesos sensibles ------------------------------------
+
+
+@dataclass
+class ConjuntoAuditoria:
+    id: UUID
+    admin: Persona
+    consejero: Persona
+    revisor: Persona
+    propietarios: dict[str, Persona]
+    unidades: dict[str, UUID]
+    arrendatario: Persona
+
+    def de(self, persona: Persona) -> dict[str, str]:
+        return persona.encabezados(self.id)
+
+
+async def _conjunto_auditoria(escenario: Escenario) -> ConjuntoAuditoria:
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    politica = escenario.politica(super_admin)
+    escenario.acepta(super_admin, politica)
+    conjunto = escenario.conjunto(super_admin)
+
+    def persona(mfa: bool = True) -> Persona:
+        return escenario.con_consentimiento(escenario.persona(mfa=mfa), politica)
+
+    unidades = {
+        n: escenario.unidad(conjunto, n, Decimal("25.0000")) for n in ("101", "102", "103", "104")
+    }
+    propietarios = {n: persona(mfa=False) for n in ("101", "102", "103")}
+    for numero, p in propietarios.items():
+        escenario.membresia(p, conjunto, Rol.RESIDENT, unidades[numero], TipoResidente.PROPIETARIO)
+    arrendatario = persona(mfa=False)
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad, fecha_fin) VALUES (%s, %s, %s, 'RESIDENT', 'ARRENDATARIO', true, "
+        "current_date + 365) RETURNING id",
+        (arrendatario.id, conjunto, unidades["104"]),
+    )
+    admin, consejero, revisor = persona(), persona(), persona()
+    escenario.membresia(admin, conjunto, Rol.ADMIN)
+    escenario.consejero(consejero, conjunto, super_admin)
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, rol, acta_documento_id) "
+        "VALUES (%s, %s, 'REVISOR_FISCAL', %s) RETURNING id",
+        (revisor.id, conjunto, escenario.documento(conjunto, super_admin)),
+    )
+    escenario.en_operacion(conjunto)
+    return ConjuntoAuditoria(
+        conjunto, admin, consejero, revisor, propietarios, unidades, arrendatario
+    )
+
+
+async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto_auditoria(escenario)
+    hoy = _hoy()
+
+    # El propietario de la 103 es proveedor del conjunto: queda fuera del sorteo.
+    documento = "79123456"
+    escenario.consultar(
+        "UPDATE usuarios SET documento_identidad = %s WHERE id = %s RETURNING id",
+        (documento, c.propietarios["103"].id),
+    )
+    proveedor = await cliente.post(
+        "/api/v1/proveedores",
+        headers=c.de(c.admin),
+        json={"nombre": "Pinturas del propietario", "nit": f"{documento}-1"},
+    )
+    categoria = escenario.consultar(
+        "INSERT INTO categorias_egreso (conjunto_id, nombre) VALUES (%s, 'Pintura') RETURNING id",
+        (c.id,),
+    )
+    egreso = await cliente.post(
+        "/api/v1/egresos",
+        headers=c.de(c.admin),
+        data={
+            "fecha": hoy.isoformat(),
+            "categoriaId": str(categoria),
+            "proveedorId": proveedor.json()["id"],
+            "descripcion": "Pintura de fachada",
+            "valor": "900000",
+            "medioPago": "TRANSFERENCIA",
+        },
+        files={"soporte": ("factura.pdf", FACTURA, "application/pdf")},
+    )
+    assert egreso.status_code == 201, egreso.text
+
+    for numero, propietario in c.propietarios.items():
+        inscrito = await cliente.post(
+            "/api/v1/auditoria/inscripciones",
+            headers=c.de(propietario),
+            json={"unidadId": str(c.unidades[numero])},
+        )
+        assert inscrito.status_code == 201, inscrito.text
+    arrendatario = await cliente.post(
+        "/api/v1/auditoria/inscripciones",
+        headers=c.de(c.arrendatario),
+        json={"unidadId": str(c.unidades["104"])},
+    )
+    assert arrendatario.status_code == 403
+
+    await ejecutar_tareas_periodicas(dependencias)
+    periodo = periodo_objetivo(hoy)
+    lista = await cliente.get(
+        "/api/v1/auditoria/turnos", headers=c.de(c.revisor), params={"periodo": periodo}
+    )
+    assert lista.status_code == 200, lista.text
+    [turno] = lista.json()
+    assert turno["estado"] == "ASIGNADO"
+    # El sorteo es reproducible: el orden sale de la semilla publicada.
+    candidatos = turno["candidatos"]
+    assert {x["usuarioId"] for x in candidatos} == {
+        str(c.propietarios["101"].id),
+        str(c.propietarios["102"].id),
+    }
+    for candidato in candidatos:
+        assert candidato["desempate"] == desempate(turno["semilla"], UUID(candidato["usuarioId"]))
+    assert [x["desempate"] for x in candidatos] == sorted(x["desempate"] for x in candidatos)
+    assert turno["auditorId"] == candidatos[0]["usuarioId"]
+
+    sorteado = next(p for p in c.propietarios.values() if str(p.id) == turno["auditorId"])
+    reemplazo = next(
+        p for n, p in c.propietarios.items() if n != "103" and str(p.id) != turno["auditorId"]
+    )
+    ajeno = await cliente.post(
+        f"/api/v1/auditoria/turnos/{turno['id']}/rechazo", headers=c.de(reemplazo)
+    )
+    assert ajeno.status_code == 403
+    declinado = await cliente.post(
+        f"/api/v1/auditoria/turnos/{turno['id']}/rechazo", headers=c.de(sorteado)
+    )
+    assert declinado.json()["estado"] == "DECLINADO"
+    nuevo = (await cliente.get("/api/v1/auditoria/turnos", headers=c.de(reemplazo))).json()
+    assert [t["estado"] for t in nuevo] == ["ASIGNADO"]
+    url_turno = f"/api/v1/auditoria/turnos/{nuevo[0]['id']}"
+    sin_compromiso = await cliente.post(
+        f"{url_turno}/aceptacion",
+        headers=c.de(reemplazo),
+        json={"aceptaConfidencialidad": False},
+    )
+    assert sin_compromiso.status_code == 422
+    aceptado = await cliente.post(
+        f"{url_turno}/aceptacion", headers=c.de(reemplazo), json={"aceptaConfidencialidad": True}
+    )
+    assert aceptado.json()["estado"] == "ACEPTADO"
+    # Si el sorteo fue para el mes siguiente, el rol empieza el día 1: se adelanta en la prueba.
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = least(fecha_inicio, current_date) "
+        "WHERE usuario_id = %s AND conjunto_id = %s AND rol = 'AUDITOR' RETURNING id",
+        (reemplazo.id, c.id),
+    )
+    auditor = c.de(reemplazo)
+    assert (await cliente.get("/api/v1/egresos", headers=auditor)).status_code == 200
+
+    # Accesos a datos sensibles: el auditor y el consejo quedan registrados; la administración
+    # y la consulta de la propia unidad no.
+    unidad_auditor = next(n for n, p in c.propietarios.items() if p == reemplazo)
+    otra = c.unidades["104"]
+    for persona in (reemplazo, c.consejero, c.admin):
+        consulta = await cliente.get(
+            f"/api/v1/cartera/unidades/{otra}/estado-cuenta", headers=c.de(persona)
+        )
+        assert consulta.status_code == 200, consulta.text
+    propia = await cliente.get(
+        f"/api/v1/cartera/unidades/{c.unidades[unidad_auditor]}/estado-cuenta", headers=auditor
+    )
+    assert propia.status_code == 200
+    registro = await cliente.get(
+        "/api/v1/auditoria/accesos",
+        headers=c.de(c.revisor),
+        params={"desde": hoy.isoformat(), "hasta": hoy.isoformat()},
+    )
+    assert registro.status_code == 200, registro.text
+    assert sorted((a["rol"], a["entidadId"]) for a in registro.json()) == [
+        ("AUDITOR", str(otra)),
+        ("CONSEJO", str(otra)),
+    ]
+    otro_propietario = c.de(c.propietarios["103"])
+    assert (
+        await cliente.get(
+            "/api/v1/auditoria/accesos",
+            headers=otro_propietario,
+            params={"desde": hoy.isoformat(), "hasta": hoy.isoformat()},
+        )
+    ).status_code == 403
+
+    # Hallazgo con evidencia: la administración responde; el auditor publica y cierra.
+    invalido = await cliente.post(
+        "/api/v1/auditoria/hallazgos",
+        headers=auditor,
+        json={
+            "titulo": "Factura",
+            "descripcion": "Revisar",
+            "severidad": "ALERTA",
+            "evidencias": [{"tipo": "EGRESO", "id": str(otra)}],
+        },
+    )
+    assert invalido.status_code == 422
+    creado = await cliente.post(
+        "/api/v1/auditoria/hallazgos",
+        headers=auditor,
+        json={
+            "titulo": "Proveedor vinculado a un propietario",
+            "descripcion": "El egreso se pagaría a un propietario del conjunto.",
+            "severidad": "CRITICO",
+            "evidencias": [{"tipo": "EGRESO", "id": egreso.json()["id"]}],
+        },
+    )
+    assert creado.status_code == 201, creado.text
+    hallazgo_id = creado.json()["id"]
+    url_hallazgo = f"/api/v1/auditoria/hallazgos/{hallazgo_id}"
+    assert (await cliente.get("/api/v1/auditoria/hallazgos", headers=otro_propietario)).json() == []
+    assert (
+        await cliente.get("/api/v1/auditoria/hallazgos", headers=c.de(c.arrendatario))
+    ).status_code == 403
+    assert (await cliente.get(url_hallazgo, headers=otro_propietario)).status_code == 404
+    assert (await cliente.post(f"{url_hallazgo}/cierre", headers=c.de(c.admin))).status_code == 403
+
+    respuesta = await cliente.post(
+        f"{url_hallazgo}/respuestas",
+        headers=c.de(c.admin),
+        data={"mensaje": "El contrato se suspendió hasta revisar el caso."},
+        files={"adjunto": ("soporte.pdf", b"%PDF-1.4 soporte", "application/pdf")},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["hallazgo"]["estado"] == "RESPONDIDO"
+    assert respuesta.json()["vencido"] is False
+    respuesta_id = respuesta.json()["respuestas"][0]["id"]
+    descarga = await cliente.get(
+        f"{url_hallazgo}/respuestas/{respuesta_id}/adjunto", headers=auditor
+    )
+    assert descarga.status_code == 200, descarga.text
+
+    publicado = await cliente.post(f"{url_hallazgo}/publicacion", headers=auditor)
+    assert publicado.json()["hallazgo"]["publicado"] is True
+    vistos = (await cliente.get("/api/v1/auditoria/hallazgos", headers=otro_propietario)).json()
+    assert [h["id"] for h in vistos] == [hallazgo_id]
+    assert (await cliente.get(url_hallazgo, headers=c.de(c.arrendatario))).status_code == 404
+    cerrado = await cliente.post(f"{url_hallazgo}/cierre", headers=auditor)
+    assert cerrado.json()["hallazgo"]["estado"] == "CERRADO"
+
+    # Al cerrar el turno pierde el rol, pero conserva acceso a sus hallazgos.
+    informe = await cliente.post(
+        f"{url_turno}/cierre", headers=auditor, json={"informe": "Revisé egresos y cartera."}
+    )
+    assert informe.status_code == 200, informe.text
+    assert informe.json()["estado"] == "CERRADO"
+    assert (await cliente.get("/api/v1/egresos", headers=auditor)).status_code == 403
+    propios = (await cliente.get("/api/v1/auditoria/hallazgos", headers=auditor)).json()
+    assert [h["id"] for h in propios] == [hallazgo_id]
+
+
+async def test_debito_sin_egreso_genera_alerta_una_vez(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    viejo = _hoy() - timedelta(days=10)
+    extracto = (
+        "Fecha;Descripción;Referencia;Débito;Crédito\n"
+        f"{viejo:%d/%m/%Y};RETIRO CAJERO;;250.000,00;\n"
+        f"{_hoy():%d/%m/%Y};PAGO RECIENTE;;90.000,00;\n"
+    ).encode()
+    importado = await cliente.post(
+        "/api/v1/cartera/extractos",
+        headers=c.de(c.admin),
+        data={"formato": "BANCOLOMBIA", "banco": "Bancolombia"},
+        files={"archivo": ("extracto.csv", extracto, "text/csv")},
+    )
+    assert importado.status_code == 201, importado.text
+    primera = await ejecutar_tareas_periodicas(dependencias)
+    assert primera["alertasControl"] >= 1
+    alertas = (await cliente.get("/api/v1/alertas", headers=c.de(c.consejeros[0]))).json()
+    # Solo el débito que lleva más días que el plazo (5 por defecto) sin egreso.
+    assert [(a["tipo"], a["valor"]) for a in alertas] == [("DEBITO_SIN_EGRESO", 250_000)]
+    assert "RETIRO CAJERO" in alertas[0]["descripcion"]
+    await ejecutar_tareas_periodicas(dependencias)
+    otra_vez = (await cliente.get("/api/v1/alertas", headers=c.de(c.consejeros[0]))).json()
+    assert len(otra_vez) == 1

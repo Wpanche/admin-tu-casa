@@ -7,14 +7,31 @@ from pydantic import Field
 
 from app.api.schemas.base import Esquema
 from app.application.egresos import DetalleEgreso
+from app.application.hallazgos import DetalleHallazgo
 from app.domain.enums import (
     DecisionVoto,
     EstadoEgreso,
+    EstadoHallazgo,
+    EstadoTurnoAuditoria,
     MedioPagoEgreso,
     ReglaAprobacion,
+    Rol,
+    SeveridadHallazgo,
     TipoAlertaControl,
+    TipoEvidencia,
 )
-from app.domain.transparencia import AlertaControl, CategoriaEgreso, Egreso, VotoEgreso
+from app.domain.transparencia import (
+    AccesoSensible,
+    AlertaControl,
+    CategoriaEgreso,
+    Egreso,
+    Evidencia,
+    Hallazgo,
+    Inscripcion,
+    RespuestaHallazgo,
+    TurnoAuditoria,
+    VotoEgreso,
+)
 
 # -- egresos ---------------------------------------------------------------------------------
 
@@ -178,4 +195,207 @@ class AlertaSalida(Esquema):
             valor=a.valor,
             fecha=a.fecha,
             creada_en=a.creada_en,
+        )
+
+
+# -- propietarios auditores ------------------------------------------------------------------
+
+
+class InscripcionEntrada(Esquema):
+    unidad_id: UUID
+
+
+class InscripcionSalida(Esquema):
+    id: UUID
+    usuario_id: UUID
+    usuario_nombre: str
+    unidad_id: UUID
+    unidad_etiqueta: str
+    inscrita_en: datetime
+
+    @classmethod
+    def desde(cls, i: Inscripcion) -> "InscripcionSalida":
+        return cls(
+            id=i.id,
+            usuario_id=i.usuario_id,
+            usuario_nombre=i.usuario_nombre,
+            unidad_id=i.unidad_id,
+            unidad_etiqueta=i.unidad_etiqueta,
+            inscrita_en=i.inscrita_en,
+        )
+
+
+class CandidatoSorteoSalida(Esquema):
+    usuario_id: UUID
+    turnos: int
+    ultimo_periodo: str | None
+    desempate: str
+
+
+class TurnoSalida(Esquema):
+    id: UUID
+    periodo: str
+    auditor_id: UUID
+    auditor_nombre: str
+    estado: EstadoTurnoAuditoria
+    semilla: str
+    candidatos: list[CandidatoSorteoSalida]
+    sorteado_en: datetime
+    acepta_antes_de: datetime
+    inicio: date
+    fin: date
+    fin_cierre: date
+    aceptado_en: datetime | None
+    informe_cierre: str | None
+    cerrado_en: datetime | None
+
+    @classmethod
+    def desde(cls, t: TurnoAuditoria) -> "TurnoSalida":
+        return cls(
+            id=t.id,
+            periodo=t.periodo,
+            auditor_id=t.auditor_id,
+            auditor_nombre=t.auditor_nombre,
+            estado=t.estado,
+            semilla=t.semilla,
+            candidatos=[
+                CandidatoSorteoSalida(
+                    usuario_id=UUID(str(c["usuarioId"])),
+                    turnos=int(str(c["turnos"])),
+                    ultimo_periodo=str(c["ultimoPeriodo"]) if c.get("ultimoPeriodo") else None,
+                    desempate=str(c["desempate"]),
+                )
+                for c in t.candidatos
+            ],
+            sorteado_en=t.sorteado_en,
+            acepta_antes_de=t.acepta_antes_de,
+            inicio=t.inicio,
+            fin=t.fin,
+            fin_cierre=t.fin_cierre,
+            aceptado_en=t.aceptado_en,
+            informe_cierre=t.informe_cierre,
+            cerrado_en=t.cerrado_en,
+        )
+
+
+class AceptacionEntrada(Esquema):
+    acepta_confidencialidad: bool
+
+
+class InformeEntrada(Esquema):
+    informe: str = Field(min_length=1, max_length=5000)
+
+
+# -- hallazgos -------------------------------------------------------------------------------
+
+
+class EvidenciaEsquema(Esquema):
+    tipo: TipoEvidencia
+    id: UUID
+
+
+class HallazgoEntrada(Esquema):
+    titulo: str = Field(min_length=1, max_length=150)
+    descripcion: str = Field(min_length=1, max_length=5000)
+    severidad: SeveridadHallazgo
+    evidencias: list[EvidenciaEsquema] = Field(default_factory=list, max_length=50)
+
+    def evidencias_dominio(self) -> list[Evidencia]:
+        return [Evidencia(tipo=e.tipo, id=e.id) for e in self.evidencias]
+
+
+class HallazgoSalida(Esquema):
+    id: UUID
+    numero: int
+    autor_nombre: str
+    rol_autor: Rol
+    titulo: str
+    descripcion: str
+    evidencias: list[EvidenciaEsquema]
+    severidad: SeveridadHallazgo
+    estado: EstadoHallazgo
+    fecha_limite_respuesta: date
+    respondido_en: datetime | None
+    publicado: bool
+    cerrado_en: datetime | None
+    creado_en: datetime
+
+    @classmethod
+    def desde(cls, h: Hallazgo) -> "HallazgoSalida":
+        return cls(
+            id=h.id,
+            numero=h.numero,
+            autor_nombre=h.autor_nombre,
+            rol_autor=h.rol_autor,
+            titulo=h.titulo,
+            descripcion=h.descripcion,
+            evidencias=[EvidenciaEsquema(tipo=e.tipo, id=e.id) for e in h.evidencias],
+            severidad=h.severidad,
+            estado=h.estado,
+            fecha_limite_respuesta=h.fecha_limite_respuesta,
+            respondido_en=h.respondido_en,
+            publicado=h.publicado,
+            cerrado_en=h.cerrado_en,
+            creado_en=h.creado_en,
+        )
+
+
+class RespuestaHallazgoSalida(Esquema):
+    id: UUID
+    autor_nombre: str
+    rol_autor: Rol
+    mensaje: str
+    tiene_adjunto: bool
+    fecha: datetime
+
+    @classmethod
+    def desde(cls, r: RespuestaHallazgo) -> "RespuestaHallazgoSalida":
+        return cls(
+            id=r.id,
+            autor_nombre=r.autor_nombre,
+            rol_autor=r.rol_autor,
+            mensaje=r.mensaje,
+            tiene_adjunto=r.adjunto_archivo_id is not None,
+            fecha=r.fecha,
+        )
+
+
+class DetalleHallazgoSalida(Esquema):
+    hallazgo: HallazgoSalida
+    respuestas: list[RespuestaHallazgoSalida]
+    vencido: bool
+    puedo_responder: bool
+    puedo_gestionar: bool
+
+    @classmethod
+    def desde(cls, d: DetalleHallazgo) -> "DetalleHallazgoSalida":
+        return cls(
+            hallazgo=HallazgoSalida.desde(d.hallazgo),
+            respuestas=[RespuestaHallazgoSalida.desde(r) for r in d.respuestas],
+            vencido=d.vencido,
+            puedo_responder=d.puedo_responder,
+            puedo_gestionar=d.puedo_gestionar,
+        )
+
+
+# -- accesos a datos sensibles ---------------------------------------------------------------
+
+
+class AccesoSensibleSalida(Esquema):
+    usuario_id: UUID
+    usuario_nombre: str
+    rol: Rol
+    recurso: str
+    entidad_id: UUID
+    fecha: datetime
+
+    @classmethod
+    def desde(cls, a: AccesoSensible) -> "AccesoSensibleSalida":
+        return cls(
+            usuario_id=a.usuario_id,
+            usuario_nombre=a.usuario_nombre,
+            rol=a.rol,
+            recurso=a.recurso,
+            entidad_id=a.entidad_id,
+            fecha=a.fecha,
         )

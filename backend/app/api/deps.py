@@ -19,6 +19,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.application import habeas_data
 from app.application.avisos import Avisos
 from app.application.configuracion.administradores import SeccionAdministradores
+from app.application.configuracion.auditoria import SeccionAuditoria
 from app.application.configuracion.cartera import SeccionCartera
 from app.application.configuracion.coeficientes import SeccionCoeficientes
 from app.application.configuracion.convivencia import SeccionConvivencia
@@ -148,6 +149,7 @@ class Dependencias:
                 SeccionZonasComunes(),
                 SeccionConvivencia(),
                 SeccionEgresos(),
+                SeccionAuditoria(),
             ],
             self.avisos,
             self.reloj,

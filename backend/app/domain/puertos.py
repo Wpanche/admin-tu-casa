@@ -145,7 +145,13 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
-from app.domain.puertos_transparencia import RepositorioAlertas, RepositorioEgresos
+from app.domain.puertos_transparencia import (
+    RepositorioAccesosSensibles,
+    RepositorioAlertas,
+    RepositorioAuditores,
+    RepositorioEgresos,
+    RepositorioHallazgos,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1862,6 +1868,15 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def alertas(self) -> RepositorioAlertas: ...
+
+    @property
+    def auditores(self) -> RepositorioAuditores: ...
+
+    @property
+    def hallazgos(self) -> RepositorioHallazgos: ...
+
+    @property
+    def accesos_sensibles(self) -> RepositorioAccesosSensibles: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

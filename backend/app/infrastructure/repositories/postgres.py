@@ -29,6 +29,11 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.infrastructure.repositories.auditoria_ph import (
+    RepositorioAccesosSensiblesPostgres,
+    RepositorioAuditoresPostgres,
+    RepositorioHallazgosPostgres,
+)
 from app.infrastructure.repositories.base import Fila, RepositorioBase
 from app.infrastructure.repositories.cartera import (
     RepositorioCertificadosPostgres,
@@ -730,3 +735,6 @@ class UnidadDeTrabajoPostgres:
         self.mantenimiento = RepositorioMantenimientoPostgres(conexion)
         self.egresos = RepositorioEgresosPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
+        self.auditores = RepositorioAuditoresPostgres(conexion)
+        self.hallazgos = RepositorioHallazgosPostgres(conexion)
+        self.accesos_sensibles = RepositorioAccesosSensiblesPostgres(conexion)

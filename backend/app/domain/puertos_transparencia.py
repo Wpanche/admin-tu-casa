@@ -8,17 +8,33 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.enums import DecisionVoto, EstadoEgreso, TipoAlertaControl
+from app.domain.enums import (
+    DecisionVoto,
+    EstadoEgreso,
+    EstadoHallazgo,
+    Rol,
+    TipoAlertaControl,
+)
 from app.domain.transparencia import (
+    AccesoSensible,
     AlertaControl,
+    Candidato,
     CategoriaEgreso,
+    ConfiguracionAuditoria,
     ConfiguracionEgresos,
     DatosCategoriaEgreso,
     Egreso,
     EnvioEgreso,
+    Hallazgo,
+    HechoControl,
+    Inscripcion,
     NuevaAlerta,
     NuevoEgreso,
+    NuevoHallazgo,
+    NuevoTurno,
     PagoEgreso,
+    RespuestaHallazgo,
+    TurnoAuditoria,
     VotoEgreso,
 )
 
@@ -107,6 +123,14 @@ class RepositorioEgresos(Protocol):
 
 
 class RepositorioAlertas(Protocol):
+    async def hechos(
+        self, conjunto_id: UUID, configuracion: ConfiguracionAuditoria, hoy: date, desde: date
+    ) -> Sequence[HechoControl]:
+        """Hechos ocurridos desde la fecha que ameritan alerta: pagos aprobados sin respaldo
+        bancario, exoneraciones altas, diferencias de caja, cambios de configuración aplicados
+        y débitos sin egreso, según los plazos y umbrales de la configuración."""
+        ...
+
     async def registrar(self, nueva: NuevaAlerta) -> AlertaControl | None:
         """Crea la alerta; devuelve None si ya existía una del mismo tipo para la entidad."""
         ...
@@ -119,3 +143,118 @@ class RepositorioAlertas(Protocol):
         desde: date | None = None,
         hasta: date | None = None,
     ) -> Sequence[AlertaControl]: ...
+
+
+class RepositorioAuditores(Protocol):
+    async def configuracion(self, conjunto_id: UUID) -> ConfiguracionAuditoria: ...
+
+    async def guardar_configuracion(self, configuracion: ConfiguracionAuditoria) -> None: ...
+
+    async def inscribir(
+        self, conjunto_id: UUID, usuario_id: UUID, unidad_id: UUID, cuando: datetime
+    ) -> Inscripcion | None:
+        """None si la persona ya tiene una inscripción activa."""
+        ...
+
+    async def retirar(self, conjunto_id: UUID, usuario_id: UUID, cuando: datetime) -> bool: ...
+
+    async def inscripciones(
+        self, conjunto_id: UUID, *, usuario_id: UUID | None = None
+    ) -> Sequence[Inscripcion]:
+        """Inscripciones activas (de una persona, si se indica)."""
+        ...
+
+    async def candidatos(self, conjunto_id: UUID, hoy: date) -> Sequence[Candidato]:
+        """Inscritos que siguen siendo propietarios de su unidad y no tienen un rol de
+        administración, consejo o revisoría, con su historial de turnos cumplidos."""
+        ...
+
+    async def documentos_proveedores(self, conjunto_id: UUID, desde: date) -> set[str]:
+        """NIT (sin dígito de verificación) de los proveedores con egresos desde la fecha."""
+        ...
+
+    async def crear_turno(self, nuevo: NuevoTurno) -> TurnoAuditoria: ...
+
+    async def turno(
+        self, conjunto_id: UUID, turno_id: UUID, *, bloquear: bool = False
+    ) -> TurnoAuditoria | None: ...
+
+    async def turnos(
+        self,
+        conjunto_id: UUID,
+        *,
+        periodo: str | None = None,
+        auditor_id: UUID | None = None,
+    ) -> Sequence[TurnoAuditoria]: ...
+
+    async def aceptar(self, turno_id: UUID, membresia_id: UUID, cuando: datetime) -> None: ...
+
+    async def declinar(self, turno_id: UUID, cuando: datetime) -> None: ...
+
+    async def cerrar(self, turno_id: UUID, informe: str, cuando: datetime) -> None: ...
+
+    async def marcar_sin_cierre(self, turno_id: UUID) -> None: ...
+
+    async def asignados_vencidos(self, ahora: datetime) -> Sequence[TurnoAuditoria]:
+        """Turnos de todos los conjuntos que nadie aceptó a tiempo."""
+        ...
+
+    async def aceptados_sin_cierre(self, hoy: date) -> Sequence[TurnoAuditoria]:
+        """Turnos aceptados de todos los conjuntos cuyo plazo de cierre ya pasó."""
+        ...
+
+    async def extender_membresia(self, membresia_id: UUID, fecha_fin: date) -> None: ...
+
+
+class RepositorioHallazgos(Protocol):
+    async def crear(self, nuevo: NuevoHallazgo) -> Hallazgo: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, hallazgo_id: UUID, *, bloquear: bool = False
+    ) -> Hallazgo | None: ...
+
+    async def listar(
+        self,
+        conjunto_id: UUID,
+        *,
+        autor_id: UUID | None = None,
+        solo_publicados: bool = False,
+        desde: date | None = None,
+        hasta: date | None = None,
+    ) -> Sequence[Hallazgo]: ...
+
+    async def responder(
+        self,
+        conjunto_id: UUID,
+        hallazgo_id: UUID,
+        autor_id: UUID,
+        rol: Rol,
+        mensaje: str,
+        adjunto_archivo_id: UUID | None,
+        cuando: datetime,
+        estado: EstadoHallazgo,
+    ) -> None:
+        """Agrega la respuesta y deja el hallazgo en el estado indicado."""
+        ...
+
+    async def respuestas(self, hallazgo_id: UUID) -> Sequence[RespuestaHallazgo]: ...
+
+    async def publicar(self, conjunto_id: UUID, hallazgo_id: UUID, cuando: datetime) -> None: ...
+
+    async def cerrar(self, conjunto_id: UUID, hallazgo_id: UUID, cuando: datetime) -> None: ...
+
+
+class RepositorioAccesosSensibles(Protocol):
+    async def registrar(
+        self,
+        conjunto_id: UUID,
+        usuario_id: UUID,
+        rol: Rol,
+        recurso: str,
+        entidad_id: UUID,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, desde: datetime, hasta: datetime
+    ) -> Sequence[AccesoSensible]: ...

@@ -1,25 +1,35 @@
-"""Egresos con aprobación del consejo y alertas de control (Fase 7)."""
+"""Egresos con aprobación del consejo, alertas de control, propietarios auditores, hallazgos y
+registro de accesos a datos sensibles (Fase 7)."""
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 
 from app.api.archivos import leer_limitado
 from app.api.deps import Contexto, Deps, Uow
-from app.api.schemas.cartera import MovimientoSalida
+from app.api.schemas.cartera import MovimientoSalida, Periodo
 from app.api.schemas.registros import DescargaSalida
 from app.api.schemas.transparencia import (
+    AccesoSensibleSalida,
+    AceptacionEntrada,
     AlertaSalida,
     CategoriaEgresoSalida,
     DetalleEgresoSalida,
+    DetalleHallazgoSalida,
     EgresoSalida,
+    HallazgoEntrada,
+    HallazgoSalida,
+    InformeEntrada,
+    InscripcionEntrada,
+    InscripcionSalida,
     LigarDebitoEntrada,
     MotivoEntrada,
+    TurnoSalida,
     VotoEgresoEntrada,
 )
-from app.application import alertas, egresos
+from app.application import accesos_sensibles, alertas, auditores, egresos, hallazgos
 from app.application.egresos import DatosPago
 from app.domain.enums import EstadoEgreso, MedioPagoEgreso, TipoAlertaControl
 from app.domain.transparencia import DatosEgreso
@@ -221,3 +231,182 @@ async def listar_alertas(
     hasta: date | None = None,
 ) -> list[AlertaSalida]:
     return [AlertaSalida.desde(a) for a in await alertas.listar(uow, contexto, tipo, desde, hasta)]
+
+
+# -- propietarios auditores ------------------------------------------------------------------
+
+
+@router.get("/auditoria/inscripciones", response_model=list[InscripcionSalida])
+async def inscripciones(uow: Uow, contexto: Contexto) -> list[InscripcionSalida]:
+    return [InscripcionSalida.desde(i) for i in await auditores.inscripciones(uow, contexto)]
+
+
+@router.post("/auditoria/inscripciones", response_model=InscripcionSalida, status_code=201)
+async def inscribirse(
+    uow: Uow, deps: Deps, contexto: Contexto, entrada: InscripcionEntrada
+) -> InscripcionSalida:
+    return InscripcionSalida.desde(
+        await auditores.inscribirse(uow, contexto, entrada.unidad_id, deps.reloj.ahora())
+    )
+
+
+@router.delete("/auditoria/inscripciones/mia", status_code=204)
+async def retirarse(uow: Uow, deps: Deps, contexto: Contexto) -> Response:
+    await auditores.retirarse(uow, contexto, deps.reloj.ahora())
+    return Response(status_code=204)
+
+
+@router.get("/auditoria/turnos", response_model=list[TurnoSalida])
+async def turnos(uow: Uow, contexto: Contexto, periodo: Periodo | None = None) -> list[TurnoSalida]:
+    return [TurnoSalida.desde(t) for t in await auditores.turnos(uow, contexto, periodo)]
+
+
+@router.post("/auditoria/turnos/{turno_id}/aceptacion", response_model=TurnoSalida)
+async def aceptar_turno(
+    turno_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: AceptacionEntrada
+) -> TurnoSalida:
+    turno = await auditores.aceptar(
+        uow,
+        deps.notificaciones,
+        contexto,
+        turno_id,
+        entrada.acepta_confidencialidad,
+        deps.reloj.ahora(),
+    )
+    return TurnoSalida.desde(turno)
+
+
+@router.post("/auditoria/turnos/{turno_id}/rechazo", response_model=TurnoSalida)
+async def declinar_turno(turno_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> TurnoSalida:
+    turno = await auditores.declinar(
+        uow, deps.notificaciones, contexto, turno_id, deps.hoy(), deps.reloj.ahora()
+    )
+    return TurnoSalida.desde(turno)
+
+
+@router.post("/auditoria/turnos/{turno_id}/cierre", response_model=TurnoSalida)
+async def cerrar_turno(
+    turno_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: InformeEntrada
+) -> TurnoSalida:
+    turno = await auditores.cerrar(
+        uow,
+        deps.notificaciones,
+        contexto,
+        turno_id,
+        entrada.informe,
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
+    return TurnoSalida.desde(turno)
+
+
+# -- hallazgos -------------------------------------------------------------------------------
+
+
+@router.get("/auditoria/hallazgos", response_model=list[HallazgoSalida])
+async def listar_hallazgos(
+    uow: Uow, contexto: Contexto, desde: date | None = None, hasta: date | None = None
+) -> list[HallazgoSalida]:
+    return [HallazgoSalida.desde(h) for h in await hallazgos.listar(uow, contexto, desde, hasta)]
+
+
+@router.post("/auditoria/hallazgos", response_model=HallazgoSalida, status_code=201)
+async def crear_hallazgo(
+    uow: Uow, deps: Deps, contexto: Contexto, entrada: HallazgoEntrada
+) -> HallazgoSalida:
+    hallazgo = await hallazgos.crear(
+        uow,
+        deps.notificaciones,
+        contexto,
+        entrada.titulo,
+        entrada.descripcion,
+        entrada.severidad,
+        entrada.evidencias_dominio(),
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
+    return HallazgoSalida.desde(hallazgo)
+
+
+@router.get("/auditoria/hallazgos/{hallazgo_id}", response_model=DetalleHallazgoSalida)
+async def detalle_hallazgo(
+    hallazgo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DetalleHallazgoSalida:
+    return DetalleHallazgoSalida.desde(
+        await hallazgos.detalle(uow, contexto, hallazgo_id, deps.hoy())
+    )
+
+
+@router.post("/auditoria/hallazgos/{hallazgo_id}/respuestas", response_model=DetalleHallazgoSalida)
+async def responder_hallazgo(
+    hallazgo_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    mensaje: Annotated[str, Form(min_length=1, max_length=5000)],
+    adjunto: Annotated[UploadFile | None, File()] = None,
+) -> DetalleHallazgoSalida:
+    archivo = (
+        await _archivo(adjunto, deps.archivo_max_bytes)
+        if adjunto is not None and adjunto.filename
+        else None
+    )
+    resultado = await hallazgos.responder(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        hallazgo_id,
+        mensaje,
+        archivo,
+        deps.archivo_max_bytes,
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
+    return DetalleHallazgoSalida.desde(resultado)
+
+
+@router.post("/auditoria/hallazgos/{hallazgo_id}/publicacion", response_model=DetalleHallazgoSalida)
+async def publicar_hallazgo(
+    hallazgo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DetalleHallazgoSalida:
+    return DetalleHallazgoSalida.desde(
+        await hallazgos.publicar(uow, contexto, hallazgo_id, deps.hoy(), deps.reloj.ahora())
+    )
+
+
+@router.post("/auditoria/hallazgos/{hallazgo_id}/cierre", response_model=DetalleHallazgoSalida)
+async def cerrar_hallazgo(
+    hallazgo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DetalleHallazgoSalida:
+    return DetalleHallazgoSalida.desde(
+        await hallazgos.cerrar(uow, contexto, hallazgo_id, deps.hoy(), deps.reloj.ahora())
+    )
+
+
+@router.get(
+    "/auditoria/hallazgos/{hallazgo_id}/respuestas/{respuesta_id}/adjunto",
+    response_model=DescargaSalida,
+)
+async def adjunto_respuesta(
+    hallazgo_id: UUID, respuesta_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    return DescargaSalida(
+        url=await hallazgos.url_adjunto(uow, deps.almacen, contexto, hallazgo_id, respuesta_id)
+    )
+
+
+# -- accesos a datos sensibles ---------------------------------------------------------------
+
+
+@router.get("/auditoria/accesos", response_model=list[AccesoSensibleSalida])
+async def accesos(
+    uow: Uow, deps: Deps, contexto: Contexto, desde: date, hasta: date
+) -> list[AccesoSensibleSalida]:
+    zona = deps.zona_horaria
+    inicio = datetime.combine(desde, time.min, zona)
+    fin = datetime.combine(hasta + timedelta(days=1), time.min, zona)
+    return [
+        AccesoSensibleSalida.desde(a)
+        for a in await accesos_sensibles.listar(uow, contexto, inicio, fin)
+    ]

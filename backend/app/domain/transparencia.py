@@ -215,6 +215,8 @@ class Candidato:
     # Turnos cumplidos (aceptados) y último periodo auditado, para la rotación.
     turnos: int
     ultimo_periodo: str | None
+    # Documento de identidad, para descartar a quien es proveedor del conjunto.
+    documento: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,6 +352,18 @@ class AccesoSensible:
     recurso: str
     entidad_id: UUID
     fecha: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class HechoControl:
+    """Hecho que amerita una alerta, con una referencia corta para describirlo (unidad,
+    placa, guarda, parámetros o descripción bancaria)."""
+
+    tipo: TipoAlertaControl
+    entidad_id: UUID
+    valor: int | None
+    fecha: date
+    referencia: str
 
 
 @dataclass(frozen=True, slots=True)
