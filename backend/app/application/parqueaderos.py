@@ -693,7 +693,9 @@ async def prestar_celda(
 ) -> Prestamo:
     """«Mi celda está libre hasta las hh:mm»: portería puede asignarla a visitantes."""
     exigir_roles(contexto, Rol.RESIDENT)
-    await configuracion_habilitada(uow, contexto.conjunto_id)
+    configuracion = await configuracion_habilitada(uow, contexto.conjunto_id)
+    if not configuracion.permite_prestamo:
+        raise Conflicto("PRESTAMO_NO_PERMITIDO", "El conjunto no permite prestar las celdas")
     celda, asignacion = await _celda_propia(uow, contexto, parqueadero_id)
     ahora = reloj.ahora()
     if hasta <= ahora:

@@ -94,7 +94,6 @@ export type SuscripcionPush = Esquema<'SuscripcionPushEntrada'>;
 export type CoberturaPush = Esquema<'CoberturaPushSalida'>;
 
 // Fase 4: parqueaderos, cobros, caja y recaudo.
-export type TipoVehiculo = Esquema<'TipoVehiculo'>;
 export type CategoriaParqueadero = Esquema<'CategoriaParqueadero'>;
 export type ModalidadParqueadero = Esquema<'ModalidadParqueadero'>;
 export type Celda = Esquema<'CeldaSalida'>;

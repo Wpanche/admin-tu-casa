@@ -595,3 +595,22 @@ async def test_eventos_en_tiempo_real(cliente: httpx.AsyncClient, escenario: Esc
     assert "event: PARQUEADEROS" in texto_residente
     assert "event: PARQUEADEROS" not in texto_vecino
     assert ": keepalive" in texto_vecino
+
+
+async def test_prestamo_solo_si_el_conjunto_lo_permite(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    asignada = await cliente.put(
+        f"/api/v1/parqueaderos/celdas/{c.celdas['C-01']}/asignacion",
+        headers=c.admin.encabezados(c.id),
+        json={"unidadId": str(c.unidad)},
+    )
+    assert asignada.status_code == 200, asignada.text
+    prestamo = await cliente.post(
+        f"/api/v1/parqueaderos/mio/{c.celdas['C-01']}/prestamo",
+        headers=c.residente.encabezados(c.id),
+        json={"hasta": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+    )
+    assert prestamo.status_code == 409
+    assert prestamo.json()["codigo"] == "PRESTAMO_NO_PERMITIDO"
