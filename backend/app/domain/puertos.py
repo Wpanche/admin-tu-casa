@@ -1174,6 +1174,19 @@ class RepositorioCobros(Protocol):
         cuando: datetime,
     ) -> None: ...
 
+    async def pagos_por_conciliar(self, conjunto_id: UUID) -> Sequence[LineaRecaudo]:
+        """Pagos por llave Bre-B pendientes de cruzar con el extracto, con su cobro."""
+        ...
+
+    async def conciliar_pago(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        movimiento_id: UUID,
+        usuario_id: UUID,
+        cuando: datetime,
+    ) -> None: ...
+
     async def pagos_wompi_pendientes(self, creados_antes_de: datetime) -> Sequence[Pago]: ...
 
     async def efectivo_de_turno(self, conjunto_id: UUID, turno_id: UUID) -> int: ...

@@ -541,6 +541,8 @@ class PagoSalida(Esquema):
     estado: EstadoPago
     creado_en: datetime
     actualizado_en: datetime
+    movimiento_bancario_id: UUID | None
+    conciliado_en: datetime | None
 
     @classmethod
     def desde(cls, p: Pago) -> "PagoSalida":
@@ -555,6 +557,8 @@ class PagoSalida(Esquema):
             estado=p.estado,
             creado_en=p.creado_en,
             actualizado_en=p.actualizado_en,
+            movimiento_bancario_id=p.movimiento_bancario_id,
+            conciliado_en=p.conciliado_en,
         )
 
 

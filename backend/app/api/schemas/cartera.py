@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import Field, StringConstraints
 
 from app.api.schemas.base import Esquema
+from app.api.schemas.parqueaderos import LineaRecaudoSalida
 from app.application.cartera import (
     DetalleCuenta,
     EstadoCuentaUnidad,
@@ -15,6 +16,7 @@ from app.application.cartera import (
     ResumenFacturacion,
 )
 from app.application.certificados import Verificacion
+from app.application.conciliacion_parqueadero import PagoLlaveConSugerencias
 from app.application.documentos_pdf import DocumentoConEnvios
 from app.application.extractos import PagoConSugerencias, ResultadoImportacion
 from app.application.pagos_cuota import EnlacePagoCuota, MediosPagoCuota
@@ -319,6 +321,7 @@ class MovimientoSalida(Esquema):
     referencia_unidad: str | None
     conciliado: bool
     pago_id: UUID | None
+    pago_parqueadero_id: UUID | None
     naturaleza: NaturalezaMovimiento
 
     @classmethod
@@ -334,6 +337,7 @@ class MovimientoSalida(Esquema):
             referencia_unidad=m.referencia_unidad,
             conciliado=m.conciliado,
             pago_id=m.pago_id,
+            pago_parqueadero_id=m.pago_parqueadero_id,
             naturaleza=m.naturaleza,
         )
 
@@ -382,6 +386,24 @@ class PagoEnRevisionSalida(Esquema):
     def desde(cls, p: PagoConSugerencias) -> "PagoEnRevisionSalida":
         return cls(
             pago=PagoCuotaSalida.desde(p.pago),
+            sugeridos=[MovimientoSalida.desde(m) for m in p.sugeridos],
+        )
+
+
+class ConciliacionParqueaderoEntrada(Esquema):
+    movimiento_id: UUID
+
+
+class PagoLlaveParqueaderoSalida(Esquema):
+    """Pago de parqueadero por llave Bre-B pendiente, con los movimientos que coinciden."""
+
+    linea: LineaRecaudoSalida
+    sugeridos: list[MovimientoSalida]
+
+    @classmethod
+    def desde(cls, p: PagoLlaveConSugerencias) -> "PagoLlaveParqueaderoSalida":
+        return cls(
+            linea=LineaRecaudoSalida.desde(p.linea),
             sugeridos=[MovimientoSalida.desde(m) for m in p.sugeridos],
         )
 

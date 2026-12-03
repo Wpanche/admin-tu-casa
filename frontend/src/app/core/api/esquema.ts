@@ -2454,6 +2454,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/cartera/conciliacion-parqueadero': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Bandeja Parqueadero
+     * @description Pagos de parqueadero por llave Bre-B por cruzar con el extracto (Fase 4).
+     */
+    get: operations['bandeja_parqueadero_api_v1_cartera_conciliacion_parqueadero_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cartera/conciliacion-parqueadero/{pago_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Conciliar Pago Parqueadero */
+    post: operations['conciliar_pago_parqueadero_api_v1_cartera_conciliacion_parqueadero__pago_id__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cartera/extractos': {
     parameters: {
       query?: never;
@@ -5461,6 +5498,14 @@ export interface components {
       /** Editadoen */
       editadoEn: string | null;
     };
+    /** ConciliacionParqueaderoEntrada */
+    ConciliacionParqueaderoEntrada: {
+      /**
+       * Movimientoid
+       * Format: uuid
+       */
+      movimientoId: string;
+    };
     /** CondicionEntrada */
     CondicionEntrada: {
       tipo: components['schemas']['TipoCondicion'];
@@ -7311,6 +7356,8 @@ export interface components {
       conciliado: boolean;
       /** Pagoid */
       pagoId: string | null;
+      /** Pagoparqueaderoid */
+      pagoParqueaderoId: string | null;
       naturaleza: components['schemas']['NaturalezaMovimiento'];
     };
     /**
@@ -7502,6 +7549,15 @@ export interface components {
        */
       fechaPago: string;
     };
+    /**
+     * PagoLlaveParqueaderoSalida
+     * @description Pago de parqueadero por llave Bre-B pendiente, con los movimientos que coinciden.
+     */
+    PagoLlaveParqueaderoSalida: {
+      linea: components['schemas']['LineaRecaudoSalida'];
+      /** Sugeridos */
+      sugeridos: components['schemas']['MovimientoSalida'][];
+    };
     /** PagoSalida */
     PagoSalida: {
       /**
@@ -7534,6 +7590,10 @@ export interface components {
        * Format: date-time
        */
       actualizadoEn: string;
+      /** Movimientobancarioid */
+      movimientoBancarioId: string | null;
+      /** Conciliadoen */
+      conciliadoEn: string | null;
     };
     /** PagoSuscripcionSalida */
     PagoSuscripcionSalida: {
@@ -15003,6 +15063,74 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PagoCuotaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  bandeja_parqueadero_api_v1_cartera_conciliacion_parqueadero_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoLlaveParqueaderoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  conciliar_pago_parqueadero_api_v1_cartera_conciliacion_parqueadero__pago_id__post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConciliacionParqueaderoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoSalida'];
         };
       };
       /** @description Validation Error */

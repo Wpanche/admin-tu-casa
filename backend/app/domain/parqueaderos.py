@@ -449,6 +449,9 @@ class Pago:
     turno_caja_id: UUID | None
     creado_en: datetime
     actualizado_en: datetime
+    # Llave Bre-B: movimiento del extracto con el que el ADMIN concilió el pago.
+    movimiento_bancario_id: UUID | None = None
+    conciliado_en: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

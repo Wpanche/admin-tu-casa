@@ -154,6 +154,24 @@ async def _comprobante(
     return pago
 
 
+async def _verificar_indicadores_sin_mora(cliente: httpx.AsyncClient, c: Conjunto) -> None:
+    """KPIs del ADMIN tras un abono parcial y sin cuentas vencidas."""
+    indicadores = await cliente.get(
+        "/api/v1/cartera/indicadores", headers=c.admin.encabezados(c.id)
+    )
+    assert indicadores.status_code == 200, indicadores.text
+    kpi = indicadores.json()
+    assert (kpi["facturado"], kpi["recaudado"]) == (1_010_000, 300_000)
+    # 300.000 / 1.010.000 = 29,70 %. Ninguna cuenta está vencida todavía.
+    assert kpi["porcentajeRecaudo"] == "29.70"
+    assert (kpi["cuentas"], kpi["cuentasPagadas"]) == (2, 0)
+    assert (kpi["unidadesEnMora"], kpi["carteraVencida"], kpi["morosos"]) == (0, 0, [])
+    assert {t["valor"] for t in kpi["carteraPorEdad"]} == {0}
+    assert (
+        await cliente.get("/api/v1/cartera/indicadores", headers=c.residente.encabezados(c.id))
+    ).status_code == 403
+
+
 async def test_facturacion_aprobacion_recibo_y_pdf(
     cliente: httpx.AsyncClient,
     escenario: Escenario,
@@ -222,9 +240,7 @@ async def test_facturacion_aprobacion_recibo_y_pdf(
     assert c.residente.email in destinatarios
     assert any(adjuntos for adjuntos in enviador.adjuntos)
 
-    indicadores = await cliente.get("/api/v1/cartera/indicadores", headers=admin)
-    assert indicadores.status_code == 200, indicadores.text
-    assert indicadores.json()["recaudado"] == 300_000
+    await _verificar_indicadores_sin_mora(cliente, c)
     fondo = (await cliente.get("/api/v1/cartera/fondo", headers=admin)).json()
     assert fondo["saldo"] == 10_000
 
@@ -277,6 +293,21 @@ async def test_mora_e_imputacion_a_intereses(
     interes = cuenta["valorInteresMora"]
     # 606.000 × 2 % × 40/30 aprox.: entre uno y dos meses de interés.
     assert 606_000 * 0.02 < interes < 606_000 * 0.02 * 2
+
+    # Indicadores: las dos unidades están en mora y su saldo cae en el tramo de 31 a 60 días.
+    kpi = (
+        await cliente.get("/api/v1/cartera/indicadores", headers=c.admin.encabezados(c.id))
+    ).json()
+    assert kpi["unidadesEnMora"] == 2
+    assert {m["unidadId"] for m in kpi["morosos"]} == {str(c.unidad), str(c.unidad_vecino)}
+    assert all(m["cuentasVencidas"] == 1 for m in kpi["morosos"])
+    assert kpi["carteraVencida"] == sum(m["saldoVencido"] for m in kpi["morosos"])
+    assert {t["tramo"]: t["valor"] for t in kpi["carteraPorEdad"]} == {
+        "1-30": 0,
+        "31-60": kpi["carteraVencida"],
+        "61-90": 0,
+        "91+": 0,
+    }
 
     pago = await _comprobante(cliente, c, interes)
     await cliente.post(

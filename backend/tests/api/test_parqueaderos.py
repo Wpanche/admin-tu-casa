@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -367,6 +368,57 @@ async def test_cargo_a_unidad_y_llave_bre_b(
     assert transferencia.status_code == 200, transferencia.text
     assert transferencia.json()["pagos"][0]["estado"] == "POR_CONCILIAR"
     assert transferencia.json()["cerrada"] is True
+    pago = transferencia.json()["pagos"][0]
+    await _conciliar_llave_con_extracto(cliente, c, pago)
+
+
+async def _conciliar_llave_con_extracto(
+    cliente: httpx.AsyncClient, c: Conjunto, pago: dict[str, Any]
+) -> None:
+    """El ADMIN cruza la transferencia del guarda con el extracto bancario importado."""
+    admin = c.admin.encabezados(c.id)
+    hoy = datetime.now(ZoneInfo("America/Bogota")).date()
+    monto = f"{pago['monto']:,}".replace(",", ".")
+    extracto = (
+        "Fecha;Descripción;Referencia;Débito;Crédito\n"
+        f"{hoy:%d/%m/%Y};TRANSFERENCIA BRE-B OTRA;X999;;{monto},00\n"
+        f"{hoy:%d/%m/%Y};TRANSFERENCIA BRE-B m 123456;;;{monto},00\n"
+    ).encode()
+    importado = await cliente.post(
+        "/api/v1/cartera/extractos",
+        headers=admin,
+        data={"formato": "BANCOLOMBIA", "banco": "Bancolombia"},
+        files={"archivo": ("extracto.csv", extracto, "text/csv")},
+    )
+    assert importado.status_code == 201, importado.text
+
+    ruta = "/api/v1/cartera/conciliacion-parqueadero"
+    assert (await cliente.get(ruta, headers=c.guarda.encabezados(c.id))).status_code == 403
+    bandeja = (await cliente.get(ruta, headers=admin)).json()
+    assert [p["linea"]["pago"]["id"] for p in bandeja] == [pago["id"]]
+    # Solo coincide el movimiento con la referencia que registró el guarda.
+    sugeridos = bandeja[0]["sugeridos"]
+    assert [m["descripcion"] for m in sugeridos] == ["TRANSFERENCIA BRE-B m 123456"]
+    movimientos = (await cliente.get("/api/v1/cartera/movimientos", headers=admin)).json()
+    otro = next(m for m in movimientos if m["descripcion"] == "TRANSFERENCIA BRE-B OTRA")
+
+    conciliado = await cliente.post(
+        f"{ruta}/{pago['id']}", headers=admin, json={"movimientoId": sugeridos[0]["id"]}
+    )
+    assert conciliado.status_code == 200, conciliado.text
+    assert conciliado.json()["estado"] == "APROBADO"
+    assert conciliado.json()["movimientoBancarioId"] == sugeridos[0]["id"]
+    assert (await cliente.get(ruta, headers=admin)).json() == []
+    movimientos = (
+        await cliente.get("/api/v1/cartera/movimientos?pendientes=false", headers=admin)
+    ).json()
+    ligado = next(m for m in movimientos if m["id"] == sugeridos[0]["id"])
+    assert (ligado["conciliado"], ligado["pagoParqueaderoId"]) == (True, pago["id"])
+
+    repetido = await cliente.post(
+        f"{ruta}/{pago['id']}", headers=admin, json={"movimientoId": otro["id"]}
+    )
+    assert (repetido.status_code, repetido.json()["codigo"]) == (409, "PAGO_YA_CONCILIADO")
 
 
 async def test_nequi_con_webhook_firmado(

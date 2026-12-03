@@ -13,6 +13,7 @@ from app.api.schemas.cartera import (
     AplicacionSalida,
     AprobarPagoEntrada,
     CertificadoSalida,
+    ConciliacionParqueaderoEntrada,
     CuentaCobroSalida,
     DetalleCuentaSalida,
     DocumentoGeneradoSalida,
@@ -29,6 +30,7 @@ from app.api.schemas.cartera import (
     MovimientoSalida,
     PagoCuotaSalida,
     PagoEnRevisionSalida,
+    PagoLlaveParqueaderoSalida,
     PagoWompiEntrada,
     Periodo,
     RechazoEntrada,
@@ -39,11 +41,13 @@ from app.api.schemas.cartera import (
     TasaReferenciaSalida,
     VerificacionSalida,
 )
+from app.api.schemas.parqueaderos import PagoSalida
 from app.api.schemas.registros import DescargaSalida
 from app.application import (
     accesos_sensibles,
     cartera,
     certificados,
+    conciliacion_parqueadero,
     documentos_pdf,
     extractos,
     pagos_cuota,
@@ -362,6 +366,29 @@ async def rechazar_pago(
         uow, deps.reloj, deps.avisos, contexto, pago_id, entrada.observacion
     )
     return PagoCuotaSalida.desde(pago)
+
+
+@router.get("/cartera/conciliacion-parqueadero", response_model=list[PagoLlaveParqueaderoSalida])
+async def bandeja_parqueadero(
+    uow: Uow, deps: Deps, contexto: SoloAdmin
+) -> list[PagoLlaveParqueaderoSalida]:
+    """Pagos de parqueadero por llave Bre-B por cruzar con el extracto (Fase 4)."""
+    pendientes = await conciliacion_parqueadero.bandeja(uow, contexto, deps.zona_horaria)
+    return [PagoLlaveParqueaderoSalida.desde(p) for p in pendientes]
+
+
+@router.post("/cartera/conciliacion-parqueadero/{pago_id}", response_model=PagoSalida)
+async def conciliar_pago_parqueadero(
+    pago_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: ConciliacionParqueaderoEntrada,
+) -> PagoSalida:
+    pago = await conciliacion_parqueadero.conciliar(
+        uow, deps.reloj, contexto, pago_id, entrada.movimiento_id
+    )
+    return PagoSalida.desde(pago)
 
 
 @router.post("/cartera/extractos", response_model=ResultadoImportacionSalida, status_code=201)

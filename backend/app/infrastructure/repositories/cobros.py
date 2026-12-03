@@ -62,7 +62,7 @@ def _cobro(fila: Fila, prefijo: str = "") -> Cobro:
 _COLUMNAS_PAGO = (
     "id, conjunto_id, cobro_id, metodo, monto, referencia, wompi_transaccion_id, wompi_modo, "
     "referencia_transferencia, estado, recibido_por_id, pagado_por_id, turno_caja_id, "
-    "creado_en, actualizado_en"
+    "creado_en, actualizado_en, movimiento_bancario_id, conciliado_en"
 )
 
 
@@ -84,6 +84,8 @@ def _pago(fila: Fila, prefijo: str = "") -> Pago:
         turno_caja_id=fila[f"{prefijo}turno_caja_id"],
         creado_en=fila[f"{prefijo}creado_en"],
         actualizado_en=fila[f"{prefijo}actualizado_en"],
+        movimiento_bancario_id=fila[f"{prefijo}movimiento_bancario_id"],
+        conciliado_en=fila[f"{prefijo}conciliado_en"],
     )
 
 
@@ -322,6 +324,42 @@ class RepositorioCobrosPostgres(RepositorioBase):
              WHERE conjunto_id = %s AND id = %s
             """,
             (str(estado), wompi_transaccion_id, cuando, conjunto_id, pago_id),
+        )
+
+    async def pagos_por_conciliar(self, conjunto_id: UUID) -> Sequence[LineaRecaudo]:
+        columnas_pago = ", ".join(f"pg.{c} AS pg_{c}" for c in _COLUMNAS_PAGO.split(", "))
+        filas = await self._todos(
+            f"""
+            SELECT {_COLUMNAS_COBRO}, {columnas_pago}, g.nombre_completo AS guarda_nombre
+              {_DESDE_COBROS}
+              JOIN pagos_parqueadero pg ON pg.cobro_id = c.id
+              LEFT JOIN usuarios g ON g.id = pg.recibido_por_id
+             WHERE pg.conjunto_id = %s AND pg.estado = 'POR_CONCILIAR'
+             ORDER BY pg.creado_en
+            """,
+            (conjunto_id,),
+        )
+        return [
+            LineaRecaudo(cobro=_cobro(f), pago=_pago(f, "pg_"), guarda_nombre=f["guarda_nombre"])
+            for f in filas
+        ]
+
+    async def conciliar_pago(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        movimiento_id: UUID,
+        usuario_id: UUID,
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            """
+            UPDATE pagos_parqueadero
+               SET estado = 'APROBADO', movimiento_bancario_id = %s, conciliado_por_id = %s,
+                   conciliado_en = %s, actualizado_en = %s
+             WHERE conjunto_id = %s AND id = %s AND estado = 'POR_CONCILIAR'
+            """,
+            (movimiento_id, usuario_id, cuando, cuando, conjunto_id, pago_id),
         )
 
     async def pagos_wompi_pendientes(self, creados_antes_de: datetime) -> Sequence[Pago]:
