@@ -330,7 +330,7 @@ async def liquidar_visitante(
 
 
 @router.get("/parqueaderos/asignaciones", response_model=AsignacionesSalida)
-async def asignaciones(uow: Uow, contexto: SoloAdmin) -> AsignacionesSalida:
+async def asignaciones(uow: Uow, contexto: Contexto) -> AsignacionesSalida:
     celdas, vigentes = await parqueaderos.asignaciones(uow, contexto)
     return AsignacionesSalida(
         celdas=[CeldaSalida.desde(c) for c in celdas],

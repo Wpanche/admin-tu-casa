@@ -572,6 +572,23 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     asignaciones = await cliente.get("/api/v1/parqueaderos/asignaciones", headers=admin)
     origenes = {a["origen"] for a in asignaciones.json()["asignaciones"]}
     assert origenes == {"SORTEO"}
+    # El consejo consulta las asignaciones en solo lectura; el guarda no.
+    consejero = escenario.persona()
+    escenario.acepta(
+        consejero,
+        escenario.consultar(
+            "SELECT id FROM politicas_datos ORDER BY vigente_desde DESC, id LIMIT 1", ()
+        ),
+    )
+    escenario.consejero(consejero, c.id, c.admin)
+    del_consejo = await cliente.get(
+        "/api/v1/parqueaderos/asignaciones", headers=consejero.encabezados(c.id)
+    )
+    assert del_consejo.status_code == 200, del_consejo.text
+    del_guarda = await cliente.get(
+        "/api/v1/parqueaderos/asignaciones", headers=c.guarda.encabezados(c.id)
+    )
+    assert del_guarda.status_code == 403
 
 
 async def test_eventos_en_tiempo_real(cliente: httpx.AsyncClient, escenario: Escenario) -> None:

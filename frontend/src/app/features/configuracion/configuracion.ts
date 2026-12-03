@@ -14,7 +14,9 @@ import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
 import { SeccionCoeficientes } from './seccion-coeficientes';
 import { SeccionGeneral } from './seccion-general';
+import { SeccionParqueaderos } from './seccion-parqueaderos';
 import { SeccionPorteria } from './seccion-porteria';
+import { SeccionRecaudo } from './seccion-recaudo';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -30,6 +32,8 @@ import { SeccionPorteria } from './seccion-porteria';
     SeccionCoeficientes,
     SeccionAdministradores,
     SeccionPorteria,
+    SeccionParqueaderos,
+    SeccionRecaudo,
     Historial,
     DetalleSolicitud,
   ],
@@ -82,6 +86,12 @@ import { SeccionPorteria } from './seccion-porteria';
         </mat-tab>
         <mat-tab label="Portería">
           <tc-seccion-porteria [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+        </mat-tab>
+        <mat-tab label="Parqueaderos">
+          <tc-seccion-parqueaderos [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+        </mat-tab>
+        <mat-tab label="Recaudo">
+          <tc-seccion-recaudo [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
         </mat-tab>
         @if (!soloLectura()) {
           <mat-tab label="Historial">
