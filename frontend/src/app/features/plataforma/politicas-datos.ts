@@ -12,11 +12,12 @@ import type { Politica } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { Vacio } from '../../shared/vacio';
 
 /** SUPER_ADMIN: versiones de la política de tratamiento de datos. */
 @Component({
   selector: 'tc-politicas-datos',
-  imports: [ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, VALIDACION],
+  imports: [ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, VALIDACION, Vacio],
   template: `
     <h1 class="text-2xl">Política de tratamiento de datos</h1>
     @if (!sesion.perfil()?.politicaDatosPublicada) {
@@ -52,7 +53,7 @@ import { VALIDACION } from '../../shared/validacion';
 
       <h2 class="text-lg">Versiones publicadas</h2>
       @if (politicas().length === 0) {
-        <p>No hay versiones publicadas.</p>
+        <tc-vacio icono="policy">No hay versiones publicadas.</tc-vacio>
       }
       <mat-accordion>
         @for (p of politicas(); track p.id) {

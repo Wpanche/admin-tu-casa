@@ -14,6 +14,7 @@ import { NOMBRE_ROL, NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { firstValueFrom } from 'rxjs';
 import { DialogoGuarda } from './dialogo-guarda';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { Vacio } from '../../shared/vacio';
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
@@ -34,7 +35,7 @@ const ESTADO_CUENTA: Record<string, string> = {
 /** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
 @Component({
   selector: 'tc-usuarios',
-  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule],
+  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, Vacio],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Usuarios del conjunto</h1>
@@ -48,7 +49,7 @@ const ESTADO_CUENTA: Record<string, string> = {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (!cargando() && !error() && miembros().length === 0) {
-      <p>No hay usuarios registrados.</p>
+      <tc-vacio icono="group">No hay usuarios registrados.</tc-vacio>
     }
     @if (miembros().length > 0) {
       <div class="tc-tabla-contenedor" role="region" aria-label="Usuarios del conjunto" tabindex="0">

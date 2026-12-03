@@ -7,11 +7,12 @@ import type { Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { Vacio } from '../../shared/vacio';
 
 /** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
 @Component({
   selector: 'tc-unidades',
-  imports: [MatTableModule, MatProgressBarModule, RouterLink],
+  imports: [MatTableModule, MatProgressBarModule, RouterLink, Vacio],
   template: `
     <h1 class="text-2xl">Unidades</h1>
     @if (cargando()) {
@@ -21,7 +22,7 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (!cargando() && !error() && unidades().length === 0) {
-      <p>No hay unidades registradas.</p>
+      <tc-vacio icono="apartment">No hay unidades registradas.</tc-vacio>
     }
     @if (unidades().length > 0) {
       <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Unidades" tabindex="0">

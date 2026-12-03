@@ -268,3 +268,14 @@ const CLAVE_GRUPO: Record<GrupoMenu, string> = {
 export function claseGrupo(grupo: GrupoMenu | undefined): string {
   return `tc-grupo-${grupo ? CLAVE_GRUPO[grupo] : 'plataforma'}`;
 }
+
+/** Entrada del menú a la que pertenece una URL: la de ruta más larga que la contiene. */
+export function entradaDeRuta(url: string, entradas: readonly EntradaMenu[]): EntradaMenu | null {
+  const ruta = url.split(/[?#]/)[0];
+  let mejor: EntradaMenu | null = null;
+  for (const e of entradas) {
+    const contiene = ruta === e.ruta || ruta.startsWith(`${e.ruta}/`);
+    if (contiene && (!mejor || e.ruta.length > mejor.ruta.length)) mejor = e;
+  }
+  return mejor;
+}

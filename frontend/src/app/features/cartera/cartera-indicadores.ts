@@ -9,6 +9,7 @@ import { CarteraApi } from '../../core/api/cartera-api';
 import type { Indicadores } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from './formato-cartera';
+import { Vacio } from '../../shared/vacio';
 
 /** Indicadores del periodo: facturado, recaudado, cartera vencida por edades y unidades en mora. */
 @Component({
@@ -20,6 +21,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    Vacio,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -65,7 +67,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
             Unidades en mora ({{ d.morosos.length }})
           </h2>
           @if (d.morosos.length === 0) {
-            <p>No hay unidades en mora.</p>
+            <tc-vacio icono="verified">No hay unidades en mora.</tc-vacio>
           } @else {
             <div class="max-h-96 overflow-auto">
               <table class="tc-tabla w-full">

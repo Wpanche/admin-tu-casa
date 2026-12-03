@@ -14,6 +14,7 @@ import {
   NOMBRE_ESTADO_COBRO,
   NOMBRE_METODO_PAGO,
 } from './residente-formato';
+import { Vacio } from '../../shared/vacio';
 
 /** Descarga un archivo generado en memoria con el nombre indicado. */
 function guardarArchivo(contenido: Blob, nombre: string): void {
@@ -31,7 +32,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
 /** Recaudo de parqueaderos por periodo: totales por método, detalle, CSV y turnos de caja. */
 @Component({
   selector: 'tc-admin-recaudo',
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, AdminPeriodo],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, AdminPeriodo, Vacio],
   template: `
     <div class="flex flex-col gap-2 pt-4">
       <div class="flex flex-wrap items-center gap-3">
@@ -126,7 +127,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
         <section aria-labelledby="turnos-titulo">
           <h2 id="turnos-titulo" class="mb-1 mt-4 text-lg">Turnos de caja</h2>
           @if (ts.length === 0) {
-            <p>No hay turnos de caja desde el inicio del periodo.</p>
+            <tc-vacio icono="point_of_sale">No hay turnos de caja desde el inicio del periodo.</tc-vacio>
           } @else {
             <div class="overflow-x-auto">
               <table class="tc-tabla w-full">

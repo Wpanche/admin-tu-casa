@@ -17,6 +17,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './formato-cartera';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { Vacio } from '../../shared/vacio';
 
 /** Cuentas de cobro por periodo: facturación del mes, detalle con intereses, PDF y pagos en efectivo. */
 @Component({
@@ -31,6 +32,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
     MatInputModule,
     MatProgressBarModule,
     MatTooltipModule,
+    Vacio,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -59,7 +61,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (cuentas().length === 0 && !cargando()) {
-        <p>No hay cuentas de cobro con estos filtros.</p>
+        <tc-vacio icono="receipt_long">No hay cuentas de cobro con estos filtros.</tc-vacio>
       } @else {
         <div class="max-h-[32rem] overflow-auto">
           <table class="tc-tabla w-full">

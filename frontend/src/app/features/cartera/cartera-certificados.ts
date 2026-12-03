@@ -11,13 +11,14 @@ import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_CERTIFICADO, NOMBRE_TIPO_CERTIFICADO } from './formato-cartera';
+import { Vacio } from '../../shared/vacio';
 
 const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
 
 /** Solicitudes de paz y salvo y certificados de deuda: emisión, rechazo, anulación y PDF. */
 @Component({
   selector: 'tc-cartera-certificados',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule],
+  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule, Vacio],
   template: `
     <div class="flex flex-col gap-3 pt-4">
       <mat-form-field class="w-64">
@@ -36,7 +37,7 @@ const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (certificados().length === 0 && !cargando()) {
-        <p>No hay certificados con este filtro.</p>
+        <tc-vacio icono="workspace_premium">No hay certificados con este filtro.</tc-vacio>
       } @else {
         <div class="overflow-auto">
           <table class="tc-tabla w-full">

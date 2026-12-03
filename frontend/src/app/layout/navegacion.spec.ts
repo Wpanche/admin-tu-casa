@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agruparMenu,
   claseGrupo,
+  entradaDeRuta,
   GRUPOS_MENU,
   MENU_CONJUNTO,
   requiereRutaExacta,
@@ -34,5 +35,11 @@ describe('navegación', () => {
     expect(new Set(clases).size).toBe(GRUPOS_MENU.length);
     expect(claseGrupo('Finanzas')).toBe('tc-grupo-finanzas');
     expect(claseGrupo(undefined)).toBe('tc-grupo-plataforma');
+  });
+
+  it('ubica la URL en la entrada del menú más específica', () => {
+    expect(entradaDeRuta('/control/senales?x=1', MENU_CONJUNTO)?.ruta).toBe('/control/senales');
+    expect(entradaDeRuta('/control/hallazgos/abc', MENU_CONJUNTO)?.ruta).toBe('/control');
+    expect(entradaDeRuta('/pqrsx', MENU_CONJUNTO)).toBeNull();
   });
 });

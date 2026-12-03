@@ -28,6 +28,7 @@ import { AvisoNotificaciones } from './aviso-notificaciones';
 import {
   agruparMenu,
   claseGrupo,
+  entradaDeRuta,
   MENU_CONJUNTO,
   MENU_PLATAFORMA,
   requiereRutaExacta,
@@ -167,6 +168,14 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
           <tc-aviso-suscripcion />
           <tc-aviso-notificaciones />
           <tc-alertas-residente />
+          @if (contexto(); as c) {
+            <p class="tc-contexto">
+              <span class="tc-icono-grupo" [class]="claseGrupo(c.grupo)" aria-hidden="true">
+                <mat-icon>{{ c.icono }}</mat-icon>
+              </span>
+              {{ c.grupo ?? 'Plataforma' }}
+            </p>
+          }
           <router-outlet />
         </main>
       </mat-sidenav-content>
@@ -181,6 +190,15 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
       margin: 0;
       padding-inline: 0.5rem;
       font: var(--mat-sys-label-medium);
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    .tc-contexto {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0 0 0.25rem;
+      font: var(--mat-sys-label-large);
       color: var(--mat-sys-on-surface-variant);
     }
 
@@ -213,12 +231,25 @@ export class Shell {
     );
   });
   protected readonly seccionesConjunto = computed(() => agruparMenu(this.menuConjunto()));
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  /** Grupo e ícono de la pantalla actual, para la franja de contexto sobre el título. */
+  protected readonly contexto = computed(() => {
+    const entrada = entradaDeRuta(this.url(), [...this.menuConjunto(), ...MENU_PLATAFORMA]);
+    return entrada && entrada.ruta !== '/inicio' ? entrada : null;
+  });
 
   constructor() {
     // Tras cada navegación (no la primera) el foco pasa al título de la nueva página, para que
     // el lector de pantalla la anuncie y el teclado no tenga que recorrer el menú otra vez.
-    inject(Router)
-      .events.pipe(
+    this.router.events
+      .pipe(
         filter((e) => e instanceof NavigationEnd),
         skip(1),
         takeUntilDestroyed(inject(DestroyRef)),

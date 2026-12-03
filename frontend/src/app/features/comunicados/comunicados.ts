@@ -17,6 +17,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
+import { Vacio } from '../../shared/vacio';
 
 /**
  * Muro de comunicados del conjunto. La administración publica (con fijados arriba y adjunto
@@ -37,6 +38,7 @@ import { VALIDACION } from '../../shared/validacion';
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    Vacio,
   ],
   template: `
     <h1 class="text-2xl">Comunicados</h1>
@@ -152,7 +154,7 @@ import { VALIDACION } from '../../shared/validacion';
           }
         </mat-card>
       } @empty {
-        <p>No hay comunicados publicados.</p>
+        <tc-vacio icono="campaign">No hay comunicados publicados.</tc-vacio>
       }
     </div>
   `,

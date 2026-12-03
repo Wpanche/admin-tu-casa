@@ -9,6 +9,7 @@ import { CarteraApi } from '../../core/api/cartera-api';
 import type { PagoLlaveParqueadero } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos } from './formato-cartera';
+import { Vacio } from '../../shared/vacio';
 
 /**
  * Pagos de parqueadero por llave Bre-B que el guarda registró en la salida. Cada uno se cruza
@@ -16,7 +17,7 @@ import { formatearPesos } from './formato-cartera';
  */
 @Component({
   selector: 'tc-cartera-llaves-parqueadero',
-  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressBarModule, MatRadioModule],
+  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressBarModule, MatRadioModule, Vacio],
   template: `
     <div class="flex flex-col gap-3 pt-4">
       @if (cargando()) {
@@ -82,7 +83,7 @@ import { formatearPesos } from './formato-cartera';
         </mat-card>
       } @empty {
         @if (!cargando()) {
-          <p>No hay pagos de parqueadero por llave Bre-B pendientes de conciliar.</p>
+          <tc-vacio icono="qr_code">No hay pagos de parqueadero por llave Bre-B pendientes de conciliar.</tc-vacio>
         }
       }
     </div>

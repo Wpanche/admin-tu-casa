@@ -17,6 +17,7 @@ import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
 import { DialogoQr } from './dialogo-qr';
 import { unidadesPropias } from './unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { Vacio } from '../../shared/vacio';
 
 /** Horas de validez propuestas al abrir el formulario; el residente las ajusta. */
 const HORAS_SUGERIDAS = 4;
@@ -34,11 +35,12 @@ const HORAS_SUGERIDAS = 4;
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    Vacio,
   ],
   template: `
     <h1 class="text-2xl">Mis visitas</h1>
     @if (unidades().length === 0) {
-      <p>No tienes una unidad asignada en este conjunto.</p>
+      <tc-vacio icono="home">No tienes una unidad asignada en este conjunto.</tc-vacio>
     } @else {
       <section class="max-w-xl" aria-labelledby="nueva-visita">
         <h2 id="nueva-visita" class="text-lg">Autorizar una visita</h2>

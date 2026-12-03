@@ -355,3 +355,10 @@ body {
 h1[tabindex='-1']:focus {
   outline: none;
 }
+
+// Títulos de página con la misma escala en todas las pantallas (sin tocar sus márgenes, que
+// cada pantalla ajusta según su fila de acciones).
+main h1 {
+  font: var(--mat-sys-headline-small);
+  color: var(--mat-sys-on-surface);
+}
