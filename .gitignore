@@ -10,3 +10,4 @@ node_modules/
 dist/
 .angular/
 frontend/public/config.json
+frontend/openapi.json

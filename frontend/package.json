@@ -1,0 +1,51 @@
+{
+  "name": "tucasa-frontend",
+  "version": "0.0.0",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test --watch=false",
+    "lint": "ng lint",
+    "api:generate": "cd ../backend && uv run python -m app.cli openapi --salida ../frontend/openapi.json && cd ../frontend && openapi-typescript openapi.json -o src/app/core/api/esquema.ts && prettier --write src/app/core/api/esquema.ts"
+  },
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "dependencies": {
+    "@angular/cdk": "^22.3.2",
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/material": "^22.3.2",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "angularx-qrcode": "^22.0.1",
+    "aws-amplify": "^6.22.2",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "angular-eslint": "22.8.0",
+    "eslint": "^10.14.0",
+    "jsdom": "^31.0.0",
+    "openapi-typescript": "^7.13.0",
+    "postcss": "^8.5.34",
+    "prettier": "^3.8.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "8.72.2",
+    "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  }
+}

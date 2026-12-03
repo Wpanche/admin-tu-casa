@@ -1,0 +1,8 @@
+{
+  "apiUrl": "<URL del API, p. ej. http://localhost:8000/api/v1>",
+  "cognito": {
+    "region": "<región del User Pool>",
+    "userPoolId": "<salida UserPoolId del stack identity>",
+    "clientId": "<salida ClienteWebId del stack identity>"
+  }
+}

@@ -28,7 +28,7 @@ def _invitacion(evento: dict[str, Any]) -> tuple[str, str]:
     cuerpo = (
         f"<p>Hola {nombre}, te invitaron a <strong>tuCasa</strong>.</p>"
         f"<p>Usuario: <strong>{usuario}</strong><br>Contraseña temporal: <strong>{codigo}</strong></p>"
-        f'<p>Ingresa en <a href="{APP_URL}/ingresar">{APP_URL}/ingresar</a> y define tu contraseña. '
+        f'<p>Ingresa en <a href="{APP_URL}/auth/login">{APP_URL}/auth/login</a> y define tu contraseña. '
         "La contraseña temporal vence en 7 días.</p>"
     )
     return "Tu invitación a tuCasa", _plantilla("Bienvenido a tuCasa", cuerpo)
@@ -38,7 +38,7 @@ def _recuperacion(evento: dict[str, Any]) -> tuple[str, str]:
     codigo = evento["request"]["codeParameter"]
     cuerpo = (
         f"<p>Tu código para restablecer la contraseña es <strong>{codigo}</strong>.</p>"
-        f'<p>Úsalo en <a href="{APP_URL}/recuperar/confirmar">{APP_URL}/recuperar/confirmar</a>.</p>'
+        f'<p>Úsalo en <a href="{APP_URL}/auth/recuperar/confirmar">{APP_URL}/auth/recuperar/confirmar</a>.</p>'
     )
     return "Restablece tu contraseña de tuCasa", _plantilla("Restablecer contraseña", cuerpo)
 

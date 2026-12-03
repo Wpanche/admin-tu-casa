@@ -1,0 +1,74 @@
+import { Component, effect, inject, signal } from '@angular/core';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTableModule } from '@angular/material/table';
+import { ConjuntoApi } from '../../core/api/conjunto-api';
+import type { Unidad } from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+
+/** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
+@Component({
+  selector: 'tc-unidades',
+  imports: [MatTableModule, MatProgressBarModule],
+  template: `
+    <h1 class="text-2xl">Unidades</h1>
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    @if (!cargando() && !error() && unidades().length === 0) {
+      <p>No hay unidades registradas.</p>
+    }
+    @if (unidades().length > 0) {
+      <table mat-table [dataSource]="unidades()" class="max-w-3xl">
+        <ng-container matColumnDef="torre">
+          <th mat-header-cell *matHeaderCellDef>Torre / bloque</th>
+          <td mat-cell *matCellDef="let u">{{ u.torreBloque }}</td>
+        </ng-container>
+        <ng-container matColumnDef="numero">
+          <th mat-header-cell *matHeaderCellDef>Número</th>
+          <td mat-cell *matCellDef="let u">{{ u.numero }}</td>
+        </ng-container>
+        <ng-container matColumnDef="tipo">
+          <th mat-header-cell *matHeaderCellDef>Tipo</th>
+          <td mat-cell *matCellDef="let u">{{ u.tipo }}</td>
+        </ng-container>
+        <ng-container matColumnDef="coeficiente">
+          <th mat-header-cell *matHeaderCellDef>Coeficiente</th>
+          <td mat-cell *matCellDef="let u">{{ u.coeficiente }}</td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+        <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
+      </table>
+    }
+  `,
+})
+export class Unidades {
+  private readonly api = inject(ConjuntoApi);
+  private readonly sesion = inject(SesionService);
+
+  protected readonly columnas = ['torre', 'numero', 'tipo', 'coeficiente'];
+  protected readonly unidades = signal<Unidad[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal('');
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) void this.cargar();
+    });
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      this.unidades.set(await this.api.unidades());
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

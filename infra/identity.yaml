@@ -73,11 +73,11 @@ Resources:
         UnusedAccountValidityDays: 7
       Policies:
         PasswordPolicy:
-          MinimumLength: 12
+          MinimumLength: 10
           RequireLowercase: true
           RequireUppercase: true
           RequireNumbers: true
-          RequireSymbols: true
+          RequireSymbols: false
           TemporaryPasswordValidityDays: 7
       MfaConfiguration: "OPTIONAL"
       EnabledMfas: [SOFTWARE_TOKEN_MFA]
