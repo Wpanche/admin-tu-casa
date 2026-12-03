@@ -1,0 +1,117 @@
+import { Component, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
+import { ConjuntoApi, type AccionMembresia } from '../../core/api/conjunto-api';
+import type { Miembro } from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_ROL } from '../../shared/etiquetas';
+
+const CONFIRMACION: Record<AccionMembresia, string> = {
+  'reenviar-invitacion': 'Invitación reenviada.',
+  'restablecer-contrasena': 'Se envió un código para restablecer la contraseña.',
+  'restablecer-mfa': 'La verificación en dos pasos se restableció.',
+  desactivar: 'Acceso desactivado.',
+  reactivar: 'Acceso reactivado.',
+};
+
+/** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
+@Component({
+  selector: 'tc-usuarios',
+  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule],
+  template: `
+    <h1 class="text-2xl">Usuarios del conjunto</h1>
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    @if (!cargando() && !error() && miembros().length === 0) {
+      <p>No hay usuarios registrados.</p>
+    }
+    @if (miembros().length > 0) {
+      <table mat-table [dataSource]="miembros()">
+        <ng-container matColumnDef="nombre">
+          <th mat-header-cell *matHeaderCellDef>Nombre</th>
+          <td mat-cell *matCellDef="let m">{{ m.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ m.email }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="rol">
+          <th mat-header-cell *matHeaderCellDef>Rol</th>
+          <td mat-cell *matCellDef="let m">{{ etiquetaRol(m) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="estado">
+          <th mat-header-cell *matHeaderCellDef>Estado</th>
+          <td mat-cell *matCellDef="let m">{{ m.activo ? (m.cuentaActiva ? 'Activo' : 'Cuenta deshabilitada') : 'Inactivo' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="acciones">
+          <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
+          <td mat-cell *matCellDef="let m">
+            <button mat-icon-button type="button" [matMenuTriggerFor]="menu" aria-label="Acciones">
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              @if (m.activo) {
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'reenviar-invitacion')">Reenviar invitación</button>
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-contrasena')">Restablecer contraseña</button>
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-mfa')">Restablecer verificación en dos pasos</button>
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'desactivar')">Desactivar</button>
+              } @else {
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'reactivar')">Reactivar</button>
+              }
+            </mat-menu>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+        <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
+      </table>
+    }
+  `,
+})
+export class Usuarios {
+  private readonly api = inject(ConjuntoApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly columnas = ['nombre', 'rol', 'estado', 'acciones'];
+  protected readonly miembros = signal<Miembro[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal('');
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) void this.cargar();
+    });
+  }
+
+  protected etiquetaRol(miembro: Miembro): string {
+    const rol = NOMBRE_ROL[miembro.rol];
+    return miembro.unidad ? `${rol} · ${miembro.unidad}` : rol;
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      this.miembros.set(await this.api.miembros());
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async ejecutar(miembro: Miembro, accion: AccionMembresia): Promise<void> {
+    try {
+      await this.api.accionSobreMembresia(miembro.membresiaId, accion);
+      this.avisos.open(CONFIRMACION[accion], 'Cerrar', { duration: 4000 });
+      await this.cargar();
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+    }
+  }
+}

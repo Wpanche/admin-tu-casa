@@ -1,0 +1,142 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - red (VPC, subredes publicas y privadas en dos zonas, NAT).
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  CidrVpc:
+    Type: String
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/16$'
+  NatPorZona:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Description: true crea una NAT por zona (alta disponibilidad); false, una sola NAT.
+
+Conditions:
+  NatDoble: !Equals [!Ref NatPorZona, "true"]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref CidrVpc
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: !Sub "tucasa-${Ambiente}" }]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  AdjuntoGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+
+  PublicaA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: !Select [0, !Cidr [!Ref CidrVpc, 4, 12]]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "tucasa-${Ambiente}-publica-a" }]
+  PublicaB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: !Select [1, !Cidr [!Ref CidrVpc, 4, 12]]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "tucasa-${Ambiente}-publica-b" }]
+  PrivadaA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      CidrBlock: !Select [2, !Cidr [!Ref CidrVpc, 4, 12]]
+      Tags: [{ Key: Name, Value: !Sub "tucasa-${Ambiente}-privada-a" }]
+  PrivadaB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      CidrBlock: !Select [3, !Cidr [!Ref CidrVpc, 4, 12]]
+      Tags: [{ Key: Name, Value: !Sub "tucasa-${Ambiente}-privada-b" }]
+
+  TablaPublica:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  RutaInternet:
+    Type: AWS::EC2::Route
+    DependsOn: AdjuntoGateway
+    Properties:
+      RouteTableId: !Ref TablaPublica
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  AsocPublicaA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicaA, RouteTableId: !Ref TablaPublica }
+  AsocPublicaB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicaB, RouteTableId: !Ref TablaPublica }
+
+  IpNatA:
+    Type: AWS::EC2::EIP
+    DependsOn: AdjuntoGateway
+    Properties: { Domain: vpc }
+  NatA:
+    Type: AWS::EC2::NatGateway
+    Properties: { AllocationId: !GetAtt IpNatA.AllocationId, SubnetId: !Ref PublicaA }
+  IpNatB:
+    Type: AWS::EC2::EIP
+    Condition: NatDoble
+    DependsOn: AdjuntoGateway
+    Properties: { Domain: vpc }
+  NatB:
+    Type: AWS::EC2::NatGateway
+    Condition: NatDoble
+    Properties: { AllocationId: !GetAtt IpNatB.AllocationId, SubnetId: !Ref PublicaB }
+
+  TablaPrivadaA:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  RutaNatA:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref TablaPrivadaA
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatA
+  AsocPrivadaA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivadaA, RouteTableId: !Ref TablaPrivadaA }
+  TablaPrivadaB:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  RutaNatB:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref TablaPrivadaB
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !If [NatDoble, !Ref NatB, !Ref NatA]
+  AsocPrivadaB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivadaB, RouteTableId: !Ref TablaPrivadaB }
+
+  # Acceso privado a S3 sin pasar por la NAT.
+  EndpointS3:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref TablaPrivadaA, !Ref TablaPrivadaB]
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+    Export: { Name: !Sub "tucasa-${Ambiente}-vpc" }
+  SubredesPublicas:
+    Value: !Join [",", [!Ref PublicaA, !Ref PublicaB]]
+    Export: { Name: !Sub "tucasa-${Ambiente}-subredes-publicas" }
+  SubredesPrivadas:
+    Value: !Join [",", [!Ref PrivadaA, !Ref PrivadaB]]
+    Export: { Name: !Sub "tucasa-${Ambiente}-subredes-privadas" }

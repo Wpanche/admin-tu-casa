@@ -1,0 +1,213 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import EmailStr, Field, StringConstraints
+
+from app.api.schemas.base import Esquema
+from app.domain.entidades import (
+    Conjunto,
+    MembresiaDetallada,
+    MiembroConjunto,
+    PoliticaDatos,
+    Unidad,
+    Usuario,
+)
+from app.domain.enums import EtapaConjunto, Rol, TipoResidente, TipoUnidad
+
+Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+TextoOpcional = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
+Nit = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6,12}(-[0-9])?$")]
+
+
+class UsuarioSalida(Esquema):
+    id: UUID
+    email: str
+    nombre_completo: str
+    telefono: str | None
+    documento_identidad: str | None
+
+    @classmethod
+    def desde(cls, usuario: Usuario) -> "UsuarioSalida":
+        return cls(
+            id=usuario.id,
+            email=usuario.email,
+            nombre_completo=usuario.nombre_completo,
+            telefono=usuario.telefono,
+            documento_identidad=usuario.documento_identidad,
+        )
+
+
+class MembresiaSalida(Esquema):
+    id: UUID
+    conjunto_id: UUID
+    conjunto_nombre: str
+    rol: Rol
+    unidad_id: UUID | None
+    unidad: str | None
+    tipo_residente: TipoResidente | None
+    fecha_fin: date | None
+
+    @classmethod
+    def desde(cls, detalle: MembresiaDetallada) -> "MembresiaSalida":
+        m = detalle.membresia
+        return cls(
+            id=m.id,
+            conjunto_id=m.conjunto_id,
+            conjunto_nombre=detalle.conjunto_nombre,
+            rol=m.rol,
+            unidad_id=m.unidad_id,
+            unidad=detalle.unidad_etiqueta,
+            tipo_residente=m.tipo_residente,
+            fecha_fin=m.fecha_fin,
+        )
+
+
+class PerfilSalida(Esquema):
+    usuario: UsuarioSalida
+    super_admin: bool
+    membresias: list[MembresiaSalida]
+    politica_datos_aceptada: bool
+    politica_datos_publicada: bool
+    mfa_requerido: bool
+
+
+class PerfilEntrada(Esquema):
+    nombre_completo: Texto
+    telefono: (
+        Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\+?[0-9 ]{7,20}$")]
+        | None
+    ) = None
+    documento_identidad: (
+        Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9A-Za-z-]{4,20}$")]
+        | None
+    ) = None
+
+
+class PoliticaSalida(Esquema):
+    id: UUID
+    version: str
+    texto: str
+    vigente_desde: datetime
+    publicada_en: datetime
+
+    @classmethod
+    def desde(cls, politica: PoliticaDatos) -> "PoliticaSalida":
+        return cls(
+            id=politica.id,
+            version=politica.version,
+            texto=politica.texto,
+            vigente_desde=politica.vigente_desde,
+            publicada_en=politica.publicada_en,
+        )
+
+
+class PoliticaVigenteSalida(Esquema):
+    politica: PoliticaSalida | None
+    aceptada: bool
+
+
+class AceptacionEntrada(Esquema):
+    politica_id: UUID
+
+
+class PoliticaEntrada(Esquema):
+    version: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    texto: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100_000)
+    ]
+    vigente_desde: datetime | None = None
+
+
+class ConjuntoEntrada(Esquema):
+    nombre: Texto
+    nit: Nit
+    direccion: Texto
+    ciudad: Texto
+    telefono: TextoOpcional = None
+    email_administracion: EmailStr | None = None
+
+
+class ConjuntoSalida(Esquema):
+    id: UUID
+    nombre: str
+    nit: str
+    direccion: str
+    ciudad: str
+    telefono: str | None
+    email_administracion: str | None
+    etapa: EtapaConjunto
+    activo: bool
+
+    @classmethod
+    def desde(cls, conjunto: Conjunto) -> "ConjuntoSalida":
+        return cls(
+            id=conjunto.id,
+            nombre=conjunto.nombre,
+            nit=conjunto.nit,
+            direccion=conjunto.direccion,
+            ciudad=conjunto.ciudad,
+            telefono=conjunto.telefono,
+            email_administracion=conjunto.email_administracion,
+            etapa=conjunto.etapa,
+            activo=conjunto.activo,
+        )
+
+
+class InvitacionAdministradorEntrada(Esquema):
+    email: EmailStr
+    nombre_completo: Texto
+
+
+class MembresiaCreadaSalida(Esquema):
+    id: UUID
+    usuario_id: UUID
+    conjunto_id: UUID
+    rol: Rol
+
+
+class MiembroSalida(Esquema):
+    membresia_id: UUID
+    usuario_id: UUID
+    nombre_completo: str
+    email: str
+    rol: Rol
+    tipo_residente: TipoResidente | None
+    unidad: str | None
+    activo: bool
+    cuenta_activa: bool
+
+    @classmethod
+    def desde(cls, miembro: MiembroConjunto) -> "MiembroSalida":
+        return cls(
+            membresia_id=miembro.membresia.id,
+            usuario_id=miembro.usuario.id,
+            nombre_completo=miembro.usuario.nombre_completo,
+            email=miembro.usuario.email,
+            rol=miembro.membresia.rol,
+            tipo_residente=miembro.membresia.tipo_residente,
+            unidad=miembro.unidad_etiqueta,
+            activo=miembro.membresia.activo,
+            cuenta_activa=miembro.usuario.activo,
+        )
+
+
+class UnidadSalida(Esquema):
+    id: UUID
+    torre_bloque: str
+    numero: str
+    tipo: TipoUnidad
+    coeficiente: Decimal = Field(decimal_places=4)
+    activa: bool
+
+    @classmethod
+    def desde(cls, unidad: Unidad) -> "UnidadSalida":
+        return cls(
+            id=unidad.id,
+            torre_bloque=unidad.torre_bloque,
+            numero=unidad.numero,
+            tipo=unidad.tipo,
+            coeficiente=unidad.coeficiente,
+            activa=unidad.activa,
+        )
