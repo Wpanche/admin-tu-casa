@@ -61,6 +61,32 @@ vence las solicitudes de cambio sin resolver, recuerda a los consejeros las que 
 pendientes, vence las autorizaciones de visita, cierra los arriendos terminados, avisa los
 vencimientos de vacunas y pólizas de mascotas, anonimiza los datos de visitantes y del personal
 de trasteos fuera del plazo de retención del conjunto y despacha la cola de correos.
+En parqueaderos alerta los tiempos excedidos, vence los avisos de "voy llegando", termina los
+préstamos de celdas y las asignaciones por sorteo vencidas, concilia con Wompi los pagos que
+siguen pendientes (y anula los enlaces vencidos) y anonimiza las placas de visitantes con el
+mismo plazo de retención. Para que las alertas de tiempo excedido lleguen a tiempo conviene
+una frecuencia de 5 minutos (`FrecuenciaTareas = rate(5 minutes)`).
+
+## Recaudo con Wompi y eventos en tiempo real
+
+Cada conjunto registra sus llaves de Wompi en la pestaña **Recaudo** de la configuración. La
+API guarda la llave privada y los secretos de eventos e integridad en Secrets Manager bajo
+`tucasa/<amb>/wompi/…` (el rol de la tarea solo puede crear y leer secretos con ese prefijo;
+cada cambio aprobado crea un secreto nuevo y la base de datos guarda solo su referencia).
+En el panel de Wompi del comercio del conjunto se configura la URL de eventos:
+
+```
+https://<DominioApi>/api/v1/webhooks/wompi/<id del conjunto>
+```
+
+La ruta no lleva sesión: la API verifica la firma del evento con el secreto de eventos,
+descarta los repetidos y confirma el estado consultando la transacción en Wompi. Prueba
+primero con las llaves de *sandbox* (modo PRUEBAS) antes de pasar a producción.
+
+El mapa de portería y "Mi parqueadero" se actualizan con Server-Sent Events
+(`GET /api/v1/eventos`). La API publica con `pg_notify` y cada tarea de ECS escucha con una
+conexión propia; el ALB tiene 60 s de inactividad máxima y el flujo envía un mantenimiento
+cada 15 s (`SSE_KEEPALIVE_SEGUNDOS`).
 
 ## Llamadas de portería
 

@@ -31,6 +31,11 @@ export const routes: Routes = [
     title: 'Tratamiento de datos · tuCasa',
   },
   {
+    path: 'comprobante/:token',
+    loadComponent: () => import('./features/parqueaderos/comprobante').then((m) => m.ComprobantePublico),
+    title: 'Comprobante · tuCasa',
+  },
+  {
     path: 'sin-acceso',
     loadComponent: () => import('./features/acceso/sin-acceso').then((m) => m.SinAcceso),
     title: 'Sin acceso · tuCasa',
@@ -133,6 +138,34 @@ export const routes: Routes = [
             data: { roles: ['GUARD', 'RESIDENT'] },
             loadComponent: () => import('./features/llamadas/llamada').then((m) => m.Llamada),
             title: 'Llamada · tuCasa',
+          },
+          {
+            path: 'parqueaderos/mapa',
+            canActivate: [rolGuard],
+            data: { roles: ['GUARD', 'ADMIN'] },
+            loadComponent: () => import('./features/parqueaderos/mapa-parqueaderos').then((m) => m.MapaParqueaderos),
+            title: 'Parqueaderos · tuCasa',
+          },
+          {
+            path: 'caja',
+            canActivate: [rolGuard],
+            data: { roles: ['GUARD', 'ADMIN'] },
+            loadComponent: () => import('./features/parqueaderos/caja').then((m) => m.Caja),
+            title: 'Caja · tuCasa',
+          },
+          {
+            path: 'parqueadero',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/parqueaderos/mi-parqueadero').then((m) => m.MiParqueadero),
+            title: 'Mi parqueadero · tuCasa',
+          },
+          {
+            path: 'admin/parqueaderos',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/parqueaderos/administracion-parqueaderos').then((m) => m.AdministracionParqueaderos),
+            title: 'Gestión de parqueaderos · tuCasa',
           },
           { path: 'cuenta/seguridad', loadComponent: () => import('./features/cuenta/seguridad').then((m) => m.Seguridad), title: 'Seguridad · tuCasa' },
           {

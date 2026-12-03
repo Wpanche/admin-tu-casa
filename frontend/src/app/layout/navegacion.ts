@@ -12,7 +12,10 @@ export interface EntradaMenu {
 export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/inicio', texto: 'Inicio', icono: 'home', roles: [] },
   { ruta: '/porteria', texto: 'Portería', icono: 'shield_person', roles: ['GUARD'] },
+  { ruta: '/parqueaderos/mapa', texto: 'Parqueaderos', icono: 'local_parking', roles: ['GUARD', 'ADMIN'] },
+  { ruta: '/caja', texto: 'Caja', icono: 'point_of_sale', roles: ['GUARD', 'ADMIN'] },
   { ruta: '/visitas', texto: 'Mis visitas', icono: 'qr_code_2', roles: ['RESIDENT'] },
+  { ruta: '/parqueadero', texto: 'Mi parqueadero', icono: 'garage', roles: ['RESIDENT'] },
   { ruta: '/correspondencia', texto: 'Correspondencia', icono: 'inventory_2', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
   { ruta: '/trasteos', texto: 'Trasteos', icono: 'local_shipping', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
   { ruta: '/porteria/minuta', texto: 'Minuta y accesos', icono: 'menu_book', roles: ['GUARD', 'ADMIN'] },
@@ -20,6 +23,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/documentos', texto: 'Documentos', icono: 'description', roles: ['ADMIN', 'CONSEJO', 'REVISOR_FISCAL', 'AUDITOR', 'RESIDENT'] },
   { ruta: '/vehiculos-mascotas', texto: 'Vehículos y mascotas', icono: 'directions_car', roles: ['ADMIN', 'GUARD'] },
   { ruta: '/admin/usuarios', texto: 'Usuarios', icono: 'group', roles: ['ADMIN'] },
+  { ruta: '/admin/parqueaderos', texto: 'Gestión de parqueaderos', icono: 'garage_home', roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
   { ruta: '/admin/configuracion', texto: 'Configuración', icono: 'tune', roles: ['ADMIN'] },
   { ruta: '/consejo', texto: 'Consejo', icono: 'gavel', roles: ['CONSEJO'] },
 ];

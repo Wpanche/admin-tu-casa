@@ -662,6 +662,7 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
 | Estado | Significado | Color en el mapa |
 |---|---|---|
 | `LIBRE` | Disponible: celda de visitantes, comunal sin uso o privada ofrecida por su residente | Verde |
+| `RESERVADA` | Celda asignada a una vivienda, vacía y sin ofrecer en préstamo: portería no la asigna a visitantes (para su residente se muestra como libre) | Gris claro |
 | `OCUPADA_RESIDENTE` | El vehículo de la vivienda asignada está dentro | Gris |
 | `OCUPADA_VISITANTE` | Hay un visitante asignado; muestra placa, apartamento visitado y hora límite | Azul |
 | `PRESTADA` | Celda de un residente ocupada temporalmente por un visitante | Morado |
@@ -1245,18 +1246,32 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 4 — Parqueaderos
 
-- [ ] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
-- [ ] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
-- [ ] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` (Web Push ya existe desde la Fase 3).
-- [ ] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.
-- [ ] Residente: "Mi parqueadero" con estado, préstamo de la celda por horas, botón "Voy llegando", "Salí/Llegué" y dónde quedó su visitante.
-- [ ] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
-- [ ] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
-- [ ] Cobro de parqueadero: configuración por conjunto (minutos gratis, inicio del cobro, valor por hora por tipo de vehículo, unidad de cobro, tope diario, métodos), cálculo y valor acumulado en vivo en el mapa.
-- [ ] Pestaña de recaudo en la ventana de configuración (`ConfiguracionRecaudo`), sujeta a aprobación del consejo.
-- [ ] Integración con Wompi: llaves por conjunto en Secrets Manager, cobro Nequi, enlace de pago con QR (Bre-B y otros métodos), webhook con verificación de firma e idempotencia, modo pruebas y producción.
-- [ ] Salida con cobro: efectivo, Wompi, llave Bre-B (por conciliar), cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
-- [ ] Turnos de caja de los guardas y reporte de recaudo exportable.
+- [x] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
+- [x] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
+- [x] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` (Web Push ya existe desde la Fase 3).
+- [x] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.
+- [x] Residente: "Mi parqueadero" con estado, préstamo de la celda por horas, botón "Voy llegando", "Salí/Llegué" y dónde quedó su visitante.
+- [x] Flujo completo de "Voy llegando" con celda ocupada: alerta prioritaria en portería, aviso al anfitrión, reasignación y confirmación al residente.
+- [x] Reporte de ocupación para la administración (uso por hora, tiempos excedidos, celdas más usadas).
+- [x] Cobro de parqueadero: configuración por conjunto (minutos gratis, inicio del cobro, valor por hora por tipo de vehículo, unidad de cobro, tope diario, métodos), cálculo y valor acumulado en vivo en el mapa.
+- [x] Pestaña de recaudo en la ventana de configuración (`ConfiguracionRecaudo`), sujeta a aprobación del consejo.
+- [x] Integración con Wompi: llaves por conjunto en Secrets Manager, cobro Nequi, enlace de pago con QR (Bre-B y otros métodos), webhook con verificación de firma e idempotencia, modo pruebas y producción.
+- [x] Salida con cobro: efectivo, Wompi, llave Bre-B (por conciliar), cargo a la unidad o exoneración autorizada; comprobante digital; pago del anfitrión desde su app.
+- [x] Turnos de caja de los guardas y reporte de recaudo exportable.
+
+**Notas de implementación de la Fase 4:**
+
+- **Estado `RESERVADA`:** se agregó al mapa para distinguir la celda asignada vacía (que portería no puede usar) de la celda realmente libre.
+- **Sugerencias para visitantes:** primero las celdas de movilidad reducida si el visitante lo pide, luego las de visitantes, las prestadas y por último las comunales sin asignar.
+- **Tipos de vehículo sin tarifa activa no pagan:** el cobro se calcula solo si el conjunto activó el cobro y existe una tarifa activa para ese tipo de vehículo. Con valor cero el cobro queda `PAGADO` para dejar registro.
+- **Salida en dos momentos:** la salida del guarda liquida el cobro y, si queda saldo, el visitante espera en la portería; al saldarse (efectivo, llave Bre-B, cargo a la unidad, exoneración o aprobación de Wompi) la ocupación y el ingreso se cierran solos. Si el anfitrión paga desde la app, el cobro se liquida en ese momento y el visitante sigue adentro; cuando el guarda registra la salida, sale de inmediato. Solo se puede volver a liquidar un cobro pendiente sin pagos en curso.
+- **Llave Bre-B:** la transferencia registrada por el guarda salda el cobro y deja el pago `POR_CONCILIAR` hasta cruzarlo con el extracto (Fase 5).
+- **Cargo a la unidad:** queda en `CARGADO_A_UNIDAD` sin cuenta de cobro asociada hasta la Fase 5, que lo sumará a la siguiente cuenta de cobro.
+- **Wompi:** las llaves de cada conjunto viven en Secrets Manager (un secreto nuevo por cada cambio aprobado) y la base guarda solo su referencia y una pista. Nequi exige un correo del pagador: se usa el correo de la administración del conjunto. El webhook verifica la firma, descarta repetidos y confirma consultando la transacción. Los formatos del API (firma de integridad del checkout, checksum de eventos, campos de la transacción) siguen la documentación pública de Wompi y **deben validarse en modo pruebas** con la cuenta sandbox de cada conjunto antes de pasar a producción.
+- **Turnos de caja:** el efectivo solo se recibe con turno abierto; al cerrar, la diferencia entre lo esperado y lo entregado exige observación y queda en la auditoría; otra persona (la administración u otro guarda) confirma la recepción.
+- **Retención:** las placas de visitantes en ocupaciones y cobros se anonimizan con el mismo plazo de retención de portería.
+- **Tiempo real:** cada evento solo lleva el tipo; la pantalla vuelve a pedir sus datos con sus permisos. El flujo se cierra cada 15 minutos para que el cliente se reconecte con un token vigente.
+- **Facturación electrónica (P5):** pendiente del concepto del contador; el cobro de parqueadero no emite factura en esta fase.
 
 ### Fase 5 — Cartera y recaudo
 

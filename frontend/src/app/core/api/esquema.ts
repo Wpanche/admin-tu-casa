@@ -1518,6 +1518,620 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/parqueaderos/mapa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mapa */
+    get: operations['mapa_api_v1_parqueaderos_mapa_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sugerencias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sugerencias */
+    get: operations['sugerencias_api_v1_parqueaderos_sugerencias_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/visitantes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Asignar Visitante */
+    post: operations['asignar_visitante_api_v1_parqueaderos_visitantes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/ocupaciones/{ocupacion_id}/reasignacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reasignar */
+    post: operations['reasignar_api_v1_parqueaderos_ocupaciones__ocupacion_id__reasignacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/residentes/entrada': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Entrada Residente */
+    post: operations['entrada_residente_api_v1_parqueaderos_residentes_entrada_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/residentes/salida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Salida Residente */
+    post: operations['salida_residente_api_v1_parqueaderos_residentes_salida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/celdas/{parqueadero_id}/servicio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Cambiar Servicio */
+    put: operations['cambiar_servicio_api_v1_parqueaderos_celdas__parqueadero_id__servicio_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/ocupaciones/{ocupacion_id}/salida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ver Salida */
+    get: operations['ver_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_get'];
+    put?: never;
+    /** Registrar Salida */
+    post: operations['registrar_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/ocupaciones/{ocupacion_id}/salida/confirmacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirmar Salida */
+    post: operations['confirmar_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_confirmacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/efectivo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar En Efectivo */
+    post: operations['pagar_en_efectivo_api_v1_parqueaderos_cobros__cobro_id__efectivo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/llave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar Con Llave */
+    post: operations['pagar_con_llave_api_v1_parqueaderos_cobros__cobro_id__llave_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/cargo-unidad': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cargar A Unidad */
+    post: operations['cargar_a_unidad_api_v1_parqueaderos_cobros__cobro_id__cargo_unidad_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/exoneracion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Exonerar */
+    post: operations['exonerar_api_v1_parqueaderos_cobros__cobro_id__exoneracion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/nequi': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cobrar Nequi */
+    post: operations['cobrar_nequi_api_v1_parqueaderos_cobros__cobro_id__nequi_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/cobros/{cobro_id}/enlace': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Enlace De Pago */
+    post: operations['enlace_de_pago_api_v1_parqueaderos_cobros__cobro_id__enlace_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos/{pago_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consultar Pago */
+    get: operations['consultar_pago_api_v1_parqueaderos_pagos__pago_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/llave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Llave Del Conjunto
+     * @description La llave Bre-B del conjunto para mostrarla al visitante en la tablet.
+     */
+    get: operations['llave_del_conjunto_api_v1_parqueaderos_llave_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/mio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mi Parqueadero */
+    get: operations['mi_parqueadero_api_v1_parqueaderos_mio_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/mio/{parqueadero_id}/prestamo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Prestar */
+    post: operations['prestar_api_v1_parqueaderos_mio__parqueadero_id__prestamo_post'];
+    /** Cancelar Prestamo */
+    delete: operations['cancelar_prestamo_api_v1_parqueaderos_mio__parqueadero_id__prestamo_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/mio/{parqueadero_id}/llegada': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Voy Llegando */
+    post: operations['voy_llegando_api_v1_parqueaderos_mio__parqueadero_id__llegada_post'];
+    /** Cancelar Llegada */
+    delete: operations['cancelar_llegada_api_v1_parqueaderos_mio__parqueadero_id__llegada_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/mio/visitantes/{ocupacion_id}/cobro': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Liquidar Visitante
+     * @description El anfitrión liquida el parqueadero de su visitante para pagarlo desde la app.
+     */
+    post: operations['liquidar_visitante_api_v1_parqueaderos_mio_visitantes__ocupacion_id__cobro_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/asignaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Asignaciones */
+    get: operations['asignaciones_api_v1_parqueaderos_asignaciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/celdas/{parqueadero_id}/asignacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Asignar Celda */
+    put: operations['asignar_celda_api_v1_parqueaderos_celdas__parqueadero_id__asignacion_put'];
+    post?: never;
+    /** Liberar Celda */
+    delete: operations['liberar_celda_api_v1_parqueaderos_celdas__parqueadero_id__asignacion_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sorteos */
+    get: operations['sorteos_api_v1_parqueaderos_sorteos_get'];
+    put?: never;
+    /** Realizar Sorteo */
+    post: operations['realizar_sorteo_api_v1_parqueaderos_sorteos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/{sorteo_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ver Sorteo */
+    get: operations['ver_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/reportes/ocupacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Reporte Ocupacion */
+    get: operations['reporte_ocupacion_api_v1_parqueaderos_reportes_ocupacion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/caja/turno': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mi Turno */
+    get: operations['mi_turno_api_v1_caja_turno_get'];
+    put?: never;
+    /** Abrir Turno */
+    post: operations['abrir_turno_api_v1_caja_turno_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/caja/turno/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cerrar Turno */
+    post: operations['cerrar_turno_api_v1_caja_turno_cierre_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/caja/turnos/{turno_id}/recepcion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Recibir Turno */
+    post: operations['recibir_turno_api_v1_caja_turnos__turno_id__recepcion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/caja/turnos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Turnos */
+    get: operations['turnos_api_v1_caja_turnos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recaudo/parqueaderos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Recaudo */
+    get: operations['recaudo_api_v1_recaudo_parqueaderos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/recaudo/parqueaderos.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Recaudo Csv */
+    get: operations['recaudo_csv_api_v1_recaudo_parqueaderos_csv_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/comprobantes/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Comprobante */
+    get: operations['comprobante_api_v1_publico_comprobantes__token__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/webhooks/wompi/{conjunto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Webhook Wompi
+     * @description Eventos de Wompi. Sin sesión: la autenticidad se verifica con la firma del evento.
+     */
+    post: operations['webhook_wompi_api_v1_webhooks_wompi__conjunto_id__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/eventos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Eventos
+     * @description Avisos de cambios para las pantallas del conjunto. Los eventos solo traen el tipo:
+     *     cada pantalla vuelve a pedir los datos con sus permisos.
+     */
+    get: operations['eventos_api_v1_eventos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1642,6 +2256,99 @@ export interface components {
        */
       subidoEn: string;
     };
+    /** AsignacionSalida */
+    AsignacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Vehiculoid */
+      vehiculoId: string | null;
+      origen: components['schemas']['OrigenAsignacion'];
+      /** Sorteoid */
+      sorteoId: string | null;
+      /**
+       * Fechainicio
+       * Format: date-time
+       */
+      fechaInicio: string;
+      /** Vigentehasta */
+      vigenteHasta: string | null;
+    };
+    /** AsignacionesSalida */
+    AsignacionesSalida: {
+      /** Celdas */
+      celdas: components['schemas']['CeldaSalida'][];
+      /** Asignaciones */
+      asignaciones: components['schemas']['AsignacionSalida'][];
+    };
+    /** AsignarCeldaEntrada */
+    AsignarCeldaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Vehiculoid */
+      vehiculoId?: string | null;
+    };
+    /** AsignarVisitanteEntrada */
+    AsignarVisitanteEntrada: {
+      /**
+       * Registroaccesoid
+       * Format: uuid
+       */
+      registroAccesoId: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      /** Placa */
+      placa?: string | null;
+    };
+    /** AvisoLlegadaSalida */
+    AvisoLlegadaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /**
+       * Horaestimada
+       * Format: date-time
+       */
+      horaEstimada: string;
+      /**
+       * Venceen
+       * Format: date-time
+       */
+      venceEn: string;
+      estado: components['schemas']['EstadoAvisoLlegada'];
+      /** Celdaocupada */
+      celdaOcupada: boolean;
+    };
     /** BajaPushEntrada */
     BajaPushEntrada: {
       /** Endpoint */
@@ -1751,12 +2458,148 @@ export interface components {
      * @enum {string}
      */
     CategoriaMinuta: 'NOVEDAD' | 'RONDA' | 'INCIDENTE' | 'ENTREGA_TURNO';
+    /**
+     * CategoriaParqueadero
+     * @enum {string}
+     */
+    CategoriaParqueadero: 'PRIVADO' | 'COMUNAL' | 'VISITANTE' | 'MOVILIDAD_REDUCIDA';
+    /** CeldaMapaSalida */
+    CeldaMapaSalida: {
+      celda: components['schemas']['CeldaSalida'];
+      estado: components['schemas']['EstadoCelda'];
+      asignacion: components['schemas']['AsignacionSalida'] | null;
+      ocupacion: components['schemas']['OcupacionSalida'] | null;
+      prestamo: components['schemas']['PrestamoSalida'] | null;
+      aviso: components['schemas']['AvisoLlegadaSalida'] | null;
+      enCurso: components['schemas']['ValorEnCursoSalida'] | null;
+    };
+    /** CeldaSalida */
+    CeldaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Codigo */
+      codigo: string;
+      /** Zona */
+      zona: string;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      categoria: components['schemas']['CategoriaParqueadero'];
+      /** Unidadprivadaid */
+      unidadPrivadaId: string | null;
+      /** Unidadprivadaetiqueta */
+      unidadPrivadaEtiqueta: string | null;
+      /** Fueradeservicio */
+      fueraDeServicio: boolean;
+      /** Motivofueraservicio */
+      motivoFueraServicio: string | null;
+    };
+    /** CierreTurnoEntrada */
+    CierreTurnoEntrada: {
+      /** Efectivoentregado */
+      efectivoEntregado: number;
+      /** Observaciones */
+      observaciones?: string | null;
+    };
     /** CoberturaPushSalida */
     CoberturaPushSalida: {
       /** Conpush */
       conPush: number;
       /** Total */
       total: number;
+    };
+    /** CobroSalida */
+    CobroSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Consecutivo */
+      consecutivo: string;
+      /**
+       * Ocupacionid
+       * Format: uuid
+       */
+      ocupacionId: string;
+      /** Parqueaderocodigo */
+      parqueaderoCodigo: string;
+      /**
+       * Unidadvisitadaid
+       * Format: uuid
+       */
+      unidadVisitadaId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Placa */
+      placa: string | null;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      /**
+       * Entrada
+       * Format: date-time
+       */
+      entrada: string;
+      /**
+       * Salida
+       * Format: date-time
+       */
+      salida: string;
+      /** Minutostotales */
+      minutosTotales: number;
+      /** Minutosgratis */
+      minutosGratis: number;
+      /** Minutoscobrados */
+      minutosCobrados: number;
+      /** Valorcalculado */
+      valorCalculado: number;
+      /** Valorfinal */
+      valorFinal: number;
+      estado: components['schemas']['EstadoCobro'];
+      /** Motivoexoneracion */
+      motivoExoneracion: string | null;
+      /** Resueltoen */
+      resueltoEn: string | null;
+      /**
+       * Tokencomprobante
+       * Format: uuid
+       */
+      tokenComprobante: string;
+      /** Ensalida */
+      enSalida: boolean;
+    };
+    /** ComprobanteSalida */
+    ComprobanteSalida: {
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Conjuntonit */
+      conjuntoNit: string;
+      /** Consecutivo */
+      consecutivo: string;
+      /** Parqueaderocodigo */
+      parqueaderoCodigo: string;
+      /** Placa */
+      placa: string | null;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      /**
+       * Entrada
+       * Format: date-time
+       */
+      entrada: string;
+      /**
+       * Salida
+       * Format: date-time
+       */
+      salida: string;
+      /** Minutostotales */
+      minutosTotales: number;
+      /** Minutoscobrados */
+      minutosCobrados: number;
+      /** Valorfinal */
+      valorFinal: number;
+      estado: components['schemas']['EstadoCobro'];
+      /** Pagos */
+      pagos: components['schemas']['PagoSalida'][];
     };
     /** ConexionLlamadaSalida */
     ConexionLlamadaSalida: {
@@ -1897,11 +2740,45 @@ export interface components {
       creadoEn: string;
       archivo: components['schemas']['ArchivoSalida'];
     };
+    /** EnlacePagoSalida */
+    EnlacePagoSalida: {
+      pago: components['schemas']['PagoSalida'];
+      /** Url */
+      url: string;
+      /**
+       * Expira
+       * Format: date-time
+       */
+      expira: string;
+    };
     /** EntregaEntrada */
     EntregaEntrada: {
       /** Recibidopor */
       recibidoPor: string;
     };
+    /**
+     * EstadoAvisoLlegada
+     * @enum {string}
+     */
+    EstadoAvisoLlegada: 'ACTIVO' | 'CELDA_LIBERADA' | 'CUMPLIDO' | 'CANCELADO' | 'VENCIDO';
+    /**
+     * EstadoCelda
+     * @enum {string}
+     */
+    EstadoCelda:
+      | 'LIBRE'
+      | 'RESERVADA'
+      | 'OCUPADA_RESIDENTE'
+      | 'OCUPADA_VISITANTE'
+      | 'PRESTADA'
+      | 'RESIDENTE_EN_CAMINO'
+      | 'TIEMPO_EXCEDIDO'
+      | 'FUERA_DE_SERVICIO';
+    /**
+     * EstadoCobro
+     * @enum {string}
+     */
+    EstadoCobro: 'PENDIENTE' | 'PAGADO' | 'EXONERADO' | 'CARGADO_A_UNIDAD';
     /**
      * EstadoCorrespondencia
      * @enum {string}
@@ -1921,6 +2798,11 @@ export interface components {
      * @enum {string}
      */
     EstadoLlamada: 'TIMBRANDO' | 'CONTESTADA' | 'NO_CONTESTADA' | 'RECHAZADA' | 'TERMINADA';
+    /**
+     * EstadoPago
+     * @enum {string}
+     */
+    EstadoPago: 'PENDIENTE' | 'APROBADO' | 'POR_CONCILIAR' | 'RECHAZADO' | 'ANULADO';
     /**
      * EstadoSolicitud
      * @enum {string}
@@ -1942,6 +2824,37 @@ export interface components {
      * @enum {string}
      */
     EtapaConjunto: 'CONFIGURACION_INICIAL' | 'EN_OPERACION';
+    /** ExcesoSalida */
+    ExcesoSalida: {
+      /**
+       * Ocupacionid
+       * Format: uuid
+       */
+      ocupacionId: string;
+      /** Codigo */
+      codigo: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Placa */
+      placa: string | null;
+      /**
+       * Inicio
+       * Format: date-time
+       */
+      inicio: string;
+      /**
+       * Finprevisto
+       * Format: date-time
+       */
+      finPrevisto: string;
+      /** Fin */
+      fin: string | null;
+    };
+    /** ExoneracionEntrada */
+    ExoneracionEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** FichaUnidadSalida */
     FichaUnidadSalida: {
       unidad: components['schemas']['UnidadPorteriaSalida'];
@@ -2056,6 +2969,13 @@ export interface components {
       hogarDeId?: string | null;
     };
     JsonValue: unknown;
+    /** LineaRecaudoSalida */
+    LineaRecaudoSalida: {
+      cobro: components['schemas']['CobroSalida'];
+      pago: components['schemas']['PagoSalida'] | null;
+      /** Guardanombre */
+      guardaNombre: string | null;
+    };
     /** LlamadaEntrada */
     LlamadaEntrada: {
       /**
@@ -2095,6 +3015,23 @@ export interface components {
       /** Fin */
       fin: string | null;
     };
+    /** LlaveBreBEntrada */
+    LlaveBreBEntrada: {
+      /** Referenciatransferencia */
+      referenciaTransferencia: string;
+    };
+    /**
+     * LlaveConjuntoSalida
+     * @description Datos para que el visitante transfiera a la llave Bre-B del conjunto.
+     */
+    LlaveConjuntoSalida: {
+      /** Llave */
+      llave: string;
+      /** Titular */
+      titular: string | null;
+      /** Banco */
+      banco: string | null;
+    };
     /** LlavePublicaSalida */
     LlavePublicaSalida: {
       /** Llave */
@@ -2106,6 +3043,17 @@ export interface components {
       p256dh: string;
       /** Auth */
       auth: string;
+    };
+    /** MapaSalida */
+    MapaSalida: {
+      reglas: components['schemas']['ReglasParqueaderoSalida'];
+      /** Celdas */
+      celdas: components['schemas']['CeldaMapaSalida'][];
+      /**
+       * Ahora
+       * Format: date-time
+       */
+      ahora: string;
     };
     /** MascotaEntrada */
     MascotaEntrada: {
@@ -2198,6 +3146,17 @@ export interface components {
       fechaFin: string | null;
     };
     /**
+     * MetodoCobroParqueadero
+     * @description Métodos que el conjunto habilita para cobrar el parqueadero.
+     * @enum {string}
+     */
+    MetodoCobroParqueadero: 'EFECTIVO' | 'WOMPI' | 'LLAVE_BRE_B' | 'CARGO_A_UNIDAD';
+    /**
+     * MetodoPago
+     * @enum {string}
+     */
+    MetodoPago: 'EFECTIVO' | 'WOMPI_NEQUI' | 'WOMPI_OTRO' | 'LLAVE_BRE_B';
+    /**
      * MetodoValidacion
      * @enum {string}
      */
@@ -2208,6 +3167,44 @@ export interface components {
       | 'BUSQUEDA_UNIDAD'
       | 'APROBACION_RESIDENTE'
       | 'PROTOCOLO_CONJUNTO';
+    /** MiCeldaSalida */
+    MiCeldaSalida: {
+      celda: components['schemas']['CeldaSalida'];
+      estado: components['schemas']['EstadoCelda'];
+      asignacion: components['schemas']['AsignacionSalida'] | null;
+      prestamo: components['schemas']['PrestamoSalida'] | null;
+      aviso: components['schemas']['AvisoLlegadaSalida'] | null;
+      /** Placaocupante */
+      placaOcupante: string | null;
+      /** Ocupadaporvisitanteajeno */
+      ocupadaPorVisitanteAjeno: boolean;
+    };
+    /** MiParqueaderoSalida */
+    MiParqueaderoSalida: {
+      reglas: components['schemas']['ReglasParqueaderoSalida'];
+      /** Metodoswompi */
+      metodosWompi: boolean;
+      /** Celdas */
+      celdas: components['schemas']['MiCeldaSalida'][];
+      /** Visitantes */
+      visitantes: components['schemas']['MiVisitanteSalida'][];
+      /** Vehiculos */
+      vehiculos: components['schemas']['VehiculoSalida'][];
+      /** Ocupacionespropias */
+      ocupacionesPropias: components['schemas']['OcupacionSalida'][];
+    };
+    /** MiTurnoSalida */
+    MiTurnoSalida: {
+      turno: components['schemas']['TurnoCajaSalida'] | null;
+      /** Efectivorecibido */
+      efectivoRecibido: number;
+    };
+    /** MiVisitanteSalida */
+    MiVisitanteSalida: {
+      ocupacion: components['schemas']['OcupacionSalida'];
+      celda: components['schemas']['CeldaSalida'];
+      enCurso: components['schemas']['ValorEnCursoSalida'] | null;
+    };
     /** MiembroSalida */
     MiembroSalida: {
       /**
@@ -2253,10 +3250,59 @@ export interface components {
        */
       creadoEn: string;
     };
+    /**
+     * ModalidadParqueadero
+     * @enum {string}
+     */
+    ModalidadParqueadero: 'PRIVADO' | 'COMUNAL' | 'MIXTO' | 'SIN_PARQUEADERO';
     /** MotivoEntrada */
     MotivoEntrada: {
       /** Motivo */
       motivo: string;
+    };
+    /** NequiEntrada */
+    NequiEntrada: {
+      /** Celular */
+      celular: string;
+    };
+    /** OcupacionSalida */
+    OcupacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      tipo: components['schemas']['TipoOcupacion'];
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Registroaccesoid */
+      registroAccesoId: string | null;
+      /** Vehiculoid */
+      vehiculoId: string | null;
+      /** Placa */
+      placa: string | null;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      /**
+       * Inicio
+       * Format: date-time
+       */
+      inicio: string;
+      /** Finprevisto */
+      finPrevisto: string | null;
+      /** Fin */
+      fin: string | null;
+      /** Excedida */
+      excedida: boolean;
     };
     /** OcupanteSalida */
     OcupanteSalida: {
@@ -2297,10 +3343,48 @@ export interface components {
       veFinanzas: boolean;
     };
     /**
+     * OrigenAsignacion
+     * @enum {string}
+     */
+    OrigenAsignacion: 'PROPIEDAD' | 'ASIGNACION_ADMIN' | 'SORTEO';
+    /**
      * OrigenVisita
      * @enum {string}
      */
     OrigenVisita: 'PREVIA' | 'EN_PORTERIA';
+    /** PagoSalida */
+    PagoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Cobroid
+       * Format: uuid
+       */
+      cobroId: string;
+      metodo: components['schemas']['MetodoPago'];
+      /** Monto */
+      monto: number;
+      /** Referencia */
+      referencia: string;
+      /** Wompitransaccionid */
+      wompiTransaccionId: string | null;
+      /** Referenciatransferencia */
+      referenciaTransferencia: string | null;
+      estado: components['schemas']['EstadoPago'];
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      /**
+       * Actualizadoen
+       * Format: date-time
+       */
+      actualizadoEn: string;
+    };
     /** ParametroSalida */
     ParametroSalida: {
       /** Parametro */
@@ -2310,6 +3394,23 @@ export interface components {
       valor: components['schemas']['JsonValue'];
       /** Pendiente */
       pendiente: boolean;
+    };
+    /** ParejaSorteoSalida */
+    ParejaSorteoSalida: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      /** Parqueaderocodigo */
+      parqueaderoCodigo: string;
     };
     /** PerfilEntrada */
     PerfilEntrada: {
@@ -2378,6 +3479,37 @@ export interface components {
       /** Aceptada */
       aceptada: boolean;
     };
+    /** PrestamoEntrada */
+    PrestamoEntrada: {
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+    };
+    /** PrestamoSalida */
+    PrestamoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+    };
     /** PropuestaEntrada */
     PropuestaEntrada: {
       /** Motivo */
@@ -2392,6 +3524,26 @@ export interface components {
       /** Observaciones */
       observaciones: string;
     };
+    /** ReasignarEntrada */
+    ReasignarEntrada: {
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+    };
+    /** ReglasParqueaderoSalida */
+    ReglasParqueaderoSalida: {
+      modalidad: components['schemas']['ModalidadParqueadero'];
+      /** Horasmaxvisitante */
+      horasMaxVisitante: number;
+      /** Permiteprestamo */
+      permitePrestamo: boolean;
+      /** Minutosvigenciaavisollegada */
+      minutosVigenciaAvisoLlegada: number;
+      /** Cobroactivo */
+      cobroActivo: boolean;
+    };
     /** RenombradoSalida */
     RenombradoSalida: {
       /** Unidades */
@@ -2403,6 +3555,25 @@ export interface components {
       actual: string;
       /** Nueva */
       nueva: string;
+    };
+    /** ReporteOcupacionSalida */
+    ReporteOcupacionSalida: {
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+      /** Usoporhora */
+      usoPorHora: components['schemas']['UsoPorHoraSalida'][];
+      /** Celdasmasusadas */
+      celdasMasUsadas: components['schemas']['UsoCeldaSalida'][];
+      /** Excesos */
+      excesos: components['schemas']['ExcesoSalida'][];
     };
     /** ResidenteVisibleSalida */
     ResidenteVisibleSalida: {
@@ -2433,6 +3604,21 @@ export interface components {
       visita: components['schemas']['VisitaPorteriaSalida'];
       metodo: components['schemas']['MetodoValidacion'];
     };
+    /** ResumenRecaudoSalida */
+    ResumenRecaudoSalida: {
+      /** Lineas */
+      lineas: components['schemas']['LineaRecaudoSalida'][];
+      /** Totalefectivo */
+      totalEfectivo: number;
+      /** Totalwompi */
+      totalWompi: number;
+      /** Totalllaveporconciliar */
+      totalLlavePorConciliar: number;
+      /** Totalcargadoaunidades */
+      totalCargadoAUnidades: number;
+      /** Totalexonerado */
+      totalExonerado: number;
+    };
     /** RevisorEntrada */
     RevisorEntrada: {
       /**
@@ -2453,16 +3639,35 @@ export interface components {
      * @enum {string}
      */
     Rol: 'ADMIN' | 'CONSEJO' | 'AUDITOR' | 'REVISOR_FISCAL' | 'GUARD' | 'RESIDENT';
+    /** SalidaParqueaderoSalida */
+    SalidaParqueaderoSalida: {
+      ocupacion: components['schemas']['OcupacionSalida'];
+      cobro: components['schemas']['CobroSalida'] | null;
+      /** Pagos */
+      pagos: components['schemas']['PagoSalida'][];
+      /** Metodos */
+      metodos: components['schemas']['MetodoCobroParqueadero'][];
+      /** Cerrada */
+      cerrada: boolean;
+    };
     /**
      * SeccionConfiguracion
      * @enum {string}
      */
-    SeccionConfiguracion: 'GENERAL' | 'COEFICIENTES' | 'ADMINISTRADORES' | 'PORTERIA';
+    SeccionConfiguracion:
+      'GENERAL' | 'COEFICIENTES' | 'ADMINISTRADORES' | 'PORTERIA' | 'PARQUEADEROS' | 'RECAUDO';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
       /** Parametros */
       parametros: components['schemas']['ParametroSalida'][];
+    };
+    /** ServicioEntrada */
+    ServicioEntrada: {
+      /** Fueradeservicio */
+      fueraDeServicio: boolean;
+      /** Motivo */
+      motivo?: string | null;
     };
     /** SolicitudSalida */
     SolicitudSalida: {
@@ -2498,6 +3703,48 @@ export interface components {
       /** Aprobadores */
       aprobadores: components['schemas']['AprobadorSalida'][];
     };
+    /** SorteoEntrada */
+    SorteoEntrada: {
+      /** Celdaids */
+      celdaIds: string[];
+      /** Unidadids */
+      unidadIds: string[];
+      /**
+       * Vigenciahasta
+       * Format: date
+       */
+      vigenciaHasta: string;
+    };
+    /** SorteoSalida */
+    SorteoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Fecha
+       * Format: date-time
+       */
+      fecha: string;
+      /**
+       * Vigenciahasta
+       * Format: date
+       */
+      vigenciaHasta: string;
+      /** Algoritmo */
+      algoritmo: string;
+      /** Semilla */
+      semilla: string;
+      /** Participantes */
+      participantes: string[];
+      /** Celdas */
+      celdas: string[];
+      /** Resultado */
+      resultado: components['schemas']['ParejaSorteoSalida'][];
+      /** Reproducido */
+      reproducido?: boolean | null;
+    };
     /**
      * SuscripcionPushEntrada
      * @description El objeto ``PushSubscription.toJSON()`` del navegador.
@@ -2517,6 +3764,11 @@ export interface components {
      * @enum {string}
      */
     TipoCorrespondencia: 'PAQUETE' | 'SOBRE' | 'DOMICILIO' | 'RECIBO_PUBLICO';
+    /**
+     * TipoOcupacion
+     * @enum {string}
+     */
+    TipoOcupacion: 'RESIDENTE' | 'VISITANTE';
     /**
      * TipoResidente
      * @enum {string}
@@ -2636,6 +3888,40 @@ export interface components {
        */
       creadoEn: string;
     };
+    /** TurnoCajaSalida */
+    TurnoCajaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Guardaid
+       * Format: uuid
+       */
+      guardaId: string;
+      /** Guardanombre */
+      guardaNombre: string;
+      /**
+       * Apertura
+       * Format: date-time
+       */
+      apertura: string;
+      /** Cierre */
+      cierre: string | null;
+      /** Efectivoesperado */
+      efectivoEsperado: number | null;
+      /** Efectivoentregado */
+      efectivoEntregado: number | null;
+      /** Diferencia */
+      diferencia: number | null;
+      /** Observaciones */
+      observaciones: string | null;
+      /** Recibidopornombre */
+      recibidoPorNombre: string | null;
+      /** Recibidoen */
+      recibidoEn: string | null;
+    };
     /** UnidadEdicionEntrada */
     UnidadEdicionEntrada: {
       /**
@@ -2677,6 +3963,29 @@ export interface components {
       /** Activa */
       activa: boolean;
     };
+    /** UsoCeldaSalida */
+    UsoCeldaSalida: {
+      /**
+       * Parqueaderoid
+       * Format: uuid
+       */
+      parqueaderoId: string;
+      /** Codigo */
+      codigo: string;
+      /** Ocupaciones */
+      ocupaciones: number;
+      /** Minutos */
+      minutos: number;
+    };
+    /** UsoPorHoraSalida */
+    UsoPorHoraSalida: {
+      /** Hora */
+      hora: number;
+      /** Residentes */
+      residentes: number;
+      /** Visitantes */
+      visitantes: number;
+    };
     /** UsuarioSalida */
     UsuarioSalida: {
       /**
@@ -2706,6 +4015,15 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** ValorEnCursoSalida */
+    ValorEnCursoSalida: {
+      /** Valor */
+      valor: number;
+      /** Minutos */
+      minutos: number;
+      /** Minutosgratisrestantes */
+      minutosGratisRestantes: number;
+    };
     /** VeFinanzasEntrada */
     VeFinanzasEntrada: {
       /** Vefinanzas */
@@ -2718,6 +4036,13 @@ export interface components {
       tipo: components['schemas']['TipoVehiculo'];
       /** Marcacolor */
       marcaColor?: string | null;
+    };
+    /** VehiculoResidenteEntrada */
+    VehiculoResidenteEntrada: {
+      /** Vehiculoid */
+      vehiculoId?: string | null;
+      /** Placa */
+      placa?: string | null;
     };
     /** VehiculoSalida */
     VehiculoSalida: {
@@ -2899,6 +4224,11 @@ export interface components {
       voto: components['schemas']['Voto'];
       /** Comentario */
       comentario?: string | null;
+    };
+    /** VoyLlegandoEntrada */
+    VoyLlegandoEntrada: {
+      /** Minutos */
+      minutos?: number | null;
     };
   };
   responses: never;
@@ -6368,6 +7698,1386 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LlamadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mapa_api_v1_parqueaderos_mapa_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MapaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  sugerencias_api_v1_parqueaderos_sugerencias_get: {
+    parameters: {
+      query: {
+        tipoVehiculo: components['schemas']['TipoVehiculo'];
+        movilidadReducida?: boolean;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CeldaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  asignar_visitante_api_v1_parqueaderos_visitantes_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AsignarVisitanteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reasignar_api_v1_parqueaderos_ocupaciones__ocupacion_id__reasignacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        ocupacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReasignarEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  entrada_residente_api_v1_parqueaderos_residentes_entrada_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehiculoResidenteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  salida_residente_api_v1_parqueaderos_residentes_salida_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehiculoResidenteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_servicio_api_v1_parqueaderos_celdas__parqueadero_id__servicio_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ServicioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ver_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        ocupacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        ocupacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  confirmar_salida_api_v1_parqueaderos_ocupaciones__ocupacion_id__salida_confirmacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        ocupacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_en_efectivo_api_v1_parqueaderos_cobros__cobro_id__efectivo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_con_llave_api_v1_parqueaderos_cobros__cobro_id__llave_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LlaveBreBEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cargar_a_unidad_api_v1_parqueaderos_cobros__cobro_id__cargo_unidad_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  exonerar_api_v1_parqueaderos_cobros__cobro_id__exoneracion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExoneracionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalidaParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cobrar_nequi_api_v1_parqueaderos_cobros__cobro_id__nequi_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NequiEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  enlace_de_pago_api_v1_parqueaderos_cobros__cobro_id__enlace_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cobro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EnlacePagoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consultar_pago_api_v1_parqueaderos_pagos__pago_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  llave_del_conjunto_api_v1_parqueaderos_llave_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlaveConjuntoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mi_parqueadero_api_v1_parqueaderos_mio_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiParqueaderoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  prestar_api_v1_parqueaderos_mio__parqueadero_id__prestamo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PrestamoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrestamoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_prestamo_api_v1_parqueaderos_mio__parqueadero_id__prestamo_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  voy_llegando_api_v1_parqueaderos_mio__parqueadero_id__llegada_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VoyLlegandoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AvisoLlegadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_llegada_api_v1_parqueaderos_mio__parqueadero_id__llegada_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  liquidar_visitante_api_v1_parqueaderos_mio_visitantes__ocupacion_id__cobro_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        ocupacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CobroSalida'];
+        };
+      };
+      /** @description La visita no tiene costo */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  asignaciones_api_v1_parqueaderos_asignaciones_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsignacionesSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  asignar_celda_api_v1_parqueaderos_celdas__parqueadero_id__asignacion_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AsignarCeldaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsignacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  liberar_celda_api_v1_parqueaderos_celdas__parqueadero_id__asignacion_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        parqueadero_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  sorteos_api_v1_parqueaderos_sorteos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  realizar_sorteo_api_v1_parqueaderos_sorteos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SorteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ver_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        sorteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reporte_ocupacion_api_v1_parqueaderos_reportes_ocupacion_get: {
+    parameters: {
+      query: {
+        desde: string;
+        hasta: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReporteOcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mi_turno_api_v1_caja_turno_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiTurnoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  abrir_turno_api_v1_caja_turno_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TurnoCajaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_turno_api_v1_caja_turno_cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CierreTurnoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TurnoCajaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  recibir_turno_api_v1_caja_turnos__turno_id__recepcion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        turno_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TurnoCajaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  turnos_api_v1_caja_turnos_get: {
+    parameters: {
+      query?: {
+        desde?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TurnoCajaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  recaudo_api_v1_recaudo_parqueaderos_get: {
+    parameters: {
+      query: {
+        desde: string;
+        hasta: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResumenRecaudoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  recaudo_csv_api_v1_recaudo_parqueaderos_csv_get: {
+    parameters: {
+      query: {
+        desde: string;
+        hasta: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  comprobante_api_v1_publico_comprobantes__token__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ComprobanteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  webhook_wompi_api_v1_webhooks_wompi__conjunto_id__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  eventos_api_v1_eventos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Flujo SSE */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': unknown;
         };
       };
       /** @description Validation Error */

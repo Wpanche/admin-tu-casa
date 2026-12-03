@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { LlamadasApi } from '../../core/api/llamadas-api';
 import { PorteriaApi } from '../../core/api/porteria-api';
 import type {
+  Acceso,
   Correspondencia,
   MetodoValidacion,
   TipoCorrespondencia,
@@ -51,8 +52,26 @@ export class AccionesPorteria {
       await this.llamar(visita.unidadId, visita.id);
       return false;
     }
-    if (resultado) this.aviso(`Ingreso de ${resultado.nombrePersona ?? 'el visitante'} registrado.`);
+    if (resultado) {
+      const nombre = resultado.nombrePersona ?? 'el visitante';
+      if (resultado.tipo === 'VISITANTE' && resultado.placa) {
+        // El visitante llegó en vehículo: un toque lleva al mapa para asignarle celda.
+        this.avisos
+          .open(`Ingreso de ${nombre} registrado.`, 'Asignar parqueadero', { duration: 10000 })
+          .onAction()
+          .subscribe(() => void this.asignarParqueadero(resultado));
+      } else {
+        this.aviso(`Ingreso de ${nombre} registrado.`);
+      }
+    }
     return resultado !== undefined;
+  }
+
+  /** Abre el mapa de parqueaderos con el diálogo de asignación para este ingreso. */
+  asignarParqueadero(acceso: Acceso): Promise<boolean> {
+    return this.router.navigate(['/parqueaderos/mapa'], {
+      queryParams: { registroAccesoId: acceso.id, placa: acceso.placa ?? undefined },
+    });
   }
 
   async llamar(unidadId: string, autorizacionId: string | null = null): Promise<void> {
