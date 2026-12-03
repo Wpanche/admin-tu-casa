@@ -265,7 +265,8 @@ class AvisoInmediato:
     etiqueta: str
     # Acciones de la notificación: (identificador, texto). Cada una abre ``ruta?accion=<id>``.
     acciones: tuple[tuple[str, str], ...] = ()
-    # Si es falso, no se envía por correo cuando falta el push (avisos que caducan en minutos).
+    # Sin push activo, el aviso sale por correo (README, 6.25). Solo se desactiva para la
+    # portería, que lo ve en la tablet en tiempo real, y para una llamada en curso.
     respaldo_correo: bool = True
 
 

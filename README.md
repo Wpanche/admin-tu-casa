@@ -1303,9 +1303,10 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - **Documentos y correo:** los trabajos de PDF se guardan en una bandeja de salida (`trabajos_documento`). Con SQS configurado se publican en la cola y los procesa el `worker`; sin SQS (desarrollo) los procesa el propio API en segundo plano. Las entregas, rebotes y quejas llegan de SES → SNS → SQS y quedan en cada envío.
 - **Medios de pago del residente:** `GET /cartera/medios-pago` expone solo los canales habilitados y la llave Bre-B aprobada por el consejo.
 - **MFA:** la aprobación de certificados exige rol ADMIN, y todo ADMIN entra con MFA obligatorio (Fase 1).
-- **Pendiente:** cruzar con el extracto los pagos de parqueadero por llave Bre-B que la Fase 4 deja `POR_CONCILIAR`; hoy la bandeja concilia solo los pagos de cuotas. Los formatos de extracto de Bancolombia y Davivienda se detectan por los encabezados habituales y **deben validarse con archivos reales** de cada banco antes de producción.
-- [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
-- [ ] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado.
+- **Conciliación de parqueadero (Fase 10):** los pagos de parqueadero por llave Bre-B que la Fase 4 deja `POR_CONCILIAR` se cruzan con el extracto en la pestaña *Llave Bre-B parqueadero* de la cartera (ver Fase 10).
+- **Pendiente:** los formatos de extracto de Bancolombia y Davivienda se detectan por los encabezados habituales y **deben validarse con archivos reales** de cada banco antes de producción.
+- [x] KPIs del admin: % de recaudo, listado de morosos y cartera por edad (`GET /cartera/indicadores`, pestaña *Indicadores*).
+- [x] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado (`backend/tests/unit/test_cartera.py`).
 
 ### Fase 6 — Zonas comunes, comunicados y PQRS
 
