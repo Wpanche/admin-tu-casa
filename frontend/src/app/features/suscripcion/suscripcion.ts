@@ -1,0 +1,127 @@
+import { DatePipe, LowerCasePipe } from '@angular/common';
+import { Component, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { SuscripcionesApi } from '../../core/api/suscripciones-api';
+import type { FacturaSuscripcion, SuscripcionConjunto } from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { abrirDescarga } from '../../shared/descargas';
+import { mensajeDeError } from '../../shared/errores';
+import {
+  NOMBRE_ESTADO_FACTURA_SUSCRIPCION,
+  NOMBRE_ESTADO_SUSCRIPCION,
+  NOMBRE_PERIODICIDAD,
+} from '../../shared/etiquetas';
+import { formatearPesos } from '../parqueaderos/residente-formato';
+
+/** Administración y órganos de control: estado de la suscripción del conjunto y sus facturas. */
+@Component({
+  selector: 'tc-suscripcion',
+  imports: [DatePipe, LowerCasePipe, MatButtonModule, MatProgressBarModule],
+  template: `
+    <h1 class="text-2xl">Suscripción a tuCasa</h1>
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    @if (datos(); as d) {
+      @if (d.estado && d.periodicidad) {
+        <p>
+          Estado: <strong data-estado>{{ nombresEstado[d.estado] }}</strong> · pago
+          {{ nombresPeriodicidad[d.periodicidad] | lowercase }}
+          @if (d.finPrueba && d.estado === 'PRUEBA') {
+            · prueba gratuita hasta el {{ d.finPrueba | date: 'dd/MM/yyyy' }}
+          }
+        </p>
+        @if (d.estado === 'SUSPENDIDA') {
+          <p class="tc-aviso" role="status">
+            La administración está en solo lectura hasta que se pague la factura vencida. Los
+            residentes y la portería siguen usando la aplicación.
+          </p>
+        }
+      } @else {
+        <p>El conjunto aún no tiene una suscripción registrada.</p>
+      }
+
+      <div class="overflow-x-auto">
+        <table class="tc-tabla w-full">
+          <thead>
+            <tr>
+              <th scope="col">N.º</th>
+              <th scope="col">Periodo</th>
+              <th scope="col">Viviendas</th>
+              <th scope="col">Total</th>
+              <th scope="col">Saldo</th>
+              <th scope="col">Vence</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="sr-only">Descargar</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of d.facturas; track f.id) {
+              <tr>
+                <td>{{ f.numero }}</td>
+                <td>
+                  {{ f.periodoDesde | date: 'dd/MM/yyyy' }} a
+                  {{ f.periodoHasta | date: 'dd/MM/yyyy' }}
+                </td>
+                <td>{{ f.cantidadViviendas }}</td>
+                <td>{{ pesos(f.valorTotal) }}</td>
+                <td>{{ pesos(f.saldo) }}</td>
+                <td>{{ f.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ nombresEstadoFactura[f.estado] }}</td>
+                <td><button mat-button type="button" (click)="descargar(f)">PDF</button></td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8">Sin facturas.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  `,
+})
+export class SuscripcionDelConjunto {
+  private readonly api = inject(SuscripcionesApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+  protected readonly pesos = formatearPesos;
+  protected readonly nombresEstado = NOMBRE_ESTADO_SUSCRIPCION;
+  protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
+  protected readonly nombresEstadoFactura = NOMBRE_ESTADO_FACTURA_SUSCRIPCION;
+  protected readonly datos = signal<SuscripcionConjunto | null>(null);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) void this.cargar();
+    });
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      this.datos.set(await this.api.delConjunto());
+    } catch (e) {
+      this.datos.set(null);
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async descargar(factura: FacturaSuscripcion): Promise<void> {
+    try {
+      abrirDescarga((await this.api.pdfFacturaConjunto(factura.id)).url);
+    } catch (e) {
+      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 6000 });
+    }
+  }
+}

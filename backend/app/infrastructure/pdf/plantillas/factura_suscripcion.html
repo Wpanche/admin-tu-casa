@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titulo %}Factura de suscripción {{ factura.numero }}{% endblock %}
+{% block encabezado %}
+<header>
+  <div>
+    <h1>{{ emisor.razon_social }}</h1>
+    <div>NIT {{ emisor.nit }}</div>
+    <div>{{ emisor.direccion }}, {{ emisor.ciudad }}</div>
+    {% if emisor.telefono %}<div>Tel. {{ emisor.telefono }}</div>{% endif %}
+    <div>{{ emisor.email }}</div>
+  </div>
+  <div class="meta">
+    <div class="grande">Factura de suscripción</div>
+    <div>N.º {{ factura.numero }}</div>
+    <div>Emitida el {{ factura.emision | fecha }}</div>
+    <div>Vence el {{ factura.vencimiento | fecha }}</div>
+  </div>
+</header>
+{% endblock %}
+{% block contenido %}
+<div class="dos">
+  <div class="caja">
+    <div>Cliente</div>
+    <div class="grande">{{ conjunto.nombre }}</div>
+    <div>NIT {{ conjunto.nit }}</div>
+    <div>{{ conjunto.direccion }}, {{ conjunto.ciudad }}</div>
+  </div>
+  <div class="caja">
+    <div>Periodo {{ factura.periodicidad }}</div>
+    <div class="grande">{{ factura.desde | fecha }} a {{ factura.hasta | fecha }}</div>
+    <div>Viviendas activas al facturar: {{ factura.viviendas }}</div>
+  </div>
+</div>
+<h2>Detalle del cálculo</h2>
+<table>
+  <thead><tr><th>Concepto</th><th>Origen</th><th class="num">Valor</th></tr></thead>
+  <tbody>
+  {% for p in pasos %}<tr><td>{{ p.concepto }}</td><td>{{ "Condición negociada" if p.negociado else "Tarifa base" }}</td><td class="num">{{ p.valor | pesos }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="2">Total a pagar</td><td class="num">{{ factura.total | pesos }}</td></tr>
+  </tbody>
+</table>
+<h2>Forma de pago</h2>
+<div class="caja texto">{{ emisor.instrucciones_pago }}</div>
+<p class="nota">Documento comercial generado por tuCasa. La factura electrónica ante la DIAN se emite por separado.</p>
+{% endblock %}

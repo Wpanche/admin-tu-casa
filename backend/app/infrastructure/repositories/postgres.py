@@ -93,6 +93,7 @@ from app.infrastructure.repositories.registros import (
     RepositorioMascotasPostgres,
     RepositorioVehiculosPostgres,
 )
+from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
 
 _COLUMNAS_USUARIO = (
     "id, cognito_sub, email::text AS email, nombre_completo, telefono, documento_identidad, activo"
@@ -742,3 +743,4 @@ class UnidadDeTrabajoPostgres:
         self.accesos_sensibles = RepositorioAccesosSensiblesPostgres(conexion)
         self.contabilidad = RepositorioContabilidadPostgres(conexion)
         self.informes = RepositorioInformesPostgres(conexion)
+        self.suscripciones = RepositorioSuscripcionesPostgres(conexion)

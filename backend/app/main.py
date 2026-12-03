@@ -32,6 +32,7 @@ from app.api.v1 import (
     push,
     registros,
     residentes,
+    suscripciones,
     transparencia,
     trasteos,
     visitas,
@@ -60,6 +61,7 @@ from app.application.parqueaderos import (
 )
 from app.application.registros import recordar_vencimientos
 from app.application.residentes import cerrar_arriendos_vencidos
+from app.application.suscripciones import facturar_suscripciones
 from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
 from app.core.config import Settings, obtener_settings
@@ -277,6 +279,10 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "informesTransparencia": lambda uow: publicar_mensuales(
             uow, dependencias.documentos, ahora, hoy
         ),
+        # Plataforma: facturas de suscripción, vencimientos y estado de cada conjunto.
+        "suscripciones": lambda uow: facturar_suscripciones(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
@@ -361,6 +367,7 @@ def _construir(app: FastAPI) -> FastAPI:
         transparencia.router,
         informes.router,
         contabilidad.router,
+        suscripciones.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

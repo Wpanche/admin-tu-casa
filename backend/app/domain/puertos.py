@@ -145,6 +145,7 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
+from app.domain.puertos_suscripciones import RepositorioSuscripciones
 from app.domain.puertos_transparencia import (
     RepositorioAccesosSensibles,
     RepositorioAlertas,
@@ -1885,6 +1886,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def informes(self) -> RepositorioInformes: ...
+
+    @property
+    def suscripciones(self) -> RepositorioSuscripciones: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

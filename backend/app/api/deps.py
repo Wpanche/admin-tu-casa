@@ -34,6 +34,7 @@ from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
+from app.application.suscripciones import verificar_acceso
 from app.application.tiempo_real import Difusion
 from app.core.errores import AccesoDenegado, NoAutenticado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
@@ -251,12 +252,24 @@ async def obtener_super_admin(
 SuperAdmin = Annotated[Usuario, Depends(obtener_super_admin)]
 
 
+_LECTURA = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _es_escritura(request: Request) -> bool:
+    return request.method not in _LECTURA
+
+
 async def obtener_contexto(
+    request: Request,
     uow: Uow,
     usuario: UsuarioConsentido,
     conjunto_id: Annotated[UUID, Header(alias="X-Conjunto-Id")],
 ) -> ContextoConjunto:
-    return await contexto_en_conjunto(uow, usuario, conjunto_id)
+    contexto = await contexto_en_conjunto(uow, usuario, conjunto_id)
+    await verificar_acceso(
+        uow, contexto.conjunto_id, frozenset(contexto.roles), _es_escritura(request)
+    )
+    return contexto
 
 
 Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
@@ -265,12 +278,18 @@ Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
 def requiere_roles(*roles: Rol) -> Callable[..., Awaitable[ContextoConjunto]]:
     """Exige al menos uno de los roles; si el rol que habilita el acceso exige MFA, lo verifica."""
 
-    async def dependencia(deps: Deps, contexto: Contexto) -> ContextoConjunto:
+    async def dependencia(
+        request: Request, uow: Uow, deps: Deps, contexto: Contexto
+    ) -> ContextoConjunto:
         habilitantes = contexto.roles.intersection(roles)
         if not habilitantes:
             raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
         if habilitantes <= ROLES_CON_MFA:
             await _exigir_mfa(deps, contexto.usuario)
+        # Quien tiene otros roles pasa el filtro del contexto; aquí cuenta el rol que actúa.
+        await verificar_acceso(
+            uow, contexto.conjunto_id, frozenset(habilitantes), _es_escritura(request)
+        )
         return contexto
 
     return dependencia

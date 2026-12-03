@@ -29,6 +29,13 @@ body {
   max-width: 420px;
 }
 
+// Tarjetas de resumen (métricas, versiones de tarifa).
+.tc-tarjeta {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
 .tc-error {
   color: var(--mat-sys-error);
 }

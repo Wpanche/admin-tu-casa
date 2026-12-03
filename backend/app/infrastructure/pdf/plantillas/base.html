@@ -24,6 +24,7 @@
 </style>
 </head>
 <body>
+{% block encabezado %}
 <header>
   <div>
     <h1>{{ conjunto.nombre }}</h1>
@@ -34,6 +35,7 @@
   </div>
   <div class="meta">{% block meta %}{% endblock %}</div>
 </header>
+{% endblock %}
 {% block contenido %}{% endblock %}
 </body>
 </html>

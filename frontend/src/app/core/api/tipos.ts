@@ -226,3 +226,24 @@ export type EstadoFactura = Esquema<'EstadoFactura'>;
 export type Informe = Esquema<'InformeSalida'>;
 export type DetalleInforme = Esquema<'DetalleInformeSalida'>;
 export type TipoInforme = Esquema<'TipoInforme'>;
+
+// Fase 8: plataforma SaaS (tarifa base, suscripciones, facturas y métricas).
+export type Tarifa = Esquema<'TarifaSalida'>;
+export type TarifaEntrada = Esquema<'TarifaEntrada'>;
+export type Tramo = Esquema<'TramoEsquema'>;
+export type DatosFacturacion = Esquema<'DatosFacturacionEsquema'>;
+export type Suscripcion = Esquema<'SuscripcionSalida'>;
+export type SuscripcionEntrada = Esquema<'SuscripcionEntrada'>;
+export type DetalleSuscripcion = Esquema<'DetalleSuscripcionSalida'>;
+export type EstadoSuscripcion = Esquema<'EstadoSuscripcion'>;
+export type Periodicidad = Esquema<'Periodicidad'>;
+export type TipoCondicion = Esquema<'TipoCondicion'>;
+export type CondicionNegociada = Esquema<'CondicionSalida'>;
+export type CondicionEntrada = Esquema<'CondicionEntrada'>;
+export type FacturaSuscripcion = Esquema<'FacturaSuscripcionSalida'>;
+export type EstadoFacturaSuscripcion = Esquema<'EstadoFacturaSuscripcion'>;
+export type DetalleFacturaSuscripcion = Esquema<'DetalleFacturaSalida'>;
+export type PagoSuscripcionEntrada = Esquema<'PagoEntrada'>;
+export type MetodoPagoSuscripcion = Esquema<'MetodoPagoSuscripcion'>;
+export type MetricasPlataforma = Esquema<'MetricasSalida'>;
+export type SuscripcionConjunto = Esquema<'SuscripcionConjuntoSalida'>;
