@@ -137,3 +137,12 @@ Outputs:
   ClienteWebId:
     Value: !Ref ClienteWeb
     Export: { Name: !Sub "tucasa-${Ambiente}-cliente-web-id" }
+  UrlAplicacion:
+    Value: !Ref UrlAplicacion
+    Export: { Name: !Sub "tucasa-${Ambiente}-url-app" }
+  IdentidadSes:
+    Value: !Ref IdentidadSes
+    Export: { Name: !Sub "tucasa-${Ambiente}-identidad-ses" }
+  CorreoRemitente:
+    Value: !Ref CorreoRemitente
+    Export: { Name: !Sub "tucasa-${Ambiente}-correo-remitente" }
