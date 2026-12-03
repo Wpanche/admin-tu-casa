@@ -17,6 +17,7 @@ from app.domain.enums import (
     EstadoFactura,
     EstadoHallazgo,
     FormatoContable,
+    OrigenFactura,
     OrigenMapeo,
     Rol,
     TipoAlertaControl,
@@ -27,6 +28,7 @@ from app.domain.transparencia import (
     AlertaControl,
     Candidato,
     CategoriaEgreso,
+    CierreEnvio,
     ConfiguracionAuditoria,
     ConfiguracionContable,
     ConfiguracionEgresos,
@@ -42,9 +44,11 @@ from app.domain.transparencia import (
     IngresoGravado,
     Inscripcion,
     MapeoContable,
+    NotaCredito,
     NuevaAlerta,
     NuevaExportacion,
     NuevaFactura,
+    NuevaNotaCredito,
     NuevoEgreso,
     NuevoHallazgo,
     NuevoTurno,
@@ -333,6 +337,45 @@ class RepositorioContabilidad(Protocol):
     async def facturas(
         self, conjunto_id: UUID, estado: EstadoFactura | None
     ) -> Sequence[FacturaElectronica]: ...
+
+    async def factura(self, conjunto_id: UUID, factura_id: UUID) -> FacturaElectronica | None: ...
+
+    async def factura_de_origen(
+        self, conjunto_id: UUID, origen: OrigenFactura, origen_id: UUID
+    ) -> FacturaElectronica | None: ...
+
+    async def tomar_factura(
+        self, ahora: datetime, libre_desde: datetime
+    ) -> FacturaElectronica | None:
+        """Toma la próxima factura por enviar (``FOR UPDATE SKIP LOCKED``) de un conjunto sin
+        otro envío en curso desde ``libre_desde``, y la marca como tomada."""
+        ...
+
+    async def tomar_nota_credito(
+        self, ahora: datetime, libre_desde: datetime
+    ) -> tuple[NotaCredito, FacturaElectronica] | None: ...
+
+    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> None: ...
+
+    async def cerrar_nota_credito(self, nota_id: UUID, cierre: CierreEnvio) -> None: ...
+
+    async def anular_factura(self, factura_id: UUID, ahora: datetime) -> None: ...
+
+    async def reenviar_factura(
+        self,
+        factura_id: UUID,
+        adquiriente: Mapping[str, object],
+        referencia: str,
+        ahora: datetime,
+    ) -> None: ...
+
+    async def crear_nota_credito(self, nueva: NuevaNotaCredito) -> None: ...
+
+    async def descartar_nota_credito(self, nota_id: UUID) -> None: ...
+
+    async def reenviar_nota_credito(
+        self, nota_id: UUID, referencia: str, ahora: datetime
+    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)

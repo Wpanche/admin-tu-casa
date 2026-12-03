@@ -2,6 +2,7 @@ import type {
   DecisionVoto,
   EstadoEgreso,
   EstadoFactura,
+  EstadoNotaCredito,
   EstadoHallazgo,
   EstadoTurnoAuditoria,
   FormatoContable,
@@ -86,9 +87,17 @@ export const NOMBRE_FORMATO_CONTABLE: Record<FormatoContable, string> = {
 
 export const NOMBRE_ESTADO_FACTURA: Record<EstadoFactura, string> = {
   PENDIENTE: 'Pendiente de emitir',
-  ENVIADA: 'Enviada',
-  ACEPTADA: 'Aceptada',
+  ENVIADA: 'En validación DIAN',
+  ACEPTADA: 'Aceptada por la DIAN',
   RECHAZADA: 'Rechazada',
+  ANULADA: 'Anulada',
+};
+
+export const NOMBRE_ESTADO_NOTA_CREDITO: Record<EstadoNotaCredito, string> = {
+  PENDIENTE: 'Nota crédito pendiente',
+  ENVIADA: 'Nota crédito en validación',
+  ACEPTADA: 'Nota crédito aceptada',
+  RECHAZADA: 'Nota crédito rechazada',
 };
 
 export const NOMBRE_TIPO_INFORME: Record<TipoInforme, string> = {

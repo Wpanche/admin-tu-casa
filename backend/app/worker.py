@@ -1,5 +1,6 @@
 """Worker: genera los documentos PDF que llegan por SQS, registra los eventos de entrega de
-SES, despacha la cola de correos y procesa las revisiones de fraude con IA. Corre como servicio
+SES, despacha la cola de correos, envía las facturas electrónicas al proveedor tecnológico y
+procesa las revisiones de fraude con IA. Corre como servicio
 ECS (``python -m app.cli worker``); cada mensaje se procesa en su propia transacción y solo se
 borra de la cola si se procesó bien (los fallidos vuelven a la cola y, tras varios intentos,
 pasan a la DLQ)."""
@@ -11,7 +12,13 @@ from app.api.deps import Dependencias
 from app.application.eventos_correo import registrar_evento
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.cola_sqs import ColaSqs, MensajeCola, trabajo_de_json
-from app.main import despachar_cola, en_transaccion, procesar_revision_ia, relevar_documentos
+from app.main import (
+    despachar_cola,
+    en_transaccion,
+    enviar_facturas_electronicas,
+    procesar_revision_ia,
+    relevar_documentos,
+)
 
 _log = logging.getLogger("tucasa.worker")
 
@@ -60,7 +67,12 @@ async def ejecutar_worker(
     espera_segundos: int,
 ) -> None:
     while True:
-        for paso in (relevar_documentos, despachar_cola, procesar_revision_ia):
+        for paso in (
+            relevar_documentos,
+            despachar_cola,
+            enviar_facturas_electronicas,
+            procesar_revision_ia,
+        ):
             try:
                 await paso(dependencias)
             except Exception:

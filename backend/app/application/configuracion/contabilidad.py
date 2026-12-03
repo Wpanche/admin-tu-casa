@@ -11,7 +11,15 @@ Parámetros:
     contabilidad.porcentaje_iva             IVA de los ingresos gravados (0 a 100)
     contabilidad.gravar_parqueadero         (sí/no) el parqueadero de visitantes es gravado
     contabilidad.gravar_zonas_comunes       (sí/no) el alquiler de zonas comunes es gravado
+    contabilidad.factus_rango_factura       id del rango de numeración de facturas en Factus
+    contabilidad.factus_rango_nota_credito  id del rango de notas crédito en Factus
+    contabilidad.factus_cuenta              {modo, clientId, clientSecret, usuario,
+                                            contrasena}; ``null`` quita las credenciales
     contabilidad.mapeo.<ORIGEN>.<clave>     {cuenta, centroCosto}; ``null`` elimina el mapeo
+
+Las credenciales de Factus se prueban contra la API (token y rangos de numeración) antes de
+guardarse en Secrets Manager, cada propuesta en un secreto nuevo; la solicitud solo guarda la
+referencia, el ambiente y una pista. Activar la facturación electrónica exige credenciales.
 
 ORIGEN es CONCEPTO_COBRO o CATEGORIA_EGRESO (la clave es el id), CANAL_RECAUDO (WOMPI,
 LLAVE_BRE_B, COMPROBANTE o RECAUDO_BANCARIO) o CUENTA_BASE (CARTERA, INGRESO_INTERESES,
@@ -19,6 +27,7 @@ INGRESO_MULTAS, INGRESO_PARQUEADERO, INGRESO_ZONAS, SALDO_A_FAVOR, BANCOS, CAJA,
 """
 
 import re
+import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
@@ -28,25 +37,36 @@ from app.application.configuracion.secciones import (
     ContextoCambio,
     Parametro,
     booleano,
+    entero,
     invalido,
     objeto,
     opcion,
     texto,
     uuid_de,
 )
+from app.core.errores import ServicioNoDisponible
 from app.domain.entidades import Cambio, Conjunto
 from app.domain.enums import (
     CanalPagoCuota,
     CuentaBase,
     FormatoContable,
+    ModoFacturacion,
     OrigenMapeo,
     SeccionConfiguracion,
 )
-from app.domain.puertos import Reloj, UnidadDeTrabajo
+from app.domain.facturacion_electronica import CuentaFacturacion, error_de_rango
+from app.domain.puertos import AlmacenSecretos, Reloj, UnidadDeTrabajo
+from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.domain.transparencia import ConfiguracionContable, MapeoContable
 
 _PREFIJO = "contabilidad."
 _MAPEO = "contabilidad.mapeo."
+_CUENTA_FACTUS = "contabilidad.factus_cuenta"
+_CAMPOS_CUENTA = frozenset({"modo", "clientId", "clientSecret", "usuario", "contrasena"})
+_SECRETOS_CUENTA = ("clientId", "clientSecret", "usuario", "contrasena")
+# Códigos de documento de los rangos de numeración en Factus.
+_RANGO_FACTURAS = "21"
+_RANGO_NOTAS = "22"
 _CODIGO = re.compile(r"^[A-Za-z0-9-]{1,10}$")
 _CUENTA = re.compile(r"^[0-9]{4,10}$")
 _CAMPOS_MAPEO = frozenset({"cuenta", "centroCosto"})
@@ -65,7 +85,10 @@ _ETIQUETAS = {
     "porcentaje_iva": "Porcentaje de IVA de los ingresos gravados",
     "gravar_parqueadero": "El parqueadero de visitantes es ingreso gravado",
     "gravar_zonas_comunes": "El alquiler de zonas comunes es ingreso gravado",
+    "factus_rango_factura": "Rango de numeración de facturas en Factus",
+    "factus_rango_nota_credito": "Rango de numeración de notas crédito en Factus",
 }
+_RANGOS = ("factus_rango_factura", "factus_rango_nota_credito")
 _CODIGOS = ("comprobante_causacion", "comprobante_recaudo", "comprobante_egreso")
 _BOOLEANOS = ("facturacion_electronica", "gravar_parqueadero", "gravar_zonas_comunes")
 
@@ -113,6 +136,8 @@ def _normalizar(parametro: str, campo: str, valor: object) -> object:
     if campo == "concepto_tributario":
         limpio = texto(parametro, valor, obligatorio=False, maximo=36)
         return str(uuid_de(parametro, limpio)) if limpio else None
+    if campo in _RANGOS:
+        return None if valor is None else entero(parametro, valor, 1)
     limpio = texto(parametro, valor, obligatorio=False, maximo=20)
     if limpio is not None and campo in _CODIGOS and not _CODIGO.match(limpio):
         raise invalido(parametro, "admite letras, números y guiones (máximo 10)")
@@ -137,6 +162,10 @@ def _con(  # noqa: PLR0911 - un caso por campo, con tipos explícitos
         case "concepto_tributario":
             documento = UUID(str(valor)) if valor is not None else None
             return replace(configuracion, concepto_tributario_documento_id=documento)
+        case "factus_rango_factura":
+            return replace(configuracion, factus_rango_factura=_rango(valor))
+        case "factus_rango_nota_credito":
+            return replace(configuracion, factus_rango_nota_credito=_rango(valor))
         case "comprobante_causacion":
             return replace(configuracion, comprobante_causacion=_opcional(valor))
         case "comprobante_recaudo":
@@ -149,6 +178,55 @@ def _con(  # noqa: PLR0911 - un caso por campo, con tipos explícitos
 
 def _opcional(valor: object) -> str | None:
     return None if valor is None else str(valor)
+
+
+def _rango(valor: object) -> int | None:
+    return None if valor is None else int(str(valor))
+
+
+def _cuenta_json(configuracion: ConfiguracionContable) -> dict[str, object] | None:
+    """Lo que se muestra de la cuenta de Factus: el ambiente y la pista, nunca los secretos."""
+    if configuracion.factus_secreto_ref is None or configuracion.factus_modo is None:
+        return None
+    return {
+        "modo": configuracion.factus_modo.value,
+        "pista": configuracion.factus_secreto_pista,
+    }
+
+
+def _leer_cuenta(valor: object) -> tuple[ModoFacturacion, dict[str, str]]:
+    campos = objeto(_CUENTA_FACTUS, valor, _CAMPOS_CUENTA)
+    modo = opcion(f"{_CUENTA_FACTUS}.modo", campos.get("modo"), ModoFacturacion)
+    valores: dict[str, str] = {}
+    for campo in _SECRETOS_CUENTA:
+        dato = texto(f"{_CUENTA_FACTUS}.{campo}", campos.get(campo), obligatorio=True, maximo=300)
+        valores[campo] = str(dato)
+    return modo, valores
+
+
+def _pista(valores: Mapping[str, str]) -> str:
+    """Últimos caracteres del client id, para reconocer la cuenta sin revelarla."""
+    return f"cliente …{valores['clientId'][-4:]}"
+
+
+def _toca_factus(cambios: Sequence[Cambio]) -> bool:
+    """Cambios que obligan a volver a probar la cuenta de Factus."""
+    return any(
+        c.parametro.removeprefix(_PREFIJO) in (*_RANGOS, "facturacion_electronica") for c in cambios
+    )
+
+
+def _con_cuenta(configuracion: ConfiguracionContable, valor: object) -> ConfiguracionContable:
+    if not isinstance(valor, dict):
+        return replace(
+            configuracion, factus_modo=None, factus_secreto_ref=None, factus_secreto_pista=None
+        )
+    return replace(
+        configuracion,
+        factus_modo=ModoFacturacion(str(valor["modo"])),
+        factus_secreto_ref=str(valor["referencia"]),
+        factus_secreto_pista=str(valor["pista"]),
+    )
 
 
 def _mapeo_json(mapeo: MapeoContable | None) -> dict[str, object] | None:
@@ -183,8 +261,15 @@ class SeccionContabilidad:
     seccion = SeccionConfiguracion.CONTABILIDAD
     prefijo = _PREFIJO
 
-    def __init__(self, reloj: Reloj) -> None:
+    def __init__(
+        self,
+        reloj: Reloj,
+        secretos: AlmacenSecretos,
+        facturador: ProveedorFacturacion | None,
+    ) -> None:
         self._reloj = reloj
+        self._secretos = secretos
+        self._facturador = facturador
 
     async def _claves_validas(
         self, uow: UnidadDeTrabajo, conjunto_id: UUID
@@ -208,7 +293,12 @@ class SeccionContabilidad:
         claves = await self._claves_validas(uow, conjunto_id)
         resultante = actual
         cambios: list[Cambio] = []
+        cuenta_propuesta: object = None
+        cambia_cuenta = False
         for parametro, valor in propuestas.items():
+            if parametro == _CUENTA_FACTUS:
+                cambia_cuenta, cuenta_propuesta = True, valor
+                continue
             if parametro.startswith(_MAPEO):
                 origen, clave = _llave_mapeo(parametro)
                 nombre = claves.get(origen, {}).get(clave)
@@ -236,8 +326,89 @@ class SeccionContabilidad:
                         self.seccion, parametro, _ETIQUETAS[campo], anterior_escalar, nuevo_escalar
                     )
                 )
+        nueva_cuenta: tuple[ModoFacturacion, dict[str, str]] | None = None
+        if cambia_cuenta and cuenta_propuesta is not None:
+            nueva_cuenta = _leer_cuenta(cuenta_propuesta)
+            resultante = replace(
+                resultante,
+                factus_modo=nueva_cuenta[0],
+                factus_secreto_ref="(por guardar)",
+                factus_secreto_pista=_pista(nueva_cuenta[1]),
+            )
+        elif cambia_cuenta:
+            resultante = replace(
+                resultante, factus_modo=None, factus_secreto_ref=None, factus_secreto_pista=None
+            )
         await self._validar_facturacion(uow, resultante)
+        probar_actual = (
+            not cambia_cuenta and resultante.facturacion_electronica and _toca_factus(cambios)
+        )
+        if nueva_cuenta is not None or probar_actual:
+            await self._probar_factus(resultante, nueva_cuenta)
+        if cambia_cuenta:
+            cambios.append(await self._cambio_cuenta(contexto, actual, nueva_cuenta))
         return cambios
+
+    async def _cambio_cuenta(
+        self,
+        contexto: ContextoCambio,
+        actual: ConfiguracionContable,
+        nueva: tuple[ModoFacturacion, dict[str, str]] | None,
+    ) -> Cambio:
+        anterior = _cuenta_json(actual)
+        if nueva is None:
+            return Cambio(self.seccion, _CUENTA_FACTUS, "Cuenta de Factus", anterior, None)
+        modo, valores = nueva
+        nombre = f"factus/{contexto.conjunto.id}/{secrets.token_hex(8)}"
+        referencia = await self._secretos.guardar(nombre, valores)
+        return Cambio(
+            self.seccion,
+            _CUENTA_FACTUS,
+            "Cuenta de Factus",
+            anterior,
+            {"modo": modo.value, "referencia": referencia, "pista": _pista(valores)},
+        )
+
+    async def _probar_factus(
+        self,
+        configuracion: ConfiguracionContable,
+        nueva: tuple[ModoFacturacion, dict[str, str]] | None,
+    ) -> None:
+        """Comprueba con la API de Factus que las credenciales sirven y que los rangos de
+        numeración configurados están vigentes."""
+        if configuracion.factus_modo is None:
+            return
+        if self._facturador is None:
+            raise ServicioNoDisponible("FACTUS", "La integración con Factus no está configurada")
+        if nueva is not None:
+            valores = nueva[1]
+        elif configuracion.factus_secreto_ref:
+            valores = await self._secretos.leer(configuracion.factus_secreto_ref)
+        else:
+            return
+        cuenta = CuentaFacturacion(
+            modo=configuracion.factus_modo,
+            referencia=f"prueba/{secrets.token_hex(8)}",
+            client_id=valores["clientId"],
+            client_secret=valores["clientSecret"],
+            usuario=valores["usuario"],
+            contrasena=valores["contrasena"],
+        )
+        error = error_de_rango(
+            await self._facturador.rangos(cuenta, _RANGO_FACTURAS),
+            configuracion.factus_rango_factura,
+            "facturas",
+        )
+        if error:
+            raise invalido(f"{_PREFIJO}factus_rango_factura", error)
+        if configuracion.factus_rango_nota_credito is not None:
+            error = error_de_rango(
+                await self._facturador.rangos(cuenta, _RANGO_NOTAS),
+                configuracion.factus_rango_nota_credito,
+                "notas crédito",
+            )
+            if error:
+                raise invalido(f"{_PREFIJO}factus_rango_nota_credito", error)
 
     async def _validar_facturacion(
         self, uow: UnidadDeTrabajo, configuracion: ConfiguracionContable
@@ -253,6 +424,8 @@ class SeccionContabilidad:
             raise invalido(f"{_PREFIJO}concepto_tributario", "el documento no existe")
         if configuracion.porcentaje_iva is None:
             raise invalido(parametro, "indica el porcentaje de IVA")
+        if configuracion.factus_secreto_ref is None:
+            raise invalido(parametro, "registra primero la cuenta de Factus del conjunto")
 
     async def aplicar(
         self, uow: UnidadDeTrabajo, contexto: ContextoCambio, cambios: Sequence[Cambio]
@@ -263,6 +436,10 @@ class SeccionContabilidad:
         escalares = False
         for cambio in cambios:
             parametro = cambio.parametro
+            if parametro == _CUENTA_FACTUS:
+                escalares = True
+                configuracion = _con_cuenta(configuracion, cambio.nuevo)
+                continue
             if parametro.startswith(_MAPEO):
                 origen, clave = _llave_mapeo(parametro)
                 if cambio.nuevo is None:
@@ -289,6 +466,7 @@ class SeccionContabilidad:
             Parametro(f"{_PREFIJO}{campo}", etiqueta, _escalar(actual, campo))
             for campo, etiqueta in _ETIQUETAS.items()
         ]
+        parametros.append(Parametro(_CUENTA_FACTUS, "Cuenta de Factus", _cuenta_json(actual)))
         parametros.extend(
             Parametro(
                 f"{_MAPEO}{m.origen.value}.{m.clave}",

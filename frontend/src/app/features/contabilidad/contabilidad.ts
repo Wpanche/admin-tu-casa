@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -16,12 +17,15 @@ import type {
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
+import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from '../cartera/formato-cartera';
 import {
   NOMBRE_ESTADO_FACTURA,
+  NOMBRE_ESTADO_NOTA_CREDITO,
   NOMBRE_FORMATO_CONTABLE,
 } from '../transparencia/etiquetas-transparencia';
+import { corregirAdquiriente } from './dialogo-adquiriente';
 
 const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
   COBRO_PARQUEADERO: 'Parqueadero de visitantes',
@@ -126,8 +130,9 @@ function mesAnterior(): string {
         <div class="flex max-w-5xl flex-col gap-3 pt-4">
           <p class="m-0 text-sm">
             Los ingresos gravados (parqueadero de visitantes y alquiler de zonas comunes, según la
-            configuración) se registran aquí desde que se activa la facturación. La emisión ante la
-            DIAN aún no está conectada: quedan pendientes de emitir.
+            configuración) se facturan ante la DIAN con Factus, a nombre del NIT del conjunto. Si la
+            DIAN rechaza una factura, corrige el adquiriente y reenvíala; para anular una factura
+            aceptada se emite una nota crédito.
           </p>
           <mat-form-field subscriptSizing="dynamic" class="w-64">
             <mat-label>Estado</mat-label>
@@ -145,38 +150,114 @@ function mesAnterior(): string {
             <thead>
               <tr>
                 <th scope="col">Fecha</th>
-                <th scope="col">Origen</th>
+                <th scope="col">Concepto</th>
                 <th scope="col">Adquiriente</th>
-                <th scope="col" class="text-right">Base</th>
-                <th scope="col" class="text-right">IVA</th>
                 <th scope="col" class="text-right">Total</th>
-                <th scope="col">Estado</th>
+                <th scope="col">Factura</th>
+                @if (esAdmin()) {
+                  <th scope="col"></th>
+                }
               </tr>
             </thead>
             <tbody>
               @for (f of facturas(); track f.id) {
                 <tr>
                   <td>{{ f.creadaEn | date: 'dd/MM/yyyy' }}</td>
-                  <td>{{ nombreOrigen[f.origen] }}</td>
+                  <td>
+                    {{ f.descripcion }}<br /><span class="text-sm">{{
+                      nombreOrigen[f.origen]
+                    }}</span>
+                  </td>
                   <td>
                     {{ f.adquirienteNombre ?? 'Consumidor final' }}
                     @if (f.adquirienteDocumento) {
-                      <br /><span class="text-sm">{{ f.adquirienteDocumento }}</span>
+                      <br /><span class="text-sm"
+                        >{{ f.adquirienteTipoDocumento }} {{ f.adquirienteDocumento }}</span
+                      >
                     }
                   </td>
-                  <td class="text-right">{{ pesos(f.base) }}</td>
-                  <td class="text-right">{{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</td>
-                  <td class="text-right">{{ pesos(f.total) }}</td>
+                  <td class="text-right">
+                    {{ pesos(f.total) }}<br /><span class="text-sm"
+                      >IVA {{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</span
+                    >
+                  </td>
                   <td>
-                    {{ nombreEstadoFactura[f.estado] }}
+                    <strong>{{ nombreEstadoFactura[f.estado] }}</strong>
+                    @if (f.modo === 'PRUEBAS') {
+                      <span class="text-sm"> · pruebas</span>
+                    }
+                    @if (f.numero) {
+                      <br />
+                      @if (f.urlPublica) {
+                        <a [href]="f.urlPublica" target="_blank" rel="noopener">{{ f.numero }}</a>
+                      } @else {
+                        {{ f.numero }}
+                      }
+                    }
+                    @if (f.cufe) {
+                      <br /><span class="font-mono text-xs break-all" title="CUFE">{{
+                        f.cufe
+                      }}</span>
+                    }
                     @if (f.detalleRechazo) {
                       <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
+                    } @else if (f.ultimoError && f.estado !== 'ACEPTADA') {
+                      <br /><span class="text-sm"
+                        >{{ f.ultimoError }} (intento {{ f.intentos }})</span
+                      >
+                    }
+                    @if (f.notaCredito; as n) {
+                      <br /><span class="text-sm"
+                        >{{ nombreEstadoNota[n.estado] }}
+                        @if (n.numero) {
+                          @if (n.urlPublica) {
+                            <a [href]="n.urlPublica" target="_blank" rel="noopener">{{
+                              n.numero
+                            }}</a>
+                          } @else {
+                            {{ n.numero }}
+                          }
+                        }
+                        — {{ n.motivo }}</span
+                      >
+                      @if (n.detalleRechazo) {
+                        <br /><span class="tc-error text-sm">{{ n.detalleRechazo }}</span>
+                      }
                     }
                   </td>
+                  @if (esAdmin()) {
+                    <td class="whitespace-nowrap">
+                      @if (f.estado === 'RECHAZADA') {
+                        <button
+                          mat-button
+                          type="button"
+                          [disabled]="ocupado()"
+                          (click)="reenviar(f)"
+                        >
+                          Corregir y reenviar
+                        </button>
+                      }
+                      @if (f.notaCredito?.estado === 'RECHAZADA') {
+                        <button
+                          mat-button
+                          type="button"
+                          [disabled]="ocupado()"
+                          (click)="reenviarNota(f)"
+                        >
+                          Reenviar nota
+                        </button>
+                      }
+                      @if (anulable(f)) {
+                        <button mat-button type="button" [disabled]="ocupado()" (click)="anular(f)">
+                          Anular
+                        </button>
+                      }
+                    </td>
+                  }
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="7">Sin ingresos gravados registrados.</td>
+                  <td [attr.colspan]="esAdmin() ? 6 : 5">Sin ingresos gravados registrados.</td>
                 </tr>
               }
             </tbody>
@@ -190,6 +271,7 @@ export class Contabilidad {
   private readonly api = inject(TransparenciaApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
 
   protected readonly nombreFormato = NOMBRE_FORMATO_CONTABLE;
   protected readonly formatos = Object.entries(NOMBRE_FORMATO_CONTABLE) as [
@@ -202,6 +284,7 @@ export class Contabilidad {
     string,
   ][];
   protected readonly nombreOrigen = NOMBRE_ORIGEN_FACTURA;
+  protected readonly nombreEstadoNota = NOMBRE_ESTADO_NOTA_CREDITO;
   protected readonly pesos = formatearPesos;
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly exportaciones = signal<Exportacion[]>([]);
@@ -261,5 +344,56 @@ export class Contabilidad {
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
     }
+  }
+
+  /** Se puede anular mientras la DIAN no la esté validando y no tenga ya una nota crédito. */
+  protected anulable(f: FacturaElectronica): boolean {
+    return f.estado !== 'ENVIADA' && f.estado !== 'ANULADA' && f.notaCredito === null;
+  }
+
+  private async accion(hacer: () => Promise<FacturaElectronica>, mensaje: string): Promise<void> {
+    this.ocupado.set(true);
+    try {
+      await hacer();
+      this.avisos.open(mensaje, 'Cerrar', { duration: 6000 });
+      await this.cargarFacturas(this.estadoFactura());
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 10000 });
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async reenviar(f: FacturaElectronica): Promise<void> {
+    const adquiriente = await corregirAdquiriente(this.dialogo, f);
+    if (adquiriente === null) return;
+    await this.accion(
+      () => this.api.reenviarFactura(f.id, adquiriente),
+      'La factura quedó en cola para enviarse de nuevo a la DIAN.',
+    );
+  }
+
+  protected async reenviarNota(f: FacturaElectronica): Promise<void> {
+    await this.accion(
+      () => this.api.reenviarNotaCredito(f.id),
+      'La nota crédito quedó en cola para enviarse de nuevo.',
+    );
+  }
+
+  protected async anular(f: FacturaElectronica): Promise<void> {
+    const aceptada = f.estado === 'ACEPTADA';
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: aceptada ? 'Anular con nota crédito' : 'Anular factura',
+      etiqueta: 'Motivo de la anulación',
+      descripcion: aceptada
+        ? `Se emitirá una nota crédito ante la DIAN por ${this.pesos(f.total)} que anula la factura ${f.numero ?? ''}.`
+        : 'La factura no se ha emitido ante la DIAN: se anula sin enviarla.',
+      accion: 'Anular',
+    });
+    if (motivo === null) return;
+    await this.accion(
+      () => this.api.anularFactura(f.id, motivo),
+      aceptada ? 'La nota crédito quedó en cola para la DIAN.' : 'Factura anulada.',
+    );
   }
 }

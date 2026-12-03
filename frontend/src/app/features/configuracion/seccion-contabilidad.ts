@@ -18,10 +18,13 @@ import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_FORMATO_CONTABLE } from '../transparencia/etiquetas-transparencia';
+import { CuentaFactus } from './cuenta-factus';
 import { type CampoEscalar, SeccionEscalares } from './seccion-escalares';
 
 const CODIGO = /^[A-Za-z0-9-]{1,10}$/;
 const CUENTA = /^[0-9]{4,10}$/;
+/** Ids de rango de numeración en Factus (entero positivo de PostgreSQL). */
+const RANGO_MAXIMO = 2_147_483_647;
 
 /** Contabilidad: software del contador, cuentas del PUC y facturación electrónica. */
 @Component({
@@ -31,19 +34,26 @@ const CUENTA = /^[0-9]{4,10}$/;
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    CuentaFactus,
     SeccionEscalares,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
       <p class="m-0 text-sm">
         La exportación mensual sale en el formato del software del contador. La facturación
-        electrónica exige el concepto tributario del contador (súbelo en Documentos) y el IVA; por
-        ahora las facturas quedan registradas como pendientes de emitir.
+        electrónica se emite ante la DIAN con Factus, a nombre del NIT del conjunto: exige el
+        concepto tributario del contador (súbelo en Documentos), el IVA y la cuenta de Factus.
+        Registra primero la cuenta y luego activa la facturación.
       </p>
       <tc-seccion-escalares
         seccion="CONTABILIDAD"
         prefijo="contabilidad."
         [campos]="campos()"
+        [configuracion]="configuracion()"
+        [soloLectura]="soloLectura()"
+        (propuesta)="propuesta.emit($event)"
+      />
+      <tc-cuenta-factus
         [configuracion]="configuracion()"
         [soloLectura]="soloLectura()"
         (propuesta)="propuesta.emit($event)"
@@ -141,6 +151,14 @@ export class SeccionContabilidad {
     { campo: 'facturacion_electronica', tipo: 'booleano' },
     { campo: 'gravar_parqueadero', tipo: 'booleano' },
     { campo: 'gravar_zonas_comunes', tipo: 'booleano' },
+    { campo: 'factus_rango_factura', tipo: 'entero', min: 1, max: RANGO_MAXIMO, anulable: true },
+    {
+      campo: 'factus_rango_nota_credito',
+      tipo: 'entero',
+      min: 1,
+      max: RANGO_MAXIMO,
+      anulable: true,
+    },
   ]);
   protected readonly enOperacion = computed(() => this.configuracion().etapa === 'EN_OPERACION');
   private readonly pendientes = computed(

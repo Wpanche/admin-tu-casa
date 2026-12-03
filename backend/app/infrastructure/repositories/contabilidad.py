@@ -1,28 +1,35 @@
 """Repositorio PostgreSQL de la contabilidad: configuración, mapeos al PUC, operaciones que
 se contabilizan, exportaciones y registro de facturas electrónicas."""
 
-from collections.abc import Sequence
-from datetime import date
-from uuid import UUID
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime
+from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
 from app.domain.contabilidad import HechoContable, Tercero
 from app.domain.enums import (
     EstadoFactura,
+    EstadoNotaCredito,
     FormatoContable,
+    MedioPagoFactura,
+    ModoFacturacion,
     OrigenFactura,
     OrigenMapeo,
     TipoHechoContable,
 )
+from app.domain.facturacion_electronica import referencia_factura
 from app.domain.transparencia import (
+    CierreEnvio,
     ConfiguracionContable,
     ExportacionContable,
     FacturaElectronica,
     IngresoGravado,
     MapeoContable,
+    NotaCredito,
     NuevaExportacion,
     NuevaFactura,
+    NuevaNotaCredito,
     detalle_de_respuesta,
 )
 from app.infrastructure.repositories.base import Fila, RepositorioBase
@@ -127,21 +134,58 @@ _HECHOS = f"""
 
 _INGRESOS_GRAVADOS = """
     SELECT 'COBRO_PARQUEADERO' AS origen, c.id AS origen_id, c.valor_final::bigint AS total,
-           NULL::text AS nombre, NULL::text AS documento, NULL::text AS correo
+           NULL::text AS nombre, NULL::text AS documento, NULL::text AS correo,
+           'Parqueadero visitante ' || c.anio || '-' || c.numero AS descripcion,
+           CASE pp.metodo WHEN 'EFECTIVO' THEN 'EFECTIVO'
+                          WHEN 'WOMPI_OTRO' THEN 'OTRO'
+                          WHEN 'WOMPI_NEQUI' THEN 'TRANSFERENCIA'
+                          WHEN 'LLAVE_BRE_B' THEN 'TRANSFERENCIA'
+                          ELSE 'NO_DEFINIDO' END AS medio_pago
       FROM cobros_parqueadero c
+      LEFT JOIN LATERAL (
+            SELECT p.metodo FROM pagos_parqueadero p
+             WHERE p.cobro_id = c.id AND p.estado IN ('APROBADO', 'POR_CONCILIAR')
+             ORDER BY p.actualizado_en DESC LIMIT 1
+      ) pp ON true
      WHERE %(parqueadero)s AND c.conjunto_id = %(conjunto)s AND c.estado = 'PAGADO'
        AND c.valor_final > 0 AND c.resuelto_en >= %(desde)s
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'COBRO_PARQUEADERO' AND f.origen_id = c.id)
     UNION ALL
     SELECT 'RESERVA_ZONA', r.id, r.valor, us.nombre_completo, us.documento_identidad,
-           us.email::text
+           us.email::text,
+           left('Alquiler ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'), 200),
+           'NO_DEFINIDO'
       FROM reservas_zona r
+      JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN usuarios us ON us.id = r.solicitante_id
      WHERE %(zonas)s AND r.conjunto_id = %(conjunto)s AND r.estado = 'CONFIRMADA'
        AND r.valor > 0 AND r.actualizada_en >= %(desde)s
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id)
+"""
+
+# Facturas con su nota crédito (si la tiene) y quien la pidió.
+_CONSULTA_FACTURAS = """
+    SELECT f.*,
+           n.id AS n_id, n.codigo_correccion AS n_codigo, n.motivo AS n_motivo,
+           n.referencia AS n_referencia, n.estado AS n_estado, n.numero AS n_numero,
+           n.cufe AS n_cufe, n.url_publica AS n_url_publica, n.intentos AS n_intentos,
+           n.ultimo_error AS n_ultimo_error, n.respuesta AS n_respuesta,
+           n.creada_en AS n_creada_en, n.validada_en AS n_validada_en,
+           us.nombre_completo AS n_solicitada_por_nombre
+      FROM facturas_electronicas f
+      LEFT JOIN notas_credito_electronicas n ON n.factura_id = f.id
+      LEFT JOIN usuarios us ON us.id = n.solicitada_por_id
+"""
+
+# Un conjunto envía un documento a la vez: el proveedor bloquea los envíos mientras otro
+# está pendiente. Las tomas más viejas que el abandono se consideran libres.
+_SIN_OTRO_EN_CURSO = """
+    NOT EXISTS (SELECT 1 FROM facturas_electronicas o
+                 WHERE o.conjunto_id = {alias}.conjunto_id AND o.tomada_en > %(libre)s)
+    AND NOT EXISTS (SELECT 1 FROM notas_credito_electronicas o
+                     WHERE o.conjunto_id = {alias}.conjunto_id AND o.tomada_en > %(libre)s)
 """
 
 _CONSULTA_EXPORTACIONES = """
@@ -165,6 +209,11 @@ def _configuracion(f: Fila) -> ConfiguracionContable:
         comprobante_recaudo=f["comprobante_recaudo"],
         comprobante_egreso=f["comprobante_egreso"],
         empresa_software=f["empresa_software"],
+        factus_modo=ModoFacturacion(f["factus_modo"]) if f["factus_modo"] else None,
+        factus_secreto_ref=f["factus_secreto_ref"],
+        factus_secreto_pista=f["factus_secreto_pista"],
+        factus_rango_factura=f["factus_rango_factura"],
+        factus_rango_nota_credito=f["factus_rango_nota_credito"],
     )
 
 
@@ -198,7 +247,35 @@ def _hecho(f: Fila) -> HechoContable:
     )
 
 
+def _nota(f: Fila) -> NotaCredito | None:
+    if f["n_id"] is None:
+        return None
+    estado = EstadoNotaCredito(f["n_estado"])
+    return NotaCredito(
+        id=f["n_id"],
+        factura_id=f["id"],
+        codigo_correccion=f["n_codigo"],
+        motivo=f["n_motivo"],
+        referencia=f["n_referencia"],
+        estado=estado,
+        numero=f["n_numero"],
+        cufe=f["n_cufe"],
+        url_publica=f["n_url_publica"],
+        intentos=f["n_intentos"],
+        ultimo_error=f["n_ultimo_error"],
+        detalle_rechazo=(
+            detalle_de_respuesta(f["n_respuesta"])
+            if estado == EstadoNotaCredito.RECHAZADA
+            else None
+        ),
+        solicitada_por_nombre=f["n_solicitada_por_nombre"],
+        creada_en=f["n_creada_en"],
+        validada_en=f["n_validada_en"],
+    )
+
+
 def _factura(f: Fila) -> FacturaElectronica:
+    estado = EstadoFactura(f["estado"])
     return FacturaElectronica(
         id=f["id"],
         conjunto_id=f["conjunto_id"],
@@ -210,11 +287,25 @@ def _factura(f: Fila) -> FacturaElectronica:
         total=int(f["total"]),
         porcentaje_iva=f["porcentaje_iva"],
         cufe=f["cufe"],
-        estado=EstadoFactura(f["estado"]),
+        estado=estado,
         creada_en=f["creada_en"],
-        detalle_rechazo=detalle_de_respuesta(f["respuesta"])
-        if f["estado"] == EstadoFactura.RECHAZADA
-        else None,
+        detalle_rechazo=(
+            detalle_de_respuesta(f["respuesta"]) if estado == EstadoFactura.RECHAZADA else None
+        ),
+        descripcion=f["descripcion"],
+        medio_pago=MedioPagoFactura(f["medio_pago"]),
+        referencia=f["referencia"],
+        reenvios=f["reenvios"],
+        modo=ModoFacturacion(f["modo"]) if f["modo"] else None,
+        numero=f["numero"],
+        url_publica=f["url_publica"],
+        qr_url=f["qr_url"],
+        validada_en=f["validada_en"],
+        intentos=f["intentos"],
+        proximo_intento=f["proximo_intento"],
+        ultimo_error=f["ultimo_error"],
+        anulada_en=f["anulada_en"],
+        nota_credito=_nota(f) if "n_id" in f else None,
     )
 
 
@@ -234,7 +325,9 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                    concepto_tributario_documento_id = %s, porcentaje_iva = %s,
                    gravar_parqueadero = %s, gravar_zonas_comunes = %s, facturacion_desde = %s,
                    comprobante_causacion = %s, comprobante_recaudo = %s,
-                   comprobante_egreso = %s, empresa_software = %s
+                   comprobante_egreso = %s, empresa_software = %s, factus_modo = %s,
+                   factus_secreto_ref = %s, factus_secreto_pista = %s,
+                   factus_rango_factura = %s, factus_rango_nota_credito = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -249,6 +342,11 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 c.comprobante_recaudo,
                 c.comprobante_egreso,
                 c.empresa_software,
+                c.factus_modo,
+                c.factus_secreto_ref,
+                c.factus_secreto_pista,
+                c.factus_rango_factura,
+                c.factus_rango_nota_credito,
                 c.conjunto_id,
             ),
         )
@@ -380,19 +478,25 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                     "documento": f["documento"],
                     "correo": f["correo"],
                 },
+                descripcion=f["descripcion"],
+                medio_pago=MedioPagoFactura(f["medio_pago"]),
             )
             for f in filas
         ]
 
     async def registrar_factura(self, nueva: NuevaFactura) -> None:
+        factura_id = uuid4()
         await self._ejecutar(
             """
-            INSERT INTO facturas_electronicas (conjunto_id, origen, origen_id, adquiriente, base,
-                                               iva, total, porcentaje_iva, estado, creada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'PENDIENTE', %s)
+            INSERT INTO facturas_electronicas (id, referencia, conjunto_id, origen, origen_id,
+                                               adquiriente, base, iva, total, porcentaje_iva,
+                                               estado, creada_en, descripcion, medio_pago)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'PENDIENTE', %s, %s, %s)
             ON CONFLICT (conjunto_id, origen, origen_id) DO NOTHING
             """,
             (
+                factura_id,
+                referencia_factura(factura_id, 0),
                 nueva.conjunto_id,
                 nueva.origen,
                 nueva.origen_id,
@@ -402,16 +506,226 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 nueva.base + nueva.iva,
                 nueva.porcentaje_iva,
                 nueva.creada_en,
+                nueva.descripcion,
+                nueva.medio_pago,
             ),
         )
 
     async def facturas(
         self, conjunto_id: UUID, estado: EstadoFactura | None
     ) -> Sequence[FacturaElectronica]:
-        sql = "SELECT * FROM facturas_electronicas WHERE conjunto_id = %s"
+        sql = f"{_CONSULTA_FACTURAS} WHERE f.conjunto_id = %s"
         parametros: list[object] = [conjunto_id]
         if estado is not None:
-            sql += " AND estado = %s"
+            sql += " AND f.estado = %s"
             parametros.append(estado)
-        filas = await self._todos(f"{sql} ORDER BY creada_en DESC LIMIT 500", parametros)
+        filas = await self._todos(f"{sql} ORDER BY f.creada_en DESC LIMIT 500", parametros)
         return [_factura(f) for f in filas]
+
+    async def factura(self, conjunto_id: UUID, factura_id: UUID) -> FacturaElectronica | None:
+        fila = await self._uno(
+            f"{_CONSULTA_FACTURAS} WHERE f.conjunto_id = %s AND f.id = %s",
+            (conjunto_id, factura_id),
+        )
+        return _factura(fila) if fila else None
+
+    async def factura_de_origen(
+        self, conjunto_id: UUID, origen: OrigenFactura, origen_id: UUID
+    ) -> FacturaElectronica | None:
+        fila = await self._uno(
+            f"{_CONSULTA_FACTURAS} WHERE f.conjunto_id = %s AND f.origen = %s AND f.origen_id = %s",
+            (conjunto_id, origen, origen_id),
+        )
+        return _factura(fila) if fila else None
+
+    async def tomar_factura(
+        self, ahora: datetime, libre_desde: datetime
+    ) -> FacturaElectronica | None:
+        """Toma la próxima factura por enviar de un conjunto sin otro envío en curso y le
+        fija el ambiente con que se envía."""
+        fila = await self._uno(
+            f"""
+            WITH elegida AS (
+                SELECT f.id FROM facturas_electronicas f
+                  JOIN configuracion_contable cc ON cc.conjunto_id = f.conjunto_id
+                  JOIN conjuntos c ON c.id = f.conjunto_id AND c.activo
+                 WHERE f.estado IN ('PENDIENTE', 'ENVIADA')
+                   AND cc.factus_secreto_ref IS NOT NULL
+                   AND (f.proximo_intento IS NULL OR f.proximo_intento <= %(ahora)s)
+                   AND (f.tomada_en IS NULL OR f.tomada_en <= %(libre)s)
+                   AND {_SIN_OTRO_EN_CURSO.format(alias="f")}
+                 ORDER BY f.proximo_intento NULLS FIRST, f.creada_en
+                 LIMIT 1
+                 FOR UPDATE OF f SKIP LOCKED
+            )
+            UPDATE facturas_electronicas f
+               SET tomada_en = %(ahora)s,
+                   modo = COALESCE(f.modo, cc.factus_modo),
+                   proveedor_tecnologico = 'FACTUS'
+              FROM elegida, configuracion_contable cc
+             WHERE f.id = elegida.id AND cc.conjunto_id = f.conjunto_id
+            RETURNING f.id, f.conjunto_id
+            """,
+            {"ahora": ahora, "libre": libre_desde},
+        )
+        if fila is None:
+            return None
+        return await self.factura(fila["conjunto_id"], fila["id"])
+
+    async def tomar_nota_credito(
+        self, ahora: datetime, libre_desde: datetime
+    ) -> tuple[NotaCredito, FacturaElectronica] | None:
+        fila = await self._uno(
+            f"""
+            WITH elegida AS (
+                SELECT n.id FROM notas_credito_electronicas n
+                  -- La nota referencia el número de la factura: espera a que la DIAN la valide.
+                  JOIN facturas_electronicas fa ON fa.id = n.factura_id AND fa.estado = 'ACEPTADA'
+                  JOIN configuracion_contable cc ON cc.conjunto_id = n.conjunto_id
+                  JOIN conjuntos c ON c.id = n.conjunto_id AND c.activo
+                 WHERE n.estado IN ('PENDIENTE', 'ENVIADA')
+                   AND cc.factus_secreto_ref IS NOT NULL
+                   AND (n.proximo_intento IS NULL OR n.proximo_intento <= %(ahora)s)
+                   AND (n.tomada_en IS NULL OR n.tomada_en <= %(libre)s)
+                   AND {_SIN_OTRO_EN_CURSO.format(alias="n")}
+                 ORDER BY n.proximo_intento NULLS FIRST, n.creada_en
+                 LIMIT 1
+                 FOR UPDATE OF n SKIP LOCKED
+            )
+            UPDATE notas_credito_electronicas n
+               SET tomada_en = %(ahora)s, modo = COALESCE(n.modo, cc.factus_modo)
+              FROM elegida, configuracion_contable cc
+             WHERE n.id = elegida.id AND cc.conjunto_id = n.conjunto_id
+            RETURNING n.factura_id, n.conjunto_id
+            """,
+            {"ahora": ahora, "libre": libre_desde},
+        )
+        if fila is None:
+            return None
+        factura = await self.factura(fila["conjunto_id"], fila["factura_id"])
+        if factura is None or factura.nota_credito is None:
+            return None
+        return factura.nota_credito, factura
+
+    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> None:
+        await self._ejecutar(
+            """
+            UPDATE facturas_electronicas
+               SET estado = %s, numero = COALESCE(%s, numero), cufe = COALESCE(%s, cufe),
+                   url_publica = COALESCE(%s, url_publica), qr_url = COALESCE(%s, qr_url),
+                   respuesta = %s, validada_en = %s, intentos = %s, proximo_intento = %s,
+                   ultimo_error = %s, tomada_en = NULL, actualizada_en = %s
+             WHERE id = %s
+            """,
+            (
+                cierre.estado,
+                cierre.numero,
+                cierre.cufe,
+                cierre.url_publica,
+                cierre.qr_url,
+                Jsonb(dict(cierre.respuesta)) if cierre.respuesta is not None else None,
+                cierre.validada_en,
+                cierre.intentos,
+                cierre.proximo_intento,
+                cierre.ultimo_error,
+                cierre.ahora,
+                factura_id,
+            ),
+        )
+
+    async def cerrar_nota_credito(self, nota_id: UUID, cierre: CierreEnvio) -> None:
+        await self._ejecutar(
+            """
+            UPDATE notas_credito_electronicas
+               SET estado = %s, numero = COALESCE(%s, numero), cufe = COALESCE(%s, cufe),
+                   url_publica = COALESCE(%s, url_publica), respuesta = %s, validada_en = %s,
+                   intentos = %s, proximo_intento = %s, ultimo_error = %s, tomada_en = NULL,
+                   actualizada_en = %s
+             WHERE id = %s
+            """,
+            (
+                cierre.estado,
+                cierre.numero,
+                cierre.cufe,
+                cierre.url_publica,
+                Jsonb(dict(cierre.respuesta)) if cierre.respuesta is not None else None,
+                cierre.validada_en,
+                cierre.intentos,
+                cierre.proximo_intento,
+                cierre.ultimo_error,
+                cierre.ahora,
+                nota_id,
+            ),
+        )
+
+    async def anular_factura(self, factura_id: UUID, ahora: datetime) -> None:
+        await self._ejecutar(
+            """
+            UPDATE facturas_electronicas
+               SET estado = 'ANULADA', anulada_en = %s, actualizada_en = %s,
+                   proximo_intento = NULL, tomada_en = NULL
+             WHERE id = %s
+            """,
+            (ahora, ahora, factura_id),
+        )
+
+    async def reenviar_factura(
+        self,
+        factura_id: UUID,
+        adquiriente: Mapping[str, object],
+        referencia: str,
+        ahora: datetime,
+    ) -> None:
+        """Vuelve a poner por enviar una factura rechazada, con referencia nueva."""
+        await self._ejecutar(
+            """
+            UPDATE facturas_electronicas
+               SET estado = 'PENDIENTE', adquiriente = %s, reenvios = reenvios + 1,
+                   referencia = %s,
+                   respuesta = NULL, ultimo_error = NULL, intentos = 0, proximo_intento = NULL,
+                   numero = NULL, cufe = NULL, url_publica = NULL, qr_url = NULL,
+                   tomada_en = NULL, actualizada_en = %s
+             WHERE id = %s AND estado = 'RECHAZADA'
+            """,
+            (Jsonb(dict(adquiriente)), referencia, ahora, factura_id),
+        )
+
+    async def crear_nota_credito(self, nueva: NuevaNotaCredito) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO notas_credito_electronicas (id, conjunto_id, factura_id,
+                                                    codigo_correccion, motivo, referencia,
+                                                    estado, solicitada_por_id, creada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, 'PENDIENTE', %s, %s)
+            """,
+            (
+                nueva.id,
+                nueva.conjunto_id,
+                nueva.factura_id,
+                nueva.codigo_correccion,
+                nueva.motivo,
+                nueva.referencia,
+                nueva.solicitada_por_id,
+                nueva.creada_en,
+            ),
+        )
+
+    async def descartar_nota_credito(self, nota_id: UUID) -> None:
+        """Borra una nota que no se envió porque su factura nunca quedó validada."""
+        await self._ejecutar(
+            "DELETE FROM notas_credito_electronicas WHERE id = %s AND estado = 'PENDIENTE'",
+            (nota_id,),
+        )
+
+    async def reenviar_nota_credito(self, nota_id: UUID, referencia: str, ahora: datetime) -> None:
+        await self._ejecutar(
+            """
+            UPDATE notas_credito_electronicas
+               SET estado = 'PENDIENTE', reenvios = reenvios + 1, referencia = %s,
+                   respuesta = NULL, ultimo_error = NULL, intentos = 0, proximo_intento = NULL,
+                   numero = NULL, cufe = NULL, url_publica = NULL, tomada_en = NULL,
+                   actualizada_en = %s
+             WHERE id = %s AND estado = 'RECHAZADA'
+            """,
+            (referencia, ahora, nota_id),
+        )

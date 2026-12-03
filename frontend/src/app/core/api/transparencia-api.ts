@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
 import type {
   AccesoSensible,
+  AdquirienteEntrada,
   AlertaControl,
   CategoriaEgreso,
   DecisionVoto,
@@ -269,6 +270,30 @@ export class TransparenciaApi {
     const params = estado ? new HttpParams().set('estado', estado) : undefined;
     return firstValueFrom(
       this.http.get<FacturaElectronica[]>(`${this.api}/contabilidad/facturas`, { params }),
+    );
+  }
+
+  private factura(id: string, accion: string): string {
+    return `${this.api}/contabilidad/facturas/${encodeURIComponent(id)}/${accion}`;
+  }
+
+  /** Reenvía una factura rechazada con los datos del adquiriente corregidos. */
+  reenviarFactura(id: string, adquiriente: AdquirienteEntrada): Promise<FacturaElectronica> {
+    return firstValueFrom(
+      this.http.post<FacturaElectronica>(this.factura(id, 'reenviar'), { adquiriente }),
+    );
+  }
+
+  /** Anula la factura: con nota crédito si ya fue aceptada por la DIAN. */
+  anularFactura(id: string, motivo: string): Promise<FacturaElectronica> {
+    return firstValueFrom(
+      this.http.post<FacturaElectronica>(this.factura(id, 'anular'), { motivo }),
+    );
+  }
+
+  reenviarNotaCredito(id: string): Promise<FacturaElectronica> {
+    return firstValueFrom(
+      this.http.post<FacturaElectronica>(this.factura(id, 'nota-credito/reenviar'), {}),
     );
   }
 

@@ -243,15 +243,18 @@ Resources:
                 Resource:
                   - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-arn" }
                   - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-arn" }
-        # Llaves de Wompi de cada conjunto: la API crea un secreto nuevo por cada cambio
-        # aprobado (nunca sobrescribe) y solo puede tocar los que están bajo su prefijo.
+        # Llaves de Wompi y credenciales de Factus de cada conjunto: la API crea un secreto
+        # nuevo por cada cambio aprobado (nunca sobrescribe) y solo puede tocar los que están
+        # bajo su prefijo. El worker lee las de Factus para emitir las facturas.
         - PolicyName: secretos-recaudo
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
                 Action: [secretsmanager:CreateSecret, secretsmanager:GetSecretValue]
-                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/wompi/*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/wompi/*"
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/factus/*"
         # Salas de audio de las llamadas de portería. CreateMeeting no admite permisos por
         # recurso; el resto se limita a las reuniones de esta cuenta y región.
         - PolicyName: llamadas-porteria

@@ -12,11 +12,12 @@ from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
+from app.application.facturacion_electronica import anular_por_origen
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import NuevaReserva, Reserva, ZonaComun
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
-from app.domain.enums import EstadoReserva, Rol, TipoResidente
+from app.domain.enums import EstadoReserva, OrigenFactura, Rol, TipoResidente
 from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
 
 _MAX_TEXTO = 1000
@@ -331,6 +332,15 @@ async def cancelar(
             conjunto_id=contexto.conjunto_id,
             datos={"motivo": detalle},
         )
+    )
+    # Si el alquiler ya se facturó electrónicamente, la factura se anula (README, 6.22).
+    await anular_por_origen(
+        uow,
+        contexto.conjunto_id,
+        OrigenFactura.RESERVA_ZONA,
+        reserva.id,
+        f"Reserva cancelada: {detalle}",
+        ahora,
     )
     if es_admin and reserva.solicitante_id != contexto.usuario.id:
         await _avisar_solicitante(

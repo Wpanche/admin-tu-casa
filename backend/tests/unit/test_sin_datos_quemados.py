@@ -26,6 +26,9 @@ HOSTS_PUBLICOS = {
     "sandbox.wompi.co",
     "production.wompi.co",
     "checkout.wompi.co",
+    "api-sandbox.factus.com.co",
+    "api.factus.com.co",
+    "developers.factus.com.co",
 }
 _HOST_PLANTILLA = re.compile(r"\{[^}]+\}|\$\{[^}]+\}")
 _URL = re.compile(r"https?://([^/\s\"'`)>?]+)")

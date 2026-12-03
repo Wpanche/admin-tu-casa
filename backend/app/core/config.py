@@ -12,11 +12,25 @@ from psycopg import conninfo
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_CONFIG = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True, env_ignore_empty=True)
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=".env", extra="ignore", frozen=True, env_ignore_empty=True
+
+class SettingsFactus(BaseSettings):
+    """Conexión con la API de Factus, proveedor tecnológico de facturación electrónica
+    (documentación pública en developers.factus.com.co). Cada conjunto usa sus propias
+    credenciales. Separada para que la CLI pueda probar una cuenta sin el resto del ambiente."""
+
+    model_config = _CONFIG
+
+    factus_url_pruebas: str = Field(
+        default="https://api-sandbox.factus.com.co", pattern=r"^https://"
     )
+    factus_url_produccion: str = Field(default="https://api.factus.com.co", pattern=r"^https://")
+    factus_timeout_segundos: float = Field(default=30, gt=0)
+
+
+class Settings(SettingsFactus):
+    model_config = _CONFIG
 
     # Conexión: una URL completa (desarrollo) o sus partes (en AWS, la contraseña
     # llega desde el secreto que RDS administra en Secrets Manager).
@@ -71,6 +85,10 @@ class Settings(BaseSettings):
     )
     wompi_url_checkout: str = Field(default="https://checkout.wompi.co/p/", pattern=r"^https://")
     wompi_timeout_segundos: float = Field(default=10, gt=0)
+    # Minutos tras los cuales una factura tomada por el worker se da por abandonada.
+    factus_minutos_abandono: int = Field(default=10, gt=0)
+    # Espera máxima entre reintentos de una factura que no se pudo enviar.
+    factus_max_minutos_reintento: int = Field(default=360, gt=0)
     # Minutos que dura el enlace de pago de Wompi que muestra la tablet.
     wompi_minutos_enlace: int = Field(default=30, gt=0)
     # Segundos entre mensajes de mantenimiento del flujo SSE (el ALB corta a los 60 s).

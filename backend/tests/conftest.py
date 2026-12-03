@@ -14,6 +14,7 @@ import pytest
 
 from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
 from app.application.avisos import Avisos
+from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.tiempo_real import Difusion
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
 from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
@@ -31,6 +32,7 @@ from tests.dobles import (
     EnviadorEnMemoria,
     LlavesLocales,
     PasarelaWompiEnMemoria,
+    ProveedorFacturacionEnMemoria,
     ProveedorIdentidadEnMemoria,
     ProveedorLlamadasEnMemoria,
 )
@@ -114,6 +116,11 @@ def secretos() -> AlmacenSecretosEnMemoria:
 
 
 @pytest.fixture
+def facturador() -> ProveedorFacturacionEnMemoria:
+    return ProveedorFacturacionEnMemoria()
+
+
+@pytest.fixture
 def wompi() -> PasarelaWompiEnMemoria:
     return PasarelaWompiEnMemoria()
 
@@ -141,6 +148,7 @@ def dependencias(
     salas: ProveedorLlamadasEnMemoria,
     secretos: AlmacenSecretosEnMemoria,
     wompi: PasarelaWompiEnMemoria,
+    facturador: ProveedorFacturacionEnMemoria,
     dsn: str,
 ) -> Dependencias:
     difusion = Difusion()
@@ -169,6 +177,8 @@ def dependencias(
         oyente=OyenteEventosPostgres(dsn, difusion),
         generador_pdf=GeneradorPdfWeasyprint(),
         mfa_cache_segundos=0,
+        facturador=facturador,
+        envio_facturas=ParametrosEnvio(minutos_abandono=10, max_minutos_reintento=60),
     )
 
 

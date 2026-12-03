@@ -15,9 +15,10 @@ from openpyxl import load_workbook
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
-from app.main import ejecutar_tareas_periodicas
+from app.domain.facturacion_electronica import RangoNumeracion
+from app.main import ejecutar_tareas_periodicas, enviar_facturas_electronicas
 from tests.conftest import Escenario, Persona
-from tests.dobles import AlmacenEnMemoria
+from tests.dobles import AlmacenEnMemoria, ProveedorFacturacionEnMemoria, rechazada
 
 _ZONA = ZoneInfo("America/Bogota")
 _FIRMA_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -54,6 +55,23 @@ async def _cambiar(
             "cambios": [{"parametro": k, "valor": v} for k, v in cambios.items()],
         },
     )
+
+
+def cuenta_factus(facturador: ProveedorFacturacionEnMemoria) -> dict[str, object]:
+    """Rangos vigentes en el proveedor simulado y el cambio que registra la cuenta."""
+    facturador.rangos_por_documento = {
+        "21": [RangoNumeracion(8, "SETP", "18760000001", 1, 5000, 1, True, False)],
+        "22": [RangoNumeracion(9, "NC", None, 1, 5000, 1, True, False)],
+    }
+    return {
+        "contabilidad.factus_cuenta": {
+            "modo": "PRUEBAS",
+            "clientId": "cliente-de-pruebas",
+            "clientSecret": "secreto-de-pruebas",
+            "usuario": "facturador@pruebas.invalid",
+            "contrasena": "clave-de-pruebas",
+        }
+    }
 
 
 def _archivo(escenario: Escenario, conjunto: UUID, usuario: Persona) -> UUID:
@@ -347,13 +365,21 @@ async def test_exportacion_mensual_en_los_cuatro_formatos(  # noqa: PLR0915
 
 
 async def test_facturacion_exige_concepto_y_registra_ingresos_gravados(
-    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
 ) -> None:
     d = await _operaciones_del_mes(cliente, escenario)
+    cuenta = cuenta_factus(facturador)
     sin_concepto = await _cambiar(
         cliente,
         d,
-        {"contabilidad.facturacion_electronica": True, "contabilidad.porcentaje_iva": "19"},
+        {
+            "contabilidad.facturacion_electronica": True,
+            "contabilidad.porcentaje_iva": "19",
+            **cuenta,
+        },
     )
     assert sin_concepto.status_code == 422, sin_concepto.text
     assert "concepto tributario" in sin_concepto.json()["mensaje"]
@@ -367,6 +393,7 @@ async def test_facturacion_exige_concepto_y_registra_ingresos_gravados(
             "contabilidad.porcentaje_iva": "19",
             "contabilidad.concepto_tributario": str(concepto),
             "contabilidad.gravar_zonas_comunes": True,
+            **cuenta,
         },
     )
     assert activada.status_code == 201, activada.text
@@ -399,7 +426,10 @@ async def test_facturacion_exige_concepto_y_registra_ingresos_gravados(
 
 
 async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
-    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
 ) -> None:
     d = await _operaciones_del_mes(cliente, escenario)
     concepto = escenario.documento(d.conjunto, d.admin)
@@ -411,6 +441,7 @@ async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
             "contabilidad.porcentaje_iva": "19",
             "contabilidad.concepto_tributario": str(concepto),
             "contabilidad.gravar_zonas_comunes": True,
+            **cuenta_factus(facturador),
         },
     )
     assert activada.status_code == 201, activada.text
@@ -450,29 +481,25 @@ async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
     por_reserva = {f["origenId"]: f["id"] for f in todas}
 
     # Respuesta del proveedor tecnológico: una aceptada con su CUFE y otra rechazada.
-    aceptada, rechazada = (por_reserva[r] for r in reservas)
-    escenario.consultar(
-        "UPDATE facturas_electronicas SET estado = 'ACEPTADA', cufe = %s, "
-        "proveedor_tecnologico = 'Proveedor de pruebas' WHERE id = %s RETURNING id",
-        ("cufe-de-pruebas-0001", aceptada),
-    )
-    escenario.consultar(
-        "UPDATE facturas_electronicas SET estado = 'RECHAZADA', respuesta = %s WHERE id = %s "
-        "RETURNING id",
-        (
-            '{"mensaje": "Documento rechazado por la DIAN", '
-            '"errores": ["FAD06: NIT del adquiriente inválido"]}',
-            rechazada,
-        ),
-    )
+    aceptada, rechazada_id = (por_reserva[r] for r in reservas)
+    referencia_rechazada = next(f["referencia"] for f in todas if f["id"] == rechazada_id)
+    facturador.por_referencia[referencia_rechazada] = [
+        rechazada("FAK24", "NIT del adquiriente inválido")
+    ]
+    assert await enviar_facturas_electronicas(dependencias) == 2
     assert await listar("PENDIENTE") == []
     [vista_aceptada] = await listar("ACEPTADA")
-    assert (vista_aceptada["id"], vista_aceptada["cufe"]) == (aceptada, "cufe-de-pruebas-0001")
+    referencia_aceptada = next(f["referencia"] for f in todas if f["id"] == aceptada)
+    assert (vista_aceptada["id"], vista_aceptada["cufe"]) == (
+        aceptada,
+        f"cufe-{referencia_aceptada}",
+    )
+    assert vista_aceptada["numero"].startswith("SETP")
     [vista_rechazada] = await listar("RECHAZADA")
-    assert (vista_rechazada["id"], vista_rechazada["cufe"]) == (rechazada, None)
+    assert (vista_rechazada["id"], vista_rechazada["cufe"]) == (rechazada_id, None)
     # El error queda visible para la administración.
     assert vista_rechazada["detalleRechazo"] == (
-        "Documento rechazado por la DIAN; FAD06: NIT del adquiriente inválido"
+        "Documento con errores; FAK24: Rechazo: NIT del adquiriente inválido"
     )
     assert vista_aceptada["detalleRechazo"] is None
     assert {f["estado"] for f in await listar()} == {"ACEPTADA", "RECHAZADA"}

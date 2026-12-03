@@ -613,6 +613,44 @@ class EstadoFactura(StrEnum):
     ENVIADA = "ENVIADA"
     ACEPTADA = "ACEPTADA"
     RECHAZADA = "RECHAZADA"
+    # Anulada ante la DIAN con una nota crédito, o antes de enviarse.
+    ANULADA = "ANULADA"
+
+
+class EstadoNotaCredito(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    ENVIADA = "ENVIADA"
+    ACEPTADA = "ACEPTADA"
+    RECHAZADA = "RECHAZADA"
+
+
+class ModoFacturacion(StrEnum):
+    """Ambiente del proveedor tecnológico: sandbox de pruebas o producción ante la DIAN."""
+
+    PRUEBAS = "PRUEBAS"
+    PRODUCCION = "PRODUCCION"
+
+
+class MedioPagoFactura(StrEnum):
+    EFECTIVO = "EFECTIVO"
+    TRANSFERENCIA = "TRANSFERENCIA"
+    NO_DEFINIDO = "NO_DEFINIDO"
+    OTRO = "OTRO"
+
+
+class TipoAdquiriente(StrEnum):
+    CONSUMIDOR_FINAL = "CONSUMIDOR_FINAL"
+    PERSONA_NATURAL = "PERSONA_NATURAL"
+    PERSONA_JURIDICA = "PERSONA_JURIDICA"
+
+
+class TipoDocumentoAdquiriente(StrEnum):
+    CC = "CC"
+    CE = "CE"
+    TI = "TI"
+    NIT = "NIT"
+    PASAPORTE = "PASAPORTE"
+    PPT = "PPT"
 
 
 class TipoInforme(StrEnum):

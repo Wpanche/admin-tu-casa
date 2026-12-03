@@ -32,6 +32,7 @@ from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
 from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
+from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.suscripciones import verificar_acceso
@@ -55,6 +56,7 @@ from app.domain.puertos import (
     UnidadDeTrabajo,
     VerificadorTokens,
 )
+from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.domain.puertos_fraude import AnalizadorIA
 from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
@@ -141,6 +143,9 @@ class Dependencias:
     # Sin modelo configurado no se puede habilitar la revisión de fraude con IA.
     analizador_ia: AnalizadorIA | None = None
     ia_minutos_abandono: int = 60
+    # Proveedor tecnológico de facturación electrónica (Factus) y su ciclo de envío.
+    facturador: ProveedorFacturacion | None = None
+    envio_facturas: ParametrosEnvio | None = None
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
@@ -157,7 +162,7 @@ class Dependencias:
                 SeccionConvivencia(),
                 SeccionEgresos(),
                 SeccionAuditoria(),
-                SeccionContabilidad(self.reloj),
+                SeccionContabilidad(self.reloj, self.secretos, self.facturador),
             ],
             self.avisos,
             self.reloj,

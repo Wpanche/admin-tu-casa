@@ -33,6 +33,7 @@ from app.domain.enums import (
     Rol,
     TipoComprobante,
 )
+from app.domain.facturacion_electronica import Adquiriente
 from app.domain.puertos import AlmacenArchivos, UnidadDeTrabajo
 from app.domain.puertos_transparencia import EscritorContable
 from app.domain.transparencia import (
@@ -266,16 +267,14 @@ async def registrar_facturas(uow: UnidadDeTrabajo, ahora: datetime) -> int:
             continue
         for ingreso in await uow.contabilidad.ingresos_sin_factura(configuracion):
             base, iva = base_e_iva(ingreso.total, configuracion.porcentaje_iva)
-            documento = ingreso.adquiriente.get("documento")
             await uow.contabilidad.registrar_factura(
                 NuevaFactura(
                     conjunto_id=configuracion.conjunto_id,
                     origen=ingreso.origen,
                     origen_id=ingreso.origen_id,
-                    adquiriente={
-                        **ingreso.adquiriente,
-                        "tipo": "IDENTIFICADO" if documento else "CONSUMIDOR_FINAL",
-                    },
+                    adquiriente=Adquiriente.desde_json(ingreso.adquiriente).a_json(),
+                    descripcion=ingreso.descripcion,
+                    medio_pago=ingreso.medio_pago,
                     base=base,
                     iva=iva,
                     porcentaje_iva=configuracion.porcentaje_iva,
