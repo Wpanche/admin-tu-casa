@@ -37,6 +37,10 @@ from app.api.v1 import (
     trasteos,
     visitas,
 )
+from app.api.v1 import (
+    fraude as fraude_api,
+)
+from app.application import fraude
 from app.application.alertas import revisar_controles
 from app.application.auditores import gestionar_turnos
 from app.application.avisos import Avisos, despachar_correos
@@ -66,6 +70,7 @@ from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
+from app.domain.enums import GRUPO_SUPER_ADMIN, EstadoRevisionIA
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
 from app.infrastructure.aws.cola_sqs import ColaSqs, ColaTrabajosSqs
@@ -79,6 +84,7 @@ from app.infrastructure.cognito.verificador import (
 )
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.ia.bedrock import AnalizadorBedrock
 from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.push.web_push import CanalWebPush
 from app.infrastructure.reloj import RelojSistema
@@ -101,6 +107,22 @@ def _fuente_tasa(settings: Settings) -> FuenteTasaHttp | None:
             tasa_usura=settings.tasa_referencia_campo_usura or "",
         ),
         settings.tasa_referencia_timeout_segundos,
+    )
+
+
+def analizador_ia(settings: Settings) -> AnalizadorBedrock | None:
+    entrada = settings.bedrock_precio_entrada_usd_millon
+    salida = settings.bedrock_precio_salida_usd_millon
+    if settings.bedrock_modelo is None or entrada is None or salida is None:
+        return None
+    return AnalizadorBedrock(
+        region=settings.bedrock_region or settings.aws_region,
+        modelo=settings.bedrock_modelo,
+        precio_entrada_usd_millon=entrada,
+        precio_salida_usd_millon=salida,
+        max_tokens=settings.bedrock_max_tokens,
+        max_reintentos=settings.bedrock_max_reintentos,
+        timeout_segundos=settings.bedrock_timeout_segundos,
     )
 
 
@@ -168,6 +190,8 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         mfa_cache_segundos=settings.mfa_cache_segundos,
         cola_documentos=cola_documentos,
         fuente_tasa=_fuente_tasa(settings),
+        analizador_ia=analizador_ia(settings),
+        ia_minutos_abandono=settings.ia_minutos_abandono,
     )
 
 
@@ -200,6 +224,52 @@ async def relevar_documentos(dependencias: Dependencias) -> int:
         dependencias.reloj,
         dependencias.lote_documentos,
     )
+
+
+async def procesar_revision_ia(dependencias: Dependencias) -> int:
+    """Toma una revisión de fraude en una transacción, la analiza sin transacción abierta (la
+    IA tarda) y guarda el resultado en otra."""
+    tomadas: list[fraude.TrabajoRevision] = []
+
+    async def tomar(uow: UnidadDeTrabajo) -> int:
+        trabajo = await fraude.tomar(
+            uow,
+            dependencias.reloj.ahora(),
+            dependencias.hoy(),
+            dependencias.zona_horaria,
+            dependencias.ia_minutos_abandono,
+        )
+        tomadas.extend([trabajo] if trabajo else [])
+        return len(tomadas)
+
+    if not await en_transaccion(dependencias, tomar):
+        return 0
+    trabajo = tomadas[0]
+    estado, resultado = await fraude.analizar_revision(
+        trabajo, dependencias.analizador_ia, dependencias.almacen
+    )
+    avisar = estado == EstadoRevisionIA.FALLIDA or resultado.limite_alcanzado
+    correos = (
+        await dependencias.proveedor_identidad.correos_del_grupo(GRUPO_SUPER_ADMIN)
+        if avisar
+        else []
+    )
+
+    async def cerrar(uow: UnidadDeTrabajo) -> int:
+        await fraude.cerrar(
+            uow,
+            dependencias.notificaciones,
+            correos,
+            dependencias.avisos.url_app,
+            trabajo.revision,
+            estado,
+            resultado,
+            dependencias.hoy(),
+            dependencias.reloj.ahora(),
+        )
+        return 1
+
+    return await en_transaccion(dependencias, cerrar)
 
 
 def _pasarela(dependencias: Dependencias) -> Pasarela:
@@ -283,6 +353,8 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "suscripciones": lambda uow: facturar_suscripciones(
             uow, dependencias.notificaciones, hoy, ahora
         ),
+        # Encola la revisión de fraude del último periodo; el worker la procesa.
+        "revisionesFraude": lambda uow: fraude.programar(uow, hoy, ahora),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
@@ -368,6 +440,7 @@ def _construir(app: FastAPI) -> FastAPI:
         informes.router,
         contabilidad.router,
         suscripciones.router,
+        fraude_api.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

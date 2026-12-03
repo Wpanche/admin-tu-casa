@@ -653,3 +653,72 @@ class EstadoFacturaSuscripcion(StrEnum):
 class MetodoPagoSuscripcion(StrEnum):
     TRANSFERENCIA = "TRANSFERENCIA"
     CONSIGNACION = "CONSIGNACION"
+
+
+# -- Fase 9: revisión de fraude con IA ------------------------------------------------------
+
+
+class FrecuenciaRevision(StrEnum):
+    SEMANAL = "SEMANAL"
+    MENSUAL = "MENSUAL"
+
+
+class EstadoRevisionIA(StrEnum):
+    EN_COLA = "EN_COLA"
+    EN_PROCESO = "EN_PROCESO"
+    COMPLETADA = "COMPLETADA"
+    FALLIDA = "FALLIDA"
+
+
+class OrigenSenal(StrEnum):
+    REGLA = "REGLA"
+    ESTADISTICA = "ESTADISTICA"
+    IA = "IA"
+
+
+class SeveridadSenal(StrEnum):
+    BAJA = "BAJA"
+    MEDIA = "MEDIA"
+    ALTA = "ALTA"
+
+
+class EstadoSenal(StrEnum):
+    NUEVA = "NUEVA"
+    EN_REVISION = "EN_REVISION"
+    DESCARTADA = "DESCARTADA"
+    CONVERTIDA_EN_HALLAZGO = "CONVERTIDA_EN_HALLAZGO"
+
+
+class TipoSenal(StrEnum):
+    # Reglas: verificaciones exactas.
+    EGRESO_NO_RATIFICADO = "EGRESO_NO_RATIFICADO"
+    SOPORTE_REPETIDO = "SOPORTE_REPETIDO"
+    FACTURA_REPETIDA = "FACTURA_REPETIDA"
+    PAGO_SIN_MOVIMIENTO = "PAGO_SIN_MOVIMIENTO"
+    ANULACIONES_REPETIDAS = "ANULACIONES_REPETIDAS"
+    # Estadística: comparación con el historial del conjunto.
+    GASTO_CATEGORIA_ATIPICO = "GASTO_CATEGORIA_ATIPICO"
+    PROVEEDOR_NUEVO_PAGO_ALTO = "PROVEEDOR_NUEVO_PAGO_ALTO"
+    FRACCIONAMIENTO = "FRACCIONAMIENTO"
+    EXONERACIONES_CONCENTRADAS = "EXONERACIONES_CONCENTRADAS"
+    DIFERENCIAS_CAJA_CONCENTRADAS = "DIFERENCIAS_CAJA_CONCENTRADAS"
+    # IA: lectura de soportes y contexto.
+    SOPORTE_NO_COINCIDE = "SOPORTE_NO_COINCIDE"
+    COMPROBANTE_SOSPECHOSO = "COMPROBANTE_SOSPECHOSO"
+    FACTURA_POSTERIOR_AL_PAGO = "FACTURA_POSTERIOR_AL_PAGO"
+    CONCEPTO_NO_CORRESPONDE = "CONCEPTO_NO_CORRESPONDE"
+    PATRON_COMBINADO = "PATRON_COMBINADO"
+
+
+TIPOS_SENAL_IA = frozenset(
+    {
+        TipoSenal.SOPORTE_NO_COINCIDE,
+        TipoSenal.COMPROBANTE_SOSPECHOSO,
+        TipoSenal.FACTURA_POSTERIOR_AL_PAGO,
+        TipoSenal.CONCEPTO_NO_CORRESPONDE,
+        TipoSenal.PATRON_COMBINADO,
+    }
+)
+
+# Quienes revisan las señales. El ADMIN nunca las ve mientras están en revisión.
+ROLES_REVISAN_SENALES = frozenset({Rol.CONSEJO, Rol.AUDITOR})

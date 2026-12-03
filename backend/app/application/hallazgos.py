@@ -141,6 +141,26 @@ async def crear(
         raise AccesoDenegado(
             "SOLO_CONTROL", "Solo el auditor del mes o el revisor fiscal registran hallazgos"
         )
+    rol = Rol.AUDITOR if contexto.tiene_rol(Rol.AUDITOR) else Rol.REVISOR_FISCAL
+    return await registrar(
+        uow, notificaciones, contexto, rol, titulo, descripcion, severidad, evidencias, hoy, ahora
+    )
+
+
+async def registrar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    rol_autor: Rol,
+    titulo: str,
+    descripcion: str,
+    severidad: SeveridadHallazgo,
+    evidencias: Sequence[Evidencia],
+    hoy: date,
+    ahora: datetime,
+) -> Hallazgo:
+    """Registra el hallazgo con el rol que ya validó quien llama (auditor, revisor fiscal o,
+    al convertir una señal de riesgo, el consejo)."""
     conjunto_id = contexto.conjunto_id
     if len(evidencias) > _MAX_EVIDENCIAS:
         raise DatosInvalidos("DEMASIADAS_EVIDENCIAS", f"Máximo {_MAX_EVIDENCIAS} evidencias")
@@ -150,10 +170,9 @@ async def crear(
             raise DatosInvalidos(
                 "EVIDENCIA_INVALIDA", f"No existe el registro {evidencia.tipo} {evidencia.id}"
             )
-    es_auditor = contexto.tiene_rol(Rol.AUDITOR)
     turno = (
         turno_activo(await uow.auditores.turnos(conjunto_id, auditor_id=contexto.usuario.id), hoy)
-        if es_auditor
+        if rol_autor == Rol.AUDITOR
         else None
     )
     configuracion = await uow.auditores.configuracion(conjunto_id)
@@ -161,7 +180,7 @@ async def crear(
         NuevoHallazgo(
             conjunto_id=conjunto_id,
             autor_id=contexto.usuario.id,
-            rol_autor=Rol.AUDITOR if es_auditor else Rol.REVISOR_FISCAL,
+            rol_autor=rol_autor,
             turno_id=turno.id if turno else None,
             titulo=_texto(titulo, "El título", _MAX_TITULO),
             descripcion=_texto(descripcion, "La descripción", _MAX_TEXTO),

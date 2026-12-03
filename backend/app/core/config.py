@@ -4,6 +4,7 @@ Todos los valores que dependen del ambiente son obligatorios y se leen de
 variables de entorno: si falta uno, la aplicación no arranca.
 """
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated
 
@@ -90,6 +91,18 @@ class Settings(BaseSettings):
     tasa_referencia_campo_ibc: str | None = None
     tasa_referencia_campo_usura: str | None = None
     tasa_referencia_timeout_segundos: float = Field(default=10, gt=0)
+    # Revisión de fraude con IA: modelo de Claude en Amazon Bedrock (ID con el prefijo
+    # ``anthropic.``) y su precio en dólares por millón de tokens. Sin modelo, el SUPER_ADMIN
+    # no puede habilitar el módulo; reglas y estadística no dependen de él.
+    bedrock_modelo: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._:/-]{3,200}$")
+    bedrock_region: str | None = None
+    bedrock_precio_entrada_usd_millon: Decimal | None = Field(default=None, gt=0)
+    bedrock_precio_salida_usd_millon: Decimal | None = Field(default=None, gt=0)
+    bedrock_max_tokens: int = Field(default=4096, gt=0)
+    bedrock_max_reintentos: int = Field(default=3, ge=0, le=10)
+    bedrock_timeout_segundos: float = Field(default=120, gt=0)
+    # Minutos tras los cuales una revisión EN_PROCESO se considera abandonada y se retoma.
+    ia_minutos_abandono: int = Field(default=60, gt=0)
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -115,6 +128,13 @@ class Settings(BaseSettings):
         )
         if self.tasa_referencia_url is not None and not all(campos):
             raise ValueError("Con TASA_REFERENCIA_URL define también los cuatro campos")
+        return self
+
+    @model_validator(mode="after")
+    def _exigir_precios_ia(self) -> "Settings":
+        precios = (self.bedrock_precio_entrada_usd_millon, self.bedrock_precio_salida_usd_millon)
+        if self.bedrock_modelo is not None and not all(precios):
+            raise ValueError("Con BEDROCK_MODELO define también los precios por millón de tokens")
         return self
 
     @property

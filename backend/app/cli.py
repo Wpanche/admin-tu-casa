@@ -7,6 +7,7 @@
     python -m app.cli generar-cartera --conjunto <id> --periodo AAAA-MM
     python -m app.cli recalcular-mora
     python -m app.cli llaves-vapid
+    python -m app.cli evaluar-fraude --casos casos.json [--con-ia --limite-usd 1]
 
 Los datos los da quien opera; el código no contiene datos de ningún usuario.
 """
@@ -17,6 +18,7 @@ import base64
 import json
 import sys
 from collections.abc import Awaitable, Callable
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -26,6 +28,7 @@ from email_validator import EmailNotValidError, validate_email
 
 from app.api.deps import Dependencias
 from app.application.cartera import generar_facturacion, liquidar_intereses
+from app.application.evaluacion_fraude import cargar_casos, evaluar
 from app.application.usuarios import crear_super_admin
 from app.core.config import obtener_settings
 from app.domain.puertos import UnidadDeTrabajo
@@ -35,6 +38,7 @@ from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.pool import crear_pool
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 from app.main import (
+    analizador_ia,
     contrato_openapi,
     dependencias_de_produccion,
     ejecutar_tareas_periodicas,
@@ -136,6 +140,21 @@ async def _worker() -> int:
     return 0
 
 
+async def _evaluar_fraude(texto: str, base: Path, con_ia: bool, limite_usd: Decimal | None) -> int:
+    """Corre el motor sobre un archivo de casos e imprime aciertos y falsas alarmas. Con IA usa
+    el modelo configurado en BEDROCK_MODELO (gasta tokens reales)."""
+    parametros, cargados = cargar_casos(texto, base)
+    analizador = None
+    if con_ia:
+        analizador = analizador_ia(obtener_settings())
+        if analizador is None:
+            print("Configura BEDROCK_MODELO y sus precios para evaluar con IA", file=sys.stderr)
+            return 2
+    metricas = await evaluar(parametros, cargados, analizador, limite_usd)
+    print(json.dumps(metricas.como_dict(), ensure_ascii=False, indent=2))
+    return 0
+
+
 def _base64url(datos: bytes) -> str:
     return base64.urlsafe_b64encode(datos).rstrip(b"=").decode("ascii")
 
@@ -177,6 +196,13 @@ def main(argumentos: list[str]) -> int:
     comandos.add_parser(
         "recalcular-mora", help="Vuelve a liquidar hoy los intereses de mora de todos los conjuntos"
     )
+    evaluacion = comandos.add_parser(
+        "evaluar-fraude",
+        help="Mide aciertos y falsas alarmas del motor de fraude con un archivo de casos",
+    )
+    evaluacion.add_argument("--casos", required=True, type=Path)
+    evaluacion.add_argument("--con-ia", action="store_true")
+    evaluacion.add_argument("--limite-usd", type=Decimal, help="Costo máximo por caso con IA")
     args = parser.parse_args(argumentos)
 
     simples: dict[str, Callable[[], int]] = {
@@ -189,6 +215,11 @@ def main(argumentos: list[str]) -> int:
     }
     if args.comando in simples:
         return simples[args.comando]()
+    if args.comando == "evaluar-fraude":
+        if args.con_ia and args.limite_usd is None:
+            parser.error("Con --con-ia indica --limite-usd")
+        texto = args.casos.read_text(encoding="utf-8")
+        return asyncio.run(_evaluar_fraude(texto, args.casos.parent, args.con_ia, args.limite_usd))
     if args.comando == "openapi":
         args.salida.write_text(
             json.dumps(contrato_openapi(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

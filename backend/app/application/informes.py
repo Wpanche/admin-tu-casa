@@ -32,6 +32,7 @@ from app.domain.enums import (
     TipoInforme,
     TipoResidente,
 )
+from app.domain.fraude import HabilitacionIA
 from app.domain.puertos import UnidadDeTrabajo
 from app.domain.transparencia import InformeTransparencia, ve_informes
 
@@ -90,6 +91,8 @@ async def calcular_datos(
     canales = await uow.pagos_cuota.totales_por_canal(conjunto_id, desde, hasta)
     ejecucion = await uow.informes.ejecucion_egresos(conjunto_id, desde, hasta)
     control = await uow.informes.resumen_control(conjunto_id, desde, hasta)
+    habilitacion_ia = await uow.fraude.habilitacion(conjunto_id)
+    senales = await uow.fraude.resumen(conjunto_id, desde, hasta)
     return {
         "desde": desde.isoformat(),
         "hasta": hasta.isoformat(),
@@ -137,8 +140,23 @@ async def calcular_datos(
                 for h in control.publicados
             ],
             "turnosAuditoria": dict(control.turnos),
+            # Revisión de fraude con IA: si estuvo activa y cuántas señales se revisaron; las
+            # descartadas no se detallan.
+            "revisionFraude": {
+                "activa": _ia_activa(habilitacion_ia, desde),
+                "senalesRevisadas": senales.revisadas,
+                "senalesConvertidas": senales.convertidas,
+            },
         },
     }
+
+
+def _ia_activa(habilitacion: HabilitacionIA | None, desde: date) -> bool:
+    """Activa en el periodo: habilitada hoy o deshabilitada después de que empezó."""
+    if habilitacion is None:
+        return False
+    fin = habilitacion.deshabilitada_en
+    return habilitacion.habilitada or (fin is not None and fin.date() >= desde)
 
 
 async def _correos_propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID, hoy: date) -> list[str]:

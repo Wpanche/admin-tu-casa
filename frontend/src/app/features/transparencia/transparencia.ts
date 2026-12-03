@@ -59,6 +59,12 @@ interface DatosInforme {
       estado: keyof typeof NOMBRE_ESTADO_HALLAZGO;
     }[];
     readonly turnosAuditoria: Readonly<Record<string, number>>;
+    /** Desde la fase 9; los informes anteriores no lo traen. */
+    readonly revisionFraude?: {
+      readonly activa: boolean;
+      readonly senalesRevisadas: number;
+      readonly senalesConvertidas: number;
+    };
   };
 }
 
@@ -239,6 +245,13 @@ function mesAnterior(): string {
                 <li>Hallazgos {{ nombreHallazgo(h.key) }}: {{ h.value }}</li>
               }
             </ul>
+            @if (d.control.revisionFraude; as ia) {
+              <p data-testid="revision-fraude">
+                Revisión de fraude con IA: {{ ia.activa ? 'activa' : 'no activa' }} en el periodo.
+                Señales revisadas por el consejo o el auditor: {{ ia.senalesRevisadas }};
+                convertidas en hallazgo: {{ ia.senalesConvertidas }}.
+              </p>
+            }
             @if (d.control.hallazgosPublicados.length > 0) {
               <h4 class="text-sm">Hallazgos publicados a los propietarios</h4>
               <ul>

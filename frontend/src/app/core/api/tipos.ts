@@ -247,3 +247,18 @@ export type PagoSuscripcionEntrada = Esquema<'PagoEntrada'>;
 export type MetodoPagoSuscripcion = Esquema<'MetodoPagoSuscripcion'>;
 export type MetricasPlataforma = Esquema<'MetricasSalida'>;
 export type SuscripcionConjunto = Esquema<'SuscripcionConjuntoSalida'>;
+
+// Fase 9: revisión de fraude con IA (habilitación, revisiones y señales de riesgo).
+export type EstadoIA = Esquema<'EstadoIASalida'>;
+export type HabilitacionIA = Esquema<'HabilitacionIASalida'>;
+export type HabilitacionIAEntrada = Esquema<'HabilitacionIAEntrada'>;
+export type ParametrosRevision = Esquema<'ParametrosRevisionEsquema-Output'>;
+export type FrecuenciaRevision = Esquema<'FrecuenciaRevision'>;
+export type RevisionIA = Esquema<'RevisionIASalida'>;
+export type EstadoRevisionIA = Esquema<'EstadoRevisionIA'>;
+export type SenalRiesgo = Esquema<'SenalSalida'>;
+export type EstadoSenal = Esquema<'EstadoSenal'>;
+export type TipoSenal = Esquema<'TipoSenal'>;
+export type OrigenSenal = Esquema<'OrigenSenal'>;
+export type SeveridadSenal = Esquema<'SeveridadSenal'>;
+export type ConversionSenalEntrada = Esquema<'ConversionSenalEntrada'>;

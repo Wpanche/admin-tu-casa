@@ -2,9 +2,10 @@
 
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import jwt
@@ -22,6 +23,7 @@ from app.domain.puertos import (
     Sala,
     TransaccionWompi,
 )
+from app.domain.puertos_fraude import DocumentoIA, ErrorIA, RespuestaIA
 from app.infrastructure.wompi.cliente import PasarelaWompiHttp, checksum_evento
 
 
@@ -342,3 +344,38 @@ def evento_wompi(transaccion: TransaccionWompi, secreto_eventos: str) -> dict[st
     assert checksum is not None
     cuerpo["signature"]["checksum"] = checksum.upper()
     return cuerpo
+
+
+@dataclass
+class LlamadaIA:
+    instrucciones: str
+    contexto: str
+    documentos: list[DocumentoIA]
+
+
+class AnalizadorIAEnMemoria:
+    """Responde en orden lo que la prueba le programa (una respuesta o un error por llamada) y
+    guarda lo que recibió. Los precios los fija cada prueba."""
+
+    def __init__(self, precio_entrada: Decimal, precio_salida: Decimal) -> None:
+        self.modelo = "modelo-de-pruebas"
+        self.precio_entrada_usd_millon = precio_entrada
+        self.precio_salida_usd_millon = precio_salida
+        self.programadas: list[RespuestaIA | ErrorIA] = []
+        self.llamadas: list[LlamadaIA] = []
+
+    async def analizar(
+        self,
+        instrucciones: str,
+        contexto: str,
+        documentos: Sequence[DocumentoIA],
+        esquema: Mapping[str, object],
+    ) -> RespuestaIA:
+        del esquema
+        self.llamadas.append(LlamadaIA(instrucciones, contexto, list(documentos)))
+        if not self.programadas:
+            raise ErrorIA("No hay más respuestas programadas")
+        siguiente = self.programadas.pop(0)
+        if isinstance(siguiente, ErrorIA):
+            raise siguiente
+        return siguiente

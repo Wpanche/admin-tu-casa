@@ -224,6 +224,7 @@ class Escenario:
             (sub, email, "Persona de prueba"),
         )
         grupos = [GRUPO_SUPER_ADMIN] if super_admin else None
+        self._identidad.cuentas[sub].grupos.update(grupos or [])
         return Persona(usuario_id, sub, email, self._emisor.access_token(sub, grupos))
 
     def politica(self, publicada_por: Persona, version: str | None = None) -> UUID:

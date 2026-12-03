@@ -43,7 +43,11 @@
     "TasaReferenciaCampoDesde": "<campo de inicio de vigencia, o vacio>",
     "TasaReferenciaCampoHasta": "<campo de fin de vigencia, o vacio>",
     "TasaReferenciaCampoIbc": "<campo del interes bancario corriente EA, o vacio>",
-    "TasaReferenciaCampoUsura": "<campo de la tasa de usura EA, o vacio>"
+    "TasaReferenciaCampoUsura": "<campo de la tasa de usura EA, o vacio>",
+    "BedrockModelo": "<ID del modelo de Claude en Bedrock (anthropic....), o vacio>",
+    "BedrockModeloArn": "<ARN del modelo para el permiso bedrock-mantle:CreateInference, o vacio>",
+    "BedrockPrecioEntradaUsdMillon": "<USD por millon de tokens de entrada, o vacio>",
+    "BedrockPrecioSalidaUsdMillon": "<USD por millon de tokens de salida, o vacio>"
   },
   "edge": {
     "ZonaDns": "<Id de la zona hospedada de Route 53>",

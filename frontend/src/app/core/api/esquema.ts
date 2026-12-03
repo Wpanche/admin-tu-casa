@@ -4261,6 +4261,177 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/ia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Estado Ia */
+    get: operations['estado_ia_api_v1_plataforma_ia_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/ia/habilitaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Habilitaciones */
+    get: operations['listar_habilitaciones_api_v1_plataforma_ia_habilitaciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/ia/habilitaciones/{conjunto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Habilitar */
+    put: operations['habilitar_api_v1_plataforma_ia_habilitaciones__conjunto_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/ia/habilitaciones/{conjunto_id}/deshabilitacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Deshabilitar */
+    post: operations['deshabilitar_api_v1_plataforma_ia_habilitaciones__conjunto_id__deshabilitacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/ia/habilitaciones/{conjunto_id}/revisiones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Revisiones */
+    get: operations['listar_revisiones_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_get'];
+    put?: never;
+    /** Solicitar Revision */
+    post: operations['solicitar_revision_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Senales */
+    get: operations['listar_senales_api_v1_senales_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales/{senal_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle Senal */
+    get: operations['detalle_senal_api_v1_senales__senal_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales/{senal_id}/revision': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Tomar Senal */
+    post: operations['tomar_senal_api_v1_senales__senal_id__revision_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales/{senal_id}/descarte': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Descartar Senal */
+    post: operations['descartar_senal_api_v1_senales__senal_id__descarte_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales/{senal_id}/hallazgo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Convertir Senal */
+    post: operations['convertir_senal_api_v1_senales__senal_id__hallazgo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/eventos': {
     parameters: {
       query?: never;
@@ -5460,6 +5631,14 @@ export interface components {
       /** Terminadoen */
       terminadoEn: string | null;
     };
+    /** ConversionSenalEntrada */
+    ConversionSenalEntrada: {
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      severidad: components['schemas']['SeveridadHallazgo'];
+    };
     /** CorrespondenciaSalida */
     CorrespondenciaSalida: {
       /**
@@ -5575,6 +5754,16 @@ export interface components {
     DescargaSalida: {
       /** Url */
       url: string;
+    };
+    /** DescarteSenalEntrada */
+    DescarteSenalEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
+    /** DeshabilitacionIAEntrada */
+    DeshabilitacionIAEntrada: {
+      /** Motivo */
+      motivo: string;
     };
     /** DetalleCuentaSalida */
     DetalleCuentaSalida: {
@@ -5993,6 +6182,16 @@ export interface components {
      */
     EstadoHallazgo: 'ABIERTO' | 'RESPONDIDO' | 'CERRADO';
     /**
+     * EstadoIASalida
+     * @description Si la plataforma tiene configurado el modelo (sin él no se puede habilitar).
+     */
+    EstadoIASalida: {
+      /** Configurada */
+      configurada: boolean;
+      /** Modelo */
+      modelo: string | null;
+    };
+    /**
      * EstadoLlamada
      * @enum {string}
      */
@@ -6018,6 +6217,11 @@ export interface components {
      */
     EstadoReserva: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
     /**
+     * EstadoRevisionIA
+     * @enum {string}
+     */
+    EstadoRevisionIA: 'EN_COLA' | 'EN_PROCESO' | 'COMPLETADA' | 'FALLIDA';
+    /**
      * EstadoSancion
      * @enum {string}
      */
@@ -6029,6 +6233,11 @@ export interface components {
       | 'ARCHIVADO'
       | 'EN_RECURSO'
       | 'EN_FIRME';
+    /**
+     * EstadoSenal
+     * @enum {string}
+     */
+    EstadoSenal: 'NUEVA' | 'EN_REVISION' | 'DESCARTADA' | 'CONVERTIDA_EN_HALLAZGO';
     /**
      * EstadoSolicitud
      * @enum {string}
@@ -6329,10 +6538,55 @@ export interface components {
       /** Propia */
       propia: boolean;
     };
+    /**
+     * FrecuenciaRevision
+     * @enum {string}
+     */
+    FrecuenciaRevision: 'SEMANAL' | 'MENSUAL';
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
+    };
+    /** HabilitacionIAEntrada */
+    HabilitacionIAEntrada: {
+      /** Motivo */
+      motivo: string;
+      /** Limitemensualusd */
+      limiteMensualUsd: number | string;
+      frecuencia: components['schemas']['FrecuenciaRevision'];
+      parametros?: components['schemas']['ParametrosRevisionEsquema-Input'] | null;
+    };
+    /** HabilitacionIASalida */
+    HabilitacionIASalida: {
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Habilitada */
+      habilitada: boolean;
+      /**
+       * Habilitadaen
+       * Format: date-time
+       */
+      habilitadaEn: string;
+      /** Motivo */
+      motivo: string;
+      /** Limitemensualusd */
+      limiteMensualUsd: string;
+      frecuencia: components['schemas']['FrecuenciaRevision'];
+      parametros: components['schemas']['ParametrosRevisionEsquema-Output'];
+      /** Versionreglas */
+      versionReglas: string;
+      /** Deshabilitadaen */
+      deshabilitadaEn: string | null;
+      /** Motivodeshabilitacion */
+      motivoDeshabilitacion: string | null;
+      /** Costomesusd */
+      costoMesUsd: string;
     };
     /** HallazgoEntrada */
     HallazgoEntrada: {
@@ -7172,6 +7426,11 @@ export interface components {
      */
     OrigenSancion: 'PQRS' | 'MINUTA' | 'ADMIN';
     /**
+     * OrigenSenal
+     * @enum {string}
+     */
+    OrigenSenal: 'REGLA' | 'ESTADISTICA' | 'IA';
+    /**
      * OrigenVisita
      * @enum {string}
      */
@@ -7320,6 +7579,50 @@ export interface components {
       valor: components['schemas']['JsonValue'];
       /** Pendiente */
       pendiente: boolean;
+    };
+    /**
+     * ParametrosRevisionEsquema
+     * @description Los rangos válidos los valida el dominio (y la base de datos).
+     */
+    'ParametrosRevisionEsquema-Input': {
+      /** Diashistorial */
+      diasHistorial: number;
+      /** Factordesviacion */
+      factorDesviacion: number | string;
+      /** Pctbajoumbral */
+      pctBajoUmbral: number;
+      /** Diasproveedornuevo */
+      diasProveedorNuevo: number;
+      /** Minrepeticiones */
+      minRepeticiones: number;
+      /** Pctconcentracion */
+      pctConcentracion: number;
+      /** Diassinmovimiento */
+      diasSinMovimiento: number;
+      /** Maxdocumentosia */
+      maxDocumentosIa: number;
+    };
+    /**
+     * ParametrosRevisionEsquema
+     * @description Los rangos válidos los valida el dominio (y la base de datos).
+     */
+    'ParametrosRevisionEsquema-Output': {
+      /** Diashistorial */
+      diasHistorial: number;
+      /** Factordesviacion */
+      factorDesviacion: string;
+      /** Pctbajoumbral */
+      pctBajoUmbral: number;
+      /** Diasproveedornuevo */
+      diasProveedorNuevo: number;
+      /** Minrepeticiones */
+      minRepeticiones: number;
+      /** Pctconcentracion */
+      pctConcentracion: number;
+      /** Diassinmovimiento */
+      diasSinMovimiento: number;
+      /** Maxdocumentosia */
+      maxDocumentosIa: number;
     };
     /** ParejaSorteoSalida */
     ParejaSorteoSalida: {
@@ -7950,6 +8253,81 @@ export interface components {
       /** Totalexonerado */
       totalExonerado: number;
     };
+    /**
+     * RevisionIASalida
+     * @description Estado y costo de la revisión. No incluye el contenido de las señales.
+     */
+    RevisionIASalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /**
+       * Periododesde
+       * Format: date
+       */
+      periodoDesde: string;
+      /**
+       * Periodohasta
+       * Format: date
+       */
+      periodoHasta: string;
+      estado: components['schemas']['EstadoRevisionIA'];
+      /** Manual */
+      manual: boolean;
+      /** Registrosrevisados */
+      registrosRevisados: number;
+      /** Documentosleidos */
+      documentosLeidos: number;
+      /** Tokensentrada */
+      tokensEntrada: number;
+      /** Tokenssalida */
+      tokensSalida: number;
+      /** Costoestimadousd */
+      costoEstimadoUsd: string;
+      /** Versionreglas */
+      versionReglas: string | null;
+      /** Versionprompt */
+      versionPrompt: string | null;
+      /** Modelo */
+      modelo: string | null;
+      /** Limitealcanzado */
+      limiteAlcanzado: boolean;
+      /** Error */
+      error: string | null;
+      /** Intentos */
+      intentos: number;
+      /** Senales */
+      senales: number;
+      /**
+       * Encoladaen
+       * Format: date-time
+       */
+      encoladaEn: string;
+      /** Iniciadaen */
+      iniciadaEn: string | null;
+      /** Terminadaen */
+      terminadaEn: string | null;
+    };
+    /** RevisionManualEntrada */
+    RevisionManualEntrada: {
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date
+       */
+      hasta: string;
+    };
     /** RevisorEntrada */
     RevisorEntrada: {
       /**
@@ -8009,6 +8387,49 @@ export interface components {
       /** Parametros */
       parametros: components['schemas']['ParametroSalida'][];
     };
+    /** SenalSalida */
+    SenalSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Numero */
+      numero: number;
+      tipo: components['schemas']['TipoSenal'];
+      origen: components['schemas']['OrigenSenal'];
+      severidad: components['schemas']['SeveridadSenal'];
+      /** Confianza */
+      confianza: string;
+      /** Explicacion */
+      explicacion: string;
+      /** Evidencias */
+      evidencias: components['schemas']['EvidenciaEsquema'][];
+      estado: components['schemas']['EstadoSenal'];
+      /**
+       * Periododesde
+       * Format: date
+       */
+      periodoDesde: string;
+      /**
+       * Periodohasta
+       * Format: date
+       */
+      periodoHasta: string;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Revisadapornombre */
+      revisadaPorNombre: string | null;
+      /** Revisadaen */
+      revisadaEn: string | null;
+      /** Motivodescarte */
+      motivoDescarte: string | null;
+      /** Hallazgoid */
+      hallazgoId: string | null;
+    };
     /** ServicioEntrada */
     ServicioEntrada: {
       /** Fueradeservicio */
@@ -8021,6 +8442,11 @@ export interface components {
      * @enum {string}
      */
     SeveridadHallazgo: 'OBSERVACION' | 'ALERTA' | 'CRITICO';
+    /**
+     * SeveridadSenal
+     * @enum {string}
+     */
+    SeveridadSenal: 'BAJA' | 'MEDIA' | 'ALTA';
     /** SolicitudCertificadoEntrada */
     SolicitudCertificadoEntrada: {
       /**
@@ -8415,6 +8841,26 @@ export interface components {
      * @enum {string}
      */
     TipoResidente: 'PROPIETARIO' | 'ARRENDATARIO' | 'FAMILIAR';
+    /**
+     * TipoSenal
+     * @enum {string}
+     */
+    TipoSenal:
+      | 'EGRESO_NO_RATIFICADO'
+      | 'SOPORTE_REPETIDO'
+      | 'FACTURA_REPETIDA'
+      | 'PAGO_SIN_MOVIMIENTO'
+      | 'ANULACIONES_REPETIDAS'
+      | 'GASTO_CATEGORIA_ATIPICO'
+      | 'PROVEEDOR_NUEVO_PAGO_ALTO'
+      | 'FRACCIONAMIENTO'
+      | 'EXONERACIONES_CONCENTRADAS'
+      | 'DIFERENCIAS_CAJA_CONCENTRADAS'
+      | 'SOPORTE_NO_COINCIDE'
+      | 'COMPROBANTE_SOSPECHOSO'
+      | 'FACTURA_POSTERIOR_AL_PAGO'
+      | 'CONCEPTO_NO_CORRESPONDE'
+      | 'PATRON_COMBINADO';
     /**
      * TipoSolicitud
      * @enum {string}
@@ -18798,6 +19244,355 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  estado_ia_api_v1_plataforma_ia_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EstadoIASalida'];
+        };
+      };
+    };
+  };
+  listar_habilitaciones_api_v1_plataforma_ia_habilitaciones_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HabilitacionIASalida'][];
+        };
+      };
+    };
+  };
+  habilitar_api_v1_plataforma_ia_habilitaciones__conjunto_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HabilitacionIAEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HabilitacionIASalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  deshabilitar_api_v1_plataforma_ia_habilitaciones__conjunto_id__deshabilitacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeshabilitacionIAEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HabilitacionIASalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_revisiones_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevisionIASalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_revision_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RevisionManualEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevisionIASalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_senales_api_v1_senales_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoSenal'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SenalSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_senal_api_v1_senales__senal_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        senal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SenalSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tomar_senal_api_v1_senales__senal_id__revision_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        senal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SenalSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  descartar_senal_api_v1_senales__senal_id__descarte_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        senal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DescarteSenalEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SenalSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  convertir_senal_api_v1_senales__senal_id__hallazgo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        senal_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConversionSenalEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HallazgoSalida'];
         };
       };
       /** @description Validation Error */
