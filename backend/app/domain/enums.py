@@ -59,6 +59,8 @@ class SeccionConfiguracion(StrEnum):
     COEFICIENTES = "COEFICIENTES"
     ADMINISTRADORES = "ADMINISTRADORES"
     PORTERIA = "PORTERIA"
+    PARQUEADEROS = "PARQUEADEROS"
+    RECAUDO = "RECAUDO"
 
 
 class TipoSolicitud(StrEnum):
@@ -157,3 +159,142 @@ class EstadoLlamada(StrEnum):
     NO_CONTESTADA = "NO_CONTESTADA"
     RECHAZADA = "RECHAZADA"
     TERMINADA = "TERMINADA"
+
+
+class ModalidadParqueadero(StrEnum):
+    PRIVADO = "PRIVADO"
+    COMUNAL = "COMUNAL"
+    MIXTO = "MIXTO"
+    SIN_PARQUEADERO = "SIN_PARQUEADERO"
+
+
+class CategoriaParqueadero(StrEnum):
+    PRIVADO = "PRIVADO"
+    COMUNAL = "COMUNAL"
+    VISITANTE = "VISITANTE"
+    MOVILIDAD_REDUCIDA = "MOVILIDAD_REDUCIDA"
+
+
+# Categorías de celda que admite cada modalidad.
+CATEGORIAS_POR_MODALIDAD: dict[ModalidadParqueadero, frozenset[CategoriaParqueadero]] = {
+    ModalidadParqueadero.PRIVADO: frozenset(
+        {
+            CategoriaParqueadero.PRIVADO,
+            CategoriaParqueadero.VISITANTE,
+            CategoriaParqueadero.MOVILIDAD_REDUCIDA,
+        }
+    ),
+    ModalidadParqueadero.COMUNAL: frozenset(
+        {
+            CategoriaParqueadero.COMUNAL,
+            CategoriaParqueadero.VISITANTE,
+            CategoriaParqueadero.MOVILIDAD_REDUCIDA,
+        }
+    ),
+    ModalidadParqueadero.MIXTO: frozenset(CategoriaParqueadero),
+    ModalidadParqueadero.SIN_PARQUEADERO: frozenset(),
+}
+
+# Celdas que se asignan a viviendas; las demás son para visitantes.
+CATEGORIAS_ASIGNABLES = frozenset({CategoriaParqueadero.PRIVADO, CategoriaParqueadero.COMUNAL})
+
+
+class EstadoCelda(StrEnum):
+    LIBRE = "LIBRE"
+    # Celda asignada a una vivienda, vacía y sin ofrecer en préstamo.
+    RESERVADA = "RESERVADA"
+    OCUPADA_RESIDENTE = "OCUPADA_RESIDENTE"
+    OCUPADA_VISITANTE = "OCUPADA_VISITANTE"
+    PRESTADA = "PRESTADA"
+    RESIDENTE_EN_CAMINO = "RESIDENTE_EN_CAMINO"
+    TIEMPO_EXCEDIDO = "TIEMPO_EXCEDIDO"
+    FUERA_DE_SERVICIO = "FUERA_DE_SERVICIO"
+
+
+class OrigenAsignacion(StrEnum):
+    PROPIEDAD = "PROPIEDAD"
+    ASIGNACION_ADMIN = "ASIGNACION_ADMIN"
+    SORTEO = "SORTEO"
+
+
+class EstadoPrestamo(StrEnum):
+    ACTIVA = "ACTIVA"
+    FINALIZADA = "FINALIZADA"
+    CANCELADA = "CANCELADA"
+
+
+class TipoOcupacion(StrEnum):
+    RESIDENTE = "RESIDENTE"
+    VISITANTE = "VISITANTE"
+
+
+class EstadoAvisoLlegada(StrEnum):
+    ACTIVO = "ACTIVO"
+    CELDA_LIBERADA = "CELDA_LIBERADA"
+    CUMPLIDO = "CUMPLIDO"
+    CANCELADO = "CANCELADO"
+    VENCIDO = "VENCIDO"
+
+
+class ModoInicioCobro(StrEnum):
+    DESDE_FIN_TIEMPO_GRATIS = "DESDE_FIN_TIEMPO_GRATIS"
+    DESDE_INGRESO = "DESDE_INGRESO"
+
+
+class UnidadCobro(StrEnum):
+    HORA_O_FRACCION = "HORA_O_FRACCION"
+    FRACCION_MINUTOS = "FRACCION_MINUTOS"
+    MINUTO = "MINUTO"
+
+
+class MetodoCobroParqueadero(StrEnum):
+    """Métodos que el conjunto habilita para cobrar el parqueadero."""
+
+    EFECTIVO = "EFECTIVO"
+    WOMPI = "WOMPI"
+    LLAVE_BRE_B = "LLAVE_BRE_B"
+    CARGO_A_UNIDAD = "CARGO_A_UNIDAD"
+
+
+class EstadoCobro(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    PAGADO = "PAGADO"
+    EXONERADO = "EXONERADO"
+    CARGADO_A_UNIDAD = "CARGADO_A_UNIDAD"
+
+
+class MetodoPago(StrEnum):
+    EFECTIVO = "EFECTIVO"
+    WOMPI_NEQUI = "WOMPI_NEQUI"
+    WOMPI_OTRO = "WOMPI_OTRO"
+    LLAVE_BRE_B = "LLAVE_BRE_B"
+
+
+class EstadoPago(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    APROBADO = "APROBADO"
+    POR_CONCILIAR = "POR_CONCILIAR"
+    RECHAZADO = "RECHAZADO"
+    ANULADO = "ANULADO"
+
+
+# Pagos que cuentan como recibidos para saldar un cobro.
+PAGOS_EFECTIVOS = frozenset({EstadoPago.APROBADO, EstadoPago.POR_CONCILIAR})
+
+
+class ModoWompi(StrEnum):
+    PRUEBAS = "PRUEBAS"
+    PRODUCCION = "PRODUCCION"
+
+
+class CanalCuotas(StrEnum):
+    WOMPI = "WOMPI"
+    LLAVE_BRE_B = "LLAVE_BRE_B"
+    COMPROBANTE = "COMPROBANTE"
+
+
+class TipoLlaveBreB(StrEnum):
+    NIT = "NIT"
+    CELULAR = "CELULAR"
+    CORREO = "CORREO"
+    ALFANUMERICA = "ALFANUMERICA"

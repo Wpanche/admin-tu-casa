@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     vapid_llave_publica: str = Field(min_length=20)
     vapid_llave_privada: SecretStr
     vapid_contacto: str = Field(pattern=r"^(mailto:|https://)")
+    # Prefijo de los secretos de cada conjunto en Secrets Manager (por ejemplo
+    # ``tucasa/prod``); el rol de la API solo puede crear y leer secretos bajo él. En local,
+    # SECRETOS_ENDPOINT_URL puede apuntar a un emulador de Secrets Manager.
+    secretos_prefijo: str = Field(pattern=r"^[A-Za-z0-9/_+=.@-]{3,100}$")
+    secretos_endpoint_url: str | None = Field(default=None, pattern=r"^https?://")
 
     # Parámetros técnicos de operación (no son datos del negocio).
     db_pool_min: int = 1
@@ -58,6 +63,18 @@ class Settings(BaseSettings):
     porteria_intentos_por_minuto: int = Field(default=5, gt=0)
     # Segundos que una llamada de portería timbra antes de darse por no contestada.
     llamada_timbre_segundos: int = Field(default=60, gt=0)
+    # API de Wompi (documentación pública de Wompi Colombia).
+    wompi_url_pruebas: str = Field(default="https://sandbox.wompi.co/v1", pattern=r"^https://")
+    wompi_url_produccion: str = Field(
+        default="https://production.wompi.co/v1", pattern=r"^https://"
+    )
+    wompi_url_checkout: str = Field(default="https://checkout.wompi.co/p/", pattern=r"^https://")
+    wompi_timeout_segundos: float = Field(default=10, gt=0)
+    # Minutos que dura el enlace de pago de Wompi que muestra la tablet.
+    wompi_minutos_enlace: int = Field(default=30, gt=0)
+    # Segundos entre mensajes de mantenimiento del flujo SSE (el ALB corta a los 60 s).
+    sse_keepalive_segundos: int = Field(default=15, gt=0)
+    sse_max_segundos: int = Field(default=900, gt=0)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

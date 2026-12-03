@@ -29,6 +29,8 @@ class ConfiguracionPorteria:
     trasteo_dias: tuple[int, ...]
     trasteo_hora_inicio: time | None
     trasteo_hora_fin: time | None
+    # El guarda puede exonerar cobros de parqueadero (si no, solo el ADMIN).
+    guarda_puede_exonerar: bool
 
 
 @dataclass(frozen=True, slots=True)

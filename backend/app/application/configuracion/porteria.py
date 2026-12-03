@@ -102,6 +102,12 @@ _CAMPOS: dict[
         lambda c: _de_hora(c.trasteo_hora_fin),
         lambda c, v: replace(c, trasteo_hora_fin=_a_hora(v)),
     ),
+    "guarda_puede_exonerar": (
+        "El guarda puede exonerar cobros de parqueadero",
+        booleano,
+        lambda c: c.guarda_puede_exonerar,
+        lambda c, v: replace(c, guarda_puede_exonerar=bool(v)),
+    ),
 }
 
 

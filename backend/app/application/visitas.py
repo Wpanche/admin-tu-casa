@@ -554,6 +554,11 @@ async def registrar_salida(
     registro = await uow.accesos.por_id(contexto.conjunto_id, registro_id)
     if registro is None:
         raise NoEncontrado("REGISTRO_NO_ENCONTRADO", "El registro no existe")
+    if await uow.ocupaciones.abierta_de_acceso(contexto.conjunto_id, registro_id) is not None:
+        # La salida del vehículo se registra desde el mapa, donde se liquida el parqueadero.
+        raise Conflicto(
+            "PARQUEADERO_OCUPADO", "Registra la salida del vehículo desde el mapa de parqueaderos"
+        )
     if not await uow.accesos.registrar_salida(
         contexto.conjunto_id, registro_id, contexto.usuario.id, reloj.ahora()
     ):

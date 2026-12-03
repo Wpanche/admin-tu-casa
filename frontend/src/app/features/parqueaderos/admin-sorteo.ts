@@ -1,0 +1,387 @@
+import { DatePipe } from '@angular/common';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  type WritableSignal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ConjuntoApi } from '../../core/api/conjunto-api';
+import { ParqueaderosApi } from '../../core/api/parqueaderos-api';
+import type { Asignacion, Celda, Sorteo, Unidad } from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
+import { aFechaLocal } from '../../shared/fechas';
+
+const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.trim();
+
+/**
+ * Sorteo de celdas comunales. La administración lo realiza; cualquiera con acceso ve la
+ * semilla, el algoritmo y el resultado, y si al repetirlo se obtiene lo mismo.
+ */
+@Component({
+  selector: 'tc-admin-sorteo',
+  imports: [
+    DatePipe,
+    FormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+  ],
+  template: `
+    <div class="flex flex-col gap-2 pt-4">
+      @if (cargando()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      @if (error()) {
+        <p class="tc-error" role="alert">{{ error() }}</p>
+      }
+
+      @if (esAdmin()) {
+        <form class="flex flex-col gap-2" (ngSubmit)="sortear()" aria-labelledby="nuevo-sorteo">
+          <h2 id="nuevo-sorteo" class="m-0 text-lg">Nuevo sorteo</h2>
+          <p class="m-0 text-sm">
+            Se sortean celdas comunales entre las viviendas elegidas. La asignación actual de las
+            celdas sorteadas termina y las viviendas reciben el resultado por notificación. Las
+            celdas ocupadas en este momento no se pueden sortear.
+          </p>
+          <mat-form-field class="w-full sm:w-56">
+            <mat-label>Vigente hasta</mat-label>
+            <input
+              matInput
+              type="date"
+              name="vigencia"
+              required
+              [min]="manana"
+              [ngModel]="vigencia()"
+              (ngModelChange)="vigencia.set($event)"
+            />
+          </mat-form-field>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <fieldset class="m-0 rounded-lg border border-solid p-3">
+              <legend class="px-1 font-medium">
+                Celdas comunales ({{ celdasElegidas().size }} de {{ celdasSorteables().length }})
+              </legend>
+              <div class="flex gap-2">
+                <button mat-button type="button" (click)="todasLasCeldas(true)">Todas</button>
+                <button mat-button type="button" (click)="todasLasCeldas(false)">Ninguna</button>
+              </div>
+              @if (celdasSorteables().length === 0) {
+                <p class="m-0 text-sm">No hay celdas comunales disponibles.</p>
+              }
+              <ul class="m-0 max-h-72 list-none overflow-auto p-0">
+                @for (c of celdasSorteables(); track c.id) {
+                  <li>
+                    <mat-checkbox
+                      [checked]="celdasElegidas().has(c.id)"
+                      (change)="alternar(celdasElegidas, c.id, $event.checked)"
+                    >
+                      {{ c.codigo }} · {{ c.zona }} · {{ vehiculos[c.tipoVehiculo] }}
+                      @if (asignadaA(c.id); as a) {
+                        <span class="text-sm">(hoy: {{ a }})</span>
+                      }
+                    </mat-checkbox>
+                  </li>
+                }
+              </ul>
+            </fieldset>
+            <fieldset class="m-0 rounded-lg border border-solid p-3">
+              <legend class="px-1 font-medium">
+                Viviendas participantes ({{ unidadesElegidas().size }} de {{ viviendas().length }})
+              </legend>
+              <div class="flex gap-2">
+                <button mat-button type="button" (click)="todasLasViviendas(true)">Todas</button>
+                <button mat-button type="button" (click)="todasLasViviendas(false)">Ninguna</button>
+              </div>
+              <ul class="m-0 max-h-72 list-none overflow-auto p-0">
+                @for (u of viviendas(); track u.id) {
+                  <li>
+                    <mat-checkbox
+                      [checked]="unidadesElegidas().has(u.id)"
+                      (change)="alternar(unidadesElegidas, u.id, $event.checked)"
+                    >
+                      {{ etiqueta(u) }}
+                    </mat-checkbox>
+                  </li>
+                }
+              </ul>
+            </fieldset>
+          </div>
+          @if (errorSorteo()) {
+            <p class="tc-error m-0" role="alert">{{ errorSorteo() }}</p>
+          }
+          <div>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="
+                ocupado() ||
+                !vigencia() ||
+                celdasElegidas().size === 0 ||
+                unidadesElegidas().size === 0
+              "
+            >
+              Realizar sorteo
+            </button>
+          </div>
+        </form>
+      }
+
+      <h2 class="mb-0 mt-4 text-lg">Sorteos realizados</h2>
+      @if (!cargando() && sorteos().length === 0) {
+        <p>Aún no se han realizado sorteos.</p>
+      }
+      @if (sorteos().length > 0) {
+        <div class="overflow-x-auto">
+          <table class="tc-tabla w-full">
+            <caption class="sr-only">
+              Sorteos realizados
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Vigente hasta</th>
+                <th scope="col">Celdas</th>
+                <th scope="col">Viviendas</th>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of sorteos(); track s.id) {
+                <tr>
+                  <td>{{ s.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ s.vigenciaHasta | date: 'dd/MM/yyyy' }}</td>
+                  <td>{{ s.celdas.length }}</td>
+                  <td>{{ s.participantes.length }}</td>
+                  <td>
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="ver(s.id)"
+                      [attr.aria-label]="'Ver el sorteo del ' + (s.fecha | date: 'dd/MM/yyyy')"
+                    >
+                      Ver detalle
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (cargandoDetalle()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      @if (detalle(); as d) {
+        <section class="mt-4 flex flex-col gap-1" aria-labelledby="detalle-sorteo">
+          <h2 id="detalle-sorteo" class="m-0 text-lg">
+            Sorteo del {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}
+          </h2>
+          <p class="m-0">
+            @if (d.reproducido === true) {
+              <span class="tc-pastilla tc-ok"
+                >Verificado: al repetir el sorteo se obtiene el mismo resultado</span
+              >
+            } @else if (d.reproducido === false) {
+              <span class="tc-pastilla tc-mal"
+                >Alerta: al repetir el sorteo el resultado no coincide</span
+              >
+            } @else {
+              <span class="tc-pastilla">Sin verificar</span>
+            }
+          </p>
+          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt class="font-medium">Algoritmo</dt>
+            <dd class="m-0 break-all">{{ d.algoritmo }}</dd>
+            <dt class="font-medium">Semilla</dt>
+            <dd class="m-0 break-all">
+              <code>{{ d.semilla }}</code>
+            </dd>
+            <dt class="font-medium">Vigente hasta</dt>
+            <dd class="m-0">{{ d.vigenciaHasta | date: 'dd/MM/yyyy' }}</dd>
+            <dt class="font-medium">Participantes</dt>
+            <dd class="m-0">
+              {{ d.participantes.length }} viviendas, {{ d.celdas.length }} celdas
+            </dd>
+          </dl>
+          <p class="m-0 text-sm">
+            Con la semilla y las listas ordenadas de viviendas y celdas, cualquiera puede repetir el
+            algoritmo y comprobar el resultado.
+          </p>
+          <div class="overflow-x-auto">
+            <table class="tc-tabla w-full">
+              <caption class="sr-only">
+                Resultado del sorteo
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Vivienda</th>
+                  <th scope="col">Celda</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of d.resultado; track r.unidadId) {
+                  <tr>
+                    <td>{{ r.unidadEtiqueta || r.unidadId }}</td>
+                    <td>{{ r.parqueaderoCodigo || r.parqueaderoId }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (d.participantes.length > d.resultado.length) {
+            <p class="m-0 text-sm">
+              {{ d.participantes.length - d.resultado.length }} viviendas no obtuvieron celda.
+            </p>
+          }
+        </section>
+      }
+    </div>
+  `,
+})
+export class AdminSorteo {
+  readonly esAdmin = input(false);
+
+  private readonly api = inject(ParqueaderosApi);
+  private readonly conjuntoApi = inject(ConjuntoApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly vehiculos = NOMBRE_TIPO_VEHICULO;
+  protected readonly etiqueta = etiquetaUnidad;
+  protected readonly manana = aFechaLocal(new Date(Date.now() + 86_400_000));
+
+  protected readonly sorteos = signal<Sorteo[]>([]);
+  private readonly celdas = signal<Celda[]>([]);
+  private readonly asignaciones = signal<Asignacion[]>([]);
+  private readonly unidades = signal<Unidad[]>([]);
+  protected readonly detalle = signal<Sorteo | null>(null);
+  protected readonly vigencia = signal('');
+  protected readonly celdasElegidas = signal<ReadonlySet<string>>(new Set());
+  protected readonly unidadesElegidas = signal<ReadonlySet<string>>(new Set());
+  protected readonly cargando = signal(false);
+  protected readonly cargandoDetalle = signal(false);
+  protected readonly ocupado = signal(false);
+  protected readonly error = signal('');
+  protected readonly errorSorteo = signal('');
+
+  protected readonly celdasSorteables = computed(() =>
+    this.celdas()
+      .filter((c) => c.categoria === 'COMUNAL' && !c.fueraDeServicio)
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })),
+  );
+  protected readonly viviendas = computed(() =>
+    this.unidades()
+      .filter((u) => u.activa && u.tipo !== 'PARQUEADERO')
+      .sort((a, b) => etiquetaUnidad(a).localeCompare(etiquetaUnidad(b), 'es', { numeric: true })),
+  );
+  private readonly asignadas = computed(
+    () => new Map(this.asignaciones().map((a) => [a.parqueaderoId, a.unidadEtiqueta])),
+  );
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargar());
+    });
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      if (this.esAdmin()) {
+        const [sorteos, asignaciones, unidades] = await Promise.all([
+          this.api.sorteos(),
+          this.api.asignaciones(),
+          this.conjuntoApi.unidades(),
+        ]);
+        this.sorteos.set(sorteos);
+        this.celdas.set(asignaciones.celdas);
+        this.asignaciones.set(asignaciones.asignaciones);
+        this.unidades.set(unidades);
+      } else {
+        this.sorteos.set(await this.api.sorteos());
+      }
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected asignadaA(celdaId: string): string | null {
+    return this.asignadas().get(celdaId) ?? null;
+  }
+
+  protected alternar(
+    conjunto: WritableSignal<ReadonlySet<string>>,
+    id: string,
+    elegido: boolean,
+  ): void {
+    conjunto.update((actual) => {
+      const nuevo = new Set(actual);
+      if (elegido) nuevo.add(id);
+      else nuevo.delete(id);
+      return nuevo;
+    });
+  }
+
+  protected todasLasCeldas(todas: boolean): void {
+    this.celdasElegidas.set(new Set(todas ? this.celdasSorteables().map((c) => c.id) : []));
+  }
+
+  protected todasLasViviendas(todas: boolean): void {
+    this.unidadesElegidas.set(new Set(todas ? this.viviendas().map((u) => u.id) : []));
+  }
+
+  protected async sortear(): Promise<void> {
+    if (!this.vigencia() || this.celdasElegidas().size === 0 || this.unidadesElegidas().size === 0)
+      return;
+    this.ocupado.set(true);
+    this.errorSorteo.set('');
+    try {
+      const sorteo = await this.api.realizarSorteo({
+        celdaIds: [...this.celdasElegidas()],
+        unidadIds: [...this.unidadesElegidas()],
+        vigenciaHasta: this.vigencia(),
+      });
+      this.avisos.open('Sorteo realizado. Las viviendas recibirán el resultado.', 'Cerrar', {
+        duration: 5000,
+      });
+      this.celdasElegidas.set(new Set());
+      this.unidadesElegidas.set(new Set());
+      this.detalle.set(sorteo);
+      await this.cargar();
+    } catch (error) {
+      this.errorSorteo.set(mensajeDeError(error));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async ver(sorteoId: string): Promise<void> {
+    this.cargandoDetalle.set(true);
+    this.error.set('');
+    try {
+      this.detalle.set(await this.api.sorteo(sorteoId));
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargandoDetalle.set(false);
+    }
+  }
+}

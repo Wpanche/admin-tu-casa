@@ -8,7 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { PorteriaApi } from '../../core/api/porteria-api';
 import type { Acceso, FichaUnidad as Ficha, ResultadoBusqueda, Trasteo, VisitaPorteria } from '../../core/api/tipos';
@@ -49,6 +49,7 @@ const REFRESCO_MS = 30_000;
   template: `
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="m-0 flex-1 text-2xl">Portería</h1>
+      <a mat-button routerLink="/parqueaderos/mapa"><mat-icon>local_parking</mat-icon> Parqueaderos</a>
       <a mat-button routerLink="/correspondencia"><mat-icon>inventory_2</mat-icon> Correspondencia</a>
       <a mat-button routerLink="/porteria/minuta"><mat-icon>menu_book</mat-icon> Minuta</a>
     </div>
@@ -132,6 +133,9 @@ const REFRESCO_MS = 30_000;
                 }
                 <span class="text-sm opacity-70">desde {{ a.horaEntrada | date: 'HH:mm' }}</span>
               </span>
+              @if (a.tipo === 'VISITANTE' && a.placa) {
+                <button mat-stroked-button type="button" (click)="acciones.asignarParqueadero(a)">Parqueadero</button>
+              }
               <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="salida(a)">Salida</button>
             </li>
           } @empty {
@@ -161,7 +165,8 @@ export class Porteria {
   private readonly trasteosApi = inject(TrasteosApi);
   private readonly dialogo = inject(MatDialog);
   private readonly sesion = inject(SesionService);
-  private readonly acciones = inject(AccionesPorteria);
+  protected readonly acciones = inject(AccionesPorteria);
+  private readonly router = inject(Router);
   private readonly entrada = viewChild.required<ElementRef<HTMLInputElement>>('entrada');
 
   protected readonly etiquetas: Record<Modo, string> = {
@@ -298,7 +303,13 @@ export class Porteria {
       this.acciones.aviso('Salida registrada.');
       await this.refrescar();
     } catch (error) {
-      this.acciones.error(error);
+      if (error instanceof ErrorApi && error.codigo === 'PARQUEADERO_OCUPADO') {
+        // El vehículo sigue en el parqueadero: la salida se registra (y se cobra) desde el mapa.
+        this.acciones.aviso(error.message);
+        await this.router.navigate(['/parqueaderos/mapa']);
+      } else {
+        this.acciones.error(error);
+      }
     } finally {
       this.ocupado.set(false);
     }

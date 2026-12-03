@@ -1,0 +1,1248 @@
+"""Parqueaderos: mapa en tiempo real, visitantes, residentes, préstamos, avisos de
+llegada, asignaciones, sorteo y reportes (README, sección 6.10)."""
+
+import secrets
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from uuid import UUID
+
+from app.application.notificaciones import ServicioNotificaciones
+from app.application.registros import normalizar_placa
+from app.application.visitas import residentes_que_habitan
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario, Vehiculo
+from app.domain.enums import (
+    CATEGORIAS_ASIGNABLES,
+    CategoriaParqueadero,
+    EstadoAvisoLlegada,
+    EstadoCelda,
+    EstadoPrestamo,
+    OrigenAsignacion,
+    Rol,
+    TipoAcceso,
+    TipoOcupacion,
+    TipoUnidad,
+    TipoVehiculo,
+)
+from app.domain.parqueaderos import (
+    ALGORITMO_SORTEO,
+    Asignacion,
+    AvisoLlegada,
+    ConfiguracionParqueaderos,
+    NuevaAsignacion,
+    NuevaOcupacion,
+    Ocupacion,
+    Parqueadero,
+    Prestamo,
+    SituacionCelda,
+    Sorteo,
+    TarifaVisitante,
+    estado_celda,
+    fin_previsto_visitante,
+    liquidar,
+    prioridad_para_visitante,
+    sortear,
+)
+from app.domain.puertos import (
+    AvisoInmediato,
+    EventoTiempoReal,
+    ExcesoTiempo,
+    Reloj,
+    UnidadDeTrabajo,
+    UsoCelda,
+    UsoPorHora,
+)
+
+ROLES_PORTERIA = frozenset({Rol.GUARD, Rol.ADMIN})
+ROLES_CONTROL = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+# Eventos de tiempo real que publica este módulo.
+EVENTO_CELDAS = "PARQUEADEROS"
+EVENTO_AVISO_LLEGADA = "AVISO_LLEGADA"
+EVENTO_TIEMPO_EXCEDIDO = "TIEMPO_EXCEDIDO"
+_MAX_HORAS_PRESTAMO = 24
+_MAX_MINUTOS_LLEGADA = 180
+_LIMITE_CELDAS_REPORTE = 10
+
+
+# -- utilidades --------------------------------------------------------------------------
+
+
+def exigir_roles(contexto: ContextoConjunto, *roles: Rol) -> None:
+    if not contexto.tiene_rol(*roles):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+
+
+def _exigir_habitante(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    """Solo quien vive en la unidad usa su parqueadero (no el propietario no residente)."""
+    if not any(m.reside_en_unidad for m in contexto.residencias(unidad_id)):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+
+
+def unidades_habitadas(contexto: ContextoConjunto) -> list[UUID]:
+    return sorted(
+        {
+            m.unidad_id
+            for m in contexto.membresias
+            if m.rol == Rol.RESIDENT and m.reside_en_unidad and m.unidad_id is not None
+        },
+        key=str,
+    )
+
+
+async def configuracion_habilitada(
+    uow: UnidadDeTrabajo, conjunto_id: UUID
+) -> ConfiguracionParqueaderos:
+    configuracion = await uow.configuracion_parqueaderos.obtener(conjunto_id)
+    if not configuracion.habilitado:
+        raise Conflicto("SIN_PARQUEADEROS", "El conjunto no tiene parqueaderos configurados")
+    return configuracion
+
+
+async def publicar(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    tipo: str,
+    unidad_ids: Iterable[UUID] = (),
+    datos: dict[str, str] | None = None,
+) -> None:
+    """Avisa a portería, a la administración y a las unidades afectadas que algo cambió."""
+    await uow.eventos.publicar(
+        EventoTiempoReal(
+            conjunto_id=conjunto_id,
+            tipo=tipo,
+            roles=ROLES_PORTERIA,
+            unidad_ids=frozenset(unidad_ids),
+            datos=datos,
+        )
+    )
+
+
+async def _guardas(uow: UnidadDeTrabajo, conjunto_id: UUID) -> list[Usuario]:
+    return [m.usuario for m in await uow.membresias.buscar(conjunto_id, rol=Rol.GUARD)]
+
+
+async def _celda(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, parqueadero_id: UUID, *, bloquear: bool = False
+) -> Parqueadero:
+    celda = await uow.parqueaderos.por_id(conjunto_id, parqueadero_id, bloquear=bloquear)
+    if celda is None or not celda.datos.activo:
+        raise NoEncontrado("PARQUEADERO_NO_ENCONTRADO", "La celda no existe")
+    return celda
+
+
+async def _situacion(uow: UnidadDeTrabajo, celda: Parqueadero, ahora: datetime) -> SituacionCelda:
+    conjunto_id = celda.conjunto_id
+    return SituacionCelda(
+        celda=celda,
+        asignacion=await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id),
+        ocupacion=await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id),
+        prestamo=await uow.ocupaciones.prestamo_activo(conjunto_id, celda.id),
+        aviso=await uow.ocupaciones.aviso_vigente(conjunto_id, celda.id, ahora),
+    )
+
+
+async def situaciones(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, ahora: datetime
+) -> list[SituacionCelda]:
+    """Situación de todas las celdas activas, con cinco consultas en total."""
+    asignaciones = {
+        a.parqueadero_id: a for a in await uow.parqueaderos.asignaciones_vigentes(conjunto_id)
+    }
+    ocupaciones = {o.parqueadero_id: o for o in await uow.ocupaciones.abiertas(conjunto_id)}
+    prestamos = {p.parqueadero_id: p for p in await uow.ocupaciones.prestamos_activos(conjunto_id)}
+    avisos = {
+        a.parqueadero_id: a for a in await uow.ocupaciones.avisos_vigentes(conjunto_id, ahora)
+    }
+    return [
+        SituacionCelda(
+            celda=celda,
+            asignacion=asignaciones.get(celda.id),
+            ocupacion=ocupaciones.get(celda.id),
+            prestamo=prestamos.get(celda.id),
+            aviso=avisos.get(celda.id),
+        )
+        for celda in await uow.parqueaderos.listar(conjunto_id)
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class ValorEnCurso:
+    """Lo que llevaría pagando un visitante si saliera ahora."""
+
+    valor: int
+    minutos: int
+    # Minutos que le quedan de tiempo gratis (0 si ya los agotó).
+    minutos_gratis_restantes: int
+
+
+def valor_en_curso(
+    ocupacion: Ocupacion,
+    configuracion: ConfiguracionParqueaderos,
+    tarifas: dict[TipoVehiculo, TarifaVisitante],
+    ahora: datetime,
+) -> ValorEnCurso | None:
+    if ocupacion.tipo != TipoOcupacion.VISITANTE or not configuracion.cobro_activo:
+        return None
+    tarifa = tarifas.get(ocupacion.tipo_vehiculo)
+    if tarifa is None or not tarifa.datos.activa:
+        return None
+    liquidacion = liquidar(
+        ocupacion.inicio,
+        max(ahora, ocupacion.inicio),
+        tarifa.datos,
+        configuracion.modo_inicio_cobro,
+        configuracion.unidad_cobro,
+        configuracion.minutos_fraccion,
+    )
+    return ValorEnCurso(
+        valor=liquidacion.valor,
+        minutos=liquidacion.minutos_totales,
+        minutos_gratis_restantes=max(tarifa.datos.minutos_gratis - liquidacion.minutos_totales, 0),
+    )
+
+
+# -- mapa de portería --------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class CeldaEnMapa:
+    situacion: SituacionCelda
+    estado: EstadoCelda
+    en_curso: ValorEnCurso | None
+
+
+@dataclass(frozen=True, slots=True)
+class Mapa:
+    configuracion: ConfiguracionParqueaderos
+    celdas: list[CeldaEnMapa]
+    ahora: datetime
+
+
+async def mapa(uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto) -> Mapa:
+    exigir_roles(contexto, *ROLES_PORTERIA)
+    configuracion = await configuracion_habilitada(uow, contexto.conjunto_id)
+    ahora = reloj.ahora()
+    tarifas = await uow.configuracion_parqueaderos.tarifas_vigentes(contexto.conjunto_id, ahora)
+    celdas = [
+        CeldaEnMapa(
+            situacion=s,
+            estado=estado_celda(s, configuracion, ahora),
+            en_curso=valor_en_curso(s.ocupacion, configuracion, tarifas, ahora)
+            if s.ocupacion
+            else None,
+        )
+        for s in await situaciones(uow, contexto.conjunto_id, ahora)
+    ]
+    return Mapa(configuracion=configuracion, celdas=celdas, ahora=ahora)
+
+
+async def sugerencias(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    tipo_vehiculo: TipoVehiculo,
+    movilidad_reducida: bool,
+) -> list[Parqueadero]:
+    """Celdas libres para un visitante, en el orden en que conviene asignarlas."""
+    exigir_roles(contexto, *ROLES_PORTERIA)
+    configuracion = await configuracion_habilitada(uow, contexto.conjunto_id)
+    ahora = reloj.ahora()
+    candidatas: list[tuple[int, str, Parqueadero]] = []
+    for situacion in await situaciones(uow, contexto.conjunto_id, ahora):
+        if situacion.celda.tipo_vehiculo != tipo_vehiculo:
+            continue
+        if estado_celda(situacion, configuracion, ahora) != EstadoCelda.LIBRE:
+            continue
+        prioridad = prioridad_para_visitante(situacion, movilidad_reducida, ahora)
+        if prioridad is not None:
+            candidatas.append((prioridad, situacion.celda.codigo, situacion.celda))
+    return [c for _, _, c in sorted(candidatas, key=lambda x: (x[0], x[1]))]
+
+
+async def _exigir_libre_para_visitante(
+    uow: UnidadDeTrabajo,
+    configuracion: ConfiguracionParqueaderos,
+    celda: Parqueadero,
+    tipo_vehiculo: TipoVehiculo,
+    ahora: datetime,
+) -> SituacionCelda:
+    situacion = await _situacion(uow, celda, ahora)
+    estado = estado_celda(situacion, configuracion, ahora)
+    if estado == EstadoCelda.RESIDENTE_EN_CAMINO:
+        raise Conflicto("RESIDENTE_EN_CAMINO", "El residente de esta celda viene llegando")
+    if estado != EstadoCelda.LIBRE:
+        raise Conflicto("CELDA_NO_DISPONIBLE", "La celda no está disponible para visitantes")
+    if celda.tipo_vehiculo != tipo_vehiculo:
+        raise Conflicto("TIPO_VEHICULO", "La celda no corresponde al tipo de vehículo")
+    return situacion
+
+
+async def asignar_visitante(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    registro_acceso_id: UUID,
+    parqueadero_id: UUID,
+    tipo_vehiculo: TipoVehiculo,
+    placa: str | None,
+) -> Ocupacion:
+    exigir_roles(contexto, Rol.GUARD)
+    conjunto_id = contexto.conjunto_id
+    configuracion = await configuracion_habilitada(uow, conjunto_id)
+    registro = await uow.accesos.por_id(conjunto_id, registro_acceso_id)
+    if registro is None or registro.tipo != TipoAcceso.VISITANTE:
+        raise NoEncontrado("REGISTRO_NO_ENCONTRADO", "El ingreso del visitante no existe")
+    if registro.hora_salida is not None:
+        raise Conflicto("VISITANTE_SALIO", "El visitante ya registró su salida")
+    if await uow.ocupaciones.abierta_de_acceso(conjunto_id, registro.id) is not None:
+        raise Conflicto("VISITANTE_CON_CELDA", "El visitante ya tiene una celda; reasígnala")
+    placa_final = normalizar_placa(placa) if placa else registro.placa
+    if placa_final is None:
+        raise DatosInvalidos("PLACA_REQUERIDA", "Indica la placa del vehículo")
+    ahora = reloj.ahora()
+    celda = await _celda(uow, conjunto_id, parqueadero_id, bloquear=True)
+    situacion = await _exigir_libre_para_visitante(uow, configuracion, celda, tipo_vehiculo, ahora)
+    fin_autorizacion = None
+    if registro.autorizacion_id is not None:
+        visita = await uow.visitas.por_id(conjunto_id, registro.autorizacion_id)
+        fin_autorizacion = visita.fecha_fin if visita else None
+    prestamo = situacion.prestamo
+    ocupacion = await uow.ocupaciones.crear(
+        NuevaOcupacion(
+            conjunto_id=conjunto_id,
+            parqueadero_id=celda.id,
+            tipo=TipoOcupacion.VISITANTE,
+            unidad_id=registro.unidad_id,
+            registro_acceso_id=registro.id,
+            vehiculo_id=None,
+            placa=placa_final,
+            tipo_vehiculo=tipo_vehiculo,
+            inicio=ahora,
+            fin_previsto=fin_previsto_visitante(
+                ahora,
+                configuracion.horas_max_visitante,
+                fin_autorizacion,
+                prestamo.hasta if prestamo is not None and prestamo.vigente(ahora) else None,
+            ),
+            registrada_por_id=contexto.usuario.id,
+        )
+    )
+    await notificaciones.notificar(
+        uow,
+        conjunto_id,
+        await residentes_que_habitan(uow, conjunto_id, registro.unidad_id),
+        AvisoInmediato(
+            tipo="VISITANTE_PARQUEADO",
+            titulo=f"Tu visitante quedó en la celda {celda.codigo}",
+            cuerpo=f"Vehículo {placa_final}. Puede quedarse hasta las "
+            f"{ocupacion.fin_previsto:%H:%M}."
+            if ocupacion.fin_previsto
+            else "",
+            ruta="/parqueadero",
+            etiqueta=f"ocupacion-{ocupacion.id}",
+            respaldo_correo=False,
+        ),
+    )
+    unidades = {registro.unidad_id}
+    if situacion.asignacion is not None:
+        unidades.add(situacion.asignacion.unidad_id)
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, unidades)
+    return ocupacion
+
+
+async def _ocupacion_abierta(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, ocupacion_id: UUID
+) -> Ocupacion:
+    ocupacion = await uow.ocupaciones.por_id(conjunto_id, ocupacion_id, bloquear=True)
+    if ocupacion is None or ocupacion.fin is not None:
+        raise NoEncontrado("OCUPACION_NO_ENCONTRADA", "La celda no tiene ese vehículo")
+    return ocupacion
+
+
+async def celda_liberada(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    celda: Parqueadero,
+    ahora: datetime,
+) -> None:
+    """Si el residente de la celda viene en camino, se le confirma que ya está libre."""
+    aviso = await uow.ocupaciones.aviso_vigente(contexto.conjunto_id, celda.id, ahora)
+    if aviso is None or aviso.estado != EstadoAvisoLlegada.ACTIVO:
+        return
+    await uow.ocupaciones.cambiar_estado_aviso(
+        contexto.conjunto_id,
+        aviso.id,
+        EstadoAvisoLlegada.CELDA_LIBERADA,
+        contexto.usuario.id,
+        ahora,
+    )
+    if aviso.celda_ocupada:
+        await notificaciones.notificar(
+            uow,
+            contexto.conjunto_id,
+            await residentes_que_habitan(uow, contexto.conjunto_id, aviso.unidad_id),
+            AvisoInmediato(
+                tipo="PARQUEADERO_LIBERADO",
+                titulo="Tu parqueadero está libre",
+                cuerpo=f"La celda {celda.codigo} ya está disponible para ti.",
+                ruta="/parqueadero",
+                etiqueta=f"aviso-llegada-{aviso.id}",
+                respaldo_correo=False,
+            ),
+        )
+
+
+async def reasignar_visitante(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    ocupacion_id: UUID,
+    parqueadero_id: UUID,
+) -> Ocupacion:
+    exigir_roles(contexto, Rol.GUARD)
+    conjunto_id = contexto.conjunto_id
+    configuracion = await configuracion_habilitada(uow, conjunto_id)
+    ocupacion = await _ocupacion_abierta(uow, conjunto_id, ocupacion_id)
+    if ocupacion.tipo != TipoOcupacion.VISITANTE:
+        raise Conflicto("NO_ES_VISITANTE", "Solo se reasignan vehículos de visitantes")
+    if ocupacion.parqueadero_id == parqueadero_id:
+        raise Conflicto("MISMA_CELDA", "El vehículo ya está en esa celda")
+    if await uow.cobros.por_ocupacion(conjunto_id, ocupacion.id) is not None:
+        raise Conflicto("SALIDA_EN_CURSO", "El visitante ya está en proceso de salida")
+    ahora = reloj.ahora()
+    anterior = await _celda(uow, conjunto_id, ocupacion.parqueadero_id)
+    nueva = await _celda(uow, conjunto_id, parqueadero_id, bloquear=True)
+    situacion = await _exigir_libre_para_visitante(
+        uow, configuracion, nueva, ocupacion.tipo_vehiculo, ahora
+    )
+    registro = (
+        await uow.accesos.por_id(conjunto_id, ocupacion.registro_acceso_id)
+        if ocupacion.registro_acceso_id
+        else None
+    )
+    fin_autorizacion = None
+    if registro is not None and registro.autorizacion_id is not None:
+        visita = await uow.visitas.por_id(conjunto_id, registro.autorizacion_id)
+        fin_autorizacion = visita.fecha_fin if visita else None
+    prestamo = situacion.prestamo
+    await uow.ocupaciones.mover(
+        conjunto_id,
+        ocupacion.id,
+        nueva.id,
+        fin_previsto_visitante(
+            ocupacion.inicio,
+            configuracion.horas_max_visitante,
+            fin_autorizacion,
+            prestamo.hasta if prestamo is not None and prestamo.vigente(ahora) else None,
+        ),
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="REASIGNAR_VISITANTE",
+            entidad="ocupacion_parqueadero",
+            entidad_id=str(ocupacion.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"desde": anterior.codigo, "hacia": nueva.codigo},
+        )
+    )
+    await celda_liberada(uow, notificaciones, contexto, anterior, ahora)
+    await notificaciones.notificar(
+        uow,
+        conjunto_id,
+        await residentes_que_habitan(uow, conjunto_id, ocupacion.unidad_id),
+        AvisoInmediato(
+            tipo="VISITANTE_REASIGNADO",
+            titulo=f"Tu visitante ahora está en la celda {nueva.codigo}",
+            cuerpo=f"Portería movió el vehículo {ocupacion.placa or ''} desde la celda "
+            f"{anterior.codigo}.",
+            ruta="/parqueadero",
+            etiqueta=f"ocupacion-{ocupacion.id}",
+            respaldo_correo=False,
+        ),
+    )
+    unidades = {ocupacion.unidad_id}
+    for celda_id in (anterior.id, nueva.id):
+        asignacion = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda_id)
+        if asignacion is not None:
+            unidades.add(asignacion.unidad_id)
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, unidades)
+    actualizada = await uow.ocupaciones.por_id(conjunto_id, ocupacion.id)
+    if actualizada is None:
+        raise NoEncontrado("OCUPACION_NO_ENCONTRADA", "La ocupación no existe")
+    return actualizada
+
+
+# -- vehículos de residentes -------------------------------------------------------------
+
+
+async def _vehiculo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID | None, placa: str | None
+) -> Vehiculo:
+    conjunto_id = contexto.conjunto_id
+    if vehiculo_id is not None:
+        vehiculo = await uow.vehiculos.por_id(conjunto_id, vehiculo_id)
+    elif placa:
+        vehiculo = await uow.vehiculos.por_placa(conjunto_id, normalizar_placa(placa))
+    else:
+        raise DatosInvalidos("VEHICULO_REQUERIDO", "Indica el vehículo o su placa")
+    if vehiculo is None:
+        raise NoEncontrado("VEHICULO_NO_ENCONTRADO", "El vehículo no está registrado")
+    if not contexto.tiene_rol(Rol.GUARD):
+        _exigir_habitante(contexto, vehiculo.unidad_id)
+    return vehiculo
+
+
+def _celda_para_vehiculo(
+    vehiculo: Vehiculo, asignaciones: Sequence[Asignacion], celdas: dict[UUID, Parqueadero]
+) -> Asignacion | None:
+    """La celda asignada al vehículo; si no tiene una propia, una de su unidad y su tipo."""
+    propias = [a for a in asignaciones if a.vehiculo_id == vehiculo.id]
+    if propias:
+        return propias[0]
+    return next(
+        (
+            a
+            for a in asignaciones
+            if a.vehiculo_id is None
+            and a.parqueadero_id in celdas
+            and celdas[a.parqueadero_id].tipo_vehiculo == vehiculo.tipo
+        ),
+        None,
+    )
+
+
+async def registrar_entrada_residente(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID | None,
+    placa: str | None,
+) -> Ocupacion:
+    """El guarda marca la entrada por placa, o el residente pulsa «Llegué»."""
+    exigir_roles(contexto, Rol.GUARD, Rol.RESIDENT)
+    conjunto_id = contexto.conjunto_id
+    await configuracion_habilitada(uow, conjunto_id)
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id, placa)
+    if await uow.ocupaciones.abierta_de_vehiculo(conjunto_id, vehiculo.id) is not None:
+        raise Conflicto("VEHICULO_ADENTRO", "El vehículo ya está registrado adentro")
+    asignaciones = await uow.parqueaderos.asignaciones_de_unidades(
+        conjunto_id, [vehiculo.unidad_id]
+    )
+    celdas = {c.id: c for c in await uow.parqueaderos.listar(conjunto_id)}
+    asignacion = _celda_para_vehiculo(vehiculo, asignaciones, celdas)
+    if asignacion is None:
+        raise Conflicto("SIN_CELDA_ASIGNADA", "La unidad no tiene una celda para este vehículo")
+    celda = await _celda(uow, conjunto_id, asignacion.parqueadero_id, bloquear=True)
+    ocupada = await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id)
+    if ocupada is not None:
+        raise Conflicto(
+            "CELDA_OCUPADA",
+            f"La celda {celda.codigo} está ocupada por {ocupada.placa or 'otro vehículo'}; "
+            "reasigna al visitante primero",
+        )
+    ahora = reloj.ahora()
+    ocupacion = await uow.ocupaciones.crear(
+        NuevaOcupacion(
+            conjunto_id=conjunto_id,
+            parqueadero_id=celda.id,
+            tipo=TipoOcupacion.RESIDENTE,
+            unidad_id=vehiculo.unidad_id,
+            registro_acceso_id=None,
+            vehiculo_id=vehiculo.id,
+            placa=vehiculo.placa,
+            tipo_vehiculo=vehiculo.tipo,
+            inicio=ahora,
+            fin_previsto=None,
+            registrada_por_id=contexto.usuario.id,
+        )
+    )
+    aviso = await uow.ocupaciones.aviso_vigente(conjunto_id, celda.id, ahora)
+    if aviso is not None:
+        await uow.ocupaciones.cambiar_estado_aviso(
+            conjunto_id, aviso.id, EstadoAvisoLlegada.CUMPLIDO, contexto.usuario.id, ahora
+        )
+    prestamo = await uow.ocupaciones.prestamo_activo(conjunto_id, celda.id)
+    if prestamo is not None:
+        await uow.ocupaciones.terminar_prestamo(
+            conjunto_id, prestamo.id, EstadoPrestamo.FINALIZADA, ahora
+        )
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, {vehiculo.unidad_id})
+    return ocupacion
+
+
+async def registrar_salida_residente(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID | None,
+    placa: str | None,
+) -> Ocupacion:
+    """El guarda marca la salida por placa, o el residente pulsa «Salí»."""
+    exigir_roles(contexto, Rol.GUARD, Rol.RESIDENT)
+    conjunto_id = contexto.conjunto_id
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id, placa)
+    ocupacion = await uow.ocupaciones.abierta_de_vehiculo(conjunto_id, vehiculo.id)
+    if ocupacion is None:
+        raise Conflicto("VEHICULO_AFUERA", "El vehículo no está registrado adentro")
+    await uow.ocupaciones.cerrar(conjunto_id, ocupacion.id, reloj.ahora(), contexto.usuario.id)
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, {vehiculo.unidad_id})
+    cerrada = await uow.ocupaciones.por_id(conjunto_id, ocupacion.id)
+    if cerrada is None:
+        raise NoEncontrado("OCUPACION_NO_ENCONTRADA", "La ocupación no existe")
+    return cerrada
+
+
+# -- residente: mi parqueadero -----------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class MiCelda:
+    situacion: SituacionCelda
+    estado: EstadoCelda
+    # Placa del vehículo que ocupa la celda: la del propio vehículo o la del visitante.
+    placa_ocupante: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MiVisitante:
+    ocupacion: Ocupacion
+    celda: Parqueadero
+    en_curso: ValorEnCurso | None
+
+
+@dataclass(frozen=True, slots=True)
+class MiParqueadero:
+    configuracion: ConfiguracionParqueaderos
+    celdas: list[MiCelda]
+    visitantes: list[MiVisitante]
+    vehiculos: list[Vehiculo]
+    ocupaciones_propias: list[Ocupacion]
+
+
+async def mi_parqueadero(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto
+) -> MiParqueadero:
+    exigir_roles(contexto, Rol.RESIDENT)
+    conjunto_id = contexto.conjunto_id
+    configuracion = await configuracion_habilitada(uow, conjunto_id)
+    unidades = unidades_habitadas(contexto)
+    ahora = reloj.ahora()
+    asignaciones = await uow.parqueaderos.asignaciones_de_unidades(conjunto_id, unidades)
+    celdas = {c.id: c for c in await uow.parqueaderos.listar(conjunto_id)}
+    mias: list[MiCelda] = []
+    for asignacion in asignaciones:
+        celda = celdas.get(asignacion.parqueadero_id)
+        if celda is None:
+            continue
+        situacion = await _situacion(uow, celda, ahora)
+        ocupante = situacion.ocupacion
+        mias.append(
+            MiCelda(
+                situacion=situacion,
+                estado=estado_celda(situacion, configuracion, ahora),
+                placa_ocupante=ocupante.placa if ocupante else None,
+            )
+        )
+    tarifas = await uow.configuracion_parqueaderos.tarifas_vigentes(conjunto_id, ahora)
+    visitantes = [
+        MiVisitante(
+            ocupacion=o,
+            celda=celdas[o.parqueadero_id],
+            en_curso=valor_en_curso(o, configuracion, tarifas, ahora),
+        )
+        for o in await uow.ocupaciones.de_visitantes_de_unidades(conjunto_id, unidades)
+        if o.parqueadero_id in celdas
+    ]
+    vehiculos = [v for u in unidades for v in await uow.vehiculos.listar(conjunto_id, u)]
+    propias = [
+        o
+        for v in vehiculos
+        if (o := await uow.ocupaciones.abierta_de_vehiculo(conjunto_id, v.id)) is not None
+    ]
+    return MiParqueadero(
+        configuracion=configuracion,
+        celdas=mias,
+        visitantes=visitantes,
+        vehiculos=vehiculos,
+        ocupaciones_propias=propias,
+    )
+
+
+async def _celda_propia(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, parqueadero_id: UUID
+) -> tuple[Parqueadero, Asignacion]:
+    celda = await _celda(uow, contexto.conjunto_id, parqueadero_id, bloquear=True)
+    asignacion = await uow.parqueaderos.asignacion_vigente(contexto.conjunto_id, celda.id)
+    if asignacion is None:
+        raise NoEncontrado("PARQUEADERO_NO_ENCONTRADO", "La celda no existe")
+    _exigir_habitante(contexto, asignacion.unidad_id)
+    return celda, asignacion
+
+
+async def prestar_celda(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    parqueadero_id: UUID,
+    hasta: datetime,
+) -> Prestamo:
+    """«Mi celda está libre hasta las hh:mm»: portería puede asignarla a visitantes."""
+    exigir_roles(contexto, Rol.RESIDENT)
+    configuracion = await configuracion_habilitada(uow, contexto.conjunto_id)
+    if not configuracion.permite_prestamo:
+        raise Conflicto("PRESTAMO_NO_PERMITIDO", "El conjunto no permite prestar las celdas")
+    celda, asignacion = await _celda_propia(uow, contexto, parqueadero_id)
+    ahora = reloj.ahora()
+    if hasta <= ahora:
+        raise DatosInvalidos("HORA_INVALIDA", "La hora de fin debe ser posterior a ahora")
+    if hasta > ahora + timedelta(hours=_MAX_HORAS_PRESTAMO):
+        raise DatosInvalidos(
+            "HORA_INVALIDA", f"Puedes prestar la celda máximo {_MAX_HORAS_PRESTAMO} horas"
+        )
+    if celda.fuera_de_servicio:
+        raise Conflicto("CELDA_FUERA_DE_SERVICIO", "La celda está fuera de servicio")
+    ocupacion = await uow.ocupaciones.abierta_de_celda(contexto.conjunto_id, celda.id)
+    if ocupacion is not None and ocupacion.tipo == TipoOcupacion.RESIDENTE:
+        raise Conflicto("CELDA_OCUPADA", "Tu vehículo está en la celda; registra tu salida")
+    if await uow.ocupaciones.prestamo_activo(contexto.conjunto_id, celda.id) is not None:
+        raise Conflicto("PRESTAMO_ACTIVO", "La celda ya está ofrecida; cancela el préstamo actual")
+    aviso = await uow.ocupaciones.aviso_vigente(contexto.conjunto_id, celda.id, ahora)
+    if aviso is not None:
+        await uow.ocupaciones.cambiar_estado_aviso(
+            contexto.conjunto_id, aviso.id, EstadoAvisoLlegada.CANCELADO, None, ahora
+        )
+    prestamo = await uow.ocupaciones.prestar(
+        contexto.conjunto_id, celda.id, asignacion.unidad_id, contexto.usuario.id, ahora, hasta
+    )
+    await publicar(uow, contexto.conjunto_id, EVENTO_CELDAS, {asignacion.unidad_id})
+    return prestamo
+
+
+async def cancelar_prestamo(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, parqueadero_id: UUID
+) -> None:
+    exigir_roles(contexto, Rol.RESIDENT)
+    _, asignacion = await _celda_propia(uow, contexto, parqueadero_id)
+    prestamo = await uow.ocupaciones.prestamo_activo(contexto.conjunto_id, parqueadero_id)
+    if prestamo is None:
+        raise NoEncontrado("PRESTAMO_NO_ENCONTRADO", "La celda no está ofrecida")
+    await uow.ocupaciones.terminar_prestamo(
+        contexto.conjunto_id, prestamo.id, EstadoPrestamo.CANCELADA, reloj.ahora()
+    )
+    await publicar(uow, contexto.conjunto_id, EVENTO_CELDAS, {asignacion.unidad_id})
+
+
+async def voy_llegando(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    parqueadero_id: UUID,
+    minutos: int | None,
+) -> AvisoLlegada:
+    exigir_roles(contexto, Rol.RESIDENT)
+    conjunto_id = contexto.conjunto_id
+    configuracion = await configuracion_habilitada(uow, conjunto_id)
+    celda, asignacion = await _celda_propia(uow, contexto, parqueadero_id)
+    if minutos is not None and not 0 <= minutos <= _MAX_MINUTOS_LLEGADA:
+        raise DatosInvalidos(
+            "MINUTOS_INVALIDOS", f"Indica entre 0 y {_MAX_MINUTOS_LLEGADA} minutos"
+        )
+    ahora = reloj.ahora()
+    if celda.fuera_de_servicio:
+        raise Conflicto("CELDA_FUERA_DE_SERVICIO", "La celda está fuera de servicio")
+    if await uow.ocupaciones.aviso_vigente(conjunto_id, celda.id, ahora) is not None:
+        raise Conflicto("AVISO_VIGENTE", "Ya avisaste que vienes llegando")
+    ocupacion = await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id)
+    if ocupacion is not None and ocupacion.tipo == TipoOcupacion.RESIDENTE:
+        raise Conflicto("CELDA_OCUPADA", "Hay un vehículo de tu unidad en la celda")
+    prestamo = await uow.ocupaciones.prestamo_activo(conjunto_id, celda.id)
+    if prestamo is not None:
+        await uow.ocupaciones.terminar_prestamo(
+            conjunto_id, prestamo.id, EstadoPrestamo.FINALIZADA, ahora
+        )
+    ocupada_por_visitante = ocupacion is not None
+    aviso = await uow.ocupaciones.crear_aviso(
+        conjunto_id,
+        celda.id,
+        asignacion.unidad_id,
+        contexto.usuario.id,
+        ahora + timedelta(minutes=minutos or 0),
+        ahora + timedelta(minutes=configuracion.minutos_vigencia_aviso_llegada),
+        ocupada_por_visitante,
+        ahora,
+    )
+    if ocupacion is not None:
+        # Alerta prioritaria en portería y aviso al anfitrión del visitante.
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await _guardas(uow, conjunto_id),
+            AvisoInmediato(
+                tipo="RESIDENTE_EN_CAMINO",
+                titulo=f"Libera la celda {celda.codigo}",
+                cuerpo=f"El residente de {asignacion.unidad_etiqueta} viene llegando. "
+                f"Ocupada por {ocupacion.placa or 'un visitante'} (visita a "
+                f"{ocupacion.unidad_etiqueta}).",
+                ruta="/porteria/parqueaderos",
+                etiqueta=f"aviso-llegada-{aviso.id}",
+                respaldo_correo=False,
+            ),
+        )
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await residentes_que_habitan(uow, conjunto_id, ocupacion.unidad_id),
+            AvisoInmediato(
+                tipo="MOVER_VEHICULO_VISITANTE",
+                titulo="Tu visitante debe mover su vehículo",
+                cuerpo=f"El residente de la celda {celda.codigo} viene llegando. Portería "
+                "le indicará a tu visitante dónde moverse.",
+                ruta="/parqueadero",
+                etiqueta=f"ocupacion-{ocupacion.id}",
+                respaldo_correo=False,
+            ),
+        )
+    unidades = {asignacion.unidad_id}
+    if ocupacion is not None:
+        unidades.add(ocupacion.unidad_id)
+    await publicar(
+        uow,
+        conjunto_id,
+        EVENTO_AVISO_LLEGADA if ocupada_por_visitante else EVENTO_CELDAS,
+        unidades,
+        {"parqueaderoId": str(celda.id), "codigo": celda.codigo},
+    )
+    return aviso
+
+
+async def cancelar_aviso(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, parqueadero_id: UUID
+) -> None:
+    exigir_roles(contexto, Rol.RESIDENT)
+    _, asignacion = await _celda_propia(uow, contexto, parqueadero_id)
+    ahora = reloj.ahora()
+    aviso = await uow.ocupaciones.aviso_vigente(contexto.conjunto_id, parqueadero_id, ahora)
+    if aviso is None:
+        raise NoEncontrado("AVISO_NO_ENCONTRADO", "No tienes un aviso de llegada vigente")
+    await uow.ocupaciones.cambiar_estado_aviso(
+        contexto.conjunto_id, aviso.id, EstadoAvisoLlegada.CANCELADO, None, ahora
+    )
+    await publicar(uow, contexto.conjunto_id, EVENTO_CELDAS, {asignacion.unidad_id})
+
+
+# -- administración: servicio, asignaciones y sorteo --------------------------------------
+
+
+async def cambiar_servicio(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    parqueadero_id: UUID,
+    fuera: bool,
+    motivo: str | None,
+) -> None:
+    exigir_roles(contexto, Rol.ADMIN)
+    celda = await _celda(uow, contexto.conjunto_id, parqueadero_id, bloquear=True)
+    motivo = (motivo or "").strip() or None
+    if fuera and motivo is None:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica por qué la celda queda fuera de servicio")
+    if fuera and await uow.ocupaciones.abierta_de_celda(contexto.conjunto_id, celda.id):
+        raise Conflicto("CELDA_OCUPADA", "La celda está ocupada; libérala primero")
+    await uow.parqueaderos.cambiar_servicio(contexto.conjunto_id, celda.id, fuera, motivo)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="CELDA_FUERA_DE_SERVICIO" if fuera else "CELDA_EN_SERVICIO",
+            entidad="parqueadero",
+            entidad_id=str(celda.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"codigo": celda.codigo, "motivo": motivo},
+        )
+    )
+    await publicar(uow, contexto.conjunto_id, EVENTO_CELDAS)
+
+
+async def asignaciones(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto
+) -> tuple[list[Parqueadero], dict[UUID, Asignacion]]:
+    exigir_roles(contexto, *ROLES_CONTROL)
+    celdas = list(await uow.parqueaderos.listar(contexto.conjunto_id))
+    vigentes = {
+        a.parqueadero_id: a
+        for a in await uow.parqueaderos.asignaciones_vigentes(contexto.conjunto_id)
+    }
+    return celdas, vigentes
+
+
+async def asignar_celda(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    parqueadero_id: UUID,
+    unidad_id: UUID,
+    origen: OrigenAsignacion,
+    vehiculo_id: UUID | None,
+) -> Asignacion:
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    await configuracion_habilitada(uow, conjunto_id)
+    celda = await _celda(uow, conjunto_id, parqueadero_id, bloquear=True)
+    if celda.categoria not in CATEGORIAS_ASIGNABLES:
+        raise Conflicto("CELDA_NO_ASIGNABLE", "Las celdas de visitantes no se asignan a viviendas")
+    if origen == OrigenAsignacion.SORTEO:
+        raise DatosInvalidos("ORIGEN_INVALIDO", "Las asignaciones por sorteo las hace el sorteo")
+    if origen == OrigenAsignacion.PROPIEDAD and celda.categoria != CategoriaParqueadero.PRIVADO:
+        raise DatosInvalidos("ORIGEN_INVALIDO", "Solo una celda privada se asigna por propiedad")
+    unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+    if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La vivienda no existe")
+    if vehiculo_id is not None:
+        vehiculo = await uow.vehiculos.por_id(conjunto_id, vehiculo_id)
+        if vehiculo is None or vehiculo.unidad_id != unidad_id:
+            raise NoEncontrado("VEHICULO_NO_ENCONTRADO", "El vehículo no es de esa vivienda")
+        if vehiculo.tipo != celda.tipo_vehiculo:
+            raise Conflicto("TIPO_VEHICULO", "La celda no corresponde al tipo de vehículo")
+    ahora = reloj.ahora()
+    actual = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
+    if actual is not None:
+        if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
+            raise Conflicto("CELDA_OCUPADA", "La celda está ocupada; libérala primero")
+        await uow.parqueaderos.terminar_asignacion(conjunto_id, actual.id, ahora)
+    asignacion = await uow.parqueaderos.asignar(
+        NuevaAsignacion(
+            conjunto_id=conjunto_id,
+            parqueadero_id=celda.id,
+            unidad_id=unidad_id,
+            vehiculo_id=vehiculo_id,
+            origen=origen,
+            sorteo_id=None,
+            fecha_inicio=ahora,
+            vigente_hasta=None,
+            creada_por_id=contexto.usuario.id,
+        )
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="ASIGNAR_PARQUEADERO",
+            entidad="parqueadero",
+            entidad_id=str(celda.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "codigo": celda.codigo,
+                "unidadId": str(unidad_id),
+                "origen": origen.value,
+                "anterior": str(actual.unidad_id) if actual else None,
+            },
+        )
+    )
+    await notificaciones.notificar(
+        uow,
+        conjunto_id,
+        await residentes_que_habitan(uow, conjunto_id, unidad_id),
+        AvisoInmediato(
+            tipo="PARQUEADERO_ASIGNADO",
+            titulo=f"Se asignó la celda {celda.codigo} a tu vivienda",
+            cuerpo=f"Zona {celda.datos.zona}.",
+            ruta="/parqueadero",
+            etiqueta=f"asignacion-{asignacion.id}",
+        ),
+    )
+    afectadas = {unidad_id} | ({actual.unidad_id} if actual else set())
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, afectadas)
+    return asignacion
+
+
+async def liberar_celda(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, parqueadero_id: UUID
+) -> None:
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    celda = await _celda(uow, conjunto_id, parqueadero_id, bloquear=True)
+    actual = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
+    if actual is None:
+        raise NoEncontrado("ASIGNACION_NO_ENCONTRADA", "La celda no está asignada")
+    if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
+        raise Conflicto("CELDA_OCUPADA", "La celda está ocupada; libérala primero")
+    ahora = reloj.ahora()
+    await _terminar_asignacion(uow, conjunto_id, actual, ahora)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="LIBERAR_PARQUEADERO",
+            entidad="parqueadero",
+            entidad_id=str(celda.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"codigo": celda.codigo, "unidadId": str(actual.unidad_id)},
+        )
+    )
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, {actual.unidad_id})
+
+
+async def _terminar_asignacion(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, asignacion: Asignacion, cuando: datetime
+) -> None:
+    """Cierra la asignación con su préstamo y su aviso de llegada vigentes."""
+    await uow.parqueaderos.terminar_asignacion(conjunto_id, asignacion.id, cuando)
+    prestamo = await uow.ocupaciones.prestamo_activo(conjunto_id, asignacion.parqueadero_id)
+    if prestamo is not None:
+        await uow.ocupaciones.terminar_prestamo(
+            conjunto_id, prestamo.id, EstadoPrestamo.CANCELADA, cuando
+        )
+    aviso = await uow.ocupaciones.aviso_vigente(conjunto_id, asignacion.parqueadero_id, cuando)
+    if aviso is not None:
+        await uow.ocupaciones.cambiar_estado_aviso(
+            conjunto_id, aviso.id, EstadoAvisoLlegada.CANCELADO, None, cuando
+        )
+
+
+async def realizar_sorteo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    celda_ids: Sequence[UUID],
+    unidad_ids: Sequence[UUID],
+    vigencia_hasta: date,
+    hoy: date,
+) -> Sorteo:
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    await configuracion_habilitada(uow, conjunto_id)
+    if vigencia_hasta <= hoy:
+        raise DatosInvalidos("VIGENCIA_INVALIDA", "La vigencia debe terminar después de hoy")
+    if not celda_ids or not unidad_ids:
+        raise DatosInvalidos("SORTEO_VACIO", "Elige las celdas y las viviendas participantes")
+    if len(set(celda_ids)) != len(celda_ids) or len(set(unidad_ids)) != len(unidad_ids):
+        raise DatosInvalidos("SORTEO_REPETIDO", "Hay celdas o viviendas repetidas")
+    celdas: list[Parqueadero] = []
+    for celda_id in celda_ids:
+        celda = await _celda(uow, conjunto_id, celda_id, bloquear=True)
+        if celda.categoria != CategoriaParqueadero.COMUNAL:
+            raise Conflicto("CELDA_NO_COMUNAL", f"La celda {celda.codigo} no es comunal")
+        if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
+            raise Conflicto("CELDA_OCUPADA", f"La celda {celda.codigo} está ocupada")
+        celdas.append(celda)
+    for unidad_id in unidad_ids:
+        unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+        if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
+            raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las viviendas no existe")
+    celdas.sort(key=lambda c: c.codigo)
+    participantes = sorted(unidad_ids, key=str)
+    semilla = secrets.token_hex(16)
+    resultado = sortear(semilla, participantes, [c.id for c in celdas])
+    ahora = reloj.ahora()
+    sorteo = await uow.parqueaderos.registrar_sorteo(
+        conjunto_id,
+        contexto.usuario.id,
+        ahora,
+        vigencia_hasta,
+        ALGORITMO_SORTEO,
+        semilla,
+        participantes,
+        [c.id for c in celdas],
+        resultado,
+    )
+    por_id = {c.id: c for c in celdas}
+    for celda in celdas:
+        actual = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
+        if actual is not None:
+            await _terminar_asignacion(uow, conjunto_id, actual, ahora)
+    for unidad_id, celda_id in resultado:
+        await uow.parqueaderos.asignar(
+            NuevaAsignacion(
+                conjunto_id=conjunto_id,
+                parqueadero_id=celda_id,
+                unidad_id=unidad_id,
+                vehiculo_id=None,
+                origen=OrigenAsignacion.SORTEO,
+                sorteo_id=sorteo.id,
+                fecha_inicio=ahora,
+                vigente_hasta=vigencia_hasta,
+                creada_por_id=contexto.usuario.id,
+            )
+        )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="SORTEO_PARQUEADEROS",
+            entidad="sorteo_parqueaderos",
+            entidad_id=str(sorteo.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "algoritmo": ALGORITMO_SORTEO,
+                "semilla": semilla,
+                "participantes": [str(u) for u in participantes],
+                "celdas": [str(c.id) for c in celdas],
+                "resultado": [{"unidadId": str(u), "parqueaderoId": str(p)} for u, p in resultado],
+                "vigenciaHasta": vigencia_hasta.isoformat(),
+            },
+        )
+    )
+    ganadores = dict(resultado)
+    for unidad_id in participantes:
+        celda_ganada = por_id.get(ganadores[unidad_id]) if unidad_id in ganadores else None
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await residentes_que_habitan(uow, conjunto_id, unidad_id),
+            AvisoInmediato(
+                tipo="SORTEO_PARQUEADEROS",
+                titulo="Resultado del sorteo de parqueaderos",
+                cuerpo=(
+                    f"A tu vivienda le correspondió la celda {celda_ganada.codigo} hasta el "
+                    f"{vigencia_hasta:%d/%m/%Y}."
+                    if celda_ganada
+                    else "Esta vez no alcanzó una celda para tu vivienda."
+                ),
+                ruta="/parqueadero",
+                etiqueta=f"sorteo-{sorteo.id}",
+            ),
+        )
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, participantes)
+    return sorteo
+
+
+@dataclass(frozen=True, slots=True)
+class SorteoVerificado:
+    sorteo: Sorteo
+    reproducido: bool
+    etiquetas_unidades: dict[UUID, str]
+    codigos_celdas: dict[UUID, str]
+
+
+async def ver_sorteo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, sorteo_id: UUID
+) -> SorteoVerificado:
+    """Cualquier miembro del conjunto puede ver el sorteo y comprobar que se reproduce."""
+    sorteo = await uow.parqueaderos.sorteo(contexto.conjunto_id, sorteo_id)
+    if sorteo is None:
+        raise NoEncontrado("SORTEO_NO_ENCONTRADO", "El sorteo no existe")
+    repetido = sortear(sorteo.semilla, sorteo.participantes, sorteo.celdas)
+    unidades = {
+        u.id: f"{u.torre_bloque} {u.numero}".strip()
+        for u in await uow.unidades.listar(contexto.conjunto_id)
+    }
+    todas = await uow.parqueaderos.listar(contexto.conjunto_id, solo_activos=False)
+    celdas = {c.id: c.codigo for c in todas}
+    return SorteoVerificado(
+        sorteo=sorteo,
+        reproducido=tuple(repetido) == sorteo.resultado,
+        etiquetas_unidades={u: unidades.get(u, "") for u in sorteo.participantes},
+        codigos_celdas={c: celdas.get(c, "") for c in sorteo.celdas},
+    )
+
+
+async def sorteos(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> Sequence[Sorteo]:
+    return await uow.parqueaderos.sorteos(contexto.conjunto_id)
+
+
+# -- reportes ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ReporteOcupacion:
+    desde: datetime
+    hasta: datetime
+    uso_por_hora: Sequence[UsoPorHora]
+    celdas_mas_usadas: Sequence[UsoCelda]
+    excesos: Sequence[ExcesoTiempo]
+
+
+async def reporte_ocupacion(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    desde: datetime,
+    hasta: datetime,
+    zona_horaria: str,
+) -> ReporteOcupacion:
+    exigir_roles(contexto, *ROLES_CONTROL)
+    if hasta <= desde:
+        raise DatosInvalidos("RANGO_INVALIDO", "El fin del periodo debe ser posterior al inicio")
+    if hasta - desde > timedelta(days=366):
+        raise DatosInvalidos("RANGO_INVALIDO", "El periodo máximo es de un año")
+    conjunto_id = contexto.conjunto_id
+    return ReporteOcupacion(
+        desde=desde,
+        hasta=hasta,
+        uso_por_hora=await uow.ocupaciones.uso_por_hora(conjunto_id, desde, hasta, zona_horaria),
+        celdas_mas_usadas=await uow.ocupaciones.celdas_mas_usadas(
+            conjunto_id, desde, hasta, _LIMITE_CELDAS_REPORTE
+        ),
+        excesos=await uow.ocupaciones.excesos(conjunto_id, desde, hasta),
+    )
+
+
+# -- tareas periódicas ------------------------------------------------------------------------
+
+
+async def alertar_tiempos_excedidos(
+    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, ahora: datetime
+) -> int:
+    """Alerta una sola vez por ocupación: al guarda y al residente anfitrión."""
+    excedidas = await uow.ocupaciones.excedidas_sin_alerta(ahora)
+    for ocupacion in excedidas:
+        conjunto_id = ocupacion.conjunto_id
+        celda = await uow.parqueaderos.por_id(conjunto_id, ocupacion.parqueadero_id)
+        codigo = celda.codigo if celda else ""
+        await uow.ocupaciones.marcar_alerta(ocupacion.id, ahora)
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await _guardas(uow, conjunto_id),
+            AvisoInmediato(
+                tipo="TIEMPO_EXCEDIDO",
+                titulo=f"Tiempo excedido en la celda {codigo}",
+                cuerpo=f"El visitante de {ocupacion.unidad_etiqueta} ({ocupacion.placa or ''}) "
+                "superó su hora límite.",
+                ruta="/porteria/parqueaderos",
+                etiqueta=f"excedido-{ocupacion.id}",
+                respaldo_correo=False,
+            ),
+        )
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await residentes_que_habitan(uow, conjunto_id, ocupacion.unidad_id),
+            AvisoInmediato(
+                tipo="TIEMPO_EXCEDIDO",
+                titulo="Tu visitante superó el tiempo de parqueadero",
+                cuerpo=f"Vehículo {ocupacion.placa or ''} en la celda {codigo}.",
+                ruta="/parqueadero",
+                etiqueta=f"excedido-{ocupacion.id}",
+                respaldo_correo=False,
+            ),
+        )
+        await publicar(
+            uow,
+            conjunto_id,
+            EVENTO_TIEMPO_EXCEDIDO,
+            {ocupacion.unidad_id},
+            {"parqueaderoId": str(ocupacion.parqueadero_id), "codigo": codigo},
+        )
+    return len(excedidas)
+
+
+async def vencer_avisos_llegada(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    vencidos = await uow.ocupaciones.vencer_avisos(ahora)
+    for aviso in vencidos:
+        await publicar(uow, aviso.conjunto_id, EVENTO_CELDAS, {aviso.unidad_id})
+    return len(vencidos)
+
+
+async def finalizar_prestamos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    return await uow.ocupaciones.finalizar_prestamos_vencidos(ahora)
+
+
+async def vencer_asignaciones_sorteo(uow: UnidadDeTrabajo, hoy: date, ahora: datetime) -> int:
+    vencidas = await uow.parqueaderos.asignaciones_vencidas(hoy)
+    for asignacion in vencidas:
+        await _terminar_asignacion(uow, asignacion.conjunto_id, asignacion, ahora)
+        await publicar(uow, asignacion.conjunto_id, EVENTO_CELDAS, {asignacion.unidad_id})
+    return len(vencidas)

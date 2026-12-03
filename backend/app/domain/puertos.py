@@ -43,12 +43,17 @@ from app.domain.entidades import (
 from app.domain.enums import (
     CategoriaDocumento,
     CategoriaMinuta,
+    EstadoAvisoLlegada,
+    EstadoCobro,
     EstadoCorrespondencia,
     EstadoLlamada,
+    EstadoPago,
+    EstadoPrestamo,
     EstadoSolicitud,
     EstadoTrasteo,
     EstadoVisita,
     EtapaConjunto,
+    ModoWompi,
     Rol,
     TipoCorrespondencia,
     TipoResidente,
@@ -56,6 +61,28 @@ from app.domain.enums import (
     TipoUnidad,
     TipoVehiculo,
     Voto,
+)
+from app.domain.parqueaderos import (
+    Asignacion,
+    AvisoLlegada,
+    Cobro,
+    ConfiguracionParqueaderos,
+    ConfiguracionRecaudo,
+    DatosCelda,
+    DatosTarifa,
+    Liquidacion,
+    NuevaAsignacion,
+    NuevaOcupacion,
+    NuevoCobro,
+    NuevoPago,
+    Ocupacion,
+    Pago,
+    Parqueadero,
+    Prestamo,
+    SecretosWompi,
+    Sorteo,
+    TarifaVisitante,
+    TurnoCaja,
 )
 from app.domain.porteria import (
     AutorizacionVisita,
@@ -381,6 +408,8 @@ class RepositorioVehiculos(Protocol):
     ) -> Sequence[Vehiculo]: ...
 
     async def por_id(self, conjunto_id: UUID, vehiculo_id: UUID) -> Vehiculo | None: ...
+
+    async def por_placa(self, conjunto_id: UUID, placa: str) -> Vehiculo | None: ...
 
     async def crear(
         self,
@@ -744,6 +773,483 @@ class RepositorioSuscripcionesPush(Protocol):
         ...
 
 
+# -- parqueaderos y recaudo -------------------------------------------------------------
+
+
+class RepositorioConfiguracionParqueaderos(Protocol):
+    async def obtener(self, conjunto_id: UUID) -> ConfiguracionParqueaderos: ...
+
+    async def guardar(self, configuracion: ConfiguracionParqueaderos) -> None: ...
+
+    async def tarifas_vigentes(
+        self, conjunto_id: UUID, cuando: datetime
+    ) -> dict[TipoVehiculo, TarifaVisitante]:
+        """Última versión de la tarifa de cada tipo de vehículo vigente en ``cuando``."""
+        ...
+
+    async def registrar_tarifa(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoVehiculo,
+        datos: DatosTarifa,
+        vigente_desde: datetime,
+        registrada_por_id: UUID,
+    ) -> TarifaVisitante: ...
+
+
+class RepositorioParqueaderos(Protocol):
+    """Celdas, asignaciones a viviendas y sorteos."""
+
+    async def listar(
+        self, conjunto_id: UUID, *, solo_activos: bool = True
+    ) -> Sequence[Parqueadero]:
+        """Celdas ordenadas por código."""
+        ...
+
+    async def por_id(
+        self, conjunto_id: UUID, parqueadero_id: UUID, *, bloquear: bool = False
+    ) -> Parqueadero | None: ...
+
+    async def por_codigo(self, conjunto_id: UUID, codigo: str) -> Parqueadero | None: ...
+
+    async def crear(self, conjunto_id: UUID, datos: DatosCelda) -> Parqueadero: ...
+
+    async def actualizar(
+        self, conjunto_id: UUID, parqueadero_id: UUID, datos: DatosCelda
+    ) -> None: ...
+
+    async def cambiar_servicio(
+        self, conjunto_id: UUID, parqueadero_id: UUID, fuera: bool, motivo: str | None
+    ) -> None: ...
+
+    async def asignaciones_vigentes(self, conjunto_id: UUID) -> Sequence[Asignacion]: ...
+
+    async def asignacion_vigente(
+        self, conjunto_id: UUID, parqueadero_id: UUID
+    ) -> Asignacion | None: ...
+
+    async def asignaciones_de_unidades(
+        self, conjunto_id: UUID, unidad_ids: Sequence[UUID]
+    ) -> Sequence[Asignacion]: ...
+
+    async def asignar(self, nueva: NuevaAsignacion) -> Asignacion: ...
+
+    async def terminar_asignacion(
+        self, conjunto_id: UUID, asignacion_id: UUID, cuando: datetime
+    ) -> None: ...
+
+    async def asignaciones_vencidas(self, hoy: date) -> Sequence[Asignacion]:
+        """Asignaciones por sorteo abiertas cuya vigencia terminó antes de ``hoy``."""
+        ...
+
+    async def registrar_sorteo(
+        self,
+        conjunto_id: UUID,
+        realizado_por_id: UUID,
+        fecha: datetime,
+        vigencia_hasta: date,
+        algoritmo: str,
+        semilla: str,
+        participantes: Sequence[UUID],
+        celdas: Sequence[UUID],
+        resultado: Sequence[tuple[UUID, UUID]],
+    ) -> Sorteo: ...
+
+    async def sorteo(self, conjunto_id: UUID, sorteo_id: UUID) -> Sorteo | None: ...
+
+    async def sorteos(self, conjunto_id: UUID) -> Sequence[Sorteo]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class UsoPorHora:
+    hora: int
+    residentes: int
+    visitantes: int
+
+
+@dataclass(frozen=True, slots=True)
+class UsoCelda:
+    parqueadero_id: UUID
+    codigo: str
+    ocupaciones: int
+    minutos: int
+
+
+@dataclass(frozen=True, slots=True)
+class ExcesoTiempo:
+    ocupacion_id: UUID
+    codigo: str
+    unidad_etiqueta: str
+    placa: str | None
+    inicio: datetime
+    fin_previsto: datetime
+    fin: datetime | None
+
+
+class RepositorioOcupaciones(Protocol):
+    """Ocupación de las celdas, préstamos y avisos de llegada."""
+
+    async def abiertas(self, conjunto_id: UUID) -> Sequence[Ocupacion]: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, ocupacion_id: UUID, *, bloquear: bool = False
+    ) -> Ocupacion | None: ...
+
+    async def abierta_de_celda(
+        self, conjunto_id: UUID, parqueadero_id: UUID
+    ) -> Ocupacion | None: ...
+
+    async def abierta_de_acceso(
+        self, conjunto_id: UUID, registro_acceso_id: UUID
+    ) -> Ocupacion | None: ...
+
+    async def abierta_de_vehiculo(
+        self, conjunto_id: UUID, vehiculo_id: UUID
+    ) -> Ocupacion | None: ...
+
+    async def de_visitantes_de_unidades(
+        self, conjunto_id: UUID, unidad_ids: Sequence[UUID]
+    ) -> Sequence[Ocupacion]:
+        """Ocupaciones abiertas de visitantes de esas unidades."""
+        ...
+
+    async def crear(self, nueva: NuevaOcupacion) -> Ocupacion: ...
+
+    async def cerrar(
+        self, conjunto_id: UUID, ocupacion_id: UUID, cuando: datetime, cerrada_por_id: UUID
+    ) -> bool:
+        """Cierra la ocupación si sigue abierta. Devuelve si la cerró."""
+        ...
+
+    async def mover(
+        self,
+        conjunto_id: UUID,
+        ocupacion_id: UUID,
+        parqueadero_id: UUID,
+        fin_previsto: datetime | None,
+    ) -> None: ...
+
+    async def excedidas_sin_alerta(self, ahora: datetime) -> Sequence[Ocupacion]: ...
+
+    async def marcar_alerta(self, ocupacion_id: UUID, cuando: datetime) -> None: ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
+
+    async def prestamos_activos(self, conjunto_id: UUID) -> Sequence[Prestamo]: ...
+
+    async def prestamo_activo(self, conjunto_id: UUID, parqueadero_id: UUID) -> Prestamo | None: ...
+
+    async def prestar(
+        self,
+        conjunto_id: UUID,
+        parqueadero_id: UUID,
+        unidad_id: UUID,
+        creada_por_id: UUID,
+        desde: datetime,
+        hasta: datetime,
+    ) -> Prestamo: ...
+
+    async def terminar_prestamo(
+        self, conjunto_id: UUID, prestamo_id: UUID, estado: EstadoPrestamo, cuando: datetime
+    ) -> None: ...
+
+    async def finalizar_prestamos_vencidos(self, ahora: datetime) -> int: ...
+
+    async def avisos_vigentes(
+        self, conjunto_id: UUID, ahora: datetime
+    ) -> Sequence[AvisoLlegada]: ...
+
+    async def aviso_vigente(
+        self, conjunto_id: UUID, parqueadero_id: UUID, ahora: datetime
+    ) -> AvisoLlegada | None: ...
+
+    async def crear_aviso(
+        self,
+        conjunto_id: UUID,
+        parqueadero_id: UUID,
+        unidad_id: UUID,
+        creado_por_id: UUID,
+        hora_estimada: datetime,
+        vence_en: datetime,
+        celda_ocupada: bool,
+        creado_en: datetime,
+    ) -> AvisoLlegada: ...
+
+    async def cambiar_estado_aviso(
+        self,
+        conjunto_id: UUID,
+        aviso_id: UUID,
+        estado: EstadoAvisoLlegada,
+        atendido_por_id: UUID | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def vencer_avisos(self, ahora: datetime) -> Sequence[AvisoLlegada]:
+        """Marca VENCIDO los avisos vigentes cuyo plazo pasó y los devuelve."""
+        ...
+
+    async def uso_por_hora(
+        self, conjunto_id: UUID, desde: datetime, hasta: datetime, zona_horaria: str
+    ) -> Sequence[UsoPorHora]: ...
+
+    async def celdas_mas_usadas(
+        self, conjunto_id: UUID, desde: datetime, hasta: datetime, limite: int
+    ) -> Sequence[UsoCelda]: ...
+
+    async def excesos(
+        self, conjunto_id: UUID, desde: datetime, hasta: datetime
+    ) -> Sequence[ExcesoTiempo]: ...
+
+
+class RepositorioConfiguracionRecaudo(Protocol):
+    async def obtener(self, conjunto_id: UUID) -> ConfiguracionRecaudo: ...
+
+    async def guardar(self, configuracion: ConfiguracionRecaudo) -> None:
+        """Guarda la configuración e incrementa su versión."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class FiltroCobros:
+    desde: datetime | None = None
+    hasta: datetime | None = None
+    estado: EstadoCobro | None = None
+    unidad_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LineaRecaudo:
+    """Un cobro con su pago (o sin pago, si se exoneró o se cargó a la unidad)."""
+
+    cobro: Cobro
+    pago: Pago | None
+    guarda_nombre: str | None
+
+
+class RepositorioCobros(Protocol):
+    async def crear(self, nuevo: NuevoCobro, estado: EstadoCobro) -> Cobro:
+        """Crea el cobro con el siguiente consecutivo del conjunto en el año de la salida."""
+        ...
+
+    async def por_id(
+        self, conjunto_id: UUID, cobro_id: UUID, *, bloquear: bool = False
+    ) -> Cobro | None: ...
+
+    async def por_ocupacion(
+        self, conjunto_id: UUID, ocupacion_id: UUID, *, bloquear: bool = False
+    ) -> Cobro | None: ...
+
+    async def por_token(self, token: UUID) -> Cobro | None: ...
+
+    async def reliquidar(
+        self,
+        conjunto_id: UUID,
+        cobro_id: UUID,
+        salida: datetime,
+        liquidacion: Liquidacion,
+        tarifa_id: UUID,
+        estado: EstadoCobro,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def marcar_en_salida(
+        self, conjunto_id: UUID, cobro_id: UUID, liquidado_por_id: UUID
+    ) -> None:
+        """El vehículo está en la salida: al saldarse el cobro se cierra la salida."""
+        ...
+
+    async def resolver(
+        self,
+        conjunto_id: UUID,
+        cobro_id: UUID,
+        estado: EstadoCobro,
+        valor_final: int,
+        motivo: str | None,
+        resuelto_por_id: UUID | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def listar(self, conjunto_id: UUID, filtro: FiltroCobros) -> Sequence[Cobro]: ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
+
+    async def crear_pago(self, nuevo: NuevoPago) -> Pago: ...
+
+    async def pago_por_id(
+        self, conjunto_id: UUID, pago_id: UUID, *, bloquear: bool = False
+    ) -> Pago | None: ...
+
+    async def pago_por_referencia(
+        self, referencia: str, *, bloquear: bool = False
+    ) -> Pago | None: ...
+
+    async def pagos_de_cobro(self, conjunto_id: UUID, cobro_id: UUID) -> Sequence[Pago]: ...
+
+    async def actualizar_pago(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        estado: EstadoPago,
+        wompi_transaccion_id: str | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def pagos_wompi_pendientes(self, creados_antes_de: datetime) -> Sequence[Pago]: ...
+
+    async def efectivo_de_turno(self, conjunto_id: UUID, turno_id: UUID) -> int: ...
+
+    async def recaudo(
+        self, conjunto_id: UUID, desde: datetime, hasta: datetime
+    ) -> Sequence[LineaRecaudo]: ...
+
+    async def registrar_evento_wompi(
+        self,
+        conjunto_id: UUID,
+        transaccion_id: str,
+        estado: str,
+        referencia: str | None,
+        checksum: str,
+        cuando: datetime,
+    ) -> bool:
+        """Registra el evento; devuelve falso si ya se había recibido (idempotencia)."""
+        ...
+
+
+class RepositorioTurnosCaja(Protocol):
+    async def abierto(self, conjunto_id: UUID, guarda_id: UUID) -> TurnoCaja | None: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, turno_id: UUID, *, bloquear: bool = False
+    ) -> TurnoCaja | None: ...
+
+    async def abrir(self, conjunto_id: UUID, guarda_id: UUID, cuando: datetime) -> TurnoCaja: ...
+
+    async def cerrar(
+        self,
+        conjunto_id: UUID,
+        turno_id: UUID,
+        cuando: datetime,
+        esperado: int,
+        entregado: int,
+        observaciones: str | None,
+    ) -> None: ...
+
+    async def recibir(
+        self, conjunto_id: UUID, turno_id: UUID, recibido_por_id: UUID, cuando: datetime
+    ) -> None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, desde: datetime | None, guarda_id: UUID | None
+    ) -> Sequence[TurnoCaja]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class EventoTiempoReal:
+    """Aviso de cambio para las pantallas abiertas (SSE).
+
+    Solo lleva el tipo y los identificadores: cada pantalla vuelve a pedir los datos con
+    sus permisos. La audiencia son los roles del conjunto y los residentes de las unidades.
+    """
+
+    conjunto_id: UUID
+    tipo: str
+    roles: frozenset[Rol] = frozenset()
+    unidad_ids: frozenset[UUID] = frozenset()
+    datos: dict[str, str] | None = None
+
+
+class PublicadorEventos(Protocol):
+    async def publicar(self, evento: EventoTiempoReal) -> None:
+        """Publica el evento al confirmarse la transacción en curso."""
+        ...
+
+
+class OyenteEventos(Protocol):
+    """Recibe los eventos publicados por cualquier proceso y los reparte en este."""
+
+    async def iniciar(self) -> None: ...
+
+    async def detener(self) -> None: ...
+
+
+class AlmacenSecretos(Protocol):
+    """Secretos de cada conjunto (Secrets Manager). Solo se escriben y se leen en el servidor."""
+
+    async def guardar(self, nombre: str, valores: dict[str, str]) -> str:
+        """Crea o reemplaza el secreto y devuelve su referencia."""
+        ...
+
+    async def leer(self, referencia: str) -> dict[str, str]: ...
+
+
+class EstadoTransaccion(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    DECLINED = "DECLINED"
+    VOIDED = "VOIDED"
+    ERROR = "ERROR"
+
+
+@dataclass(frozen=True, slots=True)
+class TransaccionWompi:
+    id: str
+    estado: EstadoTransaccion
+    referencia: str
+    monto_centavos: int
+    metodo: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventoWompi:
+    """Evento ``transaction.updated`` ya verificado. Se confirma consultando la transacción."""
+
+    transaccion_id: str
+    estado: str
+    referencia: str | None
+    checksum: str
+
+
+@dataclass(frozen=True, slots=True)
+class CuentaWompi:
+    modo: ModoWompi
+    llave_publica: str
+    secretos: SecretosWompi
+
+
+class PasarelaWompi(Protocol):
+    async def cobrar_nequi(
+        self,
+        cuenta: CuentaWompi,
+        referencia: str,
+        monto_centavos: int,
+        celular: str,
+        email_cliente: str,
+    ) -> TransaccionWompi:
+        """Envía la solicitud de pago a la app Nequi del celular indicado."""
+        ...
+
+    def url_checkout(
+        self,
+        cuenta: CuentaWompi,
+        referencia: str,
+        monto_centavos: int,
+        url_retorno: str,
+        expira: datetime,
+    ) -> str:
+        """Enlace del checkout web de Wompi (firmado con el secreto de integridad)."""
+        ...
+
+    async def consultar(self, cuenta: CuentaWompi, transaccion_id: str) -> TransaccionWompi: ...
+
+    async def transaccion_por_referencia(
+        self, cuenta: CuentaWompi, referencia: str
+    ) -> TransaccionWompi | None: ...
+
+    def leer_evento(self, cuenta: CuentaWompi, cuerpo: dict[str, object]) -> EventoWompi | None:
+        """Valida la firma del evento; devuelve ``None`` si no es auténtico."""
+        ...
+
+
 class RepositorioAuditoria(Protocol):
     async def registrar(self, evento: EventoAuditoria) -> None: ...
 
@@ -810,6 +1316,27 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def suscripciones_push(self) -> RepositorioSuscripcionesPush: ...
+
+    @property
+    def configuracion_parqueaderos(self) -> RepositorioConfiguracionParqueaderos: ...
+
+    @property
+    def parqueaderos(self) -> RepositorioParqueaderos: ...
+
+    @property
+    def ocupaciones(self) -> RepositorioOcupaciones: ...
+
+    @property
+    def configuracion_recaudo(self) -> RepositorioConfiguracionRecaudo: ...
+
+    @property
+    def cobros(self) -> RepositorioCobros: ...
+
+    @property
+    def turnos_caja(self) -> RepositorioTurnosCaja: ...
+
+    @property
+    def eventos(self) -> PublicadorEventos: ...
 
 
 class Reloj(Protocol):
