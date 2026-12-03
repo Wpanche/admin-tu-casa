@@ -27,6 +27,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",
+    "types-openpyxl>=3.1.5.20261122",
 ]
 
 [tool.ruff]
@@ -48,7 +49,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "botocore.*", "pywebpush"]
+module = ["boto3", "botocore.*", "pywebpush", "weasyprint"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

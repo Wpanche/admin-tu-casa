@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block titulo %}Cuenta de cobro {{ cuenta.numero }}{% endblock %}
+{% block meta %}
+  <div class="grande">Cuenta de cobro</div>
+  <div>N.º {{ cuenta.numero }}</div>
+  <div>Periodo {{ cuenta.periodo }}</div>
+  <div>Emitida el {{ cuenta.emision | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<div class="dos">
+  <div class="caja">
+    <div>Unidad</div><div class="grande">{{ cuenta.unidad }}</div>
+    <div>Referencia de pago: <strong>{{ referencia }}</strong></div>
+  </div>
+  <div class="caja">
+    <div>Total a pagar</div><div class="grande">{{ total_a_pagar | pesos }}</div>
+    <div>Fecha límite de pago: <strong>{{ cuenta.vencimiento | fecha }}</strong></div>
+  </div>
+</div>
+
+<h2>Detalle del periodo</h2>
+<table>
+  <thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead>
+  <tbody>
+  {% for item in items %}<tr><td>{{ item.descripcion }}</td><td class="num">{{ item.valor | pesos }}</td></tr>{% endfor %}
+  {% if cuenta.interes %}<tr><td>Intereses de mora</td><td class="num">{{ cuenta.interes | pesos }}</td></tr>{% endif %}
+  {% if cuenta.pagado %}<tr><td>Abonos recibidos</td><td class="num">-{{ cuenta.pagado | pesos }}</td></tr>{% endif %}
+  <tr class="total"><td>Saldo del periodo</td><td class="num">{{ cuenta.saldo | pesos }}</td></tr>
+  </tbody>
+</table>
+
+{% if anteriores %}
+<h2>Saldos anteriores</h2>
+<table>
+  <thead><tr><th>Periodo</th><th>Venció</th><th class="num">Saldo</th></tr></thead>
+  <tbody>
+  {% for c in anteriores %}<tr><td>{{ c.periodo }}</td><td>{{ c.vencimiento | fecha }}</td><td class="num">{{ c.saldo | pesos }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="2">Total saldos anteriores</td><td class="num">{{ saldo_anterior | pesos }}</td></tr>
+  </tbody>
+</table>
+{% endif %}
+
+{% if intereses %}
+<h2>Liquidación de intereses de mora</h2>
+<table>
+  <thead><tr><th>Mes</th><th class="num">Días de mora</th><th class="num">Tasa mensual</th><th class="num">Interés</th></tr></thead>
+  <tbody>
+  {% for i in intereses %}<tr><td>{{ i.periodo }}</td><td class="num">{{ i.dias }}</td><td class="num">{{ i.tasa | porcentaje }}</td><td class="num">{{ i.valor | pesos }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Cómo pagar</h2>
+<div class="caja">
+  {% if wompi %}<p>En línea (PSE, Nequi, tarjeta y otros medios) desde {{ url_pago }}.</p>{% endif %}
+  {% if breb %}<p>Transferencia Bre-B a la llave <strong>{{ breb.llave }}</strong>{% if breb.tipo %} ({{ breb.tipo }}){% endif %}{% if breb.titular %}, titular {{ breb.titular }}{% endif %}{% if breb.nit %} (NIT {{ breb.nit }}){% endif %}{% if breb.banco %}, {{ breb.banco }}{% endif %}. Escribe la referencia <strong>{{ referencia }}</strong> en el mensaje y registra el pago en la app.</p>{% endif %}
+  <p>Si consignas o transfieres a la cuenta del conjunto, usa la referencia <strong>{{ referencia }}</strong> y carga el comprobante en {{ url_pago }}.</p>
+</div>
+<p class="nota">Los pagos se aplican primero a intereses y luego a capital, a la cuenta más antigua (Código Civil, art. 1653). Los intereses de mora se liquidan a la tasa aprobada por la asamblea sin superar el máximo legal (Ley 675 de 2001, art. 30).</p>
+{% endblock %}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{% block titulo %}{% endblock %}</title>
+<style>
+  @page { size: letter; margin: 18mm 16mm 20mm;
+    @bottom-center { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #666; } }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #1c1c1c; }
+  header { display: flex; justify-content: space-between; border-bottom: 2px solid #1f4e79; padding-bottom: 6px; margin-bottom: 12px; }
+  header h1 { font-size: 13pt; margin: 0; color: #1f4e79; }
+  header .meta { text-align: right; font-size: 8.5pt; }
+  h2 { font-size: 11pt; color: #1f4e79; margin: 14px 0 6px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  th, td { border-bottom: 1px solid #ddd; padding: 4px 6px; text-align: left; }
+  th { background: #eef3f8; font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .total td { font-weight: 700; border-top: 2px solid #1f4e79; }
+  .caja { border: 1px solid #c9d6e3; border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
+  .grande { font-size: 14pt; font-weight: 700; }
+  .nota { font-size: 8pt; color: #555; }
+  .dos { display: flex; gap: 12px; } .dos > div { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>{{ conjunto.nombre }}</h1>
+    <div>NIT {{ conjunto.nit }}</div>
+    <div>{{ conjunto.direccion }}, {{ conjunto.ciudad }}</div>
+    {% if conjunto.telefono %}<div>Tel. {{ conjunto.telefono }}</div>{% endif %}
+    {% if conjunto.email %}<div>{{ conjunto.email }}</div>{% endif %}
+  </div>
+  <div class="meta">{% block meta %}{% endblock %}</div>
+</header>
+{% block contenido %}{% endblock %}
+</body>
+</html>

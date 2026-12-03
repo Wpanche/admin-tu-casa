@@ -157,7 +157,7 @@ async def registrar_tasa_referencia(
 
 async def cargar_tasa_referencia(
     uow: UnidadDeTrabajo,
-    fuente: FuenteTasaReferencia,
+    fuente: FuenteTasaReferencia | None,
     identidad: ProveedorIdentidad,
     avisos: Avisos,
     hoy: date,
@@ -166,11 +166,12 @@ async def cargar_tasa_referencia(
     lo logra, avisa a los SUPER_ADMIN (una vez al día) para que la registren a mano."""
     if await uow.tasas_referencia.vigente_en(hoy) is not None:
         return 0
-    try:
-        certificada = await fuente.certificada_para(hoy)
-    except Exception:
-        _log.exception("No se pudo consultar la fuente de la tasa de referencia")
-        certificada = None
+    certificada = None
+    if fuente is not None:
+        try:
+            certificada = await fuente.certificada_para(hoy)
+        except Exception:
+            _log.exception("No se pudo consultar la fuente de la tasa de referencia")
     if certificada is not None and certificada.vigente_desde <= hoy <= certificada.vigente_hasta:
         await registrar_tasa_referencia(
             uow,
@@ -486,15 +487,19 @@ async def recalcular_intereses(
     return actualizada or cuenta
 
 
-async def liquidar_intereses(uow: UnidadDeTrabajo, reloj: Reloj, hoy: date) -> int:
+async def liquidar_intereses(
+    uow: UnidadDeTrabajo, reloj: Reloj, hoy: date, forzar: bool = False
+) -> int:
     """Tarea diaria: liquida los intereses de mora y actualiza estados de cuentas y unidades.
-    Corre una vez al día por conjunto."""
+    Corre una vez al día por conjunto; ``forzar`` la repite (comando de operación)."""
     ahora = reloj.ahora()
     cuentas_actualizadas = 0
     for conjunto in await uow.conjuntos.listar():
         configuracion = await uow.configuracion_cartera.obtener(conjunto.id)
-        if configuracion.intereses_liquidados_hasta is not None and (
-            configuracion.intereses_liquidados_hasta >= hoy
+        if (
+            not forzar
+            and configuracion.intereses_liquidados_hasta is not None
+            and (configuracion.intereses_liquidados_hasta >= hoy)
         ):
             continue
         tasas = _Tasas(uow, conjunto.id)
@@ -736,7 +741,12 @@ async def indicadores(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, periodo: str, hoy: date
 ) -> Indicadores:
     exigir_lectura(contexto)
-    conjunto_id = contexto.conjunto_id
+    return await calcular_indicadores(uow, contexto.conjunto_id, periodo, hoy)
+
+
+async def calcular_indicadores(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, periodo: str, hoy: date
+) -> Indicadores:
     recaudo = await uow.cuentas_cobro.recaudo_periodo(conjunto_id, periodo)
     morosos = list(await uow.cuentas_cobro.morosos(conjunto_id, hoy))
     edades = {nombre: 0 for nombre, _, _ in TRAMOS_EDAD}

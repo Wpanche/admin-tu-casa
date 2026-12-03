@@ -26,6 +26,7 @@ from app.application.configuracion.motor import MotorConfiguracion
 from app.application.configuracion.parqueaderos import SeccionParqueaderos
 from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
+from app.application.documentos_pdf import ServicioDocumentos
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.tiempo_real import Difusion
@@ -36,7 +37,10 @@ from app.domain.puertos import (
     AlmacenArchivos,
     AlmacenSecretos,
     CanalPush,
+    ColaTrabajos,
     EnviadorCorreo,
+    FuenteTasaReferencia,
+    GeneradorPdf,
     OyenteEventos,
     PasarelaWompi,
     ProveedorIdentidad,
@@ -114,10 +118,18 @@ class Dependencias:
     pagos: ParametrosPagos
     difusion: Difusion
     oyente: OyenteEventos
+    generador_pdf: GeneradorPdf
     verificador_mfa: VerificadorMfa = field(init=False)
     motor: MotorConfiguracion = field(init=False)
     notificaciones: ServicioNotificaciones = field(init=False)
+    documentos: ServicioDocumentos = field(init=False)
     mfa_cache_segundos: int = 60
+    # Sin cola, los documentos se generan en el proceso de la API (despachador de fondo).
+    cola_documentos: ColaTrabajos | None = None
+    # Sin fuente configurada, el SUPER_ADMIN registra la tasa certificada a mano.
+    fuente_tasa: FuenteTasaReferencia | None = None
+    # Trabajos de documentos que procesa cada ronda del relevo.
+    lote_documentos: int = 20
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
@@ -135,6 +147,9 @@ class Dependencias:
             self.reloj,
         )
         self.notificaciones = ServicioNotificaciones(self.push, self.reloj, self.avisos.url_app)
+        self.documentos = ServicioDocumentos(
+            self.generador_pdf, self.almacen, self.reloj, self.avisos.url_app
+        )
 
     def hoy(self) -> date:
         """Fecha de hoy en la zona horaria de operación."""

@@ -3,6 +3,9 @@
     python -m app.cli migrar
     python -m app.cli crear-super-admin --email persona@dominio --nombre "Nombre Apellido"
     python -m app.cli tareas-periodicas
+    python -m app.cli worker
+    python -m app.cli generar-cartera --conjunto <id> --periodo AAAA-MM
+    python -m app.cli recalcular-mora
     python -m app.cli llaves-vapid
 
 Los datos los da quien opera; el código no contiene datos de ningún usuario.
@@ -13,14 +16,20 @@ import asyncio
 import base64
 import json
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from uuid import UUID
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from email_validator import EmailNotValidError, validate_email
 
+from app.api.deps import Dependencias
+from app.application.cartera import generar_facturacion, liquidar_intereses
 from app.application.usuarios import crear_super_admin
 from app.core.config import obtener_settings
+from app.domain.puertos import UnidadDeTrabajo
+from app.infrastructure.aws.cola_sqs import ColaSqs
 from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.pool import crear_pool
@@ -29,7 +38,9 @@ from app.main import (
     contrato_openapi,
     dependencias_de_produccion,
     ejecutar_tareas_periodicas,
+    en_transaccion,
 )
+from app.worker import ejecutar_worker
 
 DIRECTORIO_MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
 
@@ -67,6 +78,64 @@ async def _tareas_periodicas() -> int:
     return 1 if any(valor < 0 for valor in resultado.values()) else 0
 
 
+async def _con_dependencias(
+    trabajo: Callable[[Dependencias, UnidadDeTrabajo], Awaitable[object]],
+) -> int:
+    """Ejecuta un comando de operación en una transacción e imprime su resultado."""
+    dependencias = dependencias_de_produccion(obtener_settings())
+    await dependencias.pool.open(wait=True)
+    resultado: list[object] = []
+
+    async def ejecutar(uow: UnidadDeTrabajo) -> int:
+        resultado.append(await trabajo(dependencias, uow))
+        return 0
+
+    try:
+        await en_transaccion(dependencias, ejecutar)
+    finally:
+        await dependencias.pool.close()
+    print(resultado[0])
+    return 0
+
+
+def _generar_cartera(conjunto_id: UUID, periodo: str) -> int:
+    return asyncio.run(
+        _con_dependencias(
+            lambda deps, uow: generar_facturacion(
+                uow, deps.reloj, deps.hoy(), conjunto_id, periodo, None
+            )
+        )
+    )
+
+
+def _recalcular_mora() -> int:
+    return asyncio.run(
+        _con_dependencias(
+            lambda deps, uow: liquidar_intereses(uow, deps.reloj, deps.hoy(), forzar=True)
+        )
+    )
+
+
+async def _worker() -> int:
+    settings = obtener_settings()
+    dependencias = dependencias_de_produccion(settings)
+
+    def cola(url: str | None) -> ColaSqs | None:
+        return ColaSqs(settings.aws_region, url, settings.sqs_endpoint_url) if url else None
+
+    await dependencias.pool.open(wait=True)
+    try:
+        await ejecutar_worker(
+            dependencias,
+            cola(settings.sqs_documentos_url),
+            cola(settings.sqs_eventos_correo_url),
+            settings.worker_espera_segundos,
+        )
+    finally:
+        await dependencias.pool.close()
+    return 0
+
+
 def _base64url(datos: bytes) -> str:
     return base64.urlsafe_b64encode(datos).rstrip(b"=").decode("ascii")
 
@@ -97,14 +166,29 @@ def main(argumentos: list[str]) -> int:
         "visitantes y despacha correos",
     )
     comandos.add_parser("llaves-vapid", help="Genera las llaves VAPID para notificaciones push")
+    comandos.add_parser(
+        "worker", help="Genera documentos PDF, registra entregas de SES y despacha correos"
+    )
+    cartera = comandos.add_parser(
+        "generar-cartera", help="Genera las cuentas de cobro de un periodo (idempotente)"
+    )
+    cartera.add_argument("--conjunto", required=True, type=UUID)
+    cartera.add_argument("--periodo", required=True)
+    comandos.add_parser(
+        "recalcular-mora", help="Vuelve a liquidar hoy los intereses de mora de todos los conjuntos"
+    )
     args = parser.parse_args(argumentos)
 
-    if args.comando == "migrar":
-        return _migrar()
-    if args.comando == "llaves-vapid":
-        return _llaves_vapid()
-    if args.comando == "tareas-periodicas":
-        return asyncio.run(_tareas_periodicas())
+    simples: dict[str, Callable[[], int]] = {
+        "migrar": _migrar,
+        "llaves-vapid": _llaves_vapid,
+        "tareas-periodicas": lambda: asyncio.run(_tareas_periodicas()),
+        "worker": lambda: asyncio.run(_worker()),
+        "recalcular-mora": _recalcular_mora,
+        "generar-cartera": lambda: _generar_cartera(args.conjunto, args.periodo),
+    }
+    if args.comando in simples:
+        return simples[args.comando]()
     if args.comando == "openapi":
         args.salida.write_text(
             json.dumps(contrato_openapi(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

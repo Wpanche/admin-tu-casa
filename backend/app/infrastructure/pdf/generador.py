@@ -1,0 +1,66 @@
+"""Generación de PDF con plantillas Jinja2 y WeasyPrint.
+
+Las plantillas solo dan forma: todos los datos (conjunto, valores, fechas) llegan de la
+base de datos a través de la capa de aplicación.
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import segno
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from weasyprint import HTML
+
+_DIRECTORIO = Path(__file__).resolve().parent / "plantillas"
+
+
+def _pesos(valor: object) -> str:
+    if not isinstance(valor, int):
+        return "—"
+    signo = "-" if valor < 0 else ""
+    return f"{signo}${abs(valor):,}".replace(",", ".")
+
+
+def _fecha(valor: object) -> str:
+    if isinstance(valor, datetime):
+        return valor.strftime("%d/%m/%Y %H:%M")
+    if isinstance(valor, date):
+        return valor.strftime("%d/%m/%Y")
+    if isinstance(valor, str) and valor:
+        try:
+            return date.fromisoformat(valor[:10]).strftime("%d/%m/%Y")
+        except ValueError:
+            return valor
+    return "—"
+
+
+def _porcentaje(valor: object) -> str:
+    if isinstance(valor, (Decimal, int, float)):
+        return f"{Decimal(str(valor)):.4f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
+    return "—"
+
+
+def _qr(valor: object) -> str:
+    return segno.make(str(valor), error="m").svg_data_uri(scale=4, border=1)
+
+
+class GeneradorPdfWeasyprint:
+    def __init__(self, directorio: Path = _DIRECTORIO) -> None:
+        self._entorno = Environment(
+            loader=FileSystemLoader(directorio),
+            autoescape=select_autoescape(["html"]),
+            undefined=StrictUndefined,
+        )
+        self._entorno.filters["pesos"] = _pesos
+        self._entorno.filters["fecha"] = _fecha
+        self._entorno.filters["porcentaje"] = _porcentaje
+        self._entorno.filters["qr"] = _qr
+        self._base = directorio.as_uri()
+
+    def generar(self, plantilla: str, datos: dict[str, object]) -> bytes:
+        html = self._entorno.get_template(plantilla).render(**datos)
+        pdf = HTML(string=html, base_url=self._base).write_pdf()
+        if not isinstance(pdf, bytes):
+            raise RuntimeError("WeasyPrint no devolvió el PDF")
+        return pdf

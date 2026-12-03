@@ -31,7 +31,14 @@ from app.api.v1 import (
     visitas,
 )
 from app.application.avisos import Avisos, despachar_correos
+from app.application.cartera import (
+    cargar_tasa_referencia,
+    facturacion_automatica,
+    liquidar_intereses,
+)
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
+from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
     alertar_tiempos_excedidos,
     finalizar_prestamos,
@@ -46,6 +53,7 @@ from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
+from app.infrastructure.aws.cola_sqs import ColaSqs, ColaTrabajosSqs
 from app.infrastructure.aws.correo_ses import EnviadorSes
 from app.infrastructure.aws.llamadas_chime import ProveedorLlamadasChime
 from app.infrastructure.aws.secretos import AlmacenSecretosManager
@@ -56,16 +64,40 @@ from app.infrastructure.cognito.verificador import (
 )
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.push.web_push import CanalWebPush
 from app.infrastructure.reloj import RelojSistema
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
+from app.infrastructure.tasas.fuente_http import CamposTasa, FuenteTasaHttp
 from app.infrastructure.wompi.cliente import PasarelaWompiHttp
 
 _log = logging.getLogger("tucasa")
 
 
+def _fuente_tasa(settings: Settings) -> FuenteTasaHttp | None:
+    if settings.tasa_referencia_url is None:
+        return None
+    return FuenteTasaHttp(
+        settings.tasa_referencia_url,
+        CamposTasa(
+            vigente_desde=settings.tasa_referencia_campo_desde or "",
+            vigente_hasta=settings.tasa_referencia_campo_hasta or "",
+            interes_bancario_corriente=settings.tasa_referencia_campo_ibc or "",
+            tasa_usura=settings.tasa_referencia_campo_usura or "",
+        ),
+        settings.tasa_referencia_timeout_segundos,
+    )
+
+
 def dependencias_de_produccion(settings: Settings) -> Dependencias:
     difusion = Difusion()
+    cola_documentos = (
+        ColaTrabajosSqs(
+            ColaSqs(settings.aws_region, settings.sqs_documentos_url, settings.sqs_endpoint_url)
+        )
+        if settings.sqs_documentos_url
+        else None
+    )
     return Dependencias(
         pool=crear_pool(settings.dsn, settings.db_pool_min, settings.db_pool_max),
         verificador_tokens=VerificadorAccessTokenCognito(
@@ -78,7 +110,9 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         ),
         reloj=RelojSistema(),
         almacen=AlmacenS3(settings.aws_region, settings.s3_bucket, settings.s3_endpoint_url),
-        enviador_correo=EnviadorSes(settings.aws_region, settings.ses_remitente),
+        enviador_correo=EnviadorSes(
+            settings.aws_region, settings.ses_remitente, settings.ses_configuracion_eventos
+        ),
         avisos=Avisos(settings.app_url),
         correo=ParametrosCorreo(
             intervalo_segundos=settings.correo_intervalo_segundos,
@@ -115,7 +149,10 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         ),
         difusion=difusion,
         oyente=OyenteEventosPostgres(settings.dsn, difusion),
+        generador_pdf=GeneradorPdfWeasyprint(),
         mfa_cache_segundos=settings.mfa_cache_segundos,
+        cola_documentos=cola_documentos,
+        fuente_tasa=_fuente_tasa(settings),
     )
 
 
@@ -132,9 +169,36 @@ async def despachar_cola(dependencias: Dependencias) -> int:
         )
 
 
+async def en_transaccion(
+    dependencias: Dependencias, trabajo: Callable[[UnidadDeTrabajo], Awaitable[int]]
+) -> int:
+    async with dependencias.pool.connection() as conexion, conexion.transaction():
+        return await trabajo(UnidadDeTrabajoPostgres(conexion))
+
+
+async def relevar_documentos(dependencias: Dependencias) -> int:
+    """Publica en SQS los trabajos de documentos pendientes o, sin cola, los procesa."""
+    return await relevar_trabajos(
+        lambda trabajo: en_transaccion(dependencias, trabajo),
+        dependencias.cola_documentos,
+        dependencias.documentos,
+        dependencias.reloj,
+        dependencias.lote_documentos,
+    )
+
+
+def _pasarela(dependencias: Dependencias) -> Pasarela:
+    return Pasarela(
+        wompi=dependencias.wompi,
+        secretos=dependencias.secretos,
+        minutos_enlace=dependencias.pagos.minutos_enlace,
+    )
+
+
 async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, int]:
     """Cada tarea corre en su propia transacción: si una falla, las demás siguen."""
     ahora = dependencias.reloj.ahora()
+    hoy = dependencias.hoy()
     motor = dependencias.motor
     tareas: dict[str, Callable[[UnidadDeTrabajo], Awaitable[int]]] = {
         "solicitudesVencidas": lambda uow: motor.vencer(uow, ahora),
@@ -159,14 +223,26 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow,
             dependencias.reloj,
             dependencias.notificaciones,
-            Pasarela(
-                wompi=dependencias.wompi,
-                secretos=dependencias.secretos,
-                minutos_enlace=dependencias.pagos.minutos_enlace,
-            ),
+            _pasarela(dependencias),
             ahora,
         ),
         "placasParqueaderoAnonimizadas": lambda uow: anonimizar_cobros(uow, ahora),
+        # Cartera: primero la tasa del periodo, luego los intereses y la facturación.
+        "tasaReferencia": lambda uow: cargar_tasa_referencia(
+            uow,
+            dependencias.fuente_tasa,
+            dependencias.proveedor_identidad,
+            dependencias.avisos,
+            hoy,
+        ),
+        "interesesMora": lambda uow: liquidar_intereses(uow, dependencias.reloj, hoy),
+        "facturacionAutomatica": lambda uow: facturacion_automatica(uow, dependencias.reloj, hoy),
+        "pagosCuotaWompiConciliados": lambda uow: conciliar_pagos_cuota_wompi(
+            uow, dependencias.reloj, _pasarela(dependencias), hoy, ahora
+        ),
+        "informeRecaudo": lambda uow: informe_recaudo(
+            uow, dependencias.documentos, dependencias.reloj, hoy
+        ),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
@@ -176,12 +252,21 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         except Exception:
             _log.exception("Falló la tarea periódica %s", nombre)
             resultado[nombre] = -1
+    try:
+        resultado["documentosRelevados"] = await relevar_documentos(dependencias)
+    except Exception:
+        _log.exception("Falló el relevo de documentos")
+        resultado["documentosRelevados"] = -1
     resultado["correosEnviados"] = await despachar_cola(dependencias)
     return resultado
 
 
 async def _despachador(dependencias: Dependencias) -> None:
     while True:
+        try:
+            await relevar_documentos(dependencias)
+        except Exception:
+            _log.exception("Falló el relevo de documentos")
         try:
             await despachar_cola(dependencias)
         except Exception:

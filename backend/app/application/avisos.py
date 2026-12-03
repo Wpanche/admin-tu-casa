@@ -18,7 +18,7 @@ from app.domain.puertos import (
     VencimientoMascota,
 )
 
-_FIRMA = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
+FIRMA_CORREO = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
 
 _ESTADO_LEGIBLE = {
     EstadoSolicitud.APROBADA: "aprobada y aplicada",
@@ -63,7 +63,7 @@ class Avisos:
                     tipo=tipo,
                     destinatario=destinatario,
                     asunto=asunto,
-                    cuerpo=cuerpo + _FIRMA,
+                    cuerpo=cuerpo + FIRMA_CORREO,
                 )
             )
 
