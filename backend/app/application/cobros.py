@@ -4,7 +4,7 @@ unidad, exoneraciones, turnos de caja y reporte de recaudo (README, sección 6.1
 import csv
 import io
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -98,7 +98,7 @@ async def _exigir_metodo(
     return recaudo
 
 
-async def _cuenta_wompi(
+async def cuenta_wompi(
     uow: UnidadDeTrabajo, secretos: AlmacenSecretos, conjunto_id: UUID
 ) -> CuentaWompi:
     recaudo = await uow.configuracion_recaudo.obtener(conjunto_id)
@@ -582,7 +582,7 @@ async def cobrar_nequi(
             "Wompi exige un correo: registra el correo de la administración del conjunto",
         )
     cobro = await _cobro_pendiente(uow, conjunto_id, cobro_id)
-    cuenta = await _cuenta_wompi(uow, pasarela.secretos, conjunto_id)
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, conjunto_id)
     ahora = reloj.ahora()
     pago = await _nuevo_pago_wompi(uow, cobro, MetodoPago.WOMPI_NEQUI, cuenta, contexto, ahora)
     transaccion = await pasarela.wompi.cobrar_nequi(
@@ -617,7 +617,7 @@ async def enlace_de_pago(
     cobro = await _cobro_pendiente(uow, conjunto_id, cobro_id)
     if not contexto.tiene_rol(Rol.GUARD):
         _exigir_anfitrion(contexto, cobro.unidad_visitada_id)
-    cuenta = await _cuenta_wompi(uow, pasarela.secretos, conjunto_id)
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, conjunto_id)
     ahora = reloj.ahora()
     pago = await _nuevo_pago_wompi(uow, cobro, MetodoPago.WOMPI_OTRO, cuenta, contexto, ahora)
     expira = ahora + timedelta(minutes=pasarela.minutos_enlace)
@@ -734,7 +734,7 @@ async def _consultar_en_wompi(
     pasarela: Pasarela,
     pago: Pago,
 ) -> Pago:
-    cuenta = await _cuenta_wompi(uow, pasarela.secretos, pago.conjunto_id)
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, pago.conjunto_id)
     if pago.wompi_transaccion_id is not None:
         transaccion: TransaccionWompi | None = await pasarela.wompi.consultar(
             cuenta, pago.wompi_transaccion_id
@@ -752,16 +752,36 @@ class ResultadoWebhook:
     motivo: str
 
 
+# Aplica una transacción confirmada por Wompi si su referencia le pertenece; si no, devuelve
+# falso para que la reciba otro módulo (parqueadero, cuotas de administración…).
+ReceptorTransaccion = Callable[[UnidadDeTrabajo, UUID, TransaccionWompi], Awaitable[bool]]
+
+
+def receptor_parqueadero(
+    reloj: Reloj, notificaciones: ServicioNotificaciones
+) -> ReceptorTransaccion:
+    async def recibir(
+        uow: UnidadDeTrabajo, conjunto_id: UUID, transaccion: TransaccionWompi
+    ) -> bool:
+        pago = await uow.cobros.pago_por_referencia(transaccion.referencia, bloquear=True)
+        if pago is None or pago.conjunto_id != conjunto_id:
+            return False
+        await _aplicar_transaccion(uow, reloj, notificaciones, pago, transaccion)
+        return True
+
+    return recibir
+
+
 async def procesar_evento_wompi(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
-    notificaciones: ServicioNotificaciones,
     pasarela: Pasarela,
     conjunto_id: UUID,
     cuerpo: dict[str, object],
+    receptores: Sequence[ReceptorTransaccion],
 ) -> ResultadoWebhook:
     """Webhook de Wompi: verifica la firma, descarta repetidos y confirma con la API."""
-    cuenta = await _cuenta_wompi(uow, pasarela.secretos, conjunto_id)
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, conjunto_id)
     evento = pasarela.wompi.leer_evento(cuenta, cuerpo)
     if evento is None:
         raise AccesoDenegado("FIRMA_INVALIDA", "La firma del evento no es válida")
@@ -773,11 +793,10 @@ async def procesar_evento_wompi(
         return ResultadoWebhook(procesado=False, motivo="EVENTO_REPETIDO")
     # El evento firmado solo dice qué consultar: el estado se confirma con la API de Wompi.
     transaccion = await pasarela.wompi.consultar(cuenta, evento.transaccion_id)
-    pago = await uow.cobros.pago_por_referencia(transaccion.referencia, bloquear=True)
-    if pago is None or pago.conjunto_id != conjunto_id:
-        return ResultadoWebhook(procesado=False, motivo="REFERENCIA_DESCONOCIDA")
-    await _aplicar_transaccion(uow, reloj, notificaciones, pago, transaccion)
-    return ResultadoWebhook(procesado=True, motivo="APLICADO")
+    for receptor in receptores:
+        if await receptor(uow, conjunto_id, transaccion):
+            return ResultadoWebhook(procesado=True, motivo="APLICADO")
+    return ResultadoWebhook(procesado=False, motivo="REFERENCIA_DESCONOCIDA")
 
 
 async def conciliar_pagos_wompi(

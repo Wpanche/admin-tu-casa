@@ -23,6 +23,9 @@
     "EntornoGithub": "<environment de GitHub Actions>",
     "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>"
   },
+  "messaging": {
+    "CorreoAlarmas": "<correo que recibe las alarmas de las DLQ, o vacio>"
+  },
   "compute": {
     "CertificadoApi": "<ARN del certificado ACM del dominio de la API>",
     "OrigenesCors": "<https://dominio-del-frontend>",
@@ -34,7 +37,13 @@
     "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>",
     "LlavePublicaVapid": "<llavePublica de python -m app.cli llaves-vapid>",
     "SecretoVapid": "<ARN del secreto con el campo llavePrivada>",
-    "ContactoPush": "<mailto:correo-de-soporte>"
+    "ContactoPush": "<mailto:correo-de-soporte>",
+    "TareasWorker": "<numero de tareas del worker de cartera>",
+    "TasaReferenciaUrl": "<URL https de la lista JSON de la tasa certificada, o vacio>",
+    "TasaReferenciaCampoDesde": "<campo de inicio de vigencia, o vacio>",
+    "TasaReferenciaCampoHasta": "<campo de fin de vigencia, o vacio>",
+    "TasaReferenciaCampoIbc": "<campo del interes bancario corriente EA, o vacio>",
+    "TasaReferenciaCampoUsura": "<campo de la tasa de usura EA, o vacio>"
   },
   "edge": {
     "ZonaDns": "<Id de la zona hospedada de Route 53>",

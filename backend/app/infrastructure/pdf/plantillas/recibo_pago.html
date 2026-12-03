@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Recibo de pago {{ recibo.numero }}{% endblock %}
+{% block meta %}
+  <div class="grande">Recibo de pago</div>
+  <div>N.º {{ recibo.numero }}</div>
+  <div>Aprobado el {{ recibo.aprobado | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<div class="dos">
+  <div class="caja"><div>Unidad</div><div class="grande">{{ recibo.unidad }}</div></div>
+  <div class="caja"><div>Valor recibido</div><div class="grande">{{ recibo.monto | pesos }}</div>
+    <div>Fecha del pago: {{ recibo.fecha_pago | fecha }}</div></div>
+</div>
+<table>
+  <tr><th>Canal</th><td>{{ recibo.canal }}</td><th>Medio</th><td>{{ recibo.metodo }}</td></tr>
+  {% if recibo.referencia %}<tr><th>Referencia</th><td colspan="3">{{ recibo.referencia }}</td></tr>{% endif %}
+</table>
+<h2>Aplicación del pago</h2>
+<table>
+  <thead><tr><th>Periodo</th><th class="num">Intereses</th><th class="num">Capital</th></tr></thead>
+  <tbody>
+  {% for a in aplicaciones %}<tr><td>{{ a.periodo }}</td><td class="num">{{ a.interes | pesos }}</td><td class="num">{{ a.capital | pesos }}</td></tr>{% endfor %}
+  {% if recibo.saldo_a_favor %}<tr><td>Saldo a favor</td><td></td><td class="num">{{ recibo.saldo_a_favor | pesos }}</td></tr>{% endif %}
+  </tbody>
+</table>
+<div class="caja">Saldo pendiente de la unidad después de este pago: <strong>{{ saldo_pendiente | pesos }}</strong></div>
+<p class="nota">Documento generado electrónicamente por tuCasa.</p>
+{% endblock %}

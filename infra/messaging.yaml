@@ -1,0 +1,177 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  tuCasa - mensajeria de cartera: cola de trabajos de documentos PDF y cola de eventos de
+  entrega de SES (SES -> SNS -> SQS), cada una con su DLQ y alarma.
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  CorreoAlarmas:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+$'
+    Description: Correo que recibe las alarmas de las DLQ (vacio para no suscribir ninguno).
+  IntentosAntesDeDlq:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 20
+
+Conditions:
+  ConCorreoAlarmas: !Not [!Equals [!Ref CorreoAlarmas, ""]]
+
+Resources:
+  DlqDocumentos:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "tucasa-${Ambiente}-documentos-dlq"
+      MessageRetentionPeriod: 1209600 # 14 días, el máximo de SQS
+      SqsManagedSseEnabled: true
+
+  ColaDocumentos:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "tucasa-${Ambiente}-documentos"
+      # Generar un PDF y subirlo a S3 toma segundos; el margen evita duplicados.
+      VisibilityTimeout: 120
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DlqDocumentos.Arn
+        maxReceiveCount: !Ref IntentosAntesDeDlq
+
+  DlqEventosCorreo:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "tucasa-${Ambiente}-eventos-correo-dlq"
+      MessageRetentionPeriod: 1209600 # 14 días, el máximo de SQS
+      SqsManagedSseEnabled: true
+
+  ColaEventosCorreo:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "tucasa-${Ambiente}-eventos-correo"
+      VisibilityTimeout: 60
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DlqEventosCorreo.Arn
+        maxReceiveCount: !Ref IntentosAntesDeDlq
+
+  TemaEventosSes:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "tucasa-${Ambiente}-eventos-ses"
+
+  PoliticaTemaEventosSes:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref TemaEventosSes]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ses.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref TemaEventosSes
+            Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } }
+
+  PoliticaColaEventosCorreo:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref ColaEventosCorreo]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: sns.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt ColaEventosCorreo.Arn
+            Condition: { ArnEquals: { "aws:SourceArn": !Ref TemaEventosSes } }
+
+  SuscripcionEventosCorreo:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref TemaEventosSes
+      Protocol: sqs
+      Endpoint: !GetAtt ColaEventosCorreo.Arn
+
+  ConfiguracionSes:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}"
+      ReputationOptions: { ReputationMetricsEnabled: true }
+      SendingOptions: { SendingEnabled: true }
+
+  DestinoEventosSes:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfiguracionSes
+      EventDestination:
+        Name: entregas
+        Enabled: true
+        MatchingEventTypes: [delivery, bounce, complaint]
+        SnsDestination: { TopicARN: !Ref TemaEventosSes }
+
+  TemaAlarmas:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "tucasa-${Ambiente}-alarmas-cartera"
+
+  SuscripcionAlarmas:
+    Type: AWS::SNS::Subscription
+    Condition: ConCorreoAlarmas
+    Properties:
+      TopicArn: !Ref TemaAlarmas
+      Protocol: email
+      Endpoint: !Ref CorreoAlarmas
+
+  AlarmaDlqDocumentos:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "tucasa-${Ambiente}-documentos-dlq"
+      AlarmDescription: Hay documentos de cartera que no se pudieron generar tras varios intentos.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt DlqDocumentos.QueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlarmas]
+
+  AlarmaDlqEventosCorreo:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "tucasa-${Ambiente}-eventos-correo-dlq"
+      AlarmDescription: Hay eventos de entrega de SES que no se pudieron registrar.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt DlqEventosCorreo.QueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlarmas]
+
+Outputs:
+  ColaDocumentosUrl:
+    Value: !Ref ColaDocumentos
+    Export: { Name: !Sub "tucasa-${Ambiente}-cola-documentos-url" }
+  ColaDocumentosArn:
+    Value: !GetAtt ColaDocumentos.Arn
+    Export: { Name: !Sub "tucasa-${Ambiente}-cola-documentos-arn" }
+  ColaEventosCorreoUrl:
+    Value: !Ref ColaEventosCorreo
+    Export: { Name: !Sub "tucasa-${Ambiente}-cola-eventos-correo-url" }
+  ColaEventosCorreoArn:
+    Value: !GetAtt ColaEventosCorreo.Arn
+    Export: { Name: !Sub "tucasa-${Ambiente}-cola-eventos-correo-arn" }
+  ConfiguracionSes:
+    Value: !Ref ConfiguracionSes
+    Export: { Name: !Sub "tucasa-${Ambiente}-configuracion-ses" }

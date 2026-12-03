@@ -1,0 +1,264 @@
+"""Paz y salvo y certificado de deuda (README, sección 6.4).
+
+El residente los solicita; el ADMIN (con MFA) los aprueba y quedan firmados con su nombre,
+una fecha de corte, una vigencia y un código público de verificación (QR). Si después se
+aprueba un pago con fecha igual o anterior al corte, el certificado se anula y se avisa.
+"""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from uuid import UUID
+
+from app.application.avisos import Avisos
+from app.application.cartera import (
+    exigir_admin,
+    exigir_finanzas_de,
+    publicar_cambio,
+    unidades_con_finanzas,
+)
+from app.application.documentos_pdf import codigo_verificacion
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.cartera import CertificadoCartera
+from app.domain.entidades import ContextoConjunto, EventoAuditoria
+from app.domain.enums import (
+    ROLES_DE_CONTROL,
+    EstadoCertificado,
+    TipoCertificado,
+    TipoDocumentoGenerado,
+)
+from app.domain.puertos import Reloj, UnidadDeTrabajo
+
+_DOCUMENTO = {
+    TipoCertificado.PAZ_Y_SALVO: TipoDocumentoGenerado.PAZ_Y_SALVO,
+    TipoCertificado.CERTIFICADO_DEUDA: TipoDocumentoGenerado.CERTIFICADO_DEUDA,
+}
+
+
+async def _saldo(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> int:
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, unidad_id)
+    return sum(c.saldo_pendiente for c in cuentas)
+
+
+async def solicitar(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    tipo: TipoCertificado,
+) -> CertificadoCartera:
+    conjunto_id = contexto.conjunto_id
+    exigir_finanzas_de(contexto, unidad_id)
+    if await uow.unidades.por_id(conjunto_id, unidad_id) is None:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    if tipo == TipoCertificado.PAZ_Y_SALVO and await _saldo(uow, conjunto_id, unidad_id) > 0:
+        raise Conflicto(
+            "UNIDAD_CON_SALDO",
+            "La unidad tiene saldo pendiente; puedes solicitar un certificado de deuda",
+        )
+    pendientes = await uow.certificados.listar(
+        conjunto_id, frozenset({unidad_id}), EstadoCertificado.SOLICITADO
+    )
+    if any(c.tipo == tipo for c in pendientes):
+        raise Conflicto("SOLICITUD_PENDIENTE", "Ya hay una solicitud pendiente de este tipo")
+    certificado = await uow.certificados.crear(
+        conjunto_id, unidad_id, tipo, contexto.usuario.id, reloj.ahora()
+    )
+    await publicar_cambio(uow, conjunto_id, {unidad_id})
+    return certificado
+
+
+async def _pendiente(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, certificado_id: UUID
+) -> CertificadoCartera:
+    certificado = await uow.certificados.por_id(conjunto_id, certificado_id, bloquear=True)
+    if certificado is None:
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "El certificado no existe")
+    if certificado.estado != EstadoCertificado.SOLICITADO:
+        raise Conflicto("CERTIFICADO_YA_RESUELTO", "La solicitud ya fue resuelta")
+    return certificado
+
+
+async def aprobar(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    hoy: date,
+    contexto: ContextoConjunto,
+    certificado_id: UUID,
+) -> CertificadoCartera:
+    """Emite el certificado con corte a hoy y la foto de la cartera a esa fecha."""
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    certificado = await _pendiente(uow, conjunto_id, certificado_id)
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, certificado.unidad_id)
+    saldo = sum(c.saldo_pendiente for c in cuentas)
+    if certificado.tipo == TipoCertificado.PAZ_Y_SALVO and saldo > 0:
+        raise Conflicto(
+            "UNIDAD_CON_SALDO", "La unidad tiene saldo pendiente; no se puede emitir paz y salvo"
+        )
+    configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
+    datos: dict[str, object] = {
+        "referencia": await uow.cuentas_cobro.referencia_de(conjunto_id, certificado.unidad_id),
+        "saldoCapital": sum(c.saldo_capital for c in cuentas),
+        "saldoInteres": sum(c.saldo_interes for c in cuentas),
+        "saldoTotal": saldo,
+        "cuentas": [
+            {
+                "periodo": c.periodo,
+                "vencimiento": c.fecha_vencimiento.isoformat(),
+                "capital": c.saldo_capital,
+                "interes": c.saldo_interes,
+                "saldo": c.saldo_pendiente,
+            }
+            for c in cuentas
+        ],
+    }
+    ahora = reloj.ahora()
+    codigo = codigo_verificacion()
+    await uow.certificados.emitir(
+        conjunto_id,
+        certificado.id,
+        hoy,
+        datos,
+        contexto.usuario.id,
+        codigo,
+        hoy + timedelta(days=configuracion.vigencia_certificado_dias),
+        ahora,
+    )
+    await uow.documentos_generados.encolar_trabajo(
+        conjunto_id, _DOCUMENTO[certificado.tipo], certificado.id, True, ahora
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="EMITIR_CERTIFICADO",
+            entidad="certificado_cartera",
+            entidad_id=str(certificado.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"tipo": certificado.tipo.value, "fechaCorte": hoy.isoformat(), "codigo": codigo},
+        )
+    )
+    await publicar_cambio(uow, conjunto_id, {certificado.unidad_id})
+    return await _recargar(uow, conjunto_id, certificado.id)
+
+
+async def rechazar(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, certificado_id: UUID, motivo: str
+) -> CertificadoCartera:
+    exigir_admin(contexto)
+    limpio = motivo.strip()
+    if not limpio:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    certificado = await _pendiente(uow, contexto.conjunto_id, certificado_id)
+    await uow.certificados.rechazar(
+        contexto.conjunto_id, certificado.id, limpio, contexto.usuario.id
+    )
+    await publicar_cambio(uow, contexto.conjunto_id, {certificado.unidad_id})
+    return await _recargar(uow, contexto.conjunto_id, certificado.id)
+
+
+async def anular(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    avisos: Avisos,
+    contexto: ContextoConjunto,
+    certificado_id: UUID,
+    motivo: str,
+) -> CertificadoCartera:
+    exigir_admin(contexto)
+    limpio = motivo.strip()
+    if not limpio:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo de la anulación")
+    conjunto_id = contexto.conjunto_id
+    certificado = await uow.certificados.por_id(conjunto_id, certificado_id, bloquear=True)
+    if certificado is None:
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "El certificado no existe")
+    if certificado.estado != EstadoCertificado.EMITIDO:
+        raise Conflicto("CERTIFICADO_NO_EMITIDO", "Solo se anulan certificados emitidos")
+    await uow.certificados.anular(conjunto_id, certificado.id, limpio, reloj.ahora())
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="ANULAR_CERTIFICADO",
+            entidad="certificado_cartera",
+            entidad_id=str(certificado.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"motivo": limpio},
+        )
+    )
+    anulado = await _recargar(uow, conjunto_id, certificado.id)
+    conjunto = await uow.conjuntos.por_id(conjunto_id)
+    usuario = await uow.usuarios.por_id(certificado.solicitado_por_id)
+    if conjunto is not None and usuario is not None:
+        await avisos.certificado_anulado(uow, conjunto, anulado, usuario.email)
+    await publicar_cambio(uow, conjunto_id, {certificado.unidad_id})
+    return anulado
+
+
+async def _recargar(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, certificado_id: UUID
+) -> CertificadoCartera:
+    certificado = await uow.certificados.por_id(conjunto_id, certificado_id)
+    if certificado is None:
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "El certificado no existe")
+    return certificado
+
+
+async def listar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    estado: EstadoCertificado | None,
+) -> list[CertificadoCartera]:
+    unidades = None if contexto.tiene_rol(*ROLES_DE_CONTROL) else unidades_con_finanzas(contexto)
+    return list(await uow.certificados.listar(contexto.conjunto_id, unidades, estado))
+
+
+@dataclass(frozen=True, slots=True)
+class Verificacion:
+    """Lo que cualquiera ve al escanear el QR: sin datos personales ni valores."""
+
+    codigo: str
+    conjunto: str
+    unidad: str
+    tipo: TipoCertificado
+    estado: str
+    fecha_corte: date
+    emitido: date
+    vigente_hasta: date
+    firmado_por: str | None
+    hash_sha256: str | None
+    motivo_anulacion: str | None
+
+
+async def verificar(uow: UnidadDeTrabajo, hoy: date, codigo: str) -> Verificacion:
+    limpio = codigo.strip().upper()
+    certificado = await uow.certificados.por_codigo(limpio) if limpio.isalnum() else None
+    if (
+        certificado is None
+        or certificado.fecha_corte is None
+        or certificado.emitido_en is None
+        or certificado.vigente_hasta is None
+    ):
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "No existe un certificado con ese código")
+    conjunto = await uow.conjuntos.por_id(certificado.conjunto_id)
+    documento = await uow.documentos_generados.ultimo(
+        certificado.conjunto_id, _DOCUMENTO[certificado.tipo], certificado.id
+    )
+    if certificado.estado == EstadoCertificado.ANULADO:
+        estado = "ANULADO"
+    elif certificado.vigente(hoy):
+        estado = "VIGENTE"
+    else:
+        estado = "VENCIDO"
+    return Verificacion(
+        codigo=limpio,
+        conjunto=conjunto.nombre if conjunto else "",
+        unidad=certificado.unidad_etiqueta,
+        tipo=certificado.tipo,
+        estado=estado,
+        fecha_corte=certificado.fecha_corte,
+        emitido=certificado.emitido_en.date(),
+        vigente_hasta=certificado.vigente_hasta,
+        firmado_por=certificado.firmado_por_nombre,
+        hash_sha256=documento.hash_sha256 if documento else None,
+        motivo_anulacion=certificado.motivo_anulacion,
+    )

@@ -6,6 +6,7 @@ así que el *username* interno de Cognito es el ``sub``.
 
 import asyncio
 from collections.abc import Callable
+from functools import partial
 from typing import Any, TypeVar
 
 import boto3
@@ -124,6 +125,24 @@ class ProveedorIdentidadCognito:
         if atributos.get("email_verified") != "true":
             raise Conflicto("EMAIL_NO_VERIFICADO", "El correo de la cuenta no está verificado")
         return str(atributos["email"])
+
+    async def correos_del_grupo(self, grupo: str) -> list[str]:
+        correos: list[str] = []
+        token: str | None = None
+        while True:
+            parametros: dict[str, Any] = {"UserPoolId": self._pool, "GroupName": grupo}
+            if token:
+                parametros["NextToken"] = token
+            respuesta = await self._llamar(partial(self._cliente.list_users_in_group, **parametros))
+            for usuario in respuesta.get("Users", []):
+                if not usuario.get("Enabled", False):
+                    continue
+                atributos = {a["Name"]: a["Value"] for a in usuario.get("Attributes", [])}
+                if atributos.get("email"):
+                    correos.append(str(atributos["email"]))
+            token = respuesta.get("NextToken")
+            if not token:
+                return correos
 
     async def estado_cuenta(self, sub: str) -> EstadoCuenta:
         usuario = await self._usuario(sub)

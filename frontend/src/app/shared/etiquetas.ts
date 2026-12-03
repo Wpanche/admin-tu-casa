@@ -68,6 +68,7 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   PORTERIA: 'Portería',
   PARQUEADEROS: 'Parqueaderos',
   RECAUDO: 'Recaudo',
+  CARTERA: 'Cartera',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {

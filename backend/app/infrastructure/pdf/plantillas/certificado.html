@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }} {{ certificado.codigo }}{% endblock %}
+{% block meta %}
+  <div class="grande">{{ titulo }}</div>
+  <div>Código {{ certificado.codigo }}</div>
+  <div>Emitido el {{ certificado.emitido | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<p>La administración de <strong>{{ conjunto.nombre }}</strong>, NIT {{ conjunto.nit }}, certifica que la unidad
+<strong>{{ certificado.unidad }}</strong> (referencia de pago {{ certificado.referencia }}),
+con corte al <strong>{{ certificado.fecha_corte | fecha }}</strong>,
+{% if es_paz_y_salvo %}se encuentra <strong>a paz y salvo</strong> por concepto de cuotas de administración, cuotas extraordinarias, intereses de mora y demás conceptos facturados.
+{% else %}adeuda por cuotas de administración y demás conceptos facturados la suma de <strong>{{ certificado.saldoTotal | pesos }}</strong>, así:{% endif %}</p>
+
+{% if not es_paz_y_salvo %}
+<table>
+  <thead><tr><th>Periodo</th><th>Vencimiento</th><th class="num">Capital</th><th class="num">Intereses</th><th class="num">Saldo</th></tr></thead>
+  <tbody>
+  {% for c in certificado.cuentas %}<tr><td>{{ c.periodo }}</td><td>{{ c.vencimiento | fecha }}</td><td class="num">{{ c.capital | pesos }}</td><td class="num">{{ c.interes | pesos }}</td><td class="num">{{ c.saldo | pesos }}</td></tr>{% endfor %}
+  <tr class="total"><td colspan="2">Total</td><td class="num">{{ certificado.saldoCapital | pesos }}</td><td class="num">{{ certificado.saldoInteres | pesos }}</td><td class="num">{{ certificado.saldoTotal | pesos }}</td></tr>
+  </tbody>
+</table>
+<p class="nota">Los intereses de mora siguen causándose después de la fecha de corte hasta el pago total.</p>
+{% endif %}
+
+<div class="dos">
+  <div class="caja">
+    <div>Vigente hasta el <strong>{{ certificado.vigente_hasta | fecha }}</strong></div>
+    <div>Firmado electrónicamente por <strong>{{ certificado.firmado_por }}</strong>, administración.</div>
+    <p class="nota">Este certificado queda anulado si se aprueba un pago con fecha igual o anterior a la fecha de corte.</p>
+  </div>
+  <div class="caja" style="text-align:center">
+    <img src="{{ qr | qr }}" alt="QR de verificación" style="width:30mm;height:30mm">
+    <div class="nota">Verifica su autenticidad en<br>{{ url_verificacion }}</div>
+  </div>
+</div>
+{% endblock %}

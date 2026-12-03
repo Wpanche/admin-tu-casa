@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { DetalleSolicitud } from './detalle-solicitud';
 import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
+import { SeccionCartera } from './seccion-cartera';
 import { SeccionCoeficientes } from './seccion-coeficientes';
 import { SeccionGeneral } from './seccion-general';
 import { SeccionParqueaderos } from './seccion-parqueaderos';
@@ -34,6 +35,7 @@ import { SeccionRecaudo } from './seccion-recaudo';
     SeccionPorteria,
     SeccionParqueaderos,
     SeccionRecaudo,
+    SeccionCartera,
     Historial,
     DetalleSolicitud,
   ],
@@ -92,6 +94,9 @@ import { SeccionRecaudo } from './seccion-recaudo';
         </mat-tab>
         <mat-tab label="Recaudo">
           <tc-seccion-recaudo [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+        </mat-tab>
+        <mat-tab label="Cartera">
+          <tc-seccion-cartera [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
         </mat-tab>
         @if (!soloLectura()) {
           <mat-tab label="Historial">

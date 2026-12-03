@@ -13,6 +13,31 @@ from enum import StrEnum
 from typing import Literal, Protocol
 from uuid import UUID
 
+from app.domain.cartera import (
+    AplicacionPago,
+    CertificadoCartera,
+    ConceptoCobro,
+    ConfiguracionCartera,
+    CuentaCobro,
+    DatosConcepto,
+    DocumentoGenerado,
+    EnvioDocumento,
+    ImportacionExtracto,
+    Imputacion,
+    InteresMes,
+    ItemCuenta,
+    MovimientoBancario,
+    MovimientoFondo,
+    NuevaCuentaCobro,
+    NuevaTasaReferencia,
+    NuevoMovimientoBancario,
+    NuevoMovimientoFondo,
+    NuevoPagoCuota,
+    PagoCuota,
+    TasaMora,
+    TasaReferencia,
+    TrabajoDocumento,
+)
 from app.domain.entidades import (
     Archivo,
     Conjunto,
@@ -41,21 +66,30 @@ from app.domain.entidades import (
     Vehiculo,
 )
 from app.domain.enums import (
+    CanalPagoCuota,
     CategoriaDocumento,
     CategoriaMinuta,
     EstadoAvisoLlegada,
+    EstadoCartera,
+    EstadoCertificado,
     EstadoCobro,
+    EstadoCorreo,
     EstadoCorrespondencia,
+    EstadoCuentaCobro,
     EstadoLlamada,
     EstadoPago,
+    EstadoPagoCuota,
     EstadoPrestamo,
     EstadoSolicitud,
     EstadoTrasteo,
     EstadoVisita,
     EtapaConjunto,
+    FormatoExtracto,
     ModoWompi,
     Rol,
+    TipoCertificado,
     TipoCorrespondencia,
+    TipoDocumentoGenerado,
     TipoResidente,
     TipoSolicitud,
     TipoUnidad,
@@ -147,19 +181,34 @@ class ProveedorIdentidad(Protocol):
 
     async def estado_cuenta(self, sub: str) -> EstadoCuenta: ...
 
+    async def correos_del_grupo(self, grupo: str) -> list[str]:
+        """Correos de las cuentas habilitadas de un grupo (por ejemplo, los SUPER_ADMIN)."""
+        ...
+
 
 class AlmacenArchivos(Protocol):
     """Almacenamiento de objetos (S3 o compatible)."""
 
     async def guardar(self, llave: str, contenido: bytes, tipo_contenido: str) -> None: ...
 
+    async def leer(self, llave: str) -> bytes: ...
+
     async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
         """URL temporal y firmada para descargar el archivo."""
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class Adjunto:
+    nombre: str
+    contenido: bytes
+    tipo_contenido: str
+
+
 class EnviadorCorreo(Protocol):
-    async def enviar(self, destinatario: str, asunto: str, cuerpo: str) -> str:
+    async def enviar(
+        self, destinatario: str, asunto: str, cuerpo: str, adjuntos: Sequence[Adjunto] = ()
+    ) -> str:
         """Envía el correo y devuelve el identificador del mensaje."""
         ...
 
@@ -524,6 +573,10 @@ class RepositorioSolicitudes(Protocol):
 
 class RepositorioCorreos(Protocol):
     async def encolar(self, nuevo: NuevoCorreo) -> None: ...
+
+    async def encolado_desde(self, tipo: str, fecha: date) -> bool:
+        """Si ya se encoló un correo de ese tipo desde esa fecha."""
+        ...
 
     async def tomar_pendientes(self, limite: int) -> Sequence[CorreoSaliente]:
         """Correos en cola, bloqueados para este despachador."""
@@ -1250,6 +1303,403 @@ class PasarelaWompi(Protocol):
         ...
 
 
+# -- cartera y recaudo (Fase 5) ---------------------------------------------------------------
+
+
+class RepositorioConfiguracionCartera(Protocol):
+    async def obtener(self, conjunto_id: UUID) -> ConfiguracionCartera: ...
+
+    async def guardar(self, configuracion: ConfiguracionCartera) -> None: ...
+
+    async def marcar_intereses(self, conjunto_id: UUID, hasta: date) -> None: ...
+
+    async def conceptos(
+        self, conjunto_id: UUID, solo_activos: bool = False
+    ) -> Sequence[ConceptoCobro]: ...
+
+    async def crear_concepto(self, conjunto_id: UUID, datos: DatosConcepto) -> ConceptoCobro: ...
+
+    async def actualizar_concepto(
+        self, conjunto_id: UUID, concepto_id: UUID, datos: DatosConcepto
+    ) -> None: ...
+
+    async def tasas_mora(self, conjunto_id: UUID) -> Sequence[TasaMora]:
+        """Historial de tasas, la más reciente primero."""
+        ...
+
+    async def registrar_tasa_mora(
+        self, conjunto_id: UUID, tasa_mensual: Decimal, vigente_desde: date, usuario_id: UUID
+    ) -> None:
+        """Crea o reemplaza la tasa que rige desde ese mes."""
+        ...
+
+    async def tasa_mora_en(self, conjunto_id: UUID, fecha: date) -> TasaMora | None: ...
+
+
+class RepositorioTasasReferencia(Protocol):
+    async def crear(self, nueva: NuevaTasaReferencia, tope_mensual: Decimal) -> TasaReferencia: ...
+
+    async def listar(self, limite: int) -> Sequence[TasaReferencia]: ...
+
+    async def vigente_en(self, fecha: date) -> TasaReferencia | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FiltroCuentas:
+    periodo: str | None = None
+    unidad_id: UUID | None = None
+    unidad_ids: frozenset[UUID] | None = None
+    estado: EstadoCuentaCobro | None = None
+    solo_con_saldo: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CargoParqueadero:
+    cobro_id: UUID
+    unidad_id: UUID
+    descripcion: str
+    valor: int
+
+
+@dataclass(frozen=True, slots=True)
+class MorosoUnidad:
+    unidad_id: UUID
+    unidad_etiqueta: str
+    saldo_vencido: int
+    cuentas_vencidas: int
+    vencimiento_mas_antiguo: date
+
+
+@dataclass(frozen=True, slots=True)
+class RecaudoPeriodo:
+    facturado: int
+    recaudado: int
+    cuentas: int
+    pagadas: int
+
+
+class RepositorioCuentasCobro(Protocol):
+    async def crear(self, nueva: NuevaCuentaCobro) -> CuentaCobro | None:
+        """Crea la cuenta con sus ítems; ``None`` si la unidad ya tiene cuenta del periodo."""
+        ...
+
+    async def periodos_existentes(self, conjunto_id: UUID, periodo: str) -> frozenset[UUID]:
+        """Unidades que ya tienen cuenta del periodo."""
+        ...
+
+    async def por_id(
+        self, conjunto_id: UUID, cuenta_id: UUID, bloquear: bool = False
+    ) -> CuentaCobro | None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, filtro: FiltroCuentas, limite: int = 500
+    ) -> Sequence[CuentaCobro]: ...
+
+    async def items(self, cuenta_id: UUID) -> Sequence[ItemCuenta]: ...
+
+    async def con_saldo_de_unidad(
+        self, conjunto_id: UUID, unidad_id: UUID, bloquear: bool = False
+    ) -> Sequence[CuentaCobro]:
+        """Cuentas con saldo, de la más antigua a la más reciente."""
+        ...
+
+    async def de_unidad(self, conjunto_id: UUID, unidad_id: UUID) -> Sequence[CuentaCobro]: ...
+
+    async def actualizar_saldos(
+        self,
+        conjunto_id: UUID,
+        cuenta_id: UUID,
+        valor_interes_mora: int,
+        capital_pagado: int,
+        interes_pagado: int,
+        estado: EstadoCuentaCobro,
+    ) -> None: ...
+
+    async def vencidas_con_saldo(self, conjunto_id: UUID, hoy: date) -> Sequence[CuentaCobro]: ...
+
+    async def por_vencer_estado(self, conjunto_id: UUID, hoy: date) -> Sequence[CuentaCobro]:
+        """Cuentas con saldo cuyo estado guardado no es VENCIDA pero ya vencieron."""
+        ...
+
+    async def intereses(self, cuenta_id: UUID) -> Sequence[InteresMes]: ...
+
+    async def guardar_interes(self, interes: InteresMes, cuando: datetime) -> None:
+        """Crea o reemplaza el interés del mes (nunca uno cerrado)."""
+        ...
+
+    async def abonos_capital(self, cuenta_id: UUID) -> Sequence[tuple[date, int]]: ...
+
+    async def cargos_parqueadero_pendientes(
+        self, conjunto_id: UUID
+    ) -> Sequence[CargoParqueadero]: ...
+
+    async def incluir_cargo(self, cobro_id: UUID, cuenta_id: UUID) -> None: ...
+
+    async def cambiar_estado_cartera(
+        self, conjunto_id: UUID, unidad_id: UUID, estado: EstadoCartera
+    ) -> None: ...
+
+    async def unidades_con_saldo(self, conjunto_id: UUID) -> Sequence[UUID]: ...
+
+    async def referencias(self, conjunto_id: UUID) -> dict[str, UUID]:
+        """Referencia de pago → unidad."""
+        ...
+
+    async def referencia_de(self, conjunto_id: UUID, unidad_id: UUID) -> str: ...
+
+    async def morosos(self, conjunto_id: UUID, hoy: date) -> Sequence[MorosoUnidad]: ...
+
+    async def recaudo_periodo(self, conjunto_id: UUID, periodo: str) -> RecaudoPeriodo: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FiltroPagos:
+    estado: EstadoPagoCuota | None = None
+    unidad_id: UUID | None = None
+    canal: CanalPagoCuota | None = None
+    desde: date | None = None
+    hasta: date | None = None
+    sin_movimiento: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class TotalCanal:
+    canal: CanalPagoCuota
+    pagos: int
+    total: int
+
+
+class RepositorioPagosCuota(Protocol):
+    async def crear(self, nuevo: NuevoPagoCuota) -> PagoCuota: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, pago_id: UUID, bloquear: bool = False
+    ) -> PagoCuota | None: ...
+
+    async def por_referencia_pasarela(
+        self, referencia: str, bloquear: bool = False
+    ) -> PagoCuota | None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, filtro: FiltroPagos, limite: int = 500
+    ) -> Sequence[PagoCuota]: ...
+
+    async def resolver(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        estado: EstadoPagoCuota,
+        usuario_id: UUID | None,
+        observacion: str | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def aprobar(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        usuario_id: UUID | None,
+        anio: int,
+        cuando: datetime,
+    ) -> int:
+        """Aprueba el pago y le asigna el siguiente número de recibo del año."""
+        ...
+
+    async def registrar_transaccion(
+        self, conjunto_id: UUID, pago_id: UUID, id_externo: str
+    ) -> None: ...
+
+    async def vincular_movimiento(
+        self, conjunto_id: UUID, pago_id: UUID, movimiento_id: UUID
+    ) -> None: ...
+
+    async def aplicar(
+        self, pago_id: UUID, imputaciones: Sequence[Imputacion], fecha: date, cuando: datetime
+    ) -> None: ...
+
+    async def aplicaciones(self, pago_id: UUID) -> Sequence[AplicacionPago]: ...
+
+    async def aplicaciones_de_cuenta(self, cuenta_id: UUID) -> Sequence[AplicacionPago]: ...
+
+    async def con_saldo_a_favor(
+        self, conjunto_id: UUID, unidad_id: UUID, bloquear: bool = False
+    ) -> Sequence[PagoCuota]:
+        """Pagos aprobados con monto sin imputar, del más antiguo al más reciente."""
+        ...
+
+    async def pendientes_pasarela(self, antes_de: datetime) -> Sequence[PagoCuota]: ...
+
+    async def totales_por_canal(
+        self, conjunto_id: UUID, desde: date, hasta: date
+    ) -> Sequence[TotalCanal]: ...
+
+
+class RepositorioFondo(Protocol):
+    async def crear(self, nuevo: NuevoMovimientoFondo) -> MovimientoFondo: ...
+
+    async def listar(self, conjunto_id: UUID, limite: int = 500) -> Sequence[MovimientoFondo]: ...
+
+    async def saldo(self, conjunto_id: UUID) -> int: ...
+
+
+class RepositorioExtractos(Protocol):
+    async def crear_importacion(
+        self,
+        conjunto_id: UUID,
+        formato: FormatoExtracto,
+        banco: str,
+        archivo_id: UUID,
+        usuario_id: UUID,
+        cuando: datetime,
+    ) -> UUID: ...
+
+    async def cerrar_importacion(
+        self, importacion_id: UUID, lineas: int, nuevas: int, conciliadas: int
+    ) -> None: ...
+
+    async def importaciones(
+        self, conjunto_id: UUID, limite: int = 50
+    ) -> Sequence[ImportacionExtracto]: ...
+
+    async def crear_movimiento(self, nuevo: NuevoMovimientoBancario) -> MovimientoBancario | None:
+        """``None`` si la línea ya se había importado."""
+        ...
+
+    async def por_id(
+        self, conjunto_id: UUID, movimiento_id: UUID, bloquear: bool = False
+    ) -> MovimientoBancario | None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, solo_pendientes: bool, limite: int = 500
+    ) -> Sequence[MovimientoBancario]: ...
+
+    async def marcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None: ...
+
+
+class RepositorioCertificados(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        tipo: TipoCertificado,
+        usuario_id: UUID,
+        cuando: datetime,
+    ) -> CertificadoCartera: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, certificado_id: UUID, bloquear: bool = False
+    ) -> CertificadoCartera | None: ...
+
+    async def por_codigo(self, codigo: str) -> CertificadoCartera | None: ...
+
+    async def listar(
+        self,
+        conjunto_id: UUID,
+        unidad_ids: frozenset[UUID] | None = None,
+        estado: EstadoCertificado | None = None,
+    ) -> Sequence[CertificadoCartera]: ...
+
+    async def emitir(
+        self,
+        conjunto_id: UUID,
+        certificado_id: UUID,
+        fecha_corte: date,
+        datos: dict[str, object],
+        firmado_por_id: UUID,
+        codigo: str,
+        vigente_hasta: date,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def rechazar(
+        self, conjunto_id: UUID, certificado_id: UUID, motivo: str, usuario_id: UUID
+    ) -> None: ...
+
+    async def anular(
+        self, conjunto_id: UUID, certificado_id: UUID, motivo: str, cuando: datetime
+    ) -> None: ...
+
+    async def emitidos_desde(
+        self, conjunto_id: UUID, unidad_id: UUID, fecha: date
+    ) -> Sequence[CertificadoCartera]:
+        """Certificados emitidos (no anulados) con fecha de corte igual o posterior."""
+        ...
+
+
+class RepositorioDocumentosGenerados(Protocol):
+    async def encolar_trabajo(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoDocumentoGenerado,
+        entidad_id: UUID,
+        enviar_correo: bool,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def trabajos_pendientes(self, limite: int) -> Sequence[TrabajoDocumento]:
+        """Trabajos sin publicar, bloqueados para este relevo."""
+        ...
+
+    async def marcar_publicado(self, trabajo_id: UUID, cuando: datetime) -> None: ...
+
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoDocumentoGenerado,
+        entidad_id: UUID,
+        archivo_id: UUID,
+        hash_sha256: str,
+        cuando: datetime,
+    ) -> DocumentoGenerado:
+        """Crea la siguiente versión del documento de la entidad."""
+        ...
+
+    async def ultimo(
+        self, conjunto_id: UUID, tipo: TipoDocumentoGenerado, entidad_id: UUID
+    ) -> DocumentoGenerado | None: ...
+
+    async def por_id(self, conjunto_id: UUID, documento_id: UUID) -> DocumentoGenerado | None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, tipo: TipoDocumentoGenerado | None, limite: int = 200
+    ) -> Sequence[DocumentoGenerado]: ...
+
+    async def envios(self, documento_id: UUID) -> Sequence[EnvioDocumento]: ...
+
+    async def registrar_evento_correo(
+        self, mensaje_id: str, estado: EstadoCorreo, detalle: str | None, cuando: datetime
+    ) -> bool:
+        """Actualiza el envío por el id del mensaje de SES; falso si no existe."""
+        ...
+
+
+class GeneradorPdf(Protocol):
+    def generar(self, plantilla: str, datos: dict[str, object]) -> bytes:
+        """Renderiza la plantilla HTML con los datos y la convierte a PDF."""
+        ...
+
+
+class ColaTrabajos(Protocol):
+    """Cola de trabajos de documentos (SQS)."""
+
+    async def publicar(self, trabajo: TrabajoDocumento) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class TasaCertificada:
+    vigente_desde: date
+    vigente_hasta: date
+    interes_bancario_corriente_ea: Decimal
+    tasa_usura_ea: Decimal
+    fuente: str
+
+
+class FuenteTasaReferencia(Protocol):
+    async def certificada_para(self, fecha: date) -> TasaCertificada | None:
+        """Tasa certificada vigente en esa fecha, o ``None`` si la fuente no la tiene."""
+        ...
+
+
 class RepositorioAuditoria(Protocol):
     async def registrar(self, evento: EventoAuditoria) -> None: ...
 
@@ -1334,6 +1784,30 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def turnos_caja(self) -> RepositorioTurnosCaja: ...
+
+    @property
+    def configuracion_cartera(self) -> RepositorioConfiguracionCartera: ...
+
+    @property
+    def tasas_referencia(self) -> RepositorioTasasReferencia: ...
+
+    @property
+    def cuentas_cobro(self) -> RepositorioCuentasCobro: ...
+
+    @property
+    def pagos_cuota(self) -> RepositorioPagosCuota: ...
+
+    @property
+    def fondo(self) -> RepositorioFondo: ...
+
+    @property
+    def extractos(self) -> RepositorioExtractos: ...
+
+    @property
+    def certificados(self) -> RepositorioCertificados: ...
+
+    @property
+    def documentos_generados(self) -> RepositorioDocumentosGenerados: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

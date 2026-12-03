@@ -40,7 +40,7 @@ from app.api.schemas.parqueaderos import (
     VehiculoResidenteEntrada,
     VoyLlegandoEntrada,
 )
-from app.application import cobros, parqueaderos
+from app.application import cobros, pagos_cuota, parqueaderos
 from app.application.cobros import Pasarela, SalidaParqueadero
 from app.core.errores import Conflicto, DatosInvalidos
 from app.domain.entidades import ContextoConjunto
@@ -488,6 +488,14 @@ async def webhook_wompi(
     if not isinstance(cuerpo, dict):
         raise DatosInvalidos("EVENTO_INVALIDO", "El cuerpo del evento no es válido")
     resultado = await cobros.procesar_evento_wompi(
-        uow, deps.reloj, deps.notificaciones, _pasarela(deps), conjunto_id, cuerpo
+        uow,
+        deps.reloj,
+        _pasarela(deps),
+        conjunto_id,
+        cuerpo,
+        [
+            cobros.receptor_parqueadero(deps.reloj, deps.notificaciones),
+            pagos_cuota.receptor_cuotas(deps.reloj, deps.hoy),
+        ],
     )
     return {"resultado": resultado.motivo}

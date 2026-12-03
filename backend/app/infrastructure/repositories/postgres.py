@@ -30,6 +30,16 @@ from app.domain.entidades import (
 )
 from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
 from app.infrastructure.repositories.base import Fila, RepositorioBase
+from app.infrastructure.repositories.cartera import (
+    RepositorioCertificadosPostgres,
+    RepositorioConfiguracionCarteraPostgres,
+    RepositorioCuentasCobroPostgres,
+    RepositorioDocumentosGeneradosPostgres,
+    RepositorioExtractosPostgres,
+    RepositorioFondoPostgres,
+    RepositorioPagosCuotaPostgres,
+    RepositorioTasasReferenciaPostgres,
+)
 from app.infrastructure.repositories.cobros import (
     RepositorioCobrosPostgres,
     RepositorioTurnosCajaPostgres,
@@ -685,4 +695,12 @@ class UnidadDeTrabajoPostgres:
         self.configuracion_recaudo = RepositorioConfiguracionRecaudoPostgres(conexion)
         self.cobros = RepositorioCobrosPostgres(conexion)
         self.turnos_caja = RepositorioTurnosCajaPostgres(conexion)
+        self.configuracion_cartera = RepositorioConfiguracionCarteraPostgres(conexion)
+        self.tasas_referencia = RepositorioTasasReferenciaPostgres(conexion)
+        self.cuentas_cobro = RepositorioCuentasCobroPostgres(conexion)
+        self.pagos_cuota = RepositorioPagosCuotaPostgres(conexion)
+        self.fondo = RepositorioFondoPostgres(conexion)
+        self.extractos = RepositorioExtractosPostgres(conexion)
+        self.certificados = RepositorioCertificadosPostgres(conexion)
+        self.documentos_generados = RepositorioDocumentosGeneradosPostgres(conexion)
         self.eventos = PublicadorEventosPostgres(conexion)

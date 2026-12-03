@@ -34,6 +34,16 @@ class AlmacenS3:
         except ClientError as error:
             raise ServicioNoDisponible("ALMACENAMIENTO", "No se pudo guardar el archivo") from error
 
+    async def leer(self, llave: str) -> bytes:
+        try:
+            respuesta = await asyncio.to_thread(
+                self._cliente.get_object, Bucket=self._bucket, Key=llave
+            )
+            contenido: bytes = await asyncio.to_thread(respuesta["Body"].read)
+        except ClientError as error:
+            raise ServicioNoDisponible("ALMACENAMIENTO", "No se pudo leer el archivo") from error
+        return contenido
+
     async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
         disposicion = f"attachment; filename*=UTF-8''{quote(nombre)}"
         url: str = await asyncio.to_thread(

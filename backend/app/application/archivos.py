@@ -47,7 +47,7 @@ async def guardar_archivo(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
     conjunto_id: UUID,
-    usuario_id: UUID,
+    usuario_id: UUID | None,
     carpeta: str,
     nombre: str,
     contenido: bytes,

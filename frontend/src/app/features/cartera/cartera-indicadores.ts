@@ -1,0 +1,132 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { CarteraApi } from '../../core/api/cartera-api';
+import type { Indicadores } from '../../core/api/tipos';
+import { mensajeDeError } from '../../shared/errores';
+import { formatearPesos, periodoDe } from './formato-cartera';
+
+/** Indicadores del periodo: facturado, recaudado, cartera vencida por edades y unidades en mora. */
+@Component({
+  selector: 'tc-cartera-indicadores',
+  imports: [
+    DatePipe,
+    FormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+  ],
+  template: `
+    <div class="flex flex-col gap-3 pt-4">
+      <form class="flex flex-wrap items-center gap-3" (ngSubmit)="cargar()">
+        <mat-form-field>
+          <mat-label>Periodo</mat-label>
+          <input matInput type="month" name="periodo" [(ngModel)]="periodo" required />
+        </mat-form-field>
+        <button mat-stroked-button type="submit" [disabled]="cargando()">Consultar</button>
+      </form>
+      @if (cargando()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      @if (error()) {
+        <p class="tc-error" role="alert">{{ error() }}</p>
+      }
+      @if (datos(); as d) {
+        <dl class="m-0 grid grid-cols-2 gap-3 md:grid-cols-4">
+          @for (t of tarjetas(d); track t.etiqueta) {
+            <div class="rounded-lg border border-solid p-3">
+              <dt class="text-sm">{{ t.etiqueta }}</dt>
+              <dd class="m-0 text-xl font-medium">{{ t.valor }}</dd>
+            </div>
+          }
+        </dl>
+        <section aria-labelledby="edades-titulo">
+          <h2 id="edades-titulo" class="mb-1 text-lg">Cartera vencida por edad</h2>
+          <table class="tc-tabla">
+            <tbody>
+              @for (t of d.carteraPorEdad; track t.tramo) {
+                <tr>
+                  <th scope="row">{{ t.tramo }}</th>
+                  <td>{{ pesos(t.valor) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+        <section aria-labelledby="morosos-titulo">
+          <h2 id="morosos-titulo" class="mb-1 text-lg">
+            Unidades en mora ({{ d.morosos.length }})
+          </h2>
+          @if (d.morosos.length === 0) {
+            <p>No hay unidades en mora.</p>
+          } @else {
+            <div class="max-h-96 overflow-auto">
+              <table class="tc-tabla w-full">
+                <thead>
+                  <tr>
+                    <th scope="col">Unidad</th>
+                    <th scope="col">Saldo vencido</th>
+                    <th scope="col">Cuentas vencidas</th>
+                    <th scope="col">Vencimiento más antiguo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of d.morosos; track m.unidadId) {
+                    <tr>
+                      <td>{{ m.unidadEtiqueta }}</td>
+                      <td>{{ pesos(m.saldoVencido) }}</td>
+                      <td>{{ m.cuentasVencidas }}</td>
+                      <td>{{ m.vencimientoMasAntiguo | date: 'dd/MM/yyyy' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  `,
+})
+export class CarteraIndicadores implements OnInit {
+  private readonly api = inject(CarteraApi);
+  protected periodo = periodoDe(new Date());
+  protected readonly datos = signal<Indicadores | null>(null);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly pesos = formatearPesos;
+
+  ngOnInit(): void {
+    void this.cargar();
+  }
+
+  protected tarjetas(d: Indicadores): { etiqueta: string; valor: string }[] {
+    return [
+      { etiqueta: 'Facturado', valor: formatearPesos(d.facturado) },
+      { etiqueta: 'Recaudado', valor: formatearPesos(d.recaudado) },
+      { etiqueta: 'Recaudo', valor: `${d.porcentajeRecaudo} %` },
+      { etiqueta: 'Cuentas pagadas', valor: `${d.cuentasPagadas} de ${d.cuentas}` },
+      { etiqueta: 'Cartera vencida', valor: formatearPesos(d.carteraVencida) },
+      { etiqueta: 'Unidades en mora', valor: String(d.unidadesEnMora) },
+      { etiqueta: 'Fondo de imprevistos', valor: formatearPesos(d.saldoFondo) },
+      { etiqueta: 'Pagos por revisar', valor: String(d.pagosEnRevision) },
+    ];
+  }
+
+  protected async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      this.datos.set(await this.api.indicadores(this.periodo || null));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

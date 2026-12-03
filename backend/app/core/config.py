@@ -75,6 +75,21 @@ class Settings(BaseSettings):
     # Segundos entre mensajes de mantenimiento del flujo SSE (el ALB corta a los 60 s).
     sse_keepalive_segundos: int = Field(default=15, gt=0)
     sse_max_segundos: int = Field(default=900, gt=0)
+    # Cartera: colas SQS de trabajos de documentos y de eventos de entrega de SES (vía SNS).
+    # Sin cola de documentos, la API genera los PDF en línea al terminar cada transacción.
+    sqs_documentos_url: str | None = Field(default=None, pattern=r"^https://")
+    sqs_eventos_correo_url: str | None = Field(default=None, pattern=r"^https://")
+    sqs_endpoint_url: str | None = Field(default=None, pattern=r"^https?://")
+    worker_espera_segundos: int = Field(default=20, ge=1, le=20)
+    # Configuration set de SES que publica entregas, rebotes y quejas.
+    ses_configuracion_eventos: str | None = None
+    # Fuente oficial de la tasa certificada (lista JSON). Sin URL, la registra el SUPER_ADMIN.
+    tasa_referencia_url: str | None = Field(default=None, pattern=r"^https://")
+    tasa_referencia_campo_desde: str | None = None
+    tasa_referencia_campo_hasta: str | None = None
+    tasa_referencia_campo_ibc: str | None = None
+    tasa_referencia_campo_usura: str | None = None
+    tasa_referencia_timeout_segundos: float = Field(default=10, gt=0)
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -88,6 +103,18 @@ class Settings(BaseSettings):
         partes = (self.db_host, self.db_name, self.db_user, self.db_password)
         if self.database_url is None and not all(partes):
             raise ValueError("Define DATABASE_URL o DB_HOST, DB_NAME, DB_USER y DB_PASSWORD")
+        return self
+
+    @model_validator(mode="after")
+    def _exigir_campos_tasa(self) -> "Settings":
+        campos = (
+            self.tasa_referencia_campo_desde,
+            self.tasa_referencia_campo_hasta,
+            self.tasa_referencia_campo_ibc,
+            self.tasa_referencia_campo_usura,
+        )
+        if self.tasa_referencia_url is not None and not all(campos):
+            raise ValueError("Con TASA_REFERENCIA_URL define también los cuatro campos")
         return self
 
     @property

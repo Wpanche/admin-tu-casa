@@ -20,6 +20,7 @@ from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import Pool, crear_pool
+from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.reloj import RelojSistema
 from app.main import crear_app
 from tests.dobles import (
@@ -166,6 +167,7 @@ def dependencias(
         pagos=ParametrosPagos(minutos_enlace=30, sse_keepalive_segundos=1, sse_max_segundos=3),
         difusion=difusion,
         oyente=OyenteEventosPostgres(dsn, difusion),
+        generador_pdf=GeneradorPdfWeasyprint(),
         mfa_cache_segundos=0,
     )
 

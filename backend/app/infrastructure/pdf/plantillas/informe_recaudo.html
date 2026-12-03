@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titulo %}Informe de recaudo {{ periodo }}{% endblock %}
+{% block meta %}
+  <div class="grande">Informe de recaudo</div>
+  <div>Periodo {{ periodo }}</div>
+  <div>Generado el {{ generado | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<div class="dos">
+  <div class="caja"><div>Facturado</div><div class="grande">{{ facturado | pesos }}</div></div>
+  <div class="caja"><div>Recaudado</div><div class="grande">{{ recaudado | pesos }}</div></div>
+  <div class="caja"><div>Recaudo</div><div class="grande">{{ porcentaje | porcentaje }}</div></div>
+</div>
+<div class="dos">
+  <div class="caja"><div>Cartera vencida</div><div class="grande">{{ cartera_vencida | pesos }}</div></div>
+  <div class="caja"><div>Unidades en mora</div><div class="grande">{{ unidades_mora }} de {{ unidades }}</div></div>
+  <div class="caja"><div>Fondo de imprevistos</div><div class="grande">{{ fondo | pesos }}</div></div>
+</div>
+<h2>Recaudo por canal</h2>
+<table>
+  <thead><tr><th>Canal</th><th class="num">Pagos</th><th class="num">Valor</th></tr></thead>
+  <tbody>{% for c in canales %}<tr><td>{{ c.canal }}</td><td class="num">{{ c.pagos }}</td><td class="num">{{ c.total | pesos }}</td></tr>{% endfor %}</tbody>
+</table>
+<h2>Antigüedad de la cartera vencida</h2>
+<table>
+  <thead><tr><th>Días de mora</th><th class="num">Valor</th></tr></thead>
+  <tbody>{% for t in edades %}<tr><td>{{ t.tramo }}</td><td class="num">{{ t.valor | pesos }}</td></tr>{% endfor %}</tbody>
+</table>
+{% if morosos %}
+<h2>Unidades en mora</h2>
+<table>
+  <thead><tr><th>Unidad</th><th class="num">Cuentas vencidas</th><th class="num">Días</th><th class="num">Saldo</th></tr></thead>
+  <tbody>{% for m in morosos %}<tr><td>{{ m.unidad }}</td><td class="num">{{ m.cuentas }}</td><td class="num">{{ m.dias }}</td><td class="num">{{ m.saldo | pesos }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+<p class="nota">Informe para el consejo de administración. Contiene datos personales de cartera; su uso está limitado a la gestión del conjunto (Ley 1581 de 2012).</p>
+{% endblock %}

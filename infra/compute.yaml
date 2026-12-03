@@ -53,6 +53,31 @@ Parameters:
     Description: Contacto que exigen los servicios de push (mailto:correo o URL https).
     AllowedPattern: "^(mailto:|https://).+"
 
+  TareasWorker:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    Description: Tareas del worker de cartera (documentos PDF y eventos de entrega de SES).
+  TasaReferenciaUrl:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^https://.+'
+    Description: >-
+      URL (lista JSON) de la tasa certificada por la Superfinanciera. Vacio para que el
+      SUPER_ADMIN la registre a mano.
+  TasaReferenciaCampoDesde:
+    Type: String
+    Default: ""
+  TasaReferenciaCampoHasta:
+    Type: String
+    Default: ""
+  TasaReferenciaCampoIbc:
+    Type: String
+    Default: ""
+  TasaReferenciaCampoUsura:
+    Type: String
+    Default: ""
+
 Resources:
   Cluster:
     Type: AWS::ECS::Cluster
@@ -159,7 +184,25 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: ses:SendEmail
-                Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-identidad-ses" }
+                Resource:
+                  - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-identidad-ses" }
+                  - !Sub
+                    - "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${Configuracion}"
+                    - Configuracion: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-configuracion-ses" }
+        # Cartera: la API publica trabajos de documentos; el worker los consume junto con
+        # los eventos de entrega de SES.
+        - PolicyName: colas-cartera
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-arn" }
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:ChangeMessageVisibility]
+                Resource:
+                  - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-arn" }
+                  - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-arn" }
         # Llaves de Wompi de cada conjunto: la API crea un secreto nuevo por cada cambio
         # aprobado (nunca sobrescribe) y solo puede tocar los que están bajo su prefijo.
         - PolicyName: secretos-recaudo
@@ -193,6 +236,7 @@ Resources:
       RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt RolEjecucion.Arn
       TaskRoleArn: !GetAtt RolTarea.Arn
+      Volumes: [{ Name: tmp }]
       ContainerDefinitions:
         - Name: backend
           Image: !Sub
@@ -200,6 +244,7 @@ Resources:
             - Uri: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ecr-uri" }
           Essential: true
           ReadonlyRootFilesystem: true
+          MountPoints: [{ SourceVolume: tmp, ContainerPath: /tmp }]
           PortMappings: [{ ContainerPort: 8000, Protocol: tcp }]
           Environment:
             - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
@@ -216,6 +261,16 @@ Resources:
             - { Name: VAPID_LLAVE_PUBLICA, Value: !Ref LlavePublicaVapid }
             - { Name: VAPID_CONTACTO, Value: !Ref ContactoPush }
             - { Name: SECRETOS_PREFIJO, Value: !Sub "tucasa/${Ambiente}" }
+            - { Name: SQS_DOCUMENTOS_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-url" } }
+            - { Name: SQS_EVENTOS_CORREO_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-url" } }
+            - { Name: SES_CONFIGURACION_EVENTOS, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-configuracion-ses" } }
+            - { Name: TASA_REFERENCIA_URL, Value: !Ref TasaReferenciaUrl }
+            - { Name: TASA_REFERENCIA_CAMPO_DESDE, Value: !Ref TasaReferenciaCampoDesde }
+            - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
+            - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
+            - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
+            - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
           Secrets:
             - Name: VAPID_LLAVE_PRIVADA
               ValueFrom: !Sub "${SecretoVapid}:llavePrivada::"
@@ -245,6 +300,7 @@ Resources:
       RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt RolEjecucion.Arn
       TaskRoleArn: !GetAtt RolTarea.Arn
+      Volumes: [{ Name: tmp }]
       ContainerDefinitions:
         - Name: backend
           Image: !Sub
@@ -252,6 +308,7 @@ Resources:
             - Uri: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ecr-uri" }
           Essential: true
           ReadonlyRootFilesystem: true
+          MountPoints: [{ SourceVolume: tmp, ContainerPath: /tmp }]
           Command: [python, -m, app.cli, tareas-periodicas]
           Environment:
             - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
@@ -268,6 +325,16 @@ Resources:
             - { Name: VAPID_LLAVE_PUBLICA, Value: !Ref LlavePublicaVapid }
             - { Name: VAPID_CONTACTO, Value: !Ref ContactoPush }
             - { Name: SECRETOS_PREFIJO, Value: !Sub "tucasa/${Ambiente}" }
+            - { Name: SQS_DOCUMENTOS_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-url" } }
+            - { Name: SQS_EVENTOS_CORREO_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-url" } }
+            - { Name: SES_CONFIGURACION_EVENTOS, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-configuracion-ses" } }
+            - { Name: TASA_REFERENCIA_URL, Value: !Ref TasaReferenciaUrl }
+            - { Name: TASA_REFERENCIA_CAMPO_DESDE, Value: !Ref TasaReferenciaCampoDesde }
+            - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
+            - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
+            - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
+            - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
           Secrets:
             - Name: VAPID_LLAVE_PRIVADA
               ValueFrom: !Sub "${SecretoVapid}:llavePrivada::"
@@ -285,6 +352,70 @@ Resources:
               awslogs-group: !Ref Logs
               awslogs-region: !Ref "AWS::Region"
               awslogs-stream-prefix: tareas
+
+  DefinicionTareaWorker:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "tucasa-${Ambiente}-worker"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref MemoriaMb
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt RolEjecucion.Arn
+      TaskRoleArn: !GetAtt RolTarea.Arn
+      Volumes: [{ Name: tmp }]
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Sub
+            - "${Uri}:${EtiquetaImagen}"
+            - Uri: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ecr-uri" }
+          Essential: true
+          ReadonlyRootFilesystem: true
+          MountPoints: [{ SourceVolume: tmp, ContainerPath: /tmp }]
+          Command: [python, -m, app.cli, worker]
+          Environment:
+            - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
+            - { Name: COGNITO_USER_POOL_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-user-pool-id" } }
+            - { Name: COGNITO_APP_CLIENT_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cliente-web-id" } }
+            - { Name: CORS_ORIGINS, Value: !Ref OrigenesCors }
+            - { Name: DB_HOST, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-host" } }
+            - { Name: DB_PORT, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" } }
+            - { Name: DB_NAME, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-nombre" } }
+            - { Name: S3_BUCKET, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-bucket-archivos" } }
+            - { Name: SES_REMITENTE, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-correo-remitente" } }
+            - { Name: APP_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-url-app" } }
+            - { Name: ARCHIVO_MAX_BYTES, Value: !Ref TamanoMaximoArchivoBytes }
+            - { Name: VAPID_LLAVE_PUBLICA, Value: !Ref LlavePublicaVapid }
+            - { Name: VAPID_CONTACTO, Value: !Ref ContactoPush }
+            - { Name: SECRETOS_PREFIJO, Value: !Sub "tucasa/${Ambiente}" }
+            - { Name: SQS_DOCUMENTOS_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-url" } }
+            - { Name: SQS_EVENTOS_CORREO_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-url" } }
+            - { Name: SES_CONFIGURACION_EVENTOS, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-configuracion-ses" } }
+            - { Name: TASA_REFERENCIA_URL, Value: !Ref TasaReferenciaUrl }
+            - { Name: TASA_REFERENCIA_CAMPO_DESDE, Value: !Ref TasaReferenciaCampoDesde }
+            - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
+            - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
+            - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
+            - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
+          Secrets:
+            - Name: VAPID_LLAVE_PRIVADA
+              ValueFrom: !Sub "${SecretoVapid}:llavePrivada::"
+            - Name: DB_USER
+              ValueFrom: !Sub
+                - "${Secreto}:username::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub
+                - "${Secreto}:password::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref "AWS::Region"
+              awslogs-stream-prefix: worker
 
   RolProgramador:
     Type: AWS::IAM::Role
@@ -391,6 +522,25 @@ Resources:
       LoadBalancers:
         - { ContainerName: backend, ContainerPort: 8000, TargetGroupArn: !Ref Destino }
 
+  # Worker de cartera: sin balanceador; lee las colas SQS con espera larga.
+  ServicioWorker:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: worker
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref DefinicionTareaWorker
+      DesiredCount: !Ref TareasWorker
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+          SecurityGroups: [!Ref GrupoSeguridadServicio]
+
   WafApi:
     Type: AWS::WAFv2::WebACL
     Properties:
@@ -476,6 +626,10 @@ Outputs:
     Value: !Sub "tucasa-${Ambiente}-backend"
   FamiliaTareaPeriodica:
     Value: !Sub "tucasa-${Ambiente}-tareas"
+  ServicioWorker:
+    Value: !GetAtt ServicioWorker.Name
+  FamiliaTareaWorker:
+    Value: !Sub "tucasa-${Ambiente}-worker"
   GrupoSeguridadServicio:
     Value: !Ref GrupoSeguridadServicio
   RolEjecucion:

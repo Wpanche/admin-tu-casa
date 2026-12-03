@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -12,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from app.core.errores import Conflicto, NoEncontrado
 from app.domain.porteria import SuscripcionPush
 from app.domain.puertos import (
+    Adjunto,
     CuentaWompi,
     EstadoCuenta,
     EstadoTransaccion,
@@ -145,6 +147,9 @@ class ProveedorIdentidadEnMemoria:
     async def email_verificado(self, sub: str) -> str:
         return self._cuenta(sub).email
 
+    async def correos_del_grupo(self, grupo: str) -> list[str]:
+        return sorted(c.email for c in self.cuentas.values() if grupo in c.grupos and c.habilitada)
+
     async def estado_cuenta(self, sub: str) -> EstadoCuenta:
         cuenta = self._cuenta(sub)
         return EstadoCuenta(estado="CONFIRMED", habilitada=cuenta.habilitada, mfa=cuenta.mfa)
@@ -159,6 +164,11 @@ class AlmacenEnMemoria:
     async def guardar(self, llave: str, contenido: bytes, tipo_contenido: str) -> None:
         self.objetos[llave] = (contenido, tipo_contenido)
 
+    async def leer(self, llave: str) -> bytes:
+        if llave not in self.objetos:
+            raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
+        return self.objetos[llave][0]
+
     async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
         if llave not in self.objetos:
             raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
@@ -170,9 +180,14 @@ class EnviadorEnMemoria:
 
     def __init__(self) -> None:
         self.enviados: list[tuple[str, str, str]] = []
+        # Nombres de los adjuntos de cada correo, en el mismo orden de ``enviados``.
+        self.adjuntos: list[list[str]] = []
 
-    async def enviar(self, destinatario: str, asunto: str, cuerpo: str) -> str:
+    async def enviar(
+        self, destinatario: str, asunto: str, cuerpo: str, adjuntos: Sequence[Adjunto] = ()
+    ) -> str:
         self.enviados.append((destinatario, asunto, cuerpo))
+        self.adjuntos.append([a.nombre for a in adjuntos])
         return uuid.uuid4().hex
 
 

@@ -1275,23 +1275,34 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 5 — Cartera y recaudo
 
-- [ ] Pestaña de cartera en la ventana de configuración (sujeta a aprobación del consejo): conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
-- [ ] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
-- [ ] Fondo de imprevistos: concepto automático (mínimo 1 %), movimientos del fondo y uso con acta.
-- [ ] Tasa de referencia mensual (carga automática con respaldo manual del SUPER_ADMIN) y tope de mora aplicado en la configuración y en la liquidación.
-- [ ] Referencia de pago por unidad, lectores de extracto y de recaudo de Bancolombia y Davivienda, CSV genérico y conciliación automática por referencia.
-- [ ] Paz y salvo y certificado de deuda: cálculo, aprobación del ADMIN con MFA, PDF con QR, página pública de verificación y anulación automática.
-- [ ] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
-- [ ] Stack `messaging` (SQS, SNS de eventos de SES) y servicio `worker` en ECS.
-- [ ] `pdf_service` y `documentos_service`: plantillas de cuenta de cobro y recibo de pago, guardado en S3 con hash, envío por SES con adjunto y registro de `EnvioCorreo`.
-- [ ] Seguimiento de entregas y rebotes, y reenvío de documentos desde la administración.
-- [ ] Residente: listado y detalle de cuentas de cobro con descarga del PDF, y subida de comprobante.
-- [ ] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
-- [ ] Pago de cuotas en línea por Wompi (reutiliza la integración de la Fase 4): checkout desde la app del residente, aprobación e imputación automáticas por webhook y recibo PDF.
-- [ ] Pago de cuotas por llave Bre-B del conjunto: datos aprobados por el consejo, registro del pago por el residente con referencia.
-- [ ] Importación del extracto bancario (CSV/Excel) y conciliación asistida de pagos por llave, transferencia y comprobante.
-- [ ] Informe mensual de recaudo en PDF enviado automáticamente al consejo, y pantallas de consulta del consejo.
-- [ ] Inclusión de cargos de parqueadero en la cuenta de cobro de la unidad.
+- [x] Pestaña de cartera en la ventana de configuración (sujeta a aprobación del consejo): conceptos de cobro, tasa de mora con historial de vigencias y día límite de pago.
+- [x] `cartera_service.py`: facturación mensual idempotente, distribución por mayor residuo e intereses de mora.
+- [x] Fondo de imprevistos: concepto automático (mínimo 1 %), movimientos del fondo y uso con acta.
+- [x] Tasa de referencia mensual (carga automática con respaldo manual del SUPER_ADMIN) y tope de mora aplicado en la configuración y en la liquidación.
+- [x] Referencia de pago por unidad, lectores de extracto y de recaudo de Bancolombia y Davivienda, CSV genérico y conciliación automática por referencia.
+- [x] Paz y salvo y certificado de deuda: cálculo, aprobación del ADMIN con MFA, PDF con QR, página pública de verificación y anulación automática.
+- [x] Endpoints de cron para generación de cartera y recálculo diario de mora, programados con EventBridge Scheduler.
+- [x] Stack `messaging` (SQS, SNS de eventos de SES) y servicio `worker` en ECS.
+- [x] `pdf_service` y `documentos_service`: plantillas de cuenta de cobro y recibo de pago, guardado en S3 con hash, envío por SES con adjunto y registro de `EnvioCorreo`.
+- [x] Seguimiento de entregas y rebotes, y reenvío de documentos desde la administración.
+- [x] Residente: listado y detalle de cuentas de cobro con descarga del PDF, y subida de comprobante.
+- [x] Admin: bandeja de conciliación para aprobar o rechazar, con imputación atómica (intereses → capital, más antigua primero) y `AuditLog`.
+- [x] Pago de cuotas en línea por Wompi (reutiliza la integración de la Fase 4): checkout desde la app del residente, aprobación e imputación automáticas por webhook y recibo PDF.
+- [x] Pago de cuotas por llave Bre-B del conjunto: datos aprobados por el consejo, registro del pago por el residente con referencia.
+- [x] Importación del extracto bancario (CSV/Excel) y conciliación asistida de pagos por llave, transferencia y comprobante.
+- [x] Informe mensual de recaudo en PDF enviado automáticamente al consejo, y pantallas de consulta del consejo.
+- [x] Inclusión de cargos de parqueadero en la cuenta de cobro de la unidad.
+
+**Notas de implementación de la Fase 5:**
+
+- **Nombres de los módulos:** la lógica vive en `application/cartera.py` (facturación, mora, fondo, indicadores), `pagos_cuota.py`, `extractos.py` con `lectores_extracto.py`, `certificados.py`, `documentos_pdf.py` y `eventos_correo.py`; el generador de PDF (WeasyPrint + Jinja2 + QR) está en `infrastructure/pdf/`.
+- **Tareas programadas:** la tasa de referencia, la liquidación diaria de mora, la facturación automática, la conciliación de Wompi y el informe mensual corren en las tareas periódicas que ya dispara EventBridge Scheduler. Para operación manual: `python -m app.cli generar-cartera --conjunto <id> --periodo AAAA-MM` y `python -m app.cli recalcular-mora`.
+- **Tasa de referencia:** la carga automática usa una fuente HTTP configurable (`TASA_REFERENCIA_URL` y los nombres de sus campos). Sin fuente configurada, el SUPER_ADMIN recibe una alerta diaria y registra la tasa en *Plataforma → Tasas de referencia*. Sin tasa vigente no se liquidan intereses.
+- **Imputación:** intereses primero y luego capital, de la cuenta más antigua a la más reciente; un pago de hoy cubre los intereses causados hasta ayer. La aprobación y el número de recibo se asignan en la misma sentencia.
+- **Documentos y correo:** los trabajos de PDF se guardan en una bandeja de salida (`trabajos_documento`). Con SQS configurado se publican en la cola y los procesa el `worker`; sin SQS (desarrollo) los procesa el propio API en segundo plano. Las entregas, rebotes y quejas llegan de SES → SNS → SQS y quedan en cada envío.
+- **Medios de pago del residente:** `GET /cartera/medios-pago` expone solo los canales habilitados y la llave Bre-B aprobada por el consejo.
+- **MFA:** la aprobación de certificados exige rol ADMIN, y todo ADMIN entra con MFA obligatorio (Fase 1).
+- **Pendiente:** cruzar con el extracto los pagos de parqueadero por llave Bre-B que la Fase 4 deja `POR_CONCILIAR`; hoy la bandeja concilia solo los pagos de cuotas. Los formatos de extracto de Bancolombia y Davivienda se detectan por los encabezados habituales y **deben validarse con archivos reales** de cada banco antes de producción.
 - [ ] KPIs del admin: % de recaudo, listado de morosos y cartera por edad.
 - [ ] Pruebas unitarias: la suma exacta del presupuesto, la imputación y las transiciones de estado.
 
