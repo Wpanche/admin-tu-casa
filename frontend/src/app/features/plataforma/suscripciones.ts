@@ -1,0 +1,138 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { RouterLink } from '@angular/router';
+import { SuscripcionesApi } from '../../core/api/suscripciones-api';
+import type { EstadoSuscripcion, MetricasPlataforma, Suscripcion } from '../../core/api/tipos';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_ESTADO_SUSCRIPCION, NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
+import { formatearPesos } from '../parqueaderos/residente-formato';
+
+const ESTADOS: readonly EstadoSuscripcion[] = [
+  'PRUEBA',
+  'ACTIVA',
+  'EN_MORA',
+  'SUSPENDIDA',
+  'CANCELADA',
+];
+
+/** SUPER_ADMIN: métricas globales de la plataforma y la lista de suscripciones de los conjuntos. */
+@Component({
+  selector: 'tc-suscripciones',
+  imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule],
+  template: `
+    <h1 class="text-2xl">Suscripciones</h1>
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+
+    @if (metricas(); as m) {
+      <section aria-label="Métricas de la plataforma" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Conjuntos activos</p>
+          <p class="m-0 text-2xl" data-metrica="conjuntos">{{ m.conjuntosActivos }}</p>
+        </article>
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Viviendas en conjuntos activos</p>
+          <p class="m-0 text-2xl">{{ m.viviendasTotales }}</p>
+        </article>
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Ingreso recurrente mensual</p>
+          <p class="m-0 text-2xl">{{ pesos(m.ingresosRecurrentesMensuales) }}</p>
+        </article>
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Saldo vencido</p>
+          <p class="m-0 text-2xl">{{ pesos(m.saldoVencido) }}</p>
+        </article>
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Recaudado este mes</p>
+          <p class="m-0 text-2xl">{{ pesos(m.recaudadoMes) }}</p>
+        </article>
+        <article class="tc-tarjeta">
+          <p class="m-0 text-sm">Suscripciones por estado</p>
+          <ul class="m-0 list-none p-0 text-sm">
+            @for (e of estados; track e) {
+              <li>{{ nombresEstado[e] }}: {{ m.suscripciones[e] ?? 0 }}</li>
+            }
+          </ul>
+        </article>
+      </section>
+    }
+
+    <section class="mt-6" aria-labelledby="lista-suscripciones">
+      <h2 id="lista-suscripciones" class="text-lg">Conjuntos suscritos</h2>
+      <p class="text-sm">
+        Para crear una suscripción entra al conjunto desde
+        <a routerLink="/plataforma/conjuntos">Conjuntos</a>.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="tc-tabla w-full">
+          <thead>
+            <tr>
+              <th scope="col">Conjunto</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Periodicidad</th>
+              <th scope="col">Inicio</th>
+              <th scope="col">Fin de la prueba</th>
+              <th scope="col"><span class="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of suscripciones(); track s.id) {
+              <tr>
+                <td>{{ s.conjuntoNombre }}</td>
+                <td>{{ nombresEstado[s.estado] }}</td>
+                <td>{{ nombresPeriodicidad[s.periodicidad] }}</td>
+                <td>{{ s.fechaInicio | date: 'dd/MM/yyyy' }}</td>
+                <td>{{ s.finPrueba ? (s.finPrueba | date: 'dd/MM/yyyy') : '—' }}</td>
+                <td>
+                  <a mat-button [routerLink]="['/plataforma/conjuntos', s.conjuntoId]">Ver</a>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">Aún no hay suscripciones.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `,
+})
+export class Suscripciones implements OnInit {
+  private readonly api = inject(SuscripcionesApi);
+  protected readonly pesos = formatearPesos;
+  protected readonly estados = ESTADOS;
+  protected readonly nombresEstado = NOMBRE_ESTADO_SUSCRIPCION;
+  protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
+  protected readonly metricas = signal<MetricasPlataforma | null>(null);
+  protected readonly suscripciones = signal<Suscripcion[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  ngOnInit(): void {
+    void this.cargar();
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      const [metricas, suscripciones] = await Promise.all([
+        this.api.metricas(),
+        this.api.suscripciones(),
+      ]);
+      this.metricas.set(metricas);
+      this.suscripciones.set(suscripciones);
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

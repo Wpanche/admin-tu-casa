@@ -121,10 +121,18 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   },
   { ruta: '/admin/configuracion', texto: 'Configuración', icono: 'tune', roles: ['ADMIN'] },
   { ruta: '/consejo', texto: 'Consejo', icono: 'gavel', roles: ['CONSEJO'] },
+  {
+    ruta: '/suscripcion',
+    texto: 'Suscripción',
+    icono: 'receipt',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+  },
 ];
 
 export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/conjuntos', texto: 'Conjuntos', icono: 'domain', roles: [] },
+  { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
+  { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
   {
     ruta: '/plataforma/tasas-referencia',

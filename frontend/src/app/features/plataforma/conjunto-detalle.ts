@@ -14,8 +14,12 @@ import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto, Documento, Miembro } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { SeccionSuscripcion } from './seccion-suscripcion';
 
-/** SUPER_ADMIN: actas de nombramiento, consejo de administración y revisor fiscal de un conjunto. */
+/**
+ * SUPER_ADMIN: suscripción, actas de nombramiento, consejo de administración y revisor fiscal de un
+ * conjunto.
+ */
 @Component({
   selector: 'tc-conjunto-detalle',
   imports: [
@@ -29,6 +33,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    SeccionSuscripcion,
   ],
   template: `
     <a mat-button routerLink="/plataforma/conjuntos"><mat-icon>arrow_back</mat-icon> Conjuntos</a>
@@ -41,6 +46,8 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
     @if (conjunto(); as c) {
       <h1 class="text-2xl">{{ c.nombre }}</h1>
       <p>NIT {{ c.nit }} · {{ c.etapa === 'EN_OPERACION' ? 'En operación' : 'Configuración inicial' }}</p>
+
+      <tc-seccion-suscripcion [conjuntoId]="c.id" />
 
       <section class="mt-4" aria-labelledby="organos">
         <h2 id="organos" class="text-lg">Consejo y revisoría fiscal</h2>

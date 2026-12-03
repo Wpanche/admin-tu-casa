@@ -41,6 +41,7 @@ from app.domain.enums import (
     EstadoSancion,
     EtapaConjunto,
     OrganoDecisor,
+    Periodicidad,
     Rol,
     TipoActuacion,
     TipoDocumentoGenerado,
@@ -66,6 +67,7 @@ _PLANTILLA = {
     TipoDocumentoGenerado.INFORME_TRANSPARENCIA: "informe_transparencia.html",
     TipoDocumentoGenerado.CITACION_DESCARGOS: "citacion_descargos.html",
     TipoDocumentoGenerado.DECISION_SANCION: "decision_sancion.html",
+    TipoDocumentoGenerado.FACTURA_SUSCRIPCION: "factura_suscripcion.html",
 }
 _DOCUMENTOS_CONVIVENCIA = frozenset(
     {TipoDocumentoGenerado.CITACION_DESCARGOS, TipoDocumentoGenerado.DECISION_SANCION}
@@ -228,12 +230,74 @@ class ServicioDocumentos:
             return await self._recibo(uow, conjunto, entidad_id)
         if tipo in {TipoDocumentoGenerado.PAZ_Y_SALVO, TipoDocumentoGenerado.CERTIFICADO_DEUDA}:
             certificado = await uow.certificados.por_id(conjunto.id, entidad_id)
-            if certificado is None or certificado.codigo_verificacion is None:
-                return None
-            return await self._certificado(uow, certificado)
+            emitido = certificado is not None and certificado.codigo_verificacion is not None
+            return await self._certificado(uow, certificado) if emitido and certificado else None
         if tipo in _DOCUMENTOS_CONVIVENCIA:
             return await self._convivencia(uow, conjunto.id, tipo, entidad_id)
+        if tipo == TipoDocumentoGenerado.FACTURA_SUSCRIPCION:
+            return await self._factura_suscripcion(uow, conjunto, entidad_id)
         return None
+
+    async def _factura_suscripcion(
+        self, uow: UnidadDeTrabajo, conjunto: Conjunto, factura_id: UUID
+    ) -> Contenido | None:
+        """La factura va al correo de la administración del conjunto o, si no lo tiene, a sus
+        administradores."""
+        factura = await uow.suscripciones.factura(factura_id)
+        emisor = await uow.suscripciones.datos_facturacion()
+        if factura is None or factura.conjunto_id != conjunto.id or emisor is None:
+            return None
+        if conjunto.email_administracion:
+            destinatarios: tuple[str, ...] = (conjunto.email_administracion,)
+        else:
+            destinatarios = tuple(
+                sorted(
+                    {
+                        m.usuario.email
+                        for m in await uow.membresias.buscar(conjunto.id, rol=Rol.ADMIN)
+                    }
+                )
+            )
+        periodicidad = "anual" if factura.periodicidad == Periodicidad.ANUAL else "mensual"
+        return Contenido(
+            nombre_archivo=f"factura-suscripcion-{factura.numero}.pdf",
+            datos={
+                "emisor": {
+                    "razon_social": emisor.razon_social,
+                    "nit": emisor.nit,
+                    "direccion": emisor.direccion,
+                    "ciudad": emisor.ciudad,
+                    "telefono": emisor.telefono,
+                    "email": emisor.email,
+                    "instrucciones_pago": emisor.instrucciones_pago,
+                },
+                "factura": {
+                    "numero": factura.numero,
+                    "emision": factura.fecha_emision,
+                    "vencimiento": factura.fecha_vencimiento,
+                    "periodicidad": periodicidad,
+                    "desde": factura.periodo_desde,
+                    "hasta": factura.periodo_hasta,
+                    "viviendas": factura.cantidad_viviendas,
+                    "total": factura.valor_total,
+                },
+                "pasos": [
+                    {"concepto": p.concepto, "valor": p.valor, "negociado": p.negociado}
+                    for p in factura.pasos
+                ],
+            },
+            destinatarios=destinatarios,
+            asunto=f"Factura de suscripción a tuCasa N.º {factura.numero}",
+            cuerpo=(
+                f"Adjuntamos la factura N.º {factura.numero} de la suscripción {periodicidad} a "
+                f"tuCasa, del {factura.periodo_desde:%d/%m/%Y} al "
+                f"{factura.periodo_hasta:%d/%m/%Y}.\n\n"
+                f"Valor: {pesos(factura.valor_total)}\n"
+                f"Fecha límite de pago: {factura.fecha_vencimiento:%d/%m/%Y}\n\n"
+                f"Forma de pago:\n{emisor.instrucciones_pago}\n\n"
+                f"Consulta tus facturas en {self._url}/suscripcion"
+            ),
+        )
 
     async def _convivencia(
         self,
@@ -597,6 +661,9 @@ async def documento_visible(
     if documento.tipo == TipoDocumentoGenerado.INFORME_TRANSPARENCIA:
         if not ve_informes(contexto):
             raise AccesoDenegado("ROL_INSUFICIENTE", "Los informes son para los propietarios")
+        return documento
+    if documento.tipo == TipoDocumentoGenerado.FACTURA_SUSCRIPCION:
+        exigir_lectura(contexto)
         return documento
     if documento.tipo in _DOCUMENTOS_CONVIVENCIA:
         proceso = await uow.convivencia.proceso(contexto.conjunto_id, documento.entidad_id)

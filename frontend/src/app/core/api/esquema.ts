@@ -4003,6 +4003,264 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/tarifas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Tarifas */
+    get: operations['listar_tarifas_api_v1_plataforma_tarifas_get'];
+    put?: never;
+    /** Crear Tarifa */
+    post: operations['crear_tarifa_api_v1_plataforma_tarifas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/datos-facturacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener Datos Facturacion */
+    get: operations['obtener_datos_facturacion_api_v1_plataforma_datos_facturacion_get'];
+    /** Guardar Datos Facturacion */
+    put: operations['guardar_datos_facturacion_api_v1_plataforma_datos_facturacion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/metricas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Metricas */
+    get: operations['metricas_api_v1_plataforma_metricas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Suscripciones */
+    get: operations['listar_suscripciones_api_v1_plataforma_suscripciones_get'];
+    put?: never;
+    /** Crear Suscripcion */
+    post: operations['crear_suscripcion_api_v1_plataforma_suscripciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle Suscripcion */
+    get: operations['detalle_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/periodicidad': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Cambiar Periodicidad */
+    put: operations['cambiar_periodicidad_api_v1_plataforma_suscripciones__suscripcion_id__periodicidad_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/cancelacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar Suscripcion */
+    post: operations['cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/condiciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Condicion */
+    post: operations['registrar_condicion_api_v1_plataforma_suscripciones__suscripcion_id__condiciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/condiciones/{condicion_id}/fin': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Terminar Condicion */
+    post: operations['terminar_condicion_api_v1_plataforma_suscripciones__suscripcion_id__condiciones__condicion_id__fin_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/facturas-suscripcion/{factura_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle Factura */
+    get: operations['detalle_factura_api_v1_plataforma_facturas_suscripcion__factura_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/facturas-suscripcion/{factura_id}/pagos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Pago */
+    post: operations['registrar_pago_api_v1_plataforma_facturas_suscripcion__factura_id__pagos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/facturas-suscripcion/{factura_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Anular Factura */
+    post: operations['anular_factura_api_v1_plataforma_facturas_suscripcion__factura_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/facturas-suscripcion/{factura_id}/pdf': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pdf Factura Plataforma */
+    get: operations['pdf_factura_plataforma_api_v1_plataforma_facturas_suscripcion__factura_id__pdf_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/suscripcion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Suscripcion Del Conjunto */
+    get: operations['suscripcion_del_conjunto_api_v1_suscripcion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/suscripcion/facturas/{factura_id}/pdf': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pdf Factura Conjunto */
+    get: operations['pdf_factura_conjunto_api_v1_suscripcion_facturas__factura_id__pdf_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/eventos': {
     parameters: {
       query?: never;
@@ -5032,6 +5290,48 @@ export interface components {
       /** Editadoen */
       editadoEn: string | null;
     };
+    /** CondicionEntrada */
+    CondicionEntrada: {
+      tipo: components['schemas']['TipoCondicion'];
+      /** Valor */
+      valor: number | string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Vigentehasta */
+      vigenteHasta?: string | null;
+      /** Motivo */
+      motivo: string;
+    };
+    /** CondicionSalida */
+    CondicionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipo: components['schemas']['TipoCondicion'];
+      /** Valor */
+      valor: string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Vigentehasta */
+      vigenteHasta: string | null;
+      /** Motivo */
+      motivo: string;
+      /** Aprobadapornombre */
+      aprobadaPorNombre: string;
+      /**
+       * Registradaen
+       * Format: date-time
+       */
+      registradaEn: string;
+    };
     /** ConductaSalida */
     ConductaSalida: {
       /**
@@ -5234,6 +5534,26 @@ export interface components {
       valorTotal: number;
       estado: components['schemas']['EstadoCuentaCobro'];
     };
+    /** DatosFacturacionEsquema */
+    DatosFacturacionEsquema: {
+      /** Razonsocial */
+      razonSocial: string;
+      /** Nit */
+      nit: string;
+      /** Direccion */
+      direccion: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Telefono */
+      telefono?: string | null;
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Instruccionespago */
+      instruccionesPago: string;
+    };
     /** DecisionAsambleaEntrada */
     DecisionAsambleaEntrada: {
       /** Sancionar */
@@ -5275,6 +5595,12 @@ export interface components {
       /** Puedovotar */
       puedoVotar: boolean;
     };
+    /** DetalleFacturaSalida */
+    DetalleFacturaSalida: {
+      factura: components['schemas']['FacturaSuscripcionSalida'];
+      /** Pagos */
+      pagos: components['schemas']['PagoSuscripcionSalida'][];
+    };
     /** DetalleHallazgoSalida */
     DetalleHallazgoSalida: {
       hallazgo: components['schemas']['HallazgoSalida'];
@@ -5314,6 +5640,16 @@ export interface components {
       pqrs: components['schemas']['PqrsSalida'];
       /** Mensajes */
       mensajes: components['schemas']['MensajePqrsSalida'][];
+    };
+    /** DetalleSuscripcionSalida */
+    DetalleSuscripcionSalida: {
+      suscripcion: components['schemas']['SuscripcionSalida'];
+      /** Condiciones */
+      condiciones: components['schemas']['CondicionSalida'][];
+      /** Facturas */
+      facturas: components['schemas']['FacturaSuscripcionSalida'][];
+      /** Viviendas */
+      viviendas: number;
     };
     /** DocumentoEdicionEntrada */
     DocumentoEdicionEntrada: {
@@ -5647,6 +5983,11 @@ export interface components {
      */
     EstadoFactura: 'PENDIENTE' | 'ENVIADA' | 'ACEPTADA' | 'RECHAZADA';
     /**
+     * EstadoFacturaSuscripcion
+     * @enum {string}
+     */
+    EstadoFacturaSuscripcion: 'PENDIENTE' | 'PAGADA' | 'VENCIDA' | 'ANULADA';
+    /**
      * EstadoHallazgo
      * @enum {string}
      */
@@ -5693,6 +6034,11 @@ export interface components {
      * @enum {string}
      */
     EstadoSolicitud: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA' | 'VENCIDA';
+    /**
+     * EstadoSuscripcion
+     * @enum {string}
+     */
+    EstadoSuscripcion: 'PRUEBA' | 'ACTIVA' | 'EN_MORA' | 'SUSPENDIDA' | 'CANCELADA';
     /**
      * EstadoTrasteo
      * @enum {string}
@@ -5832,6 +6178,66 @@ export interface components {
        */
       creadaEn: string;
     };
+    /** FacturaSuscripcionSalida */
+    FacturaSuscripcionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Numero */
+      numero: number;
+      /**
+       * Suscripcionid
+       * Format: uuid
+       */
+      suscripcionId: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /**
+       * Periododesde
+       * Format: date
+       */
+      periodoDesde: string;
+      /**
+       * Periodohasta
+       * Format: date
+       */
+      periodoHasta: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /** Cantidadviviendas */
+      cantidadViviendas: number;
+      /** Valorbase */
+      valorBase: number;
+      /** Pasos */
+      pasos: components['schemas']['PasoSalida'][];
+      /** Valortotal */
+      valorTotal: number;
+      /** Valorpagado */
+      valorPagado: number;
+      /** Saldo */
+      saldo: number;
+      /**
+       * Fechaemision
+       * Format: date
+       */
+      fechaEmision: string;
+      /**
+       * Fechavencimiento
+       * Format: date
+       */
+      fechaVencimiento: string;
+      estado: components['schemas']['EstadoFacturaSuscripcion'];
+      /** Anuladaen */
+      anuladaEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+    };
     /** FacturacionEntrada */
     FacturacionEntrada: {
       /** Periodo */
@@ -5873,6 +6279,14 @@ export interface components {
       errores: string[];
       /** Unidadid */
       unidadId: string | null;
+    };
+    /** FinCondicionEntrada */
+    FinCondicionEntrada: {
+      /**
+       * Vigentehasta
+       * Format: date
+       */
+      vigenteHasta: string;
     };
     /** FondoSalida */
     FondoSalida: {
@@ -6433,6 +6847,11 @@ export interface components {
       | 'EFECTIVO'
       | 'OTRO';
     /**
+     * MetodoPagoSuscripcion
+     * @enum {string}
+     */
+    MetodoPagoSuscripcion: 'TRANSFERENCIA' | 'CONSIGNACION';
+    /**
      * MetodoValidacion
      * @enum {string}
      */
@@ -6443,6 +6862,23 @@ export interface components {
       | 'BUSQUEDA_UNIDAD'
       | 'APROBACION_RESIDENTE'
       | 'PROTOCOLO_CONJUNTO';
+    /** MetricasSalida */
+    MetricasSalida: {
+      /** Conjuntosactivos */
+      conjuntosActivos: number;
+      /** Viviendastotales */
+      viviendasTotales: number;
+      /** Suscripciones */
+      suscripciones: {
+        [key: string]: number;
+      };
+      /** Ingresosrecurrentesmensuales */
+      ingresosRecurrentesMensuales: number;
+      /** Saldovencido */
+      saldoVencido: number;
+      /** Recaudadomes */
+      recaudadoMes: number;
+    };
     /** MiCeldaSalida */
     MiCeldaSalida: {
       celda: components['schemas']['CeldaSalida'];
@@ -6557,6 +6993,11 @@ export interface components {
     };
     /** MotivoEntrada */
     MotivoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
+    /** MotivoSuscripcionEntrada */
+    MotivoSuscripcionEntrada: {
       /** Motivo */
       motivo: string;
     };
@@ -6789,6 +7230,19 @@ export interface components {
       /** Sugeridos */
       sugeridos: components['schemas']['MovimientoSalida'][];
     };
+    /** PagoEntrada */
+    PagoEntrada: {
+      /** Monto */
+      monto: number;
+      metodo: components['schemas']['MetodoPagoSuscripcion'];
+      /** Referencia */
+      referencia: string;
+      /**
+       * Fechapago
+       * Format: date
+       */
+      fechaPago: string;
+    };
     /** PagoSalida */
     PagoSalida: {
       /**
@@ -6821,6 +7275,31 @@ export interface components {
        * Format: date-time
        */
       actualizadoEn: string;
+    };
+    /** PagoSuscripcionSalida */
+    PagoSuscripcionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Monto */
+      monto: number;
+      metodo: components['schemas']['MetodoPagoSuscripcion'];
+      /** Referencia */
+      referencia: string;
+      /**
+       * Fechapago
+       * Format: date
+       */
+      fechaPago: string;
+      /** Registradopornombre */
+      registradoPorNombre: string;
+      /**
+       * Registradoen
+       * Format: date-time
+       */
+      registradoEn: string;
     };
     /** PagoWompiEntrada */
     PagoWompiEntrada: {
@@ -6859,6 +7338,15 @@ export interface components {
       /** Parqueaderocodigo */
       parqueaderoCodigo: string;
     };
+    /** PasoSalida */
+    PasoSalida: {
+      /** Concepto */
+      concepto: string;
+      /** Valor */
+      valor: number;
+      /** Negociado */
+      negociado: boolean;
+    };
     /** PerfilEntrada */
     PerfilEntrada: {
       /** Nombrecompleto */
@@ -6881,6 +7369,15 @@ export interface components {
       politicaDatosPublicada: boolean;
       /** Mfarequerido */
       mfaRequerido: boolean;
+    };
+    /**
+     * Periodicidad
+     * @enum {string}
+     */
+    Periodicidad: 'MENSUAL' | 'ANUAL';
+    /** PeriodicidadEntrada */
+    PeriodicidadEntrada: {
+      periodicidad: components['schemas']['Periodicidad'];
     };
     /** PersonaTrasteoEsquema */
     PersonaTrasteoEsquema: {
@@ -7610,6 +8107,32 @@ export interface components {
       reproducido?: boolean | null;
     };
     /**
+     * SuscripcionConjuntoSalida
+     * @description Lo que ve la administración del conjunto.
+     */
+    SuscripcionConjuntoSalida: {
+      estado: components['schemas']['EstadoSuscripcion'] | null;
+      periodicidad: components['schemas']['Periodicidad'] | null;
+      /** Finprueba */
+      finPrueba: string | null;
+      /** Facturas */
+      facturas: components['schemas']['FacturaSuscripcionSalida'][];
+    };
+    /** SuscripcionEntrada */
+    SuscripcionEntrada: {
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Fechainicio
+       * Format: date
+       */
+      fechaInicio: string;
+    };
+    /**
      * SuscripcionPushEntrada
      * @description El objeto ``PushSubscription.toJSON()`` del navegador.
      */
@@ -7617,6 +8140,39 @@ export interface components {
       /** Endpoint */
       endpoint: string;
       keys: components['schemas']['LlavesPush'];
+    };
+    /** SuscripcionSalida */
+    SuscripcionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      estado: components['schemas']['EstadoSuscripcion'];
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Fechainicio
+       * Format: date
+       */
+      fechaInicio: string;
+      /** Finprueba */
+      finPrueba: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Canceladaen */
+      canceladaEn: string | null;
+      /** Motivocancelacion */
+      motivoCancelacion: string | null;
     };
     /** TableroSalida */
     TableroSalida: {
@@ -7638,6 +8194,60 @@ export interface components {
       contratosPorVencer: number;
       /** Mantenimientosvencidos */
       mantenimientosVencidos: number;
+    };
+    /** TarifaEntrada */
+    TarifaEntrada: {
+      /** Nombre */
+      nombre: string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Valorminimomensual */
+      valorMinimoMensual: number;
+      /** Descuentopagoanualpct */
+      descuentoPagoAnualPct: number | string;
+      /** Diasprueba */
+      diasPrueba: number;
+      /** Diasgracia */
+      diasGracia: number;
+      /** Diaspago */
+      diasPago: number;
+      /** Tramos */
+      tramos: components['schemas']['TramoEsquema'][];
+    };
+    /** TarifaSalida */
+    TarifaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Valorminimomensual */
+      valorMinimoMensual: number;
+      /** Descuentopagoanualpct */
+      descuentoPagoAnualPct: string;
+      /** Diasprueba */
+      diasPrueba: number;
+      /** Diasgracia */
+      diasGracia: number;
+      /** Diaspago */
+      diasPago: number;
+      /** Tramos */
+      tramos: components['schemas']['TramoEsquema'][];
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
     };
     /** TasaReferenciaEntrada */
     TasaReferenciaEntrada: {
@@ -7733,6 +8343,18 @@ export interface components {
      */
     TipoCertificado: 'PAZ_Y_SALVO' | 'CERTIFICADO_DEUDA';
     /**
+     * TipoCondicion
+     * @enum {string}
+     */
+    TipoCondicion:
+      | 'PRECIO_POR_VIVIENDA'
+      | 'PRECIO_FIJO_MENSUAL'
+      | 'DESCUENTO_PCT'
+      | 'MINIMO_MENSUAL'
+      | 'DESCUENTO_ANUAL_PCT'
+      | 'DIAS_PRUEBA'
+      | 'DIAS_GRACIA';
+    /**
      * TipoCorrespondencia
      * @enum {string}
      */
@@ -7749,7 +8371,8 @@ export interface components {
       | 'INFORME_RECAUDO'
       | 'INFORME_TRANSPARENCIA'
       | 'CITACION_DESCARGOS'
-      | 'DECISION_SANCION';
+      | 'DECISION_SANCION'
+      | 'FACTURA_SUSCRIPCION';
     /**
      * TipoEvidencia
      * @enum {string}
@@ -7825,6 +8448,15 @@ export interface components {
       tramo: string;
       /** Valor */
       valor: number;
+    };
+    /** TramoEsquema */
+    TramoEsquema: {
+      /** Viviendasdesde */
+      viviendasDesde: number;
+      /** Viviendashasta */
+      viviendasHasta?: number | null;
+      /** Valorporvivienda */
+      valorPorVivienda: number;
     };
     /** TrasteoEntrada */
     TrasteoEntrada: {
@@ -17619,6 +18251,553 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FacturaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_tarifas_api_v1_plataforma_tarifas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarifaSalida'][];
+        };
+      };
+    };
+  };
+  crear_tarifa_api_v1_plataforma_tarifas_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TarifaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarifaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_datos_facturacion_api_v1_plataforma_datos_facturacion_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DatosFacturacionEsquema'] | null;
+        };
+      };
+    };
+  };
+  guardar_datos_facturacion_api_v1_plataforma_datos_facturacion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DatosFacturacionEsquema'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DatosFacturacionEsquema'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  metricas_api_v1_plataforma_metricas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetricasSalida'];
+        };
+      };
+    };
+  };
+  listar_suscripciones_api_v1_plataforma_suscripciones_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'][];
+        };
+      };
+    };
+  };
+  crear_suscripcion_api_v1_plataforma_suscripciones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SuscripcionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_periodicidad_api_v1_plataforma_suscripciones__suscripcion_id__periodicidad_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PeriodicidadEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoSuscripcionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_condicion_api_v1_plataforma_suscripciones__suscripcion_id__condiciones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CondicionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CondicionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  terminar_condicion_api_v1_plataforma_suscripciones__suscripcion_id__condiciones__condicion_id__fin_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+        condicion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FinCondicionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CondicionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_factura_api_v1_plataforma_facturas_suscripcion__factura_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleFacturaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_pago_api_v1_plataforma_facturas_suscripcion__factura_id__pagos_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PagoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleFacturaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_factura_api_v1_plataforma_facturas_suscripcion__factura_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoSuscripcionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleFacturaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pdf_factura_plataforma_api_v1_plataforma_facturas_suscripcion__factura_id__pdf_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  suscripcion_del_conjunto_api_v1_suscripcion_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionConjuntoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pdf_factura_conjunto_api_v1_suscripcion_facturas__factura_id__pdf_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
         };
       };
       /** @description Validation Error */

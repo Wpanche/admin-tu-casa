@@ -392,12 +392,13 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 
 | Entidad | Campos clave |
 |---|---|
-| **PlanTarifario** | `nombre`, `vigente_desde`, `valor_minimo_mensual`, `descuento_pago_anual_pct`, `dias_prueba`, `dias_gracia`, `activo`. **Tarifa base general** que define el SUPER_ADMIN |
-| **TramoTarifa** | `plan_tarifario_id`, `viviendas_desde`, `viviendas_hasta?`, `valor_por_vivienda` |
-| **Suscripcion** | `conjunto_id` (única), `plan_tarifario_id`, `estado` (PRUEBA, ACTIVA, EN_MORA, SUSPENDIDA, CANCELADA), `fecha_inicio`, `fin_prueba?`, `periodicidad` (MENSUAL, ANUAL) |
-| **CondicionNegociada** | `suscripcion_id`, `tipo` (PRECIO_POR_VIVIENDA, PRECIO_FIJO_MENSUAL, DESCUENTO_PCT, MINIMO_MENSUAL, DESCUENTO_ANUAL_PCT, DIAS_PRUEBA, DIAS_GRACIA), `valor`, `vigente_desde`, `vigente_hasta?`, `motivo`, `aprobada_por_id`. Opciones de negociación por conjunto que reemplazan el valor de la tarifa base mientras estén vigentes |
-| **FacturaSuscripcion** | `suscripcion_id`, `periodo` (mes, o año si es anual), `cantidad_viviendas` (foto del momento), `valor_base`, `descuentos` (JSONB con el detalle), `valor_total`, `fecha_vencimiento`, `estado` (PENDIENTE, PAGADA, VENCIDA, ANULADA), `documento_id` (PDF) |
-| **PagoSuscripcion** | `factura_id`, `monto`, `metodo`, `referencia`, `fecha_pago`, `registrado_por_id` |
+| **PlanTarifario** | `nombre`, `vigente_desde` (única), `valor_minimo_mensual`, `descuento_pago_anual_pct`, `dias_prueba`, `dias_gracia`, `dias_pago`, `creado_por_id`. **Tarifa base general** que define el SUPER_ADMIN. Cada versión es inmutable; a un periodo le aplica la versión vigente en su primer día |
+| **TramoTarifa** | `plan_tarifario_id`, `viviendas_desde`, `viviendas_hasta?`, `valor_por_vivienda`. Inmutable, como su versión |
+| **DatosFacturacionPlataforma** | `razon_social`, `nit`, `direccion`, `ciudad`, `telefono?`, `email`, `instrucciones_pago`. Fila única con los datos de tuCasa que salen en la factura; los edita el SUPER_ADMIN |
+| **Suscripcion** | `conjunto_id` (única), `estado` (PRUEBA, ACTIVA, EN_MORA, SUSPENDIDA, CANCELADA), `fecha_inicio`, `fin_prueba?` (último día de prueba), `periodicidad` (MENSUAL, ANUAL), `cancelada_en?`, `motivo_cancelacion?`. No guarda la versión de la tarifa: se busca por fecha al facturar |
+| **CondicionNegociada** | `suscripcion_id`, `tipo` (PRECIO_POR_VIVIENDA, PRECIO_FIJO_MENSUAL, DESCUENTO_PCT, MINIMO_MENSUAL, DESCUENTO_ANUAL_PCT, DIAS_PRUEBA, DIAS_GRACIA), `valor`, `vigente_desde`, `vigente_hasta?`, `motivo`, `aprobada_por_id`. Opciones de negociación por conjunto que reemplazan el valor de la tarifa base mientras estén vigentes; dos del mismo tipo no se pueden cruzar en fechas |
+| **FacturaSuscripcion** | `numero` (consecutivo global de tuCasa), `suscripcion_id`, `periodo_desde`, `periodo_hasta`, `periodicidad`, `cantidad_viviendas` (foto del momento), `valor_base`, `descuentos` (JSONB con cada paso del cálculo y si fue negociado), `valor_total`, `valor_pagado`, `fecha_emision`, `fecha_vencimiento`, `estado` (PENDIENTE, PAGADA, VENCIDA, ANULADA), `anulada_en?`, `motivo_anulacion?`. El PDF es un `DocumentoGenerado` de tipo `FACTURA_SUSCRIPCION` |
+| **PagoSuscripcion** | `factura_id`, `monto`, `metodo` (TRANSFERENCIA, CONSIGNACION), `referencia`, `fecha_pago`, `registrado_por_id`. Solo se insertan |
 
 ### 5.9 Parqueaderos
 
@@ -1354,10 +1355,23 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 8 — Plataforma SaaS y suscripciones
 
-- [ ] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifa base general (tramos, mínimo, descuento anual, prueba y gracia) con versiones, condiciones negociadas por conjunto y suscripciones.
-- [ ] `suscripcion_service.py`: conteo de viviendas, cálculo con tarifa base y condiciones negociadas, periodicidad mensual o anual con descuento, generación de facturas (cron) con detalle del cálculo, PDF y envío por correo.
-- [ ] Registro manual de pagos de suscripción y transición automática de estados (EN_MORA, SUSPENDIDA con solo lectura para la administración).
-- [ ] Métricas globales: conjuntos activos, viviendas totales, ingresos recurrentes y suscripciones en mora.
+- [x] Pantallas de SUPER_ADMIN: conjuntos, administradores, tarifa base general (tramos, mínimo, descuento anual, prueba y gracia) con versiones, condiciones negociadas por conjunto y suscripciones.
+- [x] `suscripcion_service.py`: conteo de viviendas, cálculo con tarifa base y condiciones negociadas, periodicidad mensual o anual con descuento, generación de facturas (cron) con detalle del cálculo, PDF y envío por correo.
+- [x] Registro manual de pagos de suscripción y transición automática de estados (EN_MORA, SUSPENDIDA con solo lectura para la administración).
+- [x] Métricas globales: conjuntos activos, viviendas totales, ingresos recurrentes y suscripciones en mora.
+
+**Notas de implementación de la Fase 8:**
+
+- **Módulos:** dominio puro en `domain/suscripciones.py` (validación de tramos y condiciones, liquidación, periodos y estados), puerto `RepositorioSuscripciones` en `domain/puertos_suscripciones.py` con su adaptador SQL en `infrastructure/repositories/suscripciones.py`, casos de uso en `application/suscripciones.py` (equivale al `suscripcion_service.py` del plan) y router `api/v1/suscripciones.py`. Migración `0008_suscripciones.sql`.
+- **Sin valores quemados:** la tarifa (tramos, mínimo, descuento anual, días de prueba, de gracia y de pago) y los datos de tuCasa que salen en la factura (razón social, NIT, dirección, correo e instrucciones de pago) los registra el SUPER_ADMIN en *Tarifa y facturación*. Mientras no existan no se puede crear una suscripción (`409 SIN_TARIFA_BASE`, `409 SIN_DATOS_FACTURACION`).
+- **Versiones de la tarifa:** cada versión es inmutable (lo impide un trigger) y tiene fecha de vigencia futura o de hoy (`422 VIGENCIA_PASADA`); a un periodo le aplica la versión vigente en su primer día. Los tramos empiezan en 1, son contiguos y el último queda abierto (`422 TRAMOS_INVALIDOS`). Todas las viviendas se cobran al valor del tramo donde cae el total.
+- **Periodos y facturación:** los periodos se anclan al primer día de cobro (el día siguiente al fin de la prueba), sin prorrateo; un periodo que empieza el 31 termina el día anterior al mismo día del mes siguiente, ajustado al último día del mes. La tarea diaria `suscripciones` termina las pruebas, emite las facturas de los periodos que ya empezaron (hasta 24 atrasados por corrida), marca vencidas las que pasaron su fecha y recalcula el estado. La factura vence `dias_pago` días después de emitida, usa un consecutivo global y encola su PDF, que se envía al correo de la administración del conjunto (o a sus ADMIN si no tiene). En una anual, las viviendas que se agregan durante el año se cobran en la renovación, que usa el conteo de ese momento. Una factura en $0 nace pagada.
+- **Corrección de errores:** una factura sin pagos se anula con motivo (`409 FACTURA_NO_ANULABLE` si tiene pagos) y el periodo se vuelve a emitir con las condiciones vigentes. Las condiciones negociadas empiezan hoy o después; para cambiar una se termina (fecha de fin) y se registra otra. `DIAS_PRUEBA` solo se negocia durante la prueba y recalcula su fin (`409 PRUEBA_TERMINADA`).
+- **Pagos y estados:** el SUPER_ADMIN registra pagos manuales parciales o totales (`422 PAGO_EXCEDE_SALDO`, `422 FECHA_FUTURA`); son inmutables. Con alguna factura vencida con saldo la suscripción pasa a `EN_MORA`; cuando la más antigua supera los días de gracia (los de la tarifa o los negociados), a `SUSPENDIDA`; al pagarse vuelve a `ACTIVA`. Cada cambio queda en la auditoría y se avisa a los ADMIN del conjunto por push (o por correo si no lo tienen activo).
+- **Acceso:** con la suscripción `SUSPENDIDA`, cualquier escritura de quien en el conjunto solo es ADMIN responde `403 SUSCRIPCION_SUSPENDIDA`; residentes, portería, consejo y demás roles siguen trabajando. Con la suscripción `CANCELADA`, todo el conjunto recibe `403 SUSCRIPCION_CANCELADA`. El control está en las dependencias `obtener_contexto` y `requiere_roles`. Límite conocido: un usuario que además de ADMIN tiene otro rol en el conjunto puede escribir en los endpoints que solo validan ADMIN dentro del caso de uso.
+- **Métricas:** conjuntos activos, viviendas de esos conjuntos, suscripciones por estado, ingreso recurrente mensual (la última factura de cada suscripción activa o en mora, la anual dividida en 12), saldo vencido y lo recaudado en el mes.
+- **Rutas del frontend:** `/plataforma/tarifas` (versiones de la tarifa y datos de facturación), `/plataforma/suscripciones` (métricas y lista), la sección *Suscripción a tuCasa* en `/plataforma/conjuntos/:id` (crear, periodicidad, condiciones, facturas con su cálculo, pagos, anulación y cancelación) y `/suscripcion` para la administración y los órganos de control (estado y PDF de las facturas). La administración ve un aviso en todas las pantallas cuando la suscripción está en mora o suspendida.
+- **Pruebas:** `backend/tests/unit/test_suscripciones.py` (cálculo, periodos y estados) y `backend/tests/api/test_suscripciones.py` (ciclo completo: tarifa, factura, condición, anulación, mora, suspensión, pago y cancelación; prueba negociada y factura anual). E2E en `frontend/e2e/suscripciones.spec.ts`.
 
 
 ### Fase 9 — Revisión de fraude con IA

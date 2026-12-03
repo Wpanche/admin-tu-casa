@@ -289,6 +289,25 @@ export const routes: Routes = [
             title: 'Usuarios · tuCasa',
           },
           {
+            path: 'suscripcion',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/suscripcion/suscripcion').then((m) => m.SuscripcionDelConjunto),
+            title: 'Suscripción · tuCasa',
+          },
+          {
+            path: 'plataforma/tarifas',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/tarifas').then((m) => m.Tarifas),
+            title: 'Tarifa y facturación · tuCasa',
+          },
+          {
+            path: 'plataforma/suscripciones',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/suscripciones').then((m) => m.Suscripciones),
+            title: 'Suscripciones · tuCasa',
+          },
+          {
             path: 'plataforma/tasas-referencia',
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/tasas-referencia').then((m) => m.TasasReferencia),

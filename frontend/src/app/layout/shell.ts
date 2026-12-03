@@ -13,6 +13,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
 import { SesionService } from '../core/sesion/sesion.service';
 import { AlertasResidente } from './alertas-residente';
+import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
 import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
 
@@ -31,6 +32,7 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
     MatSelectModule,
     MatFormFieldModule,
     AvisoNotificaciones,
+    AvisoSuscripcion,
     AlertasResidente,
   ],
   template: `
@@ -106,6 +108,7 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
           </mat-menu>
         </mat-toolbar>
         <main class="flex-1 p-4">
+          <tc-aviso-suscripcion />
           <tc-aviso-notificaciones />
           <tc-alertas-residente />
           <router-outlet />

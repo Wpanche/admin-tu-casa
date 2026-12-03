@@ -1,5 +1,10 @@
 import type {
   CategoriaComunicado,
+  EstadoFacturaSuscripcion,
+  EstadoSuscripcion,
+  MetodoPagoSuscripcion,
+  Periodicidad,
+  TipoCondicion,
   EstadoPqrs,
   EstadoReserva,
   EstadoSancion,
@@ -246,3 +251,40 @@ export function valorLegible(valor: unknown): string {
   }
   return String(valor);
 }
+
+// -- Fase 8: suscripción a tuCasa ------------------------------------------------------------
+
+export const NOMBRE_ESTADO_SUSCRIPCION: Record<EstadoSuscripcion, string> = {
+  PRUEBA: 'En prueba',
+  ACTIVA: 'Activa',
+  EN_MORA: 'En mora',
+  SUSPENDIDA: 'Suspendida',
+  CANCELADA: 'Cancelada',
+};
+
+export const NOMBRE_PERIODICIDAD: Record<Periodicidad, string> = {
+  MENSUAL: 'Mensual',
+  ANUAL: 'Anual',
+};
+
+export const NOMBRE_TIPO_CONDICION: Record<TipoCondicion, string> = {
+  PRECIO_POR_VIVIENDA: 'Precio por vivienda',
+  PRECIO_FIJO_MENSUAL: 'Precio fijo mensual',
+  DESCUENTO_PCT: 'Descuento (%)',
+  MINIMO_MENSUAL: 'Valor mínimo mensual',
+  DESCUENTO_ANUAL_PCT: 'Descuento por pago anual (%)',
+  DIAS_PRUEBA: 'Días de prueba',
+  DIAS_GRACIA: 'Días de gracia',
+};
+
+export const NOMBRE_ESTADO_FACTURA_SUSCRIPCION: Record<EstadoFacturaSuscripcion, string> = {
+  PENDIENTE: 'Pendiente',
+  PAGADA: 'Pagada',
+  VENCIDA: 'Vencida',
+  ANULADA: 'Anulada',
+};
+
+export const NOMBRE_METODO_PAGO_SUSCRIPCION: Record<MetodoPagoSuscripcion, string> = {
+  TRANSFERENCIA: 'Transferencia',
+  CONSIGNACION: 'Consignación',
+};

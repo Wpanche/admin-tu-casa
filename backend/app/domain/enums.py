@@ -19,6 +19,9 @@ ROLES_OPERATIVOS = frozenset({Rol.GUARD, Rol.RESIDENT})
 # Roles que exigen MFA para operar.
 ROLES_CON_MFA = frozenset({Rol.ADMIN})
 
+# Roles que quedan en solo lectura cuando la suscripción del conjunto está suspendida.
+ROLES_ADMINISTRACION = frozenset({Rol.ADMIN})
+
 
 class TipoResidente(StrEnum):
     PROPIETARIO = "PROPIETARIO"
@@ -395,6 +398,7 @@ class TipoDocumentoGenerado(StrEnum):
     INFORME_TRANSPARENCIA = "INFORME_TRANSPARENCIA"
     CITACION_DESCARGOS = "CITACION_DESCARGOS"
     DECISION_SANCION = "DECISION_SANCION"
+    FACTURA_SUSCRIPCION = "FACTURA_SUSCRIPCION"
 
 
 # -- Fase 6: zonas comunes, comunicados, PQRS, convivencia y mantenimientos ----------------
@@ -614,3 +618,38 @@ class EstadoFactura(StrEnum):
 class TipoInforme(StrEnum):
     MENSUAL = "MENSUAL"
     ANUAL_ASAMBLEA = "ANUAL_ASAMBLEA"
+
+
+class EstadoSuscripcion(StrEnum):
+    PRUEBA = "PRUEBA"
+    ACTIVA = "ACTIVA"
+    EN_MORA = "EN_MORA"
+    SUSPENDIDA = "SUSPENDIDA"
+    CANCELADA = "CANCELADA"
+
+
+class Periodicidad(StrEnum):
+    MENSUAL = "MENSUAL"
+    ANUAL = "ANUAL"
+
+
+class TipoCondicion(StrEnum):
+    PRECIO_POR_VIVIENDA = "PRECIO_POR_VIVIENDA"
+    PRECIO_FIJO_MENSUAL = "PRECIO_FIJO_MENSUAL"
+    DESCUENTO_PCT = "DESCUENTO_PCT"
+    MINIMO_MENSUAL = "MINIMO_MENSUAL"
+    DESCUENTO_ANUAL_PCT = "DESCUENTO_ANUAL_PCT"
+    DIAS_PRUEBA = "DIAS_PRUEBA"
+    DIAS_GRACIA = "DIAS_GRACIA"
+
+
+class EstadoFacturaSuscripcion(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    PAGADA = "PAGADA"
+    VENCIDA = "VENCIDA"
+    ANULADA = "ANULADA"
+
+
+class MetodoPagoSuscripcion(StrEnum):
+    TRANSFERENCIA = "TRANSFERENCIA"
+    CONSIGNACION = "CONSIGNACION"
