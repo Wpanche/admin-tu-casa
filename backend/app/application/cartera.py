@@ -14,8 +14,10 @@ from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncont
 from app.domain.cartera import (
     TRAMOS_EDAD,
     AbonoCapital,
+    AplicacionPago,
     CuentaCobro,
     InteresMes,
+    ItemCuenta,
     LineaFacturable,
     MovimientoFondo,
     NuevaCuentaCobro,
@@ -53,6 +55,7 @@ from app.domain.enums import (
 )
 from app.domain.puertos import (
     EventoTiempoReal,
+    FiltroCuentas,
     FiltroPagos,
     FuenteTasaReferencia,
     MorosoUnidad,
@@ -776,3 +779,56 @@ async def calcular_indicadores(
         pagos_en_revision=len(en_revision),
         morosos=morosos,
     )
+
+
+# -- consultas ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class DetalleCuenta:
+    cuenta: CuentaCobro
+    items: list[ItemCuenta]
+    intereses: list[InteresMes]
+    aplicaciones: list[AplicacionPago]
+
+
+async def listar_cuentas(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, filtro: FiltroCuentas
+) -> list[CuentaCobro]:
+    if filtro.unidad_id is not None:
+        exigir_finanzas_de(contexto, filtro.unidad_id)
+    elif not contexto.tiene_rol(*ROLES_LECTURA):
+        filtro = FiltroCuentas(
+            periodo=filtro.periodo,
+            unidad_ids=unidades_con_finanzas(contexto),
+            estado=filtro.estado,
+            solo_con_saldo=filtro.solo_con_saldo,
+        )
+    return list(await uow.cuentas_cobro.listar(contexto.conjunto_id, filtro))
+
+
+async def detalle_cuenta(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, cuenta_id: UUID
+) -> DetalleCuenta:
+    cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, cuenta_id)
+    if cuenta is None:
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    exigir_finanzas_de(contexto, cuenta.unidad_id)
+    return DetalleCuenta(
+        cuenta=cuenta,
+        items=list(await uow.cuentas_cobro.items(cuenta.id)),
+        intereses=list(await uow.cuentas_cobro.intereses(cuenta.id)),
+        aplicaciones=list(await uow.pagos_cuota.aplicaciones_de_cuenta(cuenta.id)),
+    )
+
+
+async def movimientos_fondo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto
+) -> tuple[int, list[MovimientoFondo]]:
+    exigir_lectura(contexto)
+    conjunto_id = contexto.conjunto_id
+    return await uow.fondo.saldo(conjunto_id), list(await uow.fondo.listar(conjunto_id))
+
+
+async def tasas_referencia(uow: UnidadDeTrabajo, limite: int = 36) -> list[TasaReferencia]:
+    return list(await uow.tasas_referencia.listar(limite))

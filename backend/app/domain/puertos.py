@@ -1494,7 +1494,16 @@ class RepositorioPagosCuota(Protocol):
         cuando: datetime,
     ) -> None: ...
 
-    async def asignar_recibo(self, conjunto_id: UUID, pago_id: UUID, anio: int) -> int: ...
+    async def aprobar(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        usuario_id: UUID | None,
+        anio: int,
+        cuando: datetime,
+    ) -> int:
+        """Aprueba el pago y le asigna el siguiente número de recibo del año."""
+        ...
 
     async def registrar_transaccion(
         self, conjunto_id: UUID, pago_id: UUID, id_externo: str

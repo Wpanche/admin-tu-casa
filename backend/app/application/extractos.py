@@ -54,13 +54,18 @@ class ResultadoImportacion:
 
 
 def _referencia_unidad(
-    linea: LineaExtracto, referencias: dict[str, UUID]
+    linea: LineaExtracto, normalizadas: dict[str, tuple[str, UUID]]
 ) -> tuple[str | None, UUID | None]:
+    """Referencia de la unidad (como está registrada) y la unidad. Los archivos de recaudo
+    rellenan la referencia con ceros a la izquierda, así que se comparan sin ellos."""
     if linea.referencia_unidad is not None:
-        return linea.referencia_unidad, referencias.get(linea.referencia_unidad)
+        encontrada = normalizadas.get(linea.referencia_unidad.lstrip("0"))
+        return encontrada if encontrada else (linea.referencia_unidad, None)
     texto = f"{linea.descripcion} {linea.referencia or ''}"
-    encontrada = lectores_extracto.referencia_en(texto, dict(referencias))
-    return encontrada, referencias.get(encontrada) if encontrada else None
+    candidata = lectores_extracto.referencia_en(texto, dict(normalizadas))
+    if candidata is None:
+        return None, None
+    return normalizadas[candidata]
 
 
 def _validar_nit(contenido: bytes, nit_conjunto: str) -> None:
@@ -110,10 +115,13 @@ async def importar(
     importacion_id = await uow.extractos.crear_importacion(
         conjunto_id, formato, banco_limpio, archivo.id, contexto.usuario.id, ahora
     )
-    referencias = await uow.cuentas_cobro.referencias(conjunto_id)
+    normalizadas = {
+        referencia.lstrip("0"): (referencia, unidad)
+        for referencia, unidad in (await uow.cuentas_cobro.referencias(conjunto_id)).items()
+    }
     nuevas = conciliadas = sin_referencia = 0
     for linea, huella in zip(lineas, lectores_extracto.huellas(formato, lineas), strict=True):
-        referencia, unidad_id = _referencia_unidad(linea, referencias)
+        referencia, unidad_id = _referencia_unidad(linea, normalizadas)
         movimiento = await uow.extractos.crear_movimiento(
             NuevoMovimientoBancario(
                 conjunto_id=conjunto_id,

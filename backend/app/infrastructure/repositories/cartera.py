@@ -800,12 +800,22 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
             (str(estado), usuario_id, observacion, cuando, pago_id, conjunto_id),
         )
 
-    async def asignar_recibo(self, conjunto_id: UUID, pago_id: UUID, anio: int) -> int:
+    async def aprobar(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        usuario_id: UUID | None,
+        anio: int,
+        cuando: datetime,
+    ) -> int:
         numero = await self._siguiente_consecutivo(conjunto_id, _CONSECUTIVO_RECIBO, anio)
         await self._ejecutar(
-            "UPDATE pagos_cuota SET anio_recibo = %s, numero_recibo = %s "
-            "WHERE id = %s AND conjunto_id = %s",
-            (anio, numero, pago_id, conjunto_id),
+            """
+            UPDATE pagos_cuota SET estado = 'APROBADO', resuelto_por_id = %s, resuelto_en = %s,
+                   anio_recibo = %s, numero_recibo = %s
+             WHERE id = %s AND conjunto_id = %s
+            """,
+            (usuario_id, cuando, anio, numero, pago_id, conjunto_id),
         )
         return numero
 

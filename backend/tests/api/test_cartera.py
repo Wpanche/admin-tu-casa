@@ -1,0 +1,465 @@
+"""Cartera: facturación, pagos, imputación, mora, extractos, Wompi, certificados y PDF."""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from app.api.deps import Dependencias
+from app.application.cartera import liquidar_intereses
+from app.domain.cartera import inicio_periodo, periodo_de
+from app.domain.enums import Rol, TipoResidente
+from app.domain.puertos import EstadoTransaccion, TransaccionWompi
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
+from app.main import relevar_documentos
+from tests.conftest import Escenario, Persona
+from tests.dobles import AlmacenEnMemoria, EnviadorEnMemoria, PasarelaWompiEnMemoria, evento_wompi
+
+SECRETOS = {
+    "llavePrivada": "prv_test_cartera123456789",
+    "secretoEventos": "test_events_cartera",
+    "secretoIntegridad": "test_integrity_cartera",
+}
+PDF = b"%PDF-1.4 comprobante de pruebas"
+CUOTA = 1_000_000
+
+
+def _hoy() -> date:
+    from datetime import datetime  # noqa: PLC0415
+
+    return datetime.now(ZoneInfo("America/Bogota")).date()
+
+
+@dataclass
+class Conjunto:
+    id: UUID
+    super_admin: Persona
+    admin: Persona
+    residente: Persona
+    unidad: UUID
+    vecino: Persona
+    unidad_vecino: UUID
+
+
+async def _tasa_referencia(cliente: httpx.AsyncClient, super_admin: Persona) -> None:
+    hoy = _hoy()
+    respuesta = await cliente.post(
+        "/api/v1/plataforma/tasas-referencia",
+        headers=super_admin.encabezados(),
+        json={
+            "vigenteDesde": (hoy - timedelta(days=120)).isoformat(),
+            "vigenteHasta": (hoy + timedelta(days=30)).isoformat(),
+            "interesBancarioCorrienteEa": "25.0",
+            "tasaUsuraEa": "37.5",
+            "fuente": "Certificación de pruebas",
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    assert Decimal(respuesta.json()["topeMensualPh"]) > Decimal("2.6")
+
+
+async def _conjunto(cliente: httpx.AsyncClient, escenario: Escenario) -> Conjunto:
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    politica = escenario.politica(super_admin)
+    escenario.acepta(super_admin, politica)
+    conjunto = escenario.conjunto(super_admin)
+
+    def persona(rol: Rol, unidad: UUID | None = None, mfa: bool = False) -> Persona:
+        p = escenario.con_consentimiento(escenario.persona(mfa=mfa), politica)
+        tipo = TipoResidente.PROPIETARIO if rol == Rol.RESIDENT else None
+        escenario.membresia(p, conjunto, rol, unidad, tipo)
+        return p
+
+    unidad = escenario.unidad(conjunto, "101", Decimal("60.0000"))
+    unidad_vecino = escenario.unidad(conjunto, "102", Decimal("40.0000"))
+    admin = persona(Rol.ADMIN, mfa=True)
+    cambios = {
+        "cartera.concepto.nuevo.ordinaria": {
+            "nombre": "Cuota de administración",
+            "tipo": "ORDINARIA",
+            "porCoeficiente": True,
+            "valorBase": CUOTA,
+        },
+        "recaudo.wompi_activo": True,
+        "recaudo.wompi_llave_publica": "pub_test_cartera",
+        "recaudo.wompi_secretos": SECRETOS,
+        "recaudo.breb_activo": True,
+        "recaudo.breb_tipo_llave": "CELULAR",
+        "recaudo.breb_llave": "3001234567",
+        "recaudo.breb_banco": "Banco de pruebas",
+        "recaudo.breb_titular": "Conjunto de pruebas",
+        "recaudo.canales_cuotas": ["WOMPI", "LLAVE_BRE_B", "COMPROBANTE"],
+    }
+    respuesta = await cliente.post(
+        "/api/v1/configuracion/cambios",
+        headers=admin.encabezados(conjunto),
+        json={
+            "motivo": "Cartera",
+            "cambios": [{"parametro": k, "valor": v} for k, v in cambios.items()],
+        },
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    escenario.en_operacion(conjunto)
+    return Conjunto(
+        id=conjunto,
+        super_admin=super_admin,
+        admin=admin,
+        residente=persona(Rol.RESIDENT, unidad),
+        unidad=unidad,
+        vecino=persona(Rol.RESIDENT, unidad_vecino),
+        unidad_vecino=unidad_vecino,
+    )
+
+
+async def _facturar(cliente: httpx.AsyncClient, c: Conjunto) -> dict[str, object]:
+    respuesta = await cliente.post(
+        "/api/v1/cartera/facturacion",
+        headers=c.admin.encabezados(c.id),
+        json={"periodo": periodo_de(_hoy())},
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    resumen: dict[str, object] = respuesta.json()
+    return resumen
+
+
+async def _estado(cliente: httpx.AsyncClient, c: Conjunto, unidad: UUID) -> dict[str, object]:
+    respuesta = await cliente.get(
+        f"/api/v1/cartera/unidades/{unidad}/estado-cuenta", headers=c.residente.encabezados(c.id)
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    estado: dict[str, object] = respuesta.json()
+    return estado
+
+
+async def _comprobante(
+    cliente: httpx.AsyncClient, c: Conjunto, monto: int, referencia: str = "TRF-1"
+) -> dict[str, object]:
+    respuesta = await cliente.post(
+        "/api/v1/cartera/pagos/comprobante",
+        headers=c.residente.encabezados(c.id),
+        data={
+            "unidadId": str(c.unidad),
+            "monto": str(monto),
+            "fechaPago": _hoy().isoformat(),
+            "metodo": "TRANSFERENCIA",
+            "referencia": referencia,
+        },
+        files={"archivo": ("comprobante.pdf", PDF, "application/pdf")},
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    pago: dict[str, object] = respuesta.json()
+    return pago
+
+
+async def test_facturacion_aprobacion_recibo_y_pdf(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    almacen: AlmacenEnMemoria,
+    enviador: EnviadorEnMemoria,
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _tasa_referencia(cliente, c.super_admin)
+    resumen = await _facturar(cliente, c)
+    # Cuota más el 1 % del fondo de imprevistos (Ley 675, art. 35).
+    assert (resumen["creadas"], resumen["totalFacturado"]) == (2, 1_010_000)
+    repetido = await _facturar(cliente, c)
+    assert (repetido["creadas"], repetido["existentes"]) == (0, 2)
+
+    estado = await _estado(cliente, c, c.unidad)
+    assert estado["saldoPendiente"] == 606_000
+    otra = await cliente.get(
+        f"/api/v1/cartera/unidades/{c.unidad_vecino}/estado-cuenta",
+        headers=c.residente.encabezados(c.id),
+    )
+    assert otra.status_code == 404
+
+    pago = await _comprobante(cliente, c, 300_000)
+    assert pago["estado"] == "EN_REVISION"
+    assert (await _estado(cliente, c, c.unidad))["saldoPendiente"] == 606_000
+
+    admin = c.admin.encabezados(c.id)
+    bandeja = (await cliente.get("/api/v1/cartera/bandeja", headers=admin)).json()
+    assert [p["pago"]["id"] for p in bandeja] == [pago["id"]]
+    prohibido = await cliente.post(
+        f"/api/v1/cartera/pagos/{pago['id']}/aprobacion",
+        headers=c.residente.encabezados(c.id),
+        json={},
+    )
+    assert prohibido.status_code == 403
+    aprobado = await cliente.post(
+        f"/api/v1/cartera/pagos/{pago['id']}/aprobacion", headers=admin, json={}
+    )
+    assert aprobado.status_code == 200, aprobado.text
+    assert aprobado.json()["estado"] == "APROBADO"
+    assert aprobado.json()["recibo"] is not None
+    estado = await _estado(cliente, c, c.unidad)
+    assert estado["saldoPendiente"] == 306_000
+    cuentas = estado["cuentas"]
+    assert isinstance(cuentas, list)
+    assert cuentas[0]["estado"] == "PAGO_PARCIAL"
+
+    # El relevo (sin cola) genera las dos cuentas de cobro y el recibo, y encola los correos.
+    assert await relevar_documentos(dependencias) == 3
+    assert await relevar_documentos(dependencias) == 0
+    recibo = await cliente.get(
+        f"/api/v1/cartera/pagos/{pago['id']}/recibo", headers=c.residente.encabezados(c.id)
+    )
+    assert recibo.status_code == 200, recibo.text
+    pdfs = [v for k, v in almacen.objetos.items() if "/documentos/" in k]
+    assert len(pdfs) == 3
+    assert all(contenido.startswith(b"%PDF-") for contenido, _ in pdfs)
+    documentos = (await cliente.get("/api/v1/cartera/documentos", headers=admin)).json()
+    assert {d["tipo"] for d in documentos} == {"CUENTA_COBRO", "RECIBO_PAGO"}
+
+    from app.main import despachar_cola  # noqa: PLC0415
+
+    await despachar_cola(dependencias)
+    destinatarios = {d for d, _, _ in enviador.enviados}
+    assert c.residente.email in destinatarios
+    assert any(adjuntos for adjuntos in enviador.adjuntos)
+
+    indicadores = await cliente.get("/api/v1/cartera/indicadores", headers=admin)
+    assert indicadores.status_code == 200, indicadores.text
+    assert indicadores.json()["recaudado"] == 300_000
+    fondo = (await cliente.get("/api/v1/cartera/fondo", headers=admin)).json()
+    assert fondo["saldo"] == 10_000
+
+
+async def test_rechazo_exige_motivo(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _facturar(cliente, c)
+    admin = c.admin.encabezados(c.id)
+    rechazable = await _comprobante(cliente, c, 50_000, "TRF-2")
+    sin_motivo = await cliente.post(
+        f"/api/v1/cartera/pagos/{rechazable['id']}/rechazo",
+        headers=admin,
+        json={"observacion": ""},
+    )
+    assert sin_motivo.status_code == 422
+    rechazado = await cliente.post(
+        f"/api/v1/cartera/pagos/{rechazable['id']}/rechazo",
+        headers=admin,
+        json={"observacion": "El comprobante no corresponde al conjunto"},
+    )
+    assert rechazado.json()["estado"] == "RECHAZADO"
+
+
+async def test_mora_e_imputacion_a_intereses(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _tasa_referencia(cliente, c.super_admin)
+    await _facturar(cliente, c)
+    hoy = _hoy()
+    # La cuenta venció hace 40 días; la asamblea aprobó 2 % mensual desde hace tres meses.
+    escenario.consultar(
+        "WITH c AS (UPDATE cuentas_cobro SET fecha_emision = %s, fecha_vencimiento = %s "
+        "WHERE conjunto_id = %s RETURNING 1) SELECT count(*) FROM c",
+        (hoy - timedelta(days=50), hoy - timedelta(days=40), c.id),
+    )
+    escenario.consultar(
+        "INSERT INTO tasas_mora (conjunto_id, tasa_mensual, vigente_desde, registrada_por_id) "
+        "VALUES (%s, 2.0, %s, %s) RETURNING id",
+        (c.id, inicio_periodo(periodo_de(hoy - timedelta(days=90))), c.admin.id),
+    )
+    async with dependencias.pool.connection() as conexion, conexion.transaction():
+        actualizadas = await liquidar_intereses(
+            UnidadDeTrabajoPostgres(conexion), dependencias.reloj, hoy
+        )
+    assert actualizadas == 2
+    estado = await _estado(cliente, c, c.unidad)
+    cuenta = estado["cuentas"][0]  # type: ignore[index]
+    assert cuenta["estado"] == "VENCIDA"
+    interes = cuenta["valorInteresMora"]
+    # 606.000 × 2 % × 40/30 aprox.: entre uno y dos meses de interés.
+    assert 606_000 * 0.02 < interes < 606_000 * 0.02 * 2
+
+    pago = await _comprobante(cliente, c, interes)
+    await cliente.post(
+        f"/api/v1/cartera/pagos/{pago['id']}/aprobacion",
+        headers=c.admin.encabezados(c.id),
+        json={},
+    )
+    detalle = await cliente.get(
+        f"/api/v1/cartera/cuentas/{cuenta['id']}", headers=c.residente.encabezados(c.id)
+    )
+    aplicacion = detalle.json()["aplicaciones"][0]
+    # El pago de hoy cubre primero los intereses causados hasta ayer y el resto va a capital.
+    assert aplicacion["montoInteres"] + aplicacion["montoCapital"] == interes
+    assert 0 < aplicacion["montoCapital"] < aplicacion["montoInteres"]
+
+
+def _asobancaria(nit: str, referencia: str, valor: int, fecha: date) -> bytes:
+    def linea(texto: str) -> str:
+        return texto.ljust(162)
+
+    centavos = valor * 100
+    registros = [
+        linea(f"01{nit.zfill(10)}{fecha:%Y%m%d}007{'12345678901'.ljust(17)}{fecha:%Y%m%d}1200A01"),
+        linea("05" + "0000000000001".rjust(13) + "0001"),
+        linea(f"06{referencia.zfill(48)}{centavos:014d}0101000123000456007000100000010000"),
+        linea(f"08{1:09d}{centavos:018d}0001"),
+        linea(f"09{1:09d}{centavos:018d}"),
+    ]
+    return ("\r\n".join(registros) + "\r\n").encode()
+
+
+async def test_recaudo_referenciado_aprueba_y_no_duplica(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _facturar(cliente, c)
+    nit = str(escenario.consultar("SELECT nit FROM conjuntos WHERE id = %s", (c.id,)))
+    referencia = str(
+        escenario.consultar("SELECT referencia_pago FROM unidades WHERE id = %s", (c.unidad,))
+    )
+    archivo = _asobancaria(nit, referencia, 606_000, _hoy())
+    admin = c.admin.encabezados(c.id)
+
+    async def importar(contenido: bytes) -> httpx.Response:
+        return await cliente.post(
+            "/api/v1/cartera/extractos",
+            headers=admin,
+            data={"formato": "RECAUDO_REFERENCIADO", "banco": "Banco de pruebas"},
+            files={"archivo": ("recaudo.txt", contenido, "text/plain")},
+        )
+
+    otro_nit = await importar(_asobancaria("999999999", referencia, 606_000, _hoy()))
+    assert otro_nit.status_code == 422
+    primera = await importar(archivo)
+    assert primera.status_code == 201, primera.text
+    assert primera.json()["importacion"]["conciliadas"] == 1
+    assert (await _estado(cliente, c, c.unidad))["saldoPendiente"] == 0
+    segunda = await importar(archivo)
+    assert segunda.json()["importacion"]["nuevas"] == 0
+    assert segunda.json()["repetidas"] == 1
+
+
+async def test_extracto_sugiere_movimiento_para_pago_bre_b(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _facturar(cliente, c)
+    pago = await cliente.post(
+        "/api/v1/cartera/pagos/llave",
+        headers=c.residente.encabezados(c.id),
+        data={
+            "unidadId": str(c.unidad),
+            "monto": "150000",
+            "fechaPago": _hoy().isoformat(),
+            "referencia": "BRB778899",
+        },
+    )
+    assert pago.status_code == 201, pago.text
+    admin = c.admin.encabezados(c.id)
+    extracto = (
+        "Fecha;Descripción;Referencia;Débito;Crédito\n"
+        f"{_hoy():%d/%m/%Y};PAGO SERVICIO;;80.000,00;\n"
+        f"{_hoy():%d/%m/%Y};TRANSFERENCIA BRE-B;BRB778899;;150.000,00\n"
+    ).encode()
+    importado = await cliente.post(
+        "/api/v1/cartera/extractos",
+        headers=admin,
+        data={"formato": "BANCOLOMBIA", "banco": "Bancolombia"},
+        files={"archivo": ("extracto.csv", extracto, "text/csv")},
+    )
+    assert importado.status_code == 201, importado.text
+    assert importado.json()["importacion"]["nuevas"] == 1
+    bandeja = (await cliente.get("/api/v1/cartera/bandeja", headers=admin)).json()
+    sugeridos = bandeja[0]["sugeridos"]
+    assert [m["valor"] for m in sugeridos] == [150_000]
+    aprobado = await cliente.post(
+        f"/api/v1/cartera/pagos/{pago.json()['id']}/aprobacion",
+        headers=admin,
+        json={"movimientoId": sugeridos[0]["id"]},
+    )
+    assert aprobado.status_code == 200, aprobado.text
+    assert aprobado.json()["movimientoBancarioId"] == sugeridos[0]["id"]
+    pendientes = (await cliente.get("/api/v1/cartera/movimientos", headers=admin)).json()
+    assert pendientes == []
+
+
+async def test_pago_wompi_por_webhook(
+    cliente: httpx.AsyncClient, escenario: Escenario, wompi: PasarelaWompiEnMemoria
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _facturar(cliente, c)
+    enlace = await cliente.post(
+        "/api/v1/cartera/pagos/wompi",
+        headers=c.residente.encabezados(c.id),
+        json={"unidadId": str(c.unidad)},
+    )
+    assert enlace.status_code == 201, enlace.text
+    pago = enlace.json()["pago"]
+    assert (pago["monto"], pago["estado"]) == (606_000, "PENDIENTE_PASARELA")
+    referencia = str(
+        escenario.consultar(
+            "SELECT referencia_pasarela FROM pagos_cuota WHERE id = %s", (pago["id"],)
+        )
+    )
+    transaccion = TransaccionWompi(
+        id="tx-cuota-1",
+        estado=EstadoTransaccion.APPROVED,
+        referencia=referencia,
+        monto_centavos=60_600_000,
+        metodo="PSE",
+    )
+    wompi.transacciones[transaccion.id] = transaccion
+    respuesta = await cliente.post(
+        f"/api/v1/webhooks/wompi/{c.id}", json=evento_wompi(transaccion, SECRETOS["secretoEventos"])
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    final = await cliente.get(
+        f"/api/v1/cartera/pagos/{pago['id']}", headers=c.residente.encabezados(c.id)
+    )
+    assert final.json()["estado"] == "APROBADO"
+    assert (await _estado(cliente, c, c.unidad))["saldoPendiente"] == 0
+
+
+async def test_certificados_verificacion_publica_y_anulacion(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    residente = c.residente.encabezados(c.id)
+    admin = c.admin.encabezados(c.id)
+    await _facturar(cliente, c)
+    con_deuda = await cliente.post(
+        "/api/v1/cartera/certificados",
+        headers=residente,
+        json={"unidadId": str(c.unidad), "tipo": "PAZ_Y_SALVO"},
+    )
+    assert con_deuda.status_code == 409
+    solicitud = await cliente.post(
+        "/api/v1/cartera/certificados",
+        headers=residente,
+        json={"unidadId": str(c.unidad), "tipo": "CERTIFICADO_DEUDA"},
+    )
+    assert solicitud.status_code == 201, solicitud.text
+    certificado = solicitud.json()
+    emitido = await cliente.post(
+        f"/api/v1/cartera/certificados/{certificado['id']}/aprobacion", headers=admin
+    )
+    assert emitido.status_code == 200, emitido.text
+    codigo = emitido.json()["codigoVerificacion"]
+    assert codigo
+
+    await relevar_documentos(dependencias)
+    pdf = await cliente.get(
+        f"/api/v1/cartera/certificados/{certificado['id']}/pdf", headers=residente
+    )
+    assert pdf.status_code == 200, pdf.text
+    publico = await cliente.get(f"/api/v1/publico/certificados/{codigo}")
+    assert publico.status_code == 200, publico.text
+    assert publico.json()["estado"] == "VIGENTE"
+    assert publico.json()["hashSha256"]
+    assert (await cliente.get("/api/v1/publico/certificados/NOEXISTE")).status_code == 404
+
+    # Un pago con fecha anterior al corte cambia lo certificado: el certificado se anula.
+    pago = await _comprobante(cliente, c, 100_000)
+    await cliente.post(f"/api/v1/cartera/pagos/{pago['id']}/aprobacion", headers=admin, json={})
+    anulado = await cliente.get(f"/api/v1/publico/certificados/{codigo}")
+    assert anulado.json()["estado"] == "ANULADO"

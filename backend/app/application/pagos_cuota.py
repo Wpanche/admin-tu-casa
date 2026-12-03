@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from app.application.archivos import PDF_O_IMAGEN, guardar_archivo
+from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos
 from app.application.cartera import (
     exigir_admin,
@@ -286,10 +286,7 @@ async def aprobar(
     """Aprueba e imputa el pago en la transacción en curso."""
     conjunto_id = pago.conjunto_id
     sobrante = await imputar_pago(uow, pago, pago.monto, pago.fecha_pago, hoy, ahora)
-    await uow.pagos_cuota.resolver(
-        conjunto_id, pago.id, EstadoPagoCuota.APROBADO, usuario_id, pago.observacion_admin, ahora
-    )
-    numero = await uow.pagos_cuota.asignar_recibo(conjunto_id, pago.id, hoy.year)
+    numero = await uow.pagos_cuota.aprobar(conjunto_id, pago.id, usuario_id, hoy.year, ahora)
     await recalcular_estado_cartera(uow, conjunto_id, pago.unidad_id, hoy)
     await _anular_certificados_afectados(uow, pago, ahora)
     await uow.documentos_generados.encolar_trabajo(
@@ -632,3 +629,14 @@ async def aplicaciones(
 ) -> list[AplicacionPago]:
     pago = await obtener_pago(uow, contexto, pago_id)
     return list(await uow.pagos_cuota.aplicaciones(pago.id))
+
+
+async def url_comprobante(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, pago_id: UUID
+) -> str:
+    pago = await obtener_pago(uow, contexto, pago_id)
+    if pago.comprobante_archivo_id is None:
+        raise NoEncontrado("SIN_COMPROBANTE", "El pago no tiene comprobante")
+    return await url_de(
+        almacen, await uow.archivos.por_id(contexto.conjunto_id, pago.comprobante_archivo_id)
+    )

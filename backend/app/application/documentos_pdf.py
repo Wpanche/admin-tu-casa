@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from uuid import UUID
 
-from app.application.archivos import SOLO_PDF, guardar_archivo
+from app.application.archivos import SOLO_PDF, guardar_archivo, url_de
 from app.application.avisos import FIRMA_CORREO, pesos
 from app.application.cartera import (
     calcular_indicadores,
@@ -573,3 +573,11 @@ async def _datos_informe(
             for m in resumen.morosos
         ],
     }
+
+
+async def url_documento(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, documento: DocumentoGenerado
+) -> str:
+    return await url_de(
+        almacen, await uow.archivos.por_id(documento.conjunto_id, documento.archivo_id)
+    )

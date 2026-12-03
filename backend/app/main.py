@@ -15,6 +15,7 @@ from psycopg import errors as pg_errors
 
 from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
 from app.api.v1 import (
+    cartera,
     censo,
     configuracion,
     conjunto,
@@ -312,6 +313,8 @@ def _construir(app: FastAPI) -> FastAPI:
         trasteos.router,
         llamadas.router,
         parqueaderos.router,
+        cartera.router,
+        cartera.publico,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")
