@@ -625,6 +625,39 @@ async def saldo_a_favor(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID
     )
 
 
+async def periodo_visible_desde(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> str | None:
+    """Primer periodo de cartera de la unidad que ve el usuario (``None``: todos).
+
+    Un arrendatario (y el familiar de su hogar) no ve deudas anteriores al inicio de su arriendo
+    (README, sección 9); el propietario y los roles de control ven toda la historia.
+    """
+    if contexto.tiene_rol(*ROLES_LECTURA):
+        return None
+    inicios: list[date] = []
+    for membresia in contexto.residencias(unidad_id):
+        titular = membresia
+        if membresia.tipo_residente == TipoResidente.FAMILIAR and membresia.hogar_de_id:
+            encontrado = await uow.membresias.por_id(contexto.conjunto_id, membresia.hogar_de_id)
+            if encontrado is not None:
+                titular = encontrado
+        if titular.tipo_residente == TipoResidente.PROPIETARIO:
+            return None
+        if titular.tipo_residente == TipoResidente.ARRENDATARIO:
+            inicios.append(titular.fecha_inicio)
+    return periodo_de(min(inicios)) if inicios else None
+
+
+async def exigir_cuenta_visible(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, cuenta: CuentaCobro
+) -> None:
+    exigir_finanzas_de(contexto, cuenta.unidad_id)
+    desde = await periodo_visible_desde(uow, contexto, cuenta.unidad_id)
+    if desde is not None and cuenta.periodo < desde:
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+
+
 # -- estado de cuenta de la unidad ---------------------------------------------------------------
 
 
@@ -648,6 +681,9 @@ async def estado_de_cuenta_unidad(
     if unidad is None:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
     cuentas = list(await uow.cuentas_cobro.de_unidad(conjunto_id, unidad_id))
+    desde = await periodo_visible_desde(uow, contexto, unidad_id)
+    if desde is not None:
+        cuentas = [c for c in cuentas if c.periodo >= desde]
     return EstadoCuentaUnidad(
         unidad_id=unidad_id,
         unidad_etiqueta=f"{unidad.torre_bloque} {unidad.numero}".strip(),
@@ -810,7 +846,11 @@ async def listar_cuentas(
             estado=filtro.estado,
             solo_con_saldo=filtro.solo_con_saldo,
         )
-    return list(await uow.cuentas_cobro.listar(contexto.conjunto_id, filtro))
+    cuentas = await uow.cuentas_cobro.listar(contexto.conjunto_id, filtro)
+    desde = {
+        u: await periodo_visible_desde(uow, contexto, u) for u in {c.unidad_id for c in cuentas}
+    }
+    return [c for c in cuentas if (d := desde[c.unidad_id]) is None or c.periodo >= d]
 
 
 async def detalle_cuenta(
@@ -819,7 +859,7 @@ async def detalle_cuenta(
     cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, cuenta_id)
     if cuenta is None:
         raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
-    exigir_finanzas_de(contexto, cuenta.unidad_id)
+    await exigir_cuenta_visible(uow, contexto, cuenta)
     return DetalleCuenta(
         cuenta=cuenta,
         items=list(await uow.cuentas_cobro.items(cuenta.id)),

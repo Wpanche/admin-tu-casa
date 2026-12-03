@@ -23,6 +23,7 @@ from app.domain.transparencia import (
     MapeoContable,
     NuevaExportacion,
     NuevaFactura,
+    detalle_de_respuesta,
 )
 from app.infrastructure.repositories.base import Fila, RepositorioBase
 
@@ -211,6 +212,9 @@ def _factura(f: Fila) -> FacturaElectronica:
         cufe=f["cufe"],
         estado=EstadoFactura(f["estado"]),
         creada_en=f["creada_en"],
+        detalle_rechazo=detalle_de_respuesta(f["respuesta"])
+        if f["estado"] == EstadoFactura.RECHAZADA
+        else None,
     )
 
 

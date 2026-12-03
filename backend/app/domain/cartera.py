@@ -29,6 +29,7 @@ from app.domain.enums import (
     TipoDocumentoGenerado,
     TipoMovimientoFondo,
 )
+from app.domain.parqueaderos import Pago
 
 CIEN = Decimal(100)
 _CUATRO = Decimal("0.0001")
@@ -573,6 +574,8 @@ class MovimientoBancario:
     conciliado: bool
     pago_id: UUID | None = None
     naturaleza: NaturalezaMovimiento = NaturalezaMovimiento.CREDITO
+    # Pago de parqueadero por llave Bre-B conciliado con este movimiento.
+    pago_parqueadero_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +604,29 @@ def coincide(pago: PagoCuota, movimiento: MovimientoBancario, tolerancia_dias: i
     ).upper()
     referencias = [r.upper() for r in (pago.referencia,) if r]
     return any(r in texto for r in referencias)
+
+
+def coincide_llave(
+    pago: Pago, fecha_pago: date, movimiento: MovimientoBancario, tolerancia_dias: int
+) -> bool:
+    """Pago de parqueadero por llave Bre-B frente a una línea del extracto.
+
+    Mismo valor, crédito pendiente, fecha cercana y la referencia que el guarda registró
+    presente en la descripción o la referencia del movimiento (sin distinguir mayúsculas ni
+    espacios).
+    """
+    if (
+        movimiento.naturaleza != NaturalezaMovimiento.CREDITO
+        or movimiento.conciliado
+        or pago.monto != movimiento.valor
+        or abs((movimiento.fecha - fecha_pago).days) > tolerancia_dias
+    ):
+        return False
+    referencia = "".join((pago.referencia_transferencia or "").split()).upper()
+    texto = "".join(
+        " ".join(t for t in (movimiento.descripcion, movimiento.referencia) if t).split()
+    ).upper()
+    return bool(referencia) and referencia in texto
 
 
 # -- certificados -----------------------------------------------------------------------------

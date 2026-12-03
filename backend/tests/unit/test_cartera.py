@@ -2,7 +2,8 @@
 
 import random
 import uuid
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -11,8 +12,10 @@ from app.domain.cartera import (
     AbonoCapital,
     ConceptoCobro,
     DatosConcepto,
+    MovimientoBancario,
     SaldoCuenta,
     base_interes,
+    coincide_llave,
     distribuir_mayor_residuo,
     efectiva_anual_a_mensual,
     estado_de_cuenta,
@@ -23,7 +26,15 @@ from app.domain.cartera import (
     tope_mensual_ph,
     tramo_de,
 )
-from app.domain.enums import EstadoCuentaCobro, TipoConcepto
+from app.domain.enums import (
+    EstadoCuentaCobro,
+    EstadoPago,
+    FormatoExtracto,
+    MetodoPago,
+    NaturalezaMovimiento,
+    TipoConcepto,
+)
+from app.domain.parqueaderos import Pago
 
 
 def _coeficientes(valores: list[str]) -> dict[uuid.UUID, Decimal]:
@@ -187,3 +198,47 @@ def test_tramos_de_edad() -> None:
     assert tramo_de(45) == "31-60"
     assert tramo_de(90) == "61-90"
     assert tramo_de(400) == "91+"
+
+
+def test_pago_de_parqueadero_por_llave_coincide_por_valor_fecha_y_referencia() -> None:
+    creado = datetime(2026, 3, 10, 15, tzinfo=UTC)
+    pago = Pago(
+        id=uuid.uuid4(),
+        conjunto_id=uuid.uuid4(),
+        cobro_id=uuid.uuid4(),
+        metodo=MetodoPago.LLAVE_BRE_B,
+        monto=6_000,
+        referencia="PQ-1",
+        wompi_transaccion_id=None,
+        wompi_modo=None,
+        referencia_transferencia="M 123456",
+        estado=EstadoPago.POR_CONCILIAR,
+        recibido_por_id=None,
+        pagado_por_id=None,
+        turno_caja_id=None,
+        creado_en=creado,
+        actualizado_en=creado,
+    )
+    movimiento = MovimientoBancario(
+        id=uuid.uuid4(),
+        conjunto_id=pago.conjunto_id,
+        importacion_id=uuid.uuid4(),
+        fecha=date(2026, 3, 11),
+        valor=6_000,
+        descripcion="TRANSFERENCIA BRE-B",
+        referencia="m123456",
+        banco="Bancolombia",
+        formato=FormatoExtracto.BANCOLOMBIA,
+        referencia_unidad=None,
+        conciliado=False,
+    )
+    fecha = date(2026, 3, 10)
+    # La referencia se compara sin mayúsculas ni espacios.
+    assert coincide_llave(pago, fecha, movimiento, 3)
+    assert not coincide_llave(pago, fecha, replace(movimiento, valor=6_001), 3)
+    assert not coincide_llave(pago, fecha, replace(movimiento, fecha=date(2026, 3, 14)), 3)
+    assert not coincide_llave(pago, fecha, replace(movimiento, referencia="OTRA"), 3)
+    assert not coincide_llave(pago, fecha, replace(movimiento, conciliado=True), 3)
+    debito = replace(movimiento, naturaleza=NaturalezaMovimiento.DEBITO)
+    assert not coincide_llave(pago, fecha, debito, 3)
+    assert not coincide_llave(replace(pago, referencia_transferencia=" "), fecha, movimiento, 3)

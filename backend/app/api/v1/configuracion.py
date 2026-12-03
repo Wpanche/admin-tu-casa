@@ -20,11 +20,12 @@ router = APIRouter(prefix="/configuracion", tags=["configuracion"])
 
 SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
 SoloConsejo = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.CONSEJO))]
-AdminOConsejo = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN, Rol.CONSEJO))]
+# El auditor del mes lee la configuración y su historial (README, matriz de roles).
+Lectura = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR))]
 
 
 @router.get("", response_model=ConfiguracionSalida)
-async def configuracion(uow: Uow, deps: Deps, contexto: AdminOConsejo) -> ConfiguracionSalida:
+async def configuracion(uow: Uow, deps: Deps, contexto: Lectura) -> ConfiguracionSalida:
     return ConfiguracionSalida.desde(await deps.motor.configuracion(uow, contexto.conjunto_id))
 
 
@@ -49,7 +50,7 @@ async def solicitar_operacion(
 
 @router.get("/solicitudes", response_model=list[SolicitudSalida])
 async def listar_solicitudes(
-    uow: Uow, deps: Deps, contexto: AdminOConsejo, estado: EstadoSolicitud | None = None
+    uow: Uow, deps: Deps, contexto: Lectura, estado: EstadoSolicitud | None = None
 ) -> list[SolicitudSalida]:
     return [
         SolicitudSalida.desde(s) for s in await deps.motor.listar(uow, contexto.conjunto_id, estado)
@@ -58,7 +59,7 @@ async def listar_solicitudes(
 
 @router.get("/solicitudes/{solicitud_id}", response_model=SolicitudSalida)
 async def obtener_solicitud(
-    solicitud_id: UUID, uow: Uow, deps: Deps, contexto: AdminOConsejo
+    solicitud_id: UUID, uow: Uow, deps: Deps, contexto: Lectura
 ) -> SolicitudSalida:
     return SolicitudSalida.desde(await deps.motor.obtener(uow, contexto.conjunto_id, solicitud_id))
 

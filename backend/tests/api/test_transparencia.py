@@ -4,18 +4,20 @@ de control."""
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 
 from app.api.deps import Dependencias
-from app.application.auditores import periodo_objetivo
+from app.application.auditores import mes, periodo_anterior, periodo_objetivo, sortear
+from app.domain.cartera import periodo_de
 from app.domain.enums import EstadoTurnoAuditoria, Rol, TipoResidente
-from app.domain.transparencia import TurnoAuditoria, desempate
+from app.domain.puertos import UnidadDeTrabajo
+from app.domain.transparencia import Candidato, TurnoAuditoria, desempate, ordenar_candidatos
 from app.infrastructure.repositories.auditoria_ph import RepositorioAuditoresPostgres
-from app.main import ejecutar_tareas_periodicas
+from app.main import ejecutar_tareas_periodicas, en_transaccion
 from tests.conftest import Escenario, Persona
 
 FACTURA = b"%PDF-1.4 factura del proveedor"
@@ -665,3 +667,395 @@ async def test_debito_sin_egreso_genera_alerta_una_vez(
     await ejecutar_tareas_periodicas(dependencias)
     otra_vez = (await cliente.get("/api/v1/alertas", headers=c.de(c.consejeros[0]))).json()
     assert len(otra_vez) == 1
+
+
+# -- auditor de solo lectura y pagos de egresos sin aprobación -------------------------------
+
+
+async def _escrituras_financieras(
+    cliente: httpx.AsyncClient, c: Conjunto, egreso_id: str, unidad: UUID
+) -> dict[str, httpx.Response]:
+    """Intenta, como auditor, cada escritura financiera."""
+    de = c.de(c.auditor)
+    hoy = _hoy().isoformat()
+    pdf = {"comprobante": ("pago.pdf", b"%PDF-1.4 comprobante", "application/pdf")}
+    otro = uuid4()
+    url = f"/api/v1/egresos/{egreso_id}"
+    return {
+        "facturación": await cliente.post(
+            "/api/v1/cartera/facturacion", headers=de, json={"periodo": hoy[:7]}
+        ),
+        "pago en efectivo": await cliente.post(
+            "/api/v1/cartera/pagos/efectivo",
+            headers=de,
+            json={"unidadId": str(unidad), "monto": 1000, "fechaPago": hoy},
+        ),
+        "aprobación de pago": await cliente.post(
+            f"/api/v1/cartera/pagos/{otro}/aprobacion", headers=de, json={}
+        ),
+        "rechazo de pago": await cliente.post(
+            f"/api/v1/cartera/pagos/{otro}/rechazo", headers=de, json={"observacion": "No"}
+        ),
+        "movimiento del fondo": await cliente.post(
+            "/api/v1/cartera/fondo/movimientos",
+            headers=de,
+            data={"tipo": "APORTE", "valor": "1000", "fecha": hoy, "descripcion": "Aporte"},
+        ),
+        "aprobación de certificado": await cliente.post(
+            f"/api/v1/cartera/certificados/{otro}/aprobacion", headers=de
+        ),
+        "anulación de certificado": await cliente.post(
+            f"/api/v1/cartera/certificados/{otro}/anulacion", headers=de, json={"motivo": "No"}
+        ),
+        "extracto": await cliente.post(
+            "/api/v1/cartera/extractos",
+            headers=de,
+            data={"formato": "BANCOLOMBIA", "banco": "Bancolombia"},
+            files={"archivo": ("extracto.csv", b"Fecha;Descripcion\n", "text/csv")},
+        ),
+        "registro de egreso": await cliente.post(
+            "/api/v1/egresos",
+            headers=de,
+            data={
+                "fecha": hoy,
+                "categoriaId": c.categoria,
+                "proveedorId": c.proveedor,
+                "descripcion": "Compra",
+                "valor": "1000",
+                "medioPago": "TRANSFERENCIA",
+            },
+            files={"soporte": ("factura.pdf", b"%PDF-1.4 otra", "application/pdf")},
+        ),
+        "envío de egreso": await cliente.post(f"{url}/envio", headers=de),
+        "voto de egreso": await _votar(cliente, c, c.auditor, egreso_id, "APROBAR"),
+        "pago de egreso": await cliente.post(
+            f"{url}/pago", headers=de, data={"fechaPago": hoy}, files=pdf
+        ),
+        "pago urgente": await cliente.post(
+            f"{url}/pago-urgente",
+            headers=de,
+            data={"motivo": "Urgencia", "fechaPago": hoy},
+            files=pdf,
+        ),
+        "anulación de egreso": await cliente.post(
+            f"{url}/anulacion", headers=de, json={"motivo": "Error"}
+        ),
+        "proveedor": await cliente.post(
+            "/api/v1/proveedores", headers=de, json={"nombre": "Otro", "nit": "900111222-3"}
+        ),
+        "exportación contable": await cliente.post(
+            "/api/v1/contabilidad/exportaciones", headers=de, json={"periodo": hoy[:7]}
+        ),
+        "configuración": await cliente.post(
+            "/api/v1/configuracion/cambios",
+            headers=de,
+            json={
+                "motivo": "Cambio",
+                "cambios": [{"parametro": "egresos.tope_urgente", "valor": 900_000}],
+            },
+        ),
+    }
+
+
+async def test_auditor_consulta_todo_lo_financiero_pero_no_modifica_nada(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    egreso_id = await _registrar(cliente, c, 300_000)
+    unidad = UUID(
+        str(escenario.consultar("SELECT id FROM unidades WHERE conjunto_id = %s", (c.id,)))
+    )
+    egresos_antes = escenario.consultar(
+        "SELECT count(*) FROM egresos WHERE conjunto_id = %s", (c.id,)
+    )
+
+    escrituras = await _escrituras_financieras(cliente, c, egreso_id, unidad)
+    assert {k: r.status_code for k, r in escrituras.items()} == dict.fromkeys(escrituras, 403)
+    assert (
+        escenario.consultar("SELECT count(*) FROM egresos WHERE conjunto_id = %s", (c.id,))
+        == egresos_antes
+    )
+    estado = escenario.consultar("SELECT estado FROM egresos WHERE id = %s", (egreso_id,))
+    assert estado == "BORRADOR"
+    for tabla in ("cuentas_cobro", "pagos_cuota", "movimientos_fondo", "exportaciones_contables"):
+        filas = escenario.consultar(
+            f"SELECT count(*) FROM {tabla} WHERE conjunto_id = %s",  # noqa: S608
+            (c.id,),
+        )
+        assert filas == 0, tabla
+
+    lecturas = [
+        "/api/v1/cartera/cuentas",
+        "/api/v1/cartera/pagos",
+        "/api/v1/cartera/indicadores",
+        "/api/v1/cartera/fondo",
+        "/api/v1/cartera/certificados",
+        "/api/v1/cartera/documentos",
+        f"/api/v1/cartera/unidades/{unidad}/estado-cuenta",
+        "/api/v1/egresos",
+        "/api/v1/egresos/categorias",
+        "/api/v1/egresos/debitos",
+        f"/api/v1/egresos/{egreso_id}",
+        f"/api/v1/egresos/{egreso_id}/soporte",
+        "/api/v1/alertas",
+        "/api/v1/contabilidad/catalogo",
+        "/api/v1/contabilidad/exportaciones",
+        "/api/v1/contabilidad/facturas",
+        "/api/v1/configuracion",
+        "/api/v1/configuracion/solicitudes",
+        "/api/v1/cartera/extractos",
+        "/api/v1/cartera/movimientos",
+    ]
+    estados = {r: (await cliente.get(r, headers=c.de(c.auditor))).status_code for r in lecturas}
+    assert estados == dict.fromkeys(lecturas, 200)
+
+    # Las consultas de datos de unidades quedaron registradas a nombre del auditor.
+    registro = await cliente.get(
+        "/api/v1/auditoria/accesos",
+        headers=c.de(c.admin),
+        params={"desde": _hoy().isoformat(), "hasta": _hoy().isoformat()},
+    )
+    assert registro.status_code == 200, registro.text
+    assert sorted((a["rol"], a["recurso"], a["entidadId"]) for a in registro.json()) == [
+        ("AUDITOR", "CUENTAS_COBRO", str(c.id)),
+        ("AUDITOR", "ESTADO_CUENTA", str(unidad)),
+        ("AUDITOR", "PAGOS_CUOTA", str(c.id)),
+    ]
+
+
+async def test_egreso_sin_aprobacion_no_se_paga_y_el_urgente_exige_motivo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    comprobante = {"comprobante": ("pago.pdf", b"%PDF-1.4 comprobante", "application/pdf")}
+
+    async def pagar(egreso_id: str) -> httpx.Response:
+        return await cliente.post(
+            f"/api/v1/egresos/{egreso_id}/pago",
+            headers=c.de(c.admin),
+            data={"fechaPago": _hoy().isoformat()},
+            files=comprobante,
+        )
+
+    def estado(egreso_id: str) -> tuple[str, object]:
+        fila = escenario.consultar(
+            "SELECT ARRAY[estado, comprobante_archivo_id::text] FROM egresos WHERE id = %s",
+            (egreso_id,),
+        )
+        return fila[0], fila[1]
+
+    # En borrador, en votación o rechazado: no se paga.
+    borrador = await _registrar(cliente, c, 200_000)
+    en_votacion = await _registrar(cliente, c, 250_000, b"%PDF-1.4 factura en votacion")
+    await cliente.post(f"/api/v1/egresos/{en_votacion}/envio", headers=c.de(c.admin))
+    await _votar(cliente, c, c.consejeros[0], en_votacion, "APROBAR")
+    rechazado = await _registrar(cliente, c, 150_000, b"%PDF-1.4 factura rechazada")
+    await cliente.post(f"/api/v1/egresos/{rechazado}/envio", headers=c.de(c.admin))
+    for consejero in c.consejeros:
+        await _votar(cliente, c, consejero, rechazado, "RECHAZAR", "Sin cotizaciones")
+    esperados = {
+        borrador: "BORRADOR",
+        en_votacion: "PENDIENTE_APROBACION",
+        rechazado: "RECHAZADO",
+    }
+    for egreso_id, esperado in esperados.items():
+        assert estado(egreso_id)[0] == esperado
+        respuesta = await pagar(egreso_id)
+        assert respuesta.status_code == 409, esperado
+        assert respuesta.json()["codigo"] == "NO_APROBADO"
+        assert estado(egreso_id) == (esperado, None)
+
+    # Urgente: sin motivo (ausente o en blanco) no se paga.
+    url = f"/api/v1/egresos/{borrador}/pago-urgente"
+    sin_motivo = await cliente.post(
+        url, headers=c.de(c.admin), data={"fechaPago": _hoy().isoformat()}, files=comprobante
+    )
+    assert sin_motivo.status_code == 422
+    en_blanco = await cliente.post(
+        url,
+        headers=c.de(c.admin),
+        data={"motivo": "   ", "fechaPago": _hoy().isoformat()},
+        files=comprobante,
+    )
+    assert en_blanco.status_code == 422
+    assert en_blanco.json()["codigo"] == "DATO_REQUERIDO"
+    assert estado(borrador) == ("BORRADOR", None)
+    # Ni uno que ya está en votación, aunque traiga motivo y quepa en el tope.
+    en_votacion_urgente = await cliente.post(
+        f"/api/v1/egresos/{en_votacion}/pago-urgente",
+        headers=c.de(c.admin),
+        data={"motivo": "Fuga de agua", "fechaPago": _hoy().isoformat()},
+        files=comprobante,
+    )
+    assert en_votacion_urgente.status_code == 409
+    assert estado(en_votacion) == ("PENDIENTE_APROBACION", None)
+
+
+# -- rol AUDITOR: solo por sorteo, vigente durante el turno y rotación ------------------------
+
+
+async def _inscribir(cliente: httpx.AsyncClient, c: ConjuntoAuditoria, *numeros: str) -> None:
+    for numero in numeros:
+        inscrito = await cliente.post(
+            "/api/v1/auditoria/inscripciones",
+            headers=c.de(c.propietarios[numero]),
+            json={"unidadId": str(c.unidades[numero])},
+        )
+        assert inscrito.status_code == 201, inscrito.text
+
+
+async def test_rol_auditor_solo_por_sorteo_y_vence_al_terminar_el_turno(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto_auditoria(escenario)
+    hoy = _hoy()
+    # La administración y el consejo no se inscriben; solo los propietarios.
+    for persona in (c.admin, c.consejero):
+        assert (
+            await cliente.post(
+                "/api/v1/auditoria/inscripciones",
+                headers=c.de(persona),
+                json={"unidadId": str(c.unidades["101"])},
+            )
+        ).status_code in (403, 409)
+    await _inscribir(cliente, c, "101")
+    auditor = c.propietarios["101"]
+    await ejecutar_tareas_periodicas(dependencias)
+    [turno] = (await cliente.get("/api/v1/auditoria/turnos", headers=c.de(auditor))).json()
+    assert turno["auditorId"] == str(auditor.id)
+    # Sorteado pero sin aceptar todavía no tiene el rol.
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(auditor))).status_code == 403
+    aceptado = await cliente.post(
+        f"/api/v1/auditoria/turnos/{turno['id']}/aceptacion",
+        headers=c.de(auditor),
+        json={"aceptaConfidencialidad": True},
+    )
+    assert aceptado.status_code == 200, aceptado.text
+    membresia = escenario.consultar(
+        "SELECT id FROM membresias WHERE usuario_id = %s AND conjunto_id = %s AND rol = 'AUDITOR'",
+        (auditor.id, c.id),
+    )
+    # Si el sorteo fue para el mes siguiente, el rol empieza el día 1: se adelanta en la prueba.
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = least(fecha_inicio, current_date) WHERE id = %s "
+        "RETURNING id",
+        (membresia,),
+    )
+    fin = escenario.consultar("SELECT fecha_fin FROM membresias WHERE id = %s", (membresia,))
+    assert fin == date.fromisoformat(turno["finCierre"])
+
+    # Durante el turno el rol sigue vigente, también tras la tarea diaria; y nadie lo retira a mano.
+    await ejecutar_tareas_periodicas(dependencias)
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(auditor))).status_code == 200
+    desactivar = await cliente.post(
+        f"/api/v1/usuarios/{membresia}/desactivar", headers=c.de(c.admin)
+    )
+    assert desactivar.status_code == 403
+    assert desactivar.json()["codigo"] == "ROL_NO_GESTIONABLE"
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    escenario.acepta(
+        super_admin,
+        escenario.consultar(
+            "SELECT politica_id FROM aceptaciones_politica WHERE usuario_id = %s", (auditor.id,)
+        ),
+    )
+    retiro = await cliente.post(
+        f"/api/v1/plataforma/conjuntos/{c.id}/organos/{membresia}/retirar",
+        headers=super_admin.encabezados(),
+    )
+    assert retiro.status_code == 404
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(auditor))).status_code == 200
+
+    # Pasa el tiempo hasta después del plazo de cierre: el rol vence solo.
+    dias = (date.fromisoformat(turno["finCierre"]) - hoy).days + 1
+    escenario.consultar(
+        "UPDATE turnos_auditoria SET inicio = inicio - %s, fin = fin - %s, "
+        "fin_cierre = fin_cierre - %s WHERE id = %s RETURNING id",
+        (dias, dias, dias, turno["id"]),
+    )
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = fecha_inicio - %s, fecha_fin = fecha_fin - %s "
+        "WHERE id = %s RETURNING id",
+        (dias, dias, membresia),
+    )
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(auditor))).status_code == 403
+    await ejecutar_tareas_periodicas(dependencias)
+    estado = escenario.consultar(
+        "SELECT estado FROM turnos_auditoria WHERE id = %s", (turno["id"],)
+    )
+    assert estado == "SIN_CIERRE"
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(auditor))).status_code == 403
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(c.admin))).status_code == 200
+
+
+async def _sortear(
+    dependencias: Dependencias, conjunto_id: UUID, periodo: str, hoy: date
+) -> TurnoAuditoria:
+    """Corre el sorteo de un periodo en su propia transacción y devuelve el único turno."""
+    turnos: list[TurnoAuditoria] = []
+
+    async def trabajo(uow: UnidadDeTrabajo) -> int:
+        turnos.extend(
+            await sortear(
+                uow,
+                dependencias.notificaciones,
+                conjunto_id,
+                periodo,
+                hoy,
+                dependencias.reloj.ahora(),
+            )
+        )
+        return len(turnos)
+
+    assert await en_transaccion(dependencias, trabajo) == 1
+    return turnos[0]
+
+
+def _siguiente(periodo: str) -> str:
+    return periodo_de(mes(periodo).fin + timedelta(days=1))
+
+
+async def test_sorteo_rota_sin_repetir_y_se_reproduce_con_la_semilla(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto_auditoria(escenario)
+    await _inscribir(cliente, c, "101", "102", "103")
+    inscritos = {str(c.propietarios[n].id): c.propietarios[n] for n in ("101", "102", "103")}
+    hoy = dependencias.hoy()
+    periodo = periodo_objetivo(hoy)
+    sorteados: list[str] = []
+
+    for _ in range(len(inscritos) + 1):
+        turno = await _sortear(dependencias, c.id, periodo, hoy)
+        # Reproducible: con la semilla publicada, la lista registrada sale en el mismo orden.
+        candidatos = [
+            Candidato(
+                usuario_id=UUID(str(x["usuarioId"])),
+                unidad_id=turno.unidad_id,
+                turnos=int(str(x["turnos"])),
+                ultimo_periodo=None if x["ultimoPeriodo"] is None else str(x["ultimoPeriodo"]),
+            )
+            for x in turno.candidatos
+        ]
+        orden = ordenar_candidatos(
+            list(reversed(candidatos)), turno.semilla, periodo_anterior(periodo)
+        )
+        assert [str(o.candidato.usuario_id) for o in orden] == [
+            str(x["usuarioId"]) for x in turno.candidatos
+        ]
+        assert str(turno.auditor_id) == turno.candidatos[0]["usuarioId"]
+        aceptado = await cliente.post(
+            f"/api/v1/auditoria/turnos/{turno.id}/aceptacion",
+            headers=c.de(inscritos[str(turno.auditor_id)]),
+            json={"aceptaConfidencialidad": True},
+        )
+        assert aceptado.status_code == 200, aceptado.text
+        sorteados.append(str(turno.auditor_id))
+        periodo = _siguiente(periodo)
+
+    # Los primeros turnos pasan por todos los inscritos sin repetir a nadie; luego vuelve a
+    # empezar por quien lleva más tiempo sin auditar, y nadie audita dos meses seguidos.
+    primeros, siguiente = sorteados[: len(inscritos)], sorteados[len(inscritos)]
+    assert sorted(primeros) == sorted(inscritos)
+    assert siguiente == primeros[0]
+    assert siguiente != primeros[-1]

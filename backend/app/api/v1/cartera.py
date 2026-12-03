@@ -13,6 +13,7 @@ from app.api.schemas.cartera import (
     AplicacionSalida,
     AprobarPagoEntrada,
     CertificadoSalida,
+    ConciliacionParqueaderoEntrada,
     CuentaCobroSalida,
     DetalleCuentaSalida,
     DocumentoGeneradoSalida,
@@ -29,6 +30,7 @@ from app.api.schemas.cartera import (
     MovimientoSalida,
     PagoCuotaSalida,
     PagoEnRevisionSalida,
+    PagoLlaveParqueaderoSalida,
     PagoWompiEntrada,
     Periodo,
     RechazoEntrada,
@@ -39,11 +41,13 @@ from app.api.schemas.cartera import (
     TasaReferenciaSalida,
     VerificacionSalida,
 )
+from app.api.schemas.parqueaderos import PagoSalida
 from app.api.schemas.registros import DescargaSalida
 from app.application import (
     accesos_sensibles,
     cartera,
     certificados,
+    conciliacion_parqueadero,
     documentos_pdf,
     extractos,
     pagos_cuota,
@@ -364,6 +368,29 @@ async def rechazar_pago(
     return PagoCuotaSalida.desde(pago)
 
 
+@router.get("/cartera/conciliacion-parqueadero", response_model=list[PagoLlaveParqueaderoSalida])
+async def bandeja_parqueadero(
+    uow: Uow, deps: Deps, contexto: SoloAdmin
+) -> list[PagoLlaveParqueaderoSalida]:
+    """Pagos de parqueadero por llave Bre-B por cruzar con el extracto (Fase 4)."""
+    pendientes = await conciliacion_parqueadero.bandeja(uow, contexto, deps.zona_horaria)
+    return [PagoLlaveParqueaderoSalida.desde(p) for p in pendientes]
+
+
+@router.post("/cartera/conciliacion-parqueadero/{pago_id}", response_model=PagoSalida)
+async def conciliar_pago_parqueadero(
+    pago_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: ConciliacionParqueaderoEntrada,
+) -> PagoSalida:
+    pago = await conciliacion_parqueadero.conciliar(
+        uow, deps.reloj, contexto, pago_id, entrada.movimiento_id
+    )
+    return PagoSalida.desde(pago)
+
+
 @router.post("/cartera/extractos", response_model=ResultadoImportacionSalida, status_code=201)
 async def importar_extracto(
     uow: Uow,
@@ -412,7 +439,7 @@ async def importar_extracto(
 
 
 @router.get("/cartera/extractos", response_model=list[ImportacionExtractoSalida])
-async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionExtractoSalida]:
+async def importaciones(uow: Uow, contexto: Contexto) -> list[ImportacionExtractoSalida]:
     return [
         ImportacionExtractoSalida.desde(i) for i in await extractos.importaciones(uow, contexto)
     ]
@@ -420,7 +447,7 @@ async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionExtrac
 
 @router.get("/cartera/movimientos", response_model=list[MovimientoSalida])
 async def movimientos(
-    uow: Uow, contexto: SoloAdmin, pendientes: bool = True
+    uow: Uow, contexto: Contexto, pendientes: bool = True
 ) -> list[MovimientoSalida]:
     return [
         MovimientoSalida.desde(m) for m in await extractos.movimientos(uow, contexto, pendientes)

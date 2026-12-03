@@ -1,17 +1,24 @@
 """Parqueaderos: mapa de portería, salida con cobro, caja, Wompi, mi parqueadero y sorteo."""
 
 import asyncio
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from app.domain.enums import Rol, TipoResidente
 from app.domain.puertos import EstadoTransaccion
 from tests.conftest import Escenario, Persona
-from tests.dobles import AlmacenSecretosEnMemoria, PasarelaWompiEnMemoria, evento_wompi
+from tests.dobles import (
+    AlmacenSecretosEnMemoria,
+    CanalPushEnMemoria,
+    PasarelaWompiEnMemoria,
+    evento_wompi,
+)
 
 SECRETOS = {
     "llavePrivada": "prv_test_parqueaderos1234",
@@ -161,6 +168,14 @@ async def _estacionar(
     assert respuesta.status_code == 201, respuesta.text
     datos: dict[str, Any] = respuesta.json()
     return datos
+
+
+async def _escuchar(cliente: httpx.AsyncClient, persona: Persona, conjunto: UUID) -> str:
+    """Abre el flujo de eventos en tiempo real (SSE) hasta que el servidor lo cierra."""
+    respuesta = await cliente.get("/api/v1/eventos", headers=persona.encabezados(conjunto))
+    assert respuesta.status_code == 200
+    assert respuesta.headers["content-type"].startswith("text/event-stream")
+    return respuesta.text
 
 
 async def _mapa(cliente: httpx.AsyncClient, c: Conjunto) -> dict[str, dict[str, Any]]:
@@ -317,6 +332,19 @@ async def test_dentro_del_tiempo_gratis_sale_sin_cobro_y_exoneracion(
         json={"motivo": "Visita de mantenimiento"},
     )
     assert no_autorizado.status_code == 403
+    # C13: ni siquiera la administración exonera sin un motivo; la salida sigue abierta.
+    for cuerpo in ({}, {"motivo": ""}, {"motivo": "   "}):
+        sin_motivo = await cliente.post(
+            f"/api/v1/parqueaderos/cobros/{cobro_id}/exoneracion",
+            headers=c.admin.encabezados(c.id),
+            json=cuerpo,
+        )
+        assert sin_motivo.status_code == 422, cuerpo
+    pendiente = await cliente.get(
+        f"/api/v1/parqueaderos/ocupaciones/{otra['id']}/salida", headers=guarda
+    )
+    assert pendiente.json()["cerrada"] is False
+    assert pendiente.json()["cobro"]["estado"] == "PENDIENTE"
     exonerado = await cliente.post(
         f"/api/v1/parqueaderos/cobros/{cobro_id}/exoneracion",
         headers=c.admin.encabezados(c.id),
@@ -367,6 +395,57 @@ async def test_cargo_a_unidad_y_llave_bre_b(
     assert transferencia.status_code == 200, transferencia.text
     assert transferencia.json()["pagos"][0]["estado"] == "POR_CONCILIAR"
     assert transferencia.json()["cerrada"] is True
+    pago = transferencia.json()["pagos"][0]
+    await _conciliar_llave_con_extracto(cliente, c, pago)
+
+
+async def _conciliar_llave_con_extracto(
+    cliente: httpx.AsyncClient, c: Conjunto, pago: dict[str, Any]
+) -> None:
+    """El ADMIN cruza la transferencia del guarda con el extracto bancario importado."""
+    admin = c.admin.encabezados(c.id)
+    hoy = datetime.now(ZoneInfo("America/Bogota")).date()
+    monto = f"{pago['monto']:,}".replace(",", ".")
+    extracto = (
+        "Fecha;Descripción;Referencia;Débito;Crédito\n"
+        f"{hoy:%d/%m/%Y};TRANSFERENCIA BRE-B OTRA;X999;;{monto},00\n"
+        f"{hoy:%d/%m/%Y};TRANSFERENCIA BRE-B m 123456;;;{monto},00\n"
+    ).encode()
+    importado = await cliente.post(
+        "/api/v1/cartera/extractos",
+        headers=admin,
+        data={"formato": "BANCOLOMBIA", "banco": "Bancolombia"},
+        files={"archivo": ("extracto.csv", extracto, "text/csv")},
+    )
+    assert importado.status_code == 201, importado.text
+
+    ruta = "/api/v1/cartera/conciliacion-parqueadero"
+    assert (await cliente.get(ruta, headers=c.guarda.encabezados(c.id))).status_code == 403
+    bandeja = (await cliente.get(ruta, headers=admin)).json()
+    assert [p["linea"]["pago"]["id"] for p in bandeja] == [pago["id"]]
+    # Solo coincide el movimiento con la referencia que registró el guarda.
+    sugeridos = bandeja[0]["sugeridos"]
+    assert [m["descripcion"] for m in sugeridos] == ["TRANSFERENCIA BRE-B m 123456"]
+    movimientos = (await cliente.get("/api/v1/cartera/movimientos", headers=admin)).json()
+    otro = next(m for m in movimientos if m["descripcion"] == "TRANSFERENCIA BRE-B OTRA")
+
+    conciliado = await cliente.post(
+        f"{ruta}/{pago['id']}", headers=admin, json={"movimientoId": sugeridos[0]["id"]}
+    )
+    assert conciliado.status_code == 200, conciliado.text
+    assert conciliado.json()["estado"] == "APROBADO"
+    assert conciliado.json()["movimientoBancarioId"] == sugeridos[0]["id"]
+    assert (await cliente.get(ruta, headers=admin)).json() == []
+    movimientos = (
+        await cliente.get("/api/v1/cartera/movimientos?pendientes=false", headers=admin)
+    ).json()
+    ligado = next(m for m in movimientos if m["id"] == sugeridos[0]["id"])
+    assert (ligado["conciliado"], ligado["pagoParqueaderoId"]) == (True, pago["id"])
+
+    repetido = await cliente.post(
+        f"{ruta}/{pago['id']}", headers=admin, json={"movimientoId": otro["id"]}
+    )
+    assert (repetido.status_code, repetido.json()["codigo"]) == (409, "PAGO_YA_CONCILIADO")
 
 
 async def test_nequi_con_webhook_firmado(
@@ -406,10 +485,16 @@ async def test_nequi_con_webhook_firmado(
     falso = evento_wompi(transaccion, "test_events_otro")
     assert (await cliente.post(url, json=falso)).status_code == 403
 
+    # C12: la tablet de portería está escuchando y se entera del pago al instante.
+    tablet = asyncio.create_task(_escuchar(cliente, c.guarda, c.id))
+    await asyncio.sleep(0.5)
     evento = evento_wompi(transaccion, SECRETOS["secretoEventos"])
     aplicado = await cliente.post(url, json=evento)
     assert aplicado.status_code == 200, aplicado.text
     assert aplicado.json()["resultado"] == "APLICADO"
+    eventos = await tablet
+    assert "event: COBRO_PARQUEADERO" in eventos
+    assert cobro["id"] in eventos
     repetido = await cliente.post(url, json=evento)
     assert repetido.json()["resultado"] == "EVENTO_REPETIDO"
 
@@ -465,8 +550,75 @@ async def test_anfitrion_paga_desde_la_app(
     assert salida.json()["cobro"]["estado"] == "PAGADO"
 
 
+async def _propietario_ausente_no_usa_la_celda(
+    cliente: httpx.AsyncClient, escenario: Escenario, c: Conjunto
+) -> None:
+    """El propietario que no vive en la unidad no ve, no presta ni avisa su llegada a la celda."""
+    duenio = escenario.persona()
+    escenario.acepta(
+        duenio,
+        escenario.consultar(
+            "SELECT id FROM politicas_datos ORDER BY vigente_desde DESC, id LIMIT 1", ()
+        ),
+    )
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad) VALUES (%s, %s, %s, 'RESIDENT', 'PROPIETARIO', false) RETURNING id",
+        (duenio.id, c.id, c.unidad),
+    )
+    encabezados = duenio.encabezados(c.id)
+    mio = await cliente.get("/api/v1/parqueaderos/mio", headers=encabezados)
+    assert mio.json()["celdas"] == []
+    hasta = (datetime.now(UTC) + timedelta(hours=3)).isoformat()
+    prestamo = await cliente.post(
+        f"/api/v1/parqueaderos/mio/{c.celdas['C-01']}/prestamo",
+        headers=encabezados,
+        json={"hasta": hasta},
+    )
+    assert prestamo.status_code == 404
+
+
+async def _suscribir_push(cliente: httpx.AsyncClient, persona: Persona, nombre: str) -> None:
+    suscrito = await cliente.post(
+        "/api/v1/push/suscripciones",
+        headers=persona.encabezados(),
+        json={
+            "endpoint": f"https://push-de-pruebas.invalid/suscripcion/{nombre}",
+            "keys": {"p256dh": "B" * 87, "auth": "a" * 22},
+        },
+    )
+    assert suscrito.status_code == 204, suscrito.text
+
+
+async def _celda_en_camino_no_recibe_visitantes(
+    cliente: httpx.AsyncClient, escenario: Escenario, c: Conjunto, push: CanalPushEnMemoria
+) -> None:
+    """C8: con el aviso "Voy llegando" vigente la celda no se asigna a visitantes; portería
+    recibió la alerta y el residente la confirmación (por correo: no tiene push) al liberarse."""
+    alertas = [json.loads(contenido)["notification"] for _, contenido in push.enviados]
+    assert [a["title"] for a in alertas] == ["Libera la celda C-01"]
+    registro = _ingreso(escenario, c, "JJJ999")
+    rechazada = await cliente.post(
+        "/api/v1/parqueaderos/visitantes",
+        headers=c.guarda.encabezados(c.id),
+        json={
+            "registroAccesoId": str(registro),
+            "parqueaderoId": str(c.celdas["C-01"]),
+            "tipoVehiculo": "CARRO",
+            "placa": "JJJ999",
+        },
+    )
+    assert (rechazada.status_code, rechazada.json()["codigo"]) == (409, "RESIDENTE_EN_CAMINO")
+    confirmaciones = escenario.consultar(
+        "SELECT array_agg(destinatario::text) FROM envios_correo "
+        "WHERE tipo = 'PARQUEADERO_LIBERADO' AND conjunto_id = %s",
+        (c.id,),
+    )
+    assert confirmaciones == [c.residente.email]
+
+
 async def test_mi_parqueadero_voy_llegando_y_prestamo(
-    cliente: httpx.AsyncClient, escenario: Escenario
+    cliente: httpx.AsyncClient, escenario: Escenario, push: CanalPushEnMemoria
 ) -> None:
     c = await _conjunto(cliente, escenario, {"parqueaderos.permite_prestamo": True})
     admin = c.admin.encabezados(c.id)
@@ -488,6 +640,7 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
 
     mio = await cliente.get("/api/v1/parqueaderos/mio", headers=residente)
     assert [m["celda"]["codigo"] for m in mio.json()["celdas"]] == ["C-01"]
+    await _propietario_ausente_no_usa_la_celda(cliente, escenario, c)
     assert mio.json()["celdas"][0]["estado"] == "LIBRE"
 
     entrada = await cliente.post(
@@ -515,6 +668,7 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
     )
     assert ajeno.status_code in {403, 404}
     visitante = await _estacionar(cliente, escenario, c, "C-01", "GGG777")
+    await _suscribir_push(cliente, c.guarda, "guarda")
 
     # "Voy llegando" con la celda ocupada: avisa a portería para reubicar al visitante.
     aviso = await cliente.post(
@@ -536,6 +690,7 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
     mapa = await _mapa(cliente, c)
     assert mapa["C-01"]["estado"] == "RESIDENTE_EN_CAMINO"
     assert mapa["V-01"]["estado"] == "OCUPADA_VISITANTE"
+    await _celda_en_camino_no_recibe_visitantes(cliente, escenario, c, push)
 
     cancelado = await cliente.delete(
         f"/api/v1/parqueaderos/mio/{c.celdas['C-01']}/llegada", headers=residente
@@ -593,16 +748,9 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
 
 async def test_eventos_en_tiempo_real(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
     c = await _conjunto(cliente, escenario)
-
-    async def escuchar(persona: Persona) -> str:
-        respuesta = await cliente.get("/api/v1/eventos", headers=persona.encabezados(c.id))
-        assert respuesta.status_code == 200
-        assert respuesta.headers["content-type"].startswith("text/event-stream")
-        return respuesta.text
-
-    guarda = asyncio.create_task(escuchar(c.guarda))
-    vecino = asyncio.create_task(escuchar(c.vecino))
-    residente = asyncio.create_task(escuchar(c.residente))
+    guarda = asyncio.create_task(_escuchar(cliente, c.guarda, c.id))
+    vecino = asyncio.create_task(_escuchar(cliente, c.vecino, c.id))
+    residente = asyncio.create_task(_escuchar(cliente, c.residente, c.id))
     await asyncio.sleep(0.5)
     await _estacionar(cliente, escenario, c, "V-01", "HHH888")
     texto_guarda, texto_vecino, texto_residente = await asyncio.gather(guarda, vecino, residente)
@@ -631,3 +779,68 @@ async def test_prestamo_solo_si_el_conjunto_lo_permite(
     )
     assert prestamo.status_code == 409
     assert prestamo.json()["codigo"] == "PRESTAMO_NO_PERMITIDO"
+
+
+async def test_visitante_nunca_recibe_celda_privada_no_ofrecida(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    """C9: en modalidad PRIVADO, una celda privada solo recibe visitantes si se ofreció."""
+    c = await _conjunto(
+        cliente,
+        escenario,
+        {
+            "parqueaderos.modalidad": "PRIVADO",
+            "parqueaderos.celda.nueva.C-01": _celda("PRIVADO"),
+            "parqueaderos.celda.nueva.C-02": _celda("PRIVADO"),
+            "parqueaderos.permite_prestamo": True,
+        },
+    )
+    asignada = await cliente.put(
+        f"/api/v1/parqueaderos/celdas/{c.celdas['C-01']}/asignacion",
+        headers=c.admin.encabezados(c.id),
+        json={"unidadId": str(c.unidad)},
+    )
+    assert asignada.status_code == 200, asignada.text
+    mapa = await _mapa(cliente, c)
+    assert (mapa["C-01"]["estado"], mapa["C-02"]["estado"]) == ("RESERVADA", "RESERVADA")
+    sugeridas = await cliente.get(
+        "/api/v1/parqueaderos/sugerencias",
+        headers=c.guarda.encabezados(c.id),
+        params={"tipoVehiculo": "CARRO"},
+    )
+    assert [s["codigo"] for s in sugeridas.json()] == ["V-01", "V-02"]
+
+    # Ni la celda asignada sin ofrecer ni la privada sin dueño reciben visitantes.
+    for codigo, placa in (("C-01", "KKK111"), ("C-02", "KKK222")):
+        rechazada = await cliente.post(
+            "/api/v1/parqueaderos/visitantes",
+            headers=c.guarda.encabezados(c.id),
+            json={
+                "registroAccesoId": str(_ingreso(escenario, c, placa)),
+                "parqueaderoId": str(c.celdas[codigo]),
+                "tipoVehiculo": "CARRO",
+                "placa": placa,
+            },
+        )
+        assert (rechazada.status_code, rechazada.json()["codigo"]) == (
+            409,
+            "CELDA_NO_DISPONIBLE",
+        ), codigo
+    # Tampoco por reasignación desde una celda de visitantes.
+    visitante = await _estacionar(cliente, escenario, c, "V-01", "KKK333")
+    reubicado = await cliente.post(
+        f"/api/v1/parqueaderos/ocupaciones/{visitante['id']}/reasignacion",
+        headers=c.guarda.encabezados(c.id),
+        json={"parqueaderoId": str(c.celdas["C-01"])},
+    )
+    assert (reubicado.status_code, reubicado.json()["codigo"]) == (409, "CELDA_NO_DISPONIBLE")
+
+    # Una vez el residente la ofrece, sí puede recibir al visitante.
+    prestamo = await cliente.post(
+        f"/api/v1/parqueaderos/mio/{c.celdas['C-01']}/prestamo",
+        headers=c.residente.encabezados(c.id),
+        json={"hasta": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+    )
+    assert prestamo.status_code == 201, prestamo.text
+    await _estacionar(cliente, escenario, c, "C-01", "KKK444")
+    assert (await _mapa(cliente, c))["C-01"]["estado"] == "PRESTADA"

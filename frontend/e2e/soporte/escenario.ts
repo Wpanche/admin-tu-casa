@@ -4,6 +4,7 @@ import type { Membresia, Perfil, Rol } from '../../src/app/core/api/tipos';
 /** URL del API que ve la app durante las pruebas; nunca se llama de verdad. */
 export const API = 'http://api.e2e.local/api/v1';
 const CLIENTE_COGNITO = 'cliente-e2e';
+export const REGION_COGNITO = 'us-east-1';
 
 export const CONJUNTO_ID = '00000000-0000-4000-8000-000000000001';
 export const UNIDAD_ID = '00000000-0000-4000-8000-000000000101';
@@ -34,7 +35,7 @@ function base64url(valor: object): string {
 }
 
 /** JWT sin firma con vencimiento lejano: Amplify solo lo decodifica para saber si hay sesión. */
-function token(usuario: string, uso: 'access' | 'id'): string {
+export function token(usuario: string, uso: 'access' | 'id'): string {
   const ahora = Math.floor(Date.now() / 1000);
   const carga = { sub: usuario, username: usuario, token_use: uso, iat: ahora, exp: ahora + 3600 };
   return `${base64url({ alg: 'none', typ: 'JWT' })}.${base64url(carga)}.e2e`;
@@ -123,11 +124,20 @@ export class Escenario {
     await this.page.addInitScript((valores) => {
       for (const [clave, valor] of Object.entries(valores)) localStorage.setItem(clave, valor);
     }, almacen);
+    await this.iniciarSinSesion(ruta);
+  }
+
+  /** Carga la app sin sesión de Cognito (pantallas de ingreso); el API queda igual de simulado. */
+  async iniciarSinSesion(ruta: string): Promise<void> {
     await this.page.route('**/config.json', (route) =>
       route.fulfill({
         json: {
           apiUrl: API,
-          cognito: { region: 'us-east-1', userPoolId: 'us-east-1_e2e', clientId: CLIENTE_COGNITO },
+          cognito: {
+            region: REGION_COGNITO,
+            userPoolId: 'us-east-1_e2e',
+            clientId: CLIENTE_COGNITO,
+          },
         },
       }),
     );

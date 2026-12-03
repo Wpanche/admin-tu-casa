@@ -265,7 +265,8 @@ class AvisoInmediato:
     etiqueta: str
     # Acciones de la notificación: (identificador, texto). Cada una abre ``ruta?accion=<id>``.
     acciones: tuple[tuple[str, str], ...] = ()
-    # Si es falso, no se envía por correo cuando falta el push (avisos que caducan en minutos).
+    # Sin push activo, el aviso sale por correo (README, 6.25). Solo se desactiva para la
+    # portería, que lo ve en la tablet en tiempo real, y para una llamada en curso.
     respaldo_correo: bool = True
 
 
@@ -1171,6 +1172,19 @@ class RepositorioCobros(Protocol):
         pago_id: UUID,
         estado: EstadoPago,
         wompi_transaccion_id: str | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def pagos_por_conciliar(self, conjunto_id: UUID) -> Sequence[LineaRecaudo]:
+        """Pagos por llave Bre-B pendientes de cruzar con el extracto, con su cobro."""
+        ...
+
+    async def conciliar_pago(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        movimiento_id: UUID,
+        usuario_id: UUID,
         cuando: datetime,
     ) -> None: ...
 

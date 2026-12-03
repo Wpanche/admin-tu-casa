@@ -8,6 +8,7 @@ import { CarteraDocumentos } from './cartera-documentos';
 import { CarteraExtractos } from './cartera-extractos';
 import { CarteraFondo } from './cartera-fondo';
 import { CarteraIndicadores } from './cartera-indicadores';
+import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
 
 /**
  * Cartera del conjunto. La administración factura, aprueba pagos, importa extractos y emite
@@ -19,6 +20,7 @@ import { CarteraIndicadores } from './cartera-indicadores';
     MatTabsModule,
     CarteraIndicadores,
     CarteraBandeja,
+    CarteraLlavesParqueadero,
     CarteraCuentas,
     CarteraExtractos,
     CarteraFondo,
@@ -39,6 +41,13 @@ import { CarteraIndicadores } from './cartera-indicadores';
       <mat-tab label="Pagos por revisar">
         <ng-template matTabContent><tc-cartera-bandeja [esAdmin]="esAdmin()" /></ng-template>
       </mat-tab>
+      @if (esAdmin()) {
+        <mat-tab label="Llave Bre-B parqueadero">
+          <ng-template matTabContent
+            ><tc-cartera-llaves-parqueadero [esAdmin]="esAdmin()"
+          /></ng-template>
+        </mat-tab>
+      }
       <mat-tab label="Cuentas de cobro">
         <ng-template matTabContent><tc-cartera-cuentas [esAdmin]="esAdmin()" /></ng-template>
       </mat-tab>

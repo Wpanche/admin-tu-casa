@@ -1,8 +1,10 @@
+from typing import Any
 from uuid import UUID
 
 import httpx
 
 from app.domain.enums import Rol, TipoResidente
+from app.main import contrato_openapi
 from tests.conftest import Escenario, Persona
 from tests.dobles import ProveedorIdentidadEnMemoria
 
@@ -82,3 +84,133 @@ async def test_no_restablece_mfa_de_una_cuenta_con_rol_de_control(
     )
     assert respuesta.status_code == 403
     assert respuesta.json()["codigo"] == "CUENTA_DE_CONTROL"
+
+
+def _esquemas_de_entrada(contrato: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Esquemas de los cuerpos de entrada (JSON o formulario) y parámetros de cada operación."""
+    componentes = contrato["components"]["schemas"]
+    vistos: set[str] = set()
+    encontrados: list[tuple[str, dict[str, Any]]] = []
+
+    def recorrer(origen: str, esquema: Any) -> None:
+        if isinstance(esquema, list):
+            for elemento in esquema:
+                recorrer(origen, elemento)
+            return
+        if not isinstance(esquema, dict):
+            return
+        referencia = esquema.get("$ref")
+        if isinstance(referencia, str):
+            nombre = referencia.rsplit("/", 1)[-1]
+            if nombre not in vistos:
+                vistos.add(nombre)
+                recorrer(f"{origen} → {nombre}", componentes[nombre])
+            return
+        encontrados.append((origen, esquema))
+        for valor in esquema.values():
+            recorrer(origen, valor)
+
+    for ruta, operaciones in contrato["paths"].items():
+        for metodo, operacion in operaciones.items():
+            origen = f"{metodo.upper()} {ruta}"
+            recorrer(origen, operacion.get("requestBody", {}))
+            recorrer(origen, operacion.get("parameters", []))
+    return encontrados
+
+
+def test_ningun_endpoint_recibe_el_rol_de_una_membresia() -> None:
+    """Los roles CONSEJO y AUDITOR no se asignan a mano: ninguna entrada del API acepta un rol.
+    El consejo lo registra el SUPER_ADMIN con el acta (endpoint propio) y el auditor sale del
+    sorteo."""
+    roles = {str(r) for r in Rol}
+    entradas = _esquemas_de_entrada(contrato_openapi())
+    # El recorrido sí llega a los cuerpos de entrada: el registro de consejeros pide el acta.
+    assert any(
+        origen.startswith("POST /api/v1/plataforma/conjuntos/{conjunto_id}/consejeros")
+        and {"usuarioId", "actaId"} <= set(esquema.get("properties", {}))
+        for origen, esquema in entradas
+    )
+    con_rol = [
+        origen
+        for origen, esquema in entradas
+        if {"rol", "roles"} & set(esquema.get("properties", {}))
+        or (esquema.get("enum") and roles <= set(esquema["enum"]))
+    ]
+    assert con_rol == []
+
+
+async def test_admin_no_crea_ni_asigna_el_rol_consejo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, conjunto, politica = _conjunto_con_admin(escenario)
+    unidad = escenario.unidad(conjunto, "501")
+    propietario = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.membresia(propietario, conjunto, Rol.RESIDENT, unidad, TipoResidente.PROPIETARIO)
+    acta = escenario.documento(conjunto, admin)
+    de_admin = admin.encabezados(conjunto)
+
+    def consejeros() -> int:
+        return int(
+            escenario.consultar(
+                "SELECT count(*) FROM membresias WHERE conjunto_id = %s AND rol = 'CONSEJO'",
+                (conjunto,),
+            )
+        )
+
+    # El registro del consejo (con acta) es exclusivo del SUPER_ADMIN.
+    registro = await cliente.post(
+        f"/api/v1/plataforma/conjuntos/{conjunto}/consejeros",
+        headers=de_admin,
+        json={"usuarioId": str(propietario.id), "actaId": str(acta)},
+    )
+    assert registro.status_code == 403
+
+    # Invitar residentes o guardas pidiendo el rol CONSEJO no lo otorga.
+    ocupante = await cliente.post(
+        f"/api/v1/unidades/{unidad}/ocupantes",
+        headers=de_admin,
+        json={
+            "email": "familiar.consejo@pruebas.example.com",
+            "nombreCompleto": "Familiar invitado",
+            "tipo": "PROPIETARIO",
+            "rol": "CONSEJO",
+        },
+    )
+    assert ocupante.status_code == 201, ocupante.text
+    assert ocupante.json()["rol"] == "RESIDENT"
+    guarda = await cliente.post(
+        "/api/v1/usuarios/guardas",
+        headers=de_admin,
+        json={
+            "email": "guarda.consejo@pruebas.example.com",
+            "nombreCompleto": "Guarda invitado",
+            "rol": "CONSEJO",
+        },
+    )
+    assert guarda.status_code == 201, guarda.text
+    assert guarda.json()["rol"] == "GUARD"
+
+    # Ni por la configuración del conjunto.
+    configuracion = await cliente.post(
+        "/api/v1/configuracion/cambios",
+        headers=de_admin,
+        json={
+            "motivo": "Nuevo consejero",
+            "cambios": [{"parametro": f"consejo.agregar.{propietario.email}", "valor": True}],
+        },
+    )
+    assert configuracion.status_code == 422
+    assert consejeros() == 0
+
+    # Tampoco reactiva ni retira a un consejero registrado por el SUPER_ADMIN.
+    consejero = escenario.con_consentimiento(escenario.persona(), politica)
+    membresia = escenario.consejero(consejero, conjunto, admin)
+    escenario.consultar(
+        "UPDATE membresias SET activo = false WHERE id = %s RETURNING id", (membresia,)
+    )
+    for accion in ("reactivar", "desactivar"):
+        respuesta = await cliente.post(f"/api/v1/usuarios/{membresia}/{accion}", headers=de_admin)
+        assert respuesta.status_code == 403, accion
+        assert respuesta.json()["codigo"] == "ROL_NO_GESTIONABLE"
+    activo = escenario.consultar("SELECT activo FROM membresias WHERE id = %s", (membresia,))
+    assert activo is False

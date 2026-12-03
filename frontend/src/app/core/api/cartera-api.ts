@@ -19,6 +19,8 @@ import type {
   MetodoPagoCuota,
   MovimientoBancario,
   MovimientoFondo,
+  Pago,
+  PagoLlaveParqueadero,
   PagoCuota,
   PagoEnRevision,
   ResultadoImportacion,
@@ -208,6 +210,15 @@ export class CarteraApi {
 
   rechazarPago(pagoId: string, observacion: string): Promise<PagoCuota> {
     return this.post(`/cartera/pagos/${pagoId}/rechazo`, { observacion });
+  }
+
+  /** Pagos de parqueadero por llave Bre-B pendientes de cruzar con el extracto. */
+  llavesParqueadero(): Promise<PagoLlaveParqueadero[]> {
+    return this.get('/cartera/conciliacion-parqueadero');
+  }
+
+  conciliarLlaveParqueadero(pagoId: string, movimientoId: string): Promise<Pago> {
+    return this.post(`/cartera/conciliacion-parqueadero/${pagoId}`, { movimientoId });
   }
 
   importarExtracto(

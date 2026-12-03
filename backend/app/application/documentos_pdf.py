@@ -21,6 +21,7 @@ from app.application.avisos import FIRMA_CORREO, pesos
 from app.application.cartera import (
     calcular_indicadores,
     exigir_admin,
+    exigir_cuenta_visible,
     exigir_finanzas_de,
     exigir_lectura,
 )
@@ -672,6 +673,12 @@ async def documento_visible(
         )
         if not visible:
             raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
+        return documento
+    if documento.tipo == TipoDocumentoGenerado.CUENTA_COBRO:
+        cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, documento.entidad_id)
+        if cuenta is None:
+            raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
+        await exigir_cuenta_visible(uow, contexto, cuenta)
         return documento
     unidad_id = await _unidad_de_documento(uow, documento)
     if unidad_id is None:

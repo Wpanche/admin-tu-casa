@@ -13,6 +13,7 @@ from app.domain.enums import (
     TipoCondicion,
 )
 from app.domain.suscripciones import (
+    CondicionNegociada,
     FacturaSuscripcion,
     PlanTarifario,
     Tramo,
@@ -24,6 +25,7 @@ from app.domain.suscripciones import (
     problema_condicion,
     problema_tramos,
     sumar_meses,
+    vigentes_en,
 )
 
 _TRAMOS = (Tramo(1, 50, 3_000), Tramo(51, 200, 2_500), Tramo(201, None, 2_000))
@@ -183,3 +185,52 @@ def test_estado_segun_facturas_vencidas() -> None:
     assert estado_segun_facturas(EstadoSuscripcion.PRUEBA, vencida, date(2026, 3, 1), 0) == (
         EstadoSuscripcion.PRUEBA
     )
+
+
+def _condicion(
+    tipo: TipoCondicion, valor: int, desde: date, hasta: date | None
+) -> CondicionNegociada:
+    return CondicionNegociada(
+        id=uuid4(),
+        suscripcion_id=uuid4(),
+        tipo=tipo,
+        valor=Decimal(valor),
+        vigente_desde=desde,
+        vigente_hasta=hasta,
+        motivo="Negociación",
+        aprobada_por_nombre="Plataforma",
+        registrada_en=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+
+def test_factura_anual_con_minimo_y_solo_las_condiciones_vigentes() -> None:
+    condiciones = [
+        _condicion(TipoCondicion.DESCUENTO_PCT, 10, date(2026, 1, 1), None),
+        # Vencida y futura: no aplican en la fecha de la factura.
+        _condicion(TipoCondicion.PRECIO_POR_VIVIENDA, 1_000, date(2025, 1, 1), date(2025, 12, 31)),
+        _condicion(TipoCondicion.DESCUENTO_ANUAL_PCT, 30, date(2026, 7, 1), None),
+    ]
+    vigentes = vigentes_en(condiciones, date(2026, 3, 1))
+    assert vigentes == {TipoCondicion.DESCUENTO_PCT: Decimal(10)}
+    liquidacion = liquidar(20, _plan(), vigentes, Periodicidad.ANUAL)
+    # 20 × 3.000 = 60.000 → mínimo 150.000 → −10 % = 135.000 → × 12 = 1.620.000 → −10 % anual.
+    assert [(p.valor, p.negociado) for p in liquidacion.pasos] == [
+        (60_000, False),
+        (90_000, False),
+        (-15_000, True),
+        (1_485_000, False),
+        (-162_000, False),
+    ]
+    assert liquidacion.valor_total == 1_458_000
+    assert liquidacion.valor_total == sum(p.valor for p in liquidacion.pasos)
+    assert [p.concepto for p in liquidacion.pasos] == [
+        "20 viviendas × $3.000 por vivienda",
+        "Ajuste al valor mínimo mensual",
+        "Descuento negociado del 10 %",
+        "Valor mensual × 12 meses",
+        "Descuento por pago anual del 10 %",
+    ]
+    # Desde julio rige el descuento anual negociado en lugar del de la tarifa.
+    julio = liquidar(20, _plan(), vigentes_en(condiciones, date(2026, 7, 1)), Periodicidad.ANUAL)
+    assert julio.pasos[-1].valor == -486_000
+    assert julio.pasos[-1].negociado is True

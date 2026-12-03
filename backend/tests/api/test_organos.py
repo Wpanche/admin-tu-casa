@@ -1,7 +1,9 @@
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
+import psycopg
+import pytest
 
 from app.domain.enums import Rol, TipoResidente
 from tests.conftest import Escenario, Persona
@@ -121,3 +123,51 @@ async def test_un_solo_revisor_fiscal(cliente: httpx.AsyncClient, escenario: Esc
         url, headers=sa.encabezados(), json={**datos, "email": "otro@pruebas.example.com"}
     )
     assert segundo.json()["codigo"] == "REVISOR_EXISTENTE"
+
+
+async def test_consejero_sin_acta_se_rechaza(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    sa, admin, conjunto, politica = _base(escenario)
+    unidad = escenario.unidad(conjunto, "101", Decimal("100.0000"))
+    propietario = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.membresia(propietario, conjunto, Rol.RESIDENT, unidad, TipoResidente.PROPIETARIO)
+    url = f"/api/v1/plataforma/conjuntos/{conjunto}/consejeros"
+    usuario = {"usuarioId": str(propietario.id)}
+
+    sin_acta = await cliente.post(url, headers=sa.encabezados(), json=usuario)
+    assert sin_acta.status_code == 422
+    nula = await cliente.post(url, headers=sa.encabezados(), json={**usuario, "actaId": None})
+    assert nula.status_code == 422
+    # Un documento que no es un acta de asamblea, o el acta de otro conjunto, no sirven.
+    reglamento = escenario.documento(conjunto, sa, categoria="REGLAMENTO_PH")
+    otro_conjunto = escenario.conjunto(sa)
+    acta_ajena = escenario.documento(otro_conjunto, sa)
+    for documento in (reglamento, acta_ajena, uuid4()):
+        rechazo = await cliente.post(
+            url, headers=sa.encabezados(), json={**usuario, "actaId": str(documento)}
+        )
+        assert rechazo.status_code == 404, documento
+        assert rechazo.json()["codigo"] == "ACTA_NO_ENCONTRADA"
+
+    # Tampoco por fuera del API: la base de datos exige el acta del consejero.
+    with pytest.raises(psycopg.errors.CheckViolation):
+        escenario.consultar(
+            "INSERT INTO membresias (usuario_id, conjunto_id, rol) VALUES (%s, %s, 'CONSEJO') "
+            "RETURNING id",
+            (propietario.id, conjunto),
+        )
+    consejeros = escenario.consultar(
+        "SELECT count(*) FROM membresias WHERE conjunto_id = %s AND rol = 'CONSEJO'", (conjunto,)
+    )
+    assert consejeros == 0
+
+    # Sin consejo registrado el conjunto no pasa a operación.
+    operacion = await cliente.post(
+        "/api/v1/configuracion/operacion",
+        headers=admin.encabezados(conjunto),
+        json={"motivo": "Configuración inicial lista"},
+    )
+    assert operacion.json()["codigo"] == "SIN_CONSEJO"
+    etapa = escenario.consultar("SELECT etapa FROM conjuntos WHERE id = %s", (conjunto,))
+    assert etapa == "CONFIGURACION_INICIAL"

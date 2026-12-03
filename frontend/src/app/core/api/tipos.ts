@@ -140,6 +140,7 @@ export type MetodoPagoCuota = Esquema<'MetodoPagoCuota'>;
 export type EnlacePagoCuota = Esquema<'EnlacePagoCuotaSalida'>;
 export type PagoEnRevision = Esquema<'PagoEnRevisionSalida'>;
 export type MovimientoBancario = Esquema<'MovimientoSalida'>;
+export type PagoLlaveParqueadero = Esquema<'PagoLlaveParqueaderoSalida'>;
 export type ImportacionExtracto = Esquema<'ImportacionExtractoSalida'>;
 export type ResultadoImportacion = Esquema<'ResultadoImportacionSalida'>;
 export type FormatoExtracto = Esquema<'FormatoExtracto'>;

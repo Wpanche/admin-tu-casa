@@ -995,8 +995,9 @@ class RepositorioFondoPostgres(RepositorioBase):
 # -- extractos bancarios ------------------------------------------------------------------------
 
 _CONSULTA_MOVIMIENTOS = """
-    SELECT m.*, p.id AS pago_id FROM movimientos_bancarios m
+    SELECT m.*, p.id AS pago_id, pp.id AS pago_parqueadero_id FROM movimientos_bancarios m
       LEFT JOIN pagos_cuota p ON p.movimiento_bancario_id = m.id
+      LEFT JOIN pagos_parqueadero pp ON pp.movimiento_bancario_id = m.id
 """
 
 
@@ -1015,6 +1016,7 @@ def _movimiento(fila: Fila) -> MovimientoBancario:
         conciliado=fila["conciliado"],
         pago_id=fila["pago_id"],
         naturaleza=NaturalezaMovimiento(fila["naturaleza"]),
+        pago_parqueadero_id=fila["pago_parqueadero_id"],
     )
 
 
@@ -1078,7 +1080,7 @@ class RepositorioExtractosPostgres(RepositorioBase):
                 descripcion, referencia, banco, formato, referencia_unidad, huella, naturaleza)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (conjunto_id, huella) DO NOTHING
-            RETURNING *, NULL::uuid AS pago_id
+            RETURNING *, NULL::uuid AS pago_id, NULL::uuid AS pago_parqueadero_id
             """,
             (
                 nuevo.conjunto_id,

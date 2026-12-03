@@ -6,6 +6,7 @@ import io
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -395,3 +396,85 @@ async def test_facturacion_exige_concepto_y_registra_ingresos_gravados(
     assert factura["origenId"] == str(reserva)
     assert (factura["base"], factura["iva"], factura["total"]) == (100_000, 19_000, 119_000)
     assert factura["adquirienteDocumento"] == "1020304050"
+
+
+async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    d = await _operaciones_del_mes(cliente, escenario)
+    concepto = escenario.documento(d.conjunto, d.admin)
+    activada = await _cambiar(
+        cliente,
+        d,
+        {
+            "contabilidad.facturacion_electronica": True,
+            "contabilidad.porcentaje_iva": "19",
+            "contabilidad.concepto_tributario": str(concepto),
+            "contabilidad.gravar_zonas_comunes": True,
+        },
+    )
+    assert activada.status_code == 201, activada.text
+    zona, unidad = escenario.consultar(
+        "SELECT ARRAY[r.zona_comun_id, r.unidad_id]::text[] FROM reservas_zona r "
+        "WHERE r.conjunto_id = %s",
+        (d.conjunto,),
+    )
+    reservas = [
+        str(
+            escenario.consultar(
+                "INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id, "
+                "fecha_reserva, hora_inicio, hora_fin, asistentes, valor, estado, "
+                "acepto_reglamento, actualizada_en) VALUES (%s, %s, %s, %s, current_date + %s, "
+                "'10:00', '14:00', 20, 119000, 'CONFIRMADA', true, "
+                "now() + interval '1 second') RETURNING id",
+                (d.conjunto, zona, unidad, d.propietario.id, dias),
+            )
+        )
+        for dias in (10, 11)
+    ]
+    assert (await ejecutar_tareas_periodicas(dependencias))["facturasElectronicas"] == 2
+
+    async def listar(estado: str | None = None) -> list[dict[str, Any]]:
+        respuesta = await cliente.get(
+            "/api/v1/contabilidad/facturas",
+            headers=d.de(d.admin),
+            params={"estado": estado} if estado else {},
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        facturas: list[dict[str, Any]] = respuesta.json()
+        return facturas
+
+    # Una factura por cobro gravado, sin duplicados.
+    todas = await listar()
+    assert sorted(f["origenId"] for f in todas) == sorted(reservas)
+    por_reserva = {f["origenId"]: f["id"] for f in todas}
+
+    # Respuesta del proveedor tecnológico: una aceptada con su CUFE y otra rechazada.
+    aceptada, rechazada = (por_reserva[r] for r in reservas)
+    escenario.consultar(
+        "UPDATE facturas_electronicas SET estado = 'ACEPTADA', cufe = %s, "
+        "proveedor_tecnologico = 'Proveedor de pruebas' WHERE id = %s RETURNING id",
+        ("cufe-de-pruebas-0001", aceptada),
+    )
+    escenario.consultar(
+        "UPDATE facturas_electronicas SET estado = 'RECHAZADA', respuesta = %s WHERE id = %s "
+        "RETURNING id",
+        (
+            '{"mensaje": "Documento rechazado por la DIAN", '
+            '"errores": ["FAD06: NIT del adquiriente inválido"]}',
+            rechazada,
+        ),
+    )
+    assert await listar("PENDIENTE") == []
+    [vista_aceptada] = await listar("ACEPTADA")
+    assert (vista_aceptada["id"], vista_aceptada["cufe"]) == (aceptada, "cufe-de-pruebas-0001")
+    [vista_rechazada] = await listar("RECHAZADA")
+    assert (vista_rechazada["id"], vista_rechazada["cufe"]) == (rechazada, None)
+    # El error queda visible para la administración.
+    assert vista_rechazada["detalleRechazo"] == (
+        "Documento rechazado por la DIAN; FAD06: NIT del adquiriente inválido"
+    )
+    assert vista_aceptada["detalleRechazo"] is None
+    assert {f["estado"] for f in await listar()} == {"ACEPTADA", "RECHAZADA"}
+    # La tarea no vuelve a registrar facturas para cobros que ya tienen la suya.
+    assert (await ejecutar_tareas_periodicas(dependencias))["facturasElectronicas"] == 0

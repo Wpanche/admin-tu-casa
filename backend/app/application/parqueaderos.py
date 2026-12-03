@@ -342,7 +342,6 @@ async def asignar_visitante(
             else "",
             ruta="/parqueadero",
             etiqueta=f"ocupacion-{ocupacion.id}",
-            respaldo_correo=False,
         ),
     )
     unidades = {registro.unidad_id}
@@ -390,7 +389,6 @@ async def celda_liberada(
                 cuerpo=f"La celda {celda.codigo} ya está disponible para ti.",
                 ruta="/parqueadero",
                 etiqueta=f"aviso-llegada-{aviso.id}",
-                respaldo_correo=False,
             ),
         )
 
@@ -462,7 +460,6 @@ async def reasignar_visitante(
             f"{anterior.codigo}.",
             ruta="/parqueadero",
             etiqueta=f"ocupacion-{ocupacion.id}",
-            respaldo_correo=False,
         ),
     )
     unidades = {ocupacion.unidad_id}
@@ -805,7 +802,6 @@ async def voy_llegando(
                 "le indicará a tu visitante dónde moverse.",
                 ruta="/parqueadero",
                 etiqueta=f"ocupacion-{ocupacion.id}",
-                respaldo_correo=False,
             ),
         )
     unidades = {asignacion.unidad_id}
@@ -1216,7 +1212,6 @@ async def alertar_tiempos_excedidos(
                 cuerpo=f"Vehículo {ocupacion.placa or ''} en la celda {codigo}.",
                 ruta="/parqueadero",
                 etiqueta=f"excedido-{ocupacion.id}",
-                respaldo_correo=False,
             ),
         )
         await publicar(

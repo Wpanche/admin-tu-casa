@@ -555,3 +555,64 @@ async def test_mantenimientos_contratos_polizas_y_tablero(  # noqa: PLR0915
     )
     assert terminado.status_code == 200
     assert terminado.json()["terminadoEn"] is not None
+
+
+async def test_multa_sancionada_sin_firmeza_no_llega_a_la_cuenta_de_cobro(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    proceso_id = await _abrir(cliente, c, "Art. 25")
+    url = f"/api/v1/convivencia/procesos/{proceso_id}"
+    await cliente.post(
+        f"{url}/descargos", headers=c.residente.encabezados(c.id), data={"texto": "No fui yo"}
+    )
+    for consejero in c.consejeros:
+        await cliente.post(
+            f"{url}/votos",
+            headers=consejero.encabezados(c.id),
+            json={"sancionar": True, "comentario": "Hay pruebas"},
+        )
+    sancionado = (await cliente.get(url, headers=c.admin.encabezados(c.id))).json()["proceso"]
+    assert (sancionado["estado"], sancionado["valorMulta"]) == ("SANCIONADO", 600_000)
+
+    # Con el plazo de recurso abierto la tarea diaria no la deja en firme.
+    await ejecutar_tareas_periodicas(dependencias)
+    proceso = (await cliente.get(url, headers=c.admin.encabezados(c.id))).json()["proceso"]
+    assert proceso["estado"] == "SANCIONADO"
+
+    facturacion = await cliente.post(
+        "/api/v1/cartera/facturacion",
+        headers=c.admin.encabezados(c.id),
+        json={"periodo": periodo_de(_hoy())},
+    )
+    assert facturacion.status_code == 200, facturacion.text
+    cuentas = await cliente.get(
+        "/api/v1/cartera/cuentas",
+        headers=c.admin.encabezados(c.id),
+        params={"unidadId": str(c.unidad)},
+    )
+    [cuenta] = cuentas.json()
+    detalle = await cliente.get(
+        f"/api/v1/cartera/cuentas/{cuenta['id']}", headers=c.admin.encabezados(c.id)
+    )
+    items = detalle.json()["items"]
+    assert items
+    assert [i for i in items if i["esMulta"]] == []
+    assert all(i["valor"] != 600_000 for i in items)
+    proceso = (await cliente.get(url, headers=c.admin.encabezados(c.id))).json()["proceso"]
+    assert (proceso["estado"], proceso["cobrada"]) == ("SANCIONADO", False)
+
+    # Si la unidad recurre, la multa sigue sin cobrarse mientras se decide el recurso.
+    recurso = await cliente.post(
+        f"{url}/recurso", headers=c.residente.encabezados(c.id), data={"texto": "Apelo"}
+    )
+    assert recurso.json()["proceso"]["estado"] == "EN_RECURSO"
+    await ejecutar_tareas_periodicas(dependencias)
+    proceso = (await cliente.get(url, headers=c.admin.encabezados(c.id))).json()["proceso"]
+    assert (proceso["estado"], proceso["cobrada"]) == ("EN_RECURSO", False)
+    multas = escenario.consultar(
+        "SELECT count(*) FROM cuenta_cobro_items i JOIN cuentas_cobro cc "
+        "ON cc.id = i.cuenta_cobro_id WHERE cc.conjunto_id = %s AND i.valor = 600000",
+        (c.id,),
+    )
+    assert multas == 0
