@@ -97,7 +97,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | Notificaciones push | **Web Push** (estándar del navegador, llaves VAPID) desde la PWA | Necesarias para avisos inmediatos: "voy llegando", visitante en portería, mover vehículo. Funcionan en Android y en iPhone con la app instalada en la pantalla de inicio |
 | WhatsApp | Interfaz abstracta en `NotificationService`, **sin proveedor en el MVP** | Pendiente de decisión (sección 13.5). Los avisos van por Web Push y correo |
 | Llamadas desde portería | **WebRTC** con **Amazon Chime SDK** (solo audio) | La tablet de portería llama al residente por la app; la llamada suena como notificación push. Si no contesta, se sigue el protocolo del conjunto |
-| Facturación electrónica | Proveedor tecnológico autorizado por la DIAN, por API, detrás de `FacturacionElectronicaService` | Solo para ingresos gravados (sección 6.22). Se elige el proveedor al tener el concepto tributario |
+| Facturación electrónica | Factus (proveedor tecnológico autorizado por la DIAN), API v2, detrás del puerto `ProveedorFacturacion` | Solo para ingresos gravados (sección 6.22). Cada conjunto usa su propia cuenta y NIT |
 | IA (revisión de fraude) | **Modelos Claude en Amazon Bedrock**, consumidos con el SDK oficial de Anthropic para Bedrock | Solo en conjuntos donde el SUPER_ADMIN habilite el módulo (sección 6.17). Lectura de PDFs e imágenes de soportes y salidas estructuradas con esquema |
 | Tiempo real | **Server-Sent Events (SSE)** desde FastAPI + `LISTEN/NOTIFY` de PostgreSQL | El mapa de parqueaderos y las alertas de portería se actualizan sin recargar. `LISTEN/NOTIFY` reparte los eventos entre los contenedores del API sin agregar otro servicio. En Angular se consume con `@microsoft/fetch-event-source`, que permite enviar el token en el encabezado (el `EventSource` nativo no lo permite) |
 | Pagos | **Wompi** (cuotas y parqueadero), **llave Bre-B directa** a la cuenta bancaria del conjunto y carga de comprobante | Cada conjunto elige qué canales habilita. Wompi usa la cuenta de comercio del propio conjunto. Cualquier cambio en los canales requiere aprobación del consejo (sección 6.12) |
@@ -1029,6 +1029,8 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - La DIAN ha conceptuado que las **cuotas de administración no requieren factura**, pero que cuando el conjunto **explota económicamente sus zonas comunes** se causa IVA y debe facturar electrónicamente.
 - **El cobro de parqueadero a visitantes y el alquiler de zonas comunes a terceros pueden caer en ese caso.** Antes de activarlos en producción, cada conjunto debe tener el **concepto de su contador o asesor tributario**, y la configuración pide adjuntarlo.
 - Si el concepto indica que son gravados, el conjunto activa la facturación electrónica: tuCasa envía cada cobro al **proveedor tecnológico autorizado** por API, guarda el CUFE y entrega la factura al pagador (por defecto, consumidor final).
+- El proveedor tecnológico es **Factus** (API v2). Cada conjunto factura **con su propio NIT**, su resolución de numeración de la DIAN y su cuenta en Factus. Las credenciales se guardan en Secrets Manager y su cambio pasa por la aprobación del consejo, como las llaves de Wompi.
+- Si la DIAN rechaza una factura, el ADMIN recibe un aviso, corrige el adquiriente y la reenvía. Para anular una factura aceptada se emite una **nota crédito**. Al cancelar una reserva con factura, la nota crédito se genera sola.
 - La facturación electrónica de la suscripción de tuCasa sigue por fuera del sistema.
 
 ### 6.23 Mascotas
@@ -1415,7 +1417,45 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - **Factura electrónica rechazada:** el detalle del rechazo (mensaje y errores del proveedor) se guarda y se muestra en Contabilidad.
 - **Identidad y recuperación:** la recuperación de contraseña no revela si un correo existe.
 - **Sin datos quemados:** `backend/tests/unit/test_sin_datos_quemados.py` recorre el código de producción en cada `pytest`.
-- **Limitaciones conocidas:** la integración con el proveedor tecnológico de facturación electrónica no existe todavía (la prueba fija el estado por SQL); la prueba E2E de identidad no valida SRP contra un Cognito real; los formatos de extracto de los bancos deben validarse con archivos reales.
+- **Limitaciones conocidas:** la prueba E2E de identidad no valida SRP contra un Cognito real; los formatos de extracto de los bancos deben validarse con archivos reales. La integración con el proveedor de facturación electrónica se completó en la Fase 11.
+
+### Fase 11 — Facturación electrónica real con Factus
+
+- [x] Cuenta de Factus por conjunto: credenciales de solo escritura en Secrets Manager, probadas contra la API (token y rangos de numeración) antes de aprobarse.
+- [x] Envío de cada factura a la DIAN por medio de Factus, con su número, CUFE y enlace público.
+- [x] Rechazos visibles con aviso al ADMIN, corrección del adquiriente y reenvío.
+- [x] Reintentos automáticos ante fallas temporales, sin duplicar la factura.
+- [x] Anulación con nota crédito, también automática al cancelar una reserva facturada.
+
+**Notas de implementación de la Fase 11:**
+
+- **Migración `0011_facturacion_factus.sql`:**
+  - Columnas `factus_*` en `configuracion_contable`.
+  - Ciclo de envío en `facturas_electronicas`: referencia única, número, CUFE, enlace, intentos, próximo intento y estado `ANULADA`.
+  - Tabla nueva `notas_credito_electronicas`.
+- **Configuración (Contabilidad):**
+  - Parámetros nuevos: `contabilidad.factus_cuenta` (`{modo, clientId, clientSecret, usuario, contrasena}`; `null` la quita), `contabilidad.factus_rango_factura` y `contabilidad.factus_rango_nota_credito`.
+  - El secreto se guarda como `tucasa/<amb>/factus/<conjunto>/<token>`, y la configuración solo muestra el ambiente y una pista del client id.
+  - Activar la facturación exige la cuenta.
+- **Envío:**
+  - El worker (`enviar_facturas_electronicas`) envía un documento a la vez por conjunto: lo toma en una transacción, lo envía sin transacción abierta y guarda el resultado en otra.
+  - La referencia (`TC-FE-<id>`) hace el envío idempotente. Una falla de red, un 5xx o un 429 se reintenta con espera creciente (`FACTUS_MAX_MINUTOS_REINTENTO`), y un documento tomado y no cerrado se libera a los `FACTUS_MINUTOS_ABANDONO` minutos.
+  - Un rechazo o un documento pendiente en Factus se elimina por referencia, para que no bloquee los siguientes.
+- **Adquiriente:**
+  - Consumidor final por defecto, o el documento del residente que pagó.
+  - El ADMIN puede corregirlo como persona natural o jurídica. El NIT se valida con su dígito de verificación y se envía sin él, que Factus calcula.
+- **API:**
+  - `POST /contabilidad/facturas/{id}/reenviar` (adquiriente corregido; solo si está rechazada).
+  - `POST /contabilidad/facturas/{id}/anular` (motivo): sin enviar si estaba pendiente o rechazada, con nota crédito si estaba aceptada.
+  - `POST /contabilidad/facturas/{id}/nota-credito/reenviar`.
+- **Prueba de una cuenta real:** `python -m app.cli probar-factus --credenciales cuenta.json` lista los rangos de numeración. Con `--emitir --total N --descripcion "…" --iva P [--rango id]`, además emite una factura de consumidor final en el ambiente de pruebas. El archivo JSON lo escribe quien opera y no se versiona.
+- **Infraestructura:** el rol de las tareas puede crear y leer secretos bajo `tucasa/<amb>/factus/*`. `FACTUS_URL_PRUEBAS`, `FACTUS_URL_PRODUCCION` y `FACTUS_TIMEOUT_SEGUNDOS` tienen como valor por defecto las URL públicas de Factus.
+- **Frontend:** en Configuración → Contabilidad están la cuenta de Factus y los rangos. En Contabilidad → Facturación electrónica aparecen el número con enlace a la DIAN, el CUFE, el error de rechazo o de reintento y la nota crédito, con las acciones "Corregir y reenviar", "Reenviar nota" y "Anular".
+- **Pruebas:**
+  - `backend/tests/unit/test_facturacion_electronica.py`: cuerpos, redondeo, interpretación de respuestas, reintentos, rangos, NIT y el adaptador contra un Factus simulado con `httpx.MockTransport`.
+  - `backend/tests/api/test_facturacion_electronica.py`: cuenta, envío aceptado, rechazo y reenvío, falla temporal, anulación, nota rechazada, cancelación de reserva y aislamiento entre conjuntos.
+  - E2E en `frontend/e2e/facturacion-electronica.spec.ts`.
+- **Pendiente de validar con credenciales reales de Factus:** el número de identificación de consumidor final (se usa el del ejemplo de la documentación de Factus) y los códigos de producto. Factus entrega las credenciales del sandbox por solicitud, y esta fase no tuvo acceso a ellas.
 
 ---
 

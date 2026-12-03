@@ -4040,6 +4040,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/contabilidad/facturas/{factura_id}/reenviar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reenviar Factura */
+    post: operations['reenviar_factura_api_v1_contabilidad_facturas__factura_id__reenviar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/contabilidad/facturas/{factura_id}/anular': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Anular Factura */
+    post: operations['anular_factura_api_v1_contabilidad_facturas__factura_id__anular_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/contabilidad/facturas/{factura_id}/nota-credito/reenviar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reenviar Nota Credito */
+    post: operations['reenviar_nota_credito_api_v1_contabilidad_facturas__factura_id__nota_credito_reenviar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/tarifas': {
     parameters: {
       query?: never;
@@ -4648,6 +4699,17 @@ export interface components {
        */
       fecha: string;
     };
+    /** AdquirienteEntrada */
+    AdquirienteEntrada: {
+      tipo: components['schemas']['TipoAdquiriente'];
+      tipoDocumento?: components['schemas']['TipoDocumentoAdquiriente'] | null;
+      /** Documento */
+      documento?: string | null;
+      /** Nombre */
+      nombre?: string | null;
+      /** Correo */
+      correo?: string | null;
+    };
     /** AlertaSalida */
     AlertaSalida: {
       /**
@@ -4675,6 +4737,11 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** AnulacionFacturaEntrada */
+    AnulacionFacturaEntrada: {
+      /** Motivo */
+      motivo: string;
     };
     /** AplicacionSalida */
     AplicacionSalida: {
@@ -6215,7 +6282,7 @@ export interface components {
      * EstadoFactura
      * @enum {string}
      */
-    EstadoFactura: 'PENDIENTE' | 'ENVIADA' | 'ACEPTADA' | 'RECHAZADA';
+    EstadoFactura: 'PENDIENTE' | 'ENVIADA' | 'ACEPTADA' | 'RECHAZADA' | 'ANULADA';
     /**
      * EstadoFacturaSuscripcion
      * @enum {string}
@@ -6241,6 +6308,11 @@ export interface components {
      * @enum {string}
      */
     EstadoLlamada: 'TIMBRANDO' | 'CONTESTADA' | 'NO_CONTESTADA' | 'RECHAZADA' | 'TERMINADA';
+    /**
+     * EstadoNotaCredito
+     * @enum {string}
+     */
+    EstadoNotaCredito: 'PENDIENTE' | 'ENVIADA' | 'ACEPTADA' | 'RECHAZADA';
     /**
      * EstadoPago
      * @enum {string}
@@ -6411,10 +6483,19 @@ export interface components {
        * Format: uuid
        */
       origenId: string;
+      /** Descripcion */
+      descripcion: string;
+      medioPago: components['schemas']['MedioPagoFactura'];
+      /** Adquirientetipo */
+      adquirienteTipo: string | null;
+      /** Adquirientetipodocumento */
+      adquirienteTipoDocumento: string | null;
       /** Adquirientenombre */
       adquirienteNombre: string | null;
       /** Adquirientedocumento */
       adquirienteDocumento: string | null;
+      /** Adquirientecorreo */
+      adquirienteCorreo: string | null;
       /** Base */
       base: number;
       /** Iva */
@@ -6423,16 +6504,36 @@ export interface components {
       total: number;
       /** Porcentajeiva */
       porcentajeIva: string;
+      /** Referencia */
+      referencia: string | null;
+      modo: components['schemas']['ModoFacturacion'] | null;
+      /** Numero */
+      numero: string | null;
       /** Cufe */
       cufe: string | null;
+      /** Urlpublica */
+      urlPublica: string | null;
+      /** Qrurl */
+      qrUrl: string | null;
       estado: components['schemas']['EstadoFactura'];
+      /** Intentos */
+      intentos: number;
+      /** Proximointento */
+      proximoIntento: string | null;
+      /** Ultimoerror */
+      ultimoError: string | null;
       /**
        * Creadaen
        * Format: date-time
        */
       creadaEn: string;
+      /** Validadaen */
+      validadaEn: string | null;
+      /** Anuladaen */
+      anuladaEn: string | null;
       /** Detallerechazo */
       detalleRechazo: string | null;
+      notaCredito: components['schemas']['NotaCreditoSalida'] | null;
     };
     /** FacturaSuscripcionSalida */
     FacturaSuscripcionSalida: {
@@ -7046,6 +7147,11 @@ export interface components {
      * @enum {string}
      */
     MedioPagoEgreso: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CONSIGNACION' | 'DEBITO_AUTOMATICO';
+    /**
+     * MedioPagoFactura
+     * @enum {string}
+     */
+    MedioPagoFactura: 'EFECTIVO' | 'TRANSFERENCIA' | 'NO_DEFINIDO' | 'OTRO';
     /** MediosPagoCuotaSalida */
     MediosPagoCuotaSalida: {
       /** Canales */
@@ -7268,6 +7374,12 @@ export interface components {
      * @enum {string}
      */
     ModalidadParqueadero: 'PRIVADO' | 'COMUNAL' | 'MIXTO' | 'SIN_PARQUEADERO';
+    /**
+     * ModoFacturacion
+     * @description Ambiente del proveedor tecnológico: sandbox de pruebas o producción ante la DIAN.
+     * @enum {string}
+     */
+    ModoFacturacion: 'PRUEBAS' | 'PRODUCCION';
     /** MorosoSalida */
     MorosoSalida: {
       /**
@@ -7371,6 +7483,40 @@ export interface components {
     NequiEntrada: {
       /** Celular */
       celular: string;
+    };
+    /** NotaCreditoSalida */
+    NotaCreditoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Motivo */
+      motivo: string;
+      /** Referencia */
+      referencia: string;
+      estado: components['schemas']['EstadoNotaCredito'];
+      /** Numero */
+      numero: string | null;
+      /** Cufe */
+      cufe: string | null;
+      /** Urlpublica */
+      urlPublica: string | null;
+      /** Intentos */
+      intentos: number;
+      /** Ultimoerror */
+      ultimoError: string | null;
+      /** Detallerechazo */
+      detalleRechazo: string | null;
+      /** Solicitadapornombre */
+      solicitadaPorNombre: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Validadaen */
+      validadaEn: string | null;
     };
     /** OcupacionSalida */
     OcupacionSalida: {
@@ -8074,6 +8220,10 @@ export interface components {
     RechazoEntrada: {
       /** Observacion */
       observacion: string;
+    };
+    /** ReenvioFacturaEntrada */
+    ReenvioFacturaEntrada: {
+      adquiriente: components['schemas']['AdquirienteEntrada'];
     };
     /**
      * ReglaAprobacion
@@ -8814,6 +8964,11 @@ export interface components {
       | 'ARCHIVO'
       | 'FIRMEZA';
     /**
+     * TipoAdquiriente
+     * @enum {string}
+     */
+    TipoAdquiriente: 'CONSUMIDOR_FINAL' | 'PERSONA_NATURAL' | 'PERSONA_JURIDICA';
+    /**
      * TipoAlertaControl
      * @enum {string}
      */
@@ -8847,6 +9002,11 @@ export interface components {
      * @enum {string}
      */
     TipoCorrespondencia: 'PAQUETE' | 'SOBRE' | 'DOMICILIO' | 'RECIBO_PUBLICO';
+    /**
+     * TipoDocumentoAdquiriente
+     * @enum {string}
+     */
+    TipoDocumentoAdquiriente: 'CC' | 'CE' | 'TI' | 'NIT' | 'PASAPORTE' | 'PPT';
     /**
      * TipoDocumentoGenerado
      * @enum {string}
@@ -18827,6 +18987,113 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FacturaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reenviar_factura_api_v1_contabilidad_facturas__factura_id__reenviar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReenvioFacturaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacturaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_factura_api_v1_contabilidad_facturas__factura_id__anular_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnulacionFacturaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacturaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reenviar_nota_credito_api_v1_contabilidad_facturas__factura_id__nota_credito_reenviar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        factura_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacturaSalida'];
         };
       };
       /** @description Validation Error */

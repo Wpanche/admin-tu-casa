@@ -8,6 +8,8 @@
     python -m app.cli recalcular-mora
     python -m app.cli llaves-vapid
     python -m app.cli evaluar-fraude --casos casos.json [--con-ia --limite-usd 1]
+    python -m app.cli probar-factus --credenciales cuenta.json [--emitir --total 11900
+        --descripcion "Prueba" --iva 19 --rango <id>]
 
 Los datos los da quien opera; el código no contiene datos de ningún usuario.
 """
@@ -18,9 +20,10 @@ import base64
 import json
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -30,12 +33,24 @@ from app.api.deps import Dependencias
 from app.application.cartera import generar_facturacion, liquidar_intereses
 from app.application.evaluacion_fraude import cargar_casos, evaluar
 from app.application.usuarios import crear_super_admin
-from app.core.config import obtener_settings
+from app.core.config import SettingsFactus, obtener_settings
+from app.core.errores import ErrorDominio
+from app.domain.enums import MedioPagoFactura, ModoFacturacion, OrigenFactura, TipoAdquiriente
+from app.domain.facturacion_electronica import (
+    Adquiriente,
+    CuentaFacturacion,
+    DocumentoPorEnviar,
+    TipoResultado,
+    cuerpo_factura,
+    interpretar,
+    referencia_factura,
+)
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.cola_sqs import ColaSqs
 from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.facturacion.factus import ProveedorFactus
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 from app.main import (
     analizador_ia,
@@ -155,6 +170,86 @@ async def _evaluar_fraude(texto: str, base: Path, con_ia: bool, limite_usd: Deci
     return 0
 
 
+_CAMPOS_FACTUS = ("clientId", "clientSecret", "usuario", "contrasena")
+
+
+def _cuenta_factus(archivo: Path) -> CuentaFacturacion:
+    """Lee las credenciales de un archivo JSON local (nunca se guardan en el código)."""
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    faltantes = [c for c in _CAMPOS_FACTUS if not str(datos.get(c) or "").strip()]
+    if faltantes:
+        raise ValueError(f"Faltan en el archivo de credenciales: {', '.join(faltantes)}")
+    return CuentaFacturacion(
+        modo=ModoFacturacion(str(datos.get("modo") or ModoFacturacion.PRUEBAS.value)),
+        referencia=f"cli:{archivo.name}",
+        client_id=str(datos["clientId"]),
+        client_secret=str(datos["clientSecret"]),
+        usuario=str(datos["usuario"]),
+        contrasena=str(datos["contrasena"]),
+    )
+
+
+async def _probar_factus(
+    archivo: Path,
+    emitir: bool,
+    total: int | None,
+    descripcion: str | None,
+    iva: Decimal | None,
+    rango: int | None,
+) -> int:
+    """Prueba una cuenta de Factus: lista los rangos de numeración y, con ``--emitir``, envía
+    una factura de consumidor final al ambiente de pruebas e imprime la respuesta."""
+    settings = SettingsFactus()
+    cuenta = _cuenta_factus(archivo)
+    proveedor = ProveedorFactus(
+        settings.factus_url_pruebas,
+        settings.factus_url_produccion,
+        settings.factus_timeout_segundos,
+    )
+    rangos = {
+        documento: [asdict(r) for r in await proveedor.rangos(cuenta, documento)]
+        for documento in ("21", "22")
+    }
+    print(json.dumps({"rangos": rangos}, ensure_ascii=False, indent=2, default=str))
+    if not emitir:
+        return 0
+    if cuenta.modo != ModoFacturacion.PRUEBAS:
+        print("Solo se emiten facturas de prueba en el ambiente de PRUEBAS", file=sys.stderr)
+        return 2
+    if total is None or not descripcion or iva is None:
+        print("Indica --total, --descripcion e --iva para emitir", file=sys.stderr)
+        return 2
+    documento = DocumentoPorEnviar(
+        referencia=referencia_factura(uuid4(), 0),
+        origen=OrigenFactura.OTRO_INGRESO_GRAVADO,
+        descripcion=descripcion,
+        adquiriente=Adquiriente(TipoAdquiriente.CONSUMIDOR_FINAL),
+        total=total,
+        porcentaje_iva=iva,
+        medio_pago=MedioPagoFactura.EFECTIVO,
+    )
+    respuesta = await proveedor.emitir_factura(cuenta, cuerpo_factura(documento, rango))
+    resultado = interpretar(respuesta)
+    if resultado.tipo in {TipoResultado.RECHAZADO, TipoResultado.BLOQUEADO}:
+        # Un documento rechazado bloquea los siguientes envíos de la cuenta.
+        await proveedor.eliminar_factura(cuenta, documento.referencia)
+    print(
+        json.dumps(
+            {
+                "referencia": documento.referencia,
+                "resultado": resultado.tipo.value,
+                "numero": resultado.numero,
+                "cufe": resultado.cufe,
+                "urlPublica": resultado.url_publica,
+                "respuesta": resultado.respuesta(),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
 def _base64url(datos: bytes) -> str:
     return base64.urlsafe_b64encode(datos).rstrip(b"=").decode("ascii")
 
@@ -203,6 +298,21 @@ def main(argumentos: list[str]) -> int:
     evaluacion.add_argument("--casos", required=True, type=Path)
     evaluacion.add_argument("--con-ia", action="store_true")
     evaluacion.add_argument("--limite-usd", type=Decimal, help="Costo máximo por caso con IA")
+    factus = comandos.add_parser(
+        "probar-factus",
+        help="Prueba una cuenta de Factus (rangos de numeración y, opcionalmente, una factura)",
+    )
+    factus.add_argument(
+        "--credenciales",
+        required=True,
+        type=Path,
+        help="JSON local con modo, clientId, clientSecret, usuario y contrasena",
+    )
+    factus.add_argument("--emitir", action="store_true", help="Emite una factura de prueba")
+    factus.add_argument("--total", type=int, help="Valor con IVA incluido, en pesos")
+    factus.add_argument("--descripcion")
+    factus.add_argument("--iva", type=Decimal, help="Porcentaje de IVA de la factura")
+    factus.add_argument("--rango", type=int, help="Id del rango de numeración de facturas")
     args = parser.parse_args(argumentos)
 
     simples: dict[str, Callable[[], int]] = {
@@ -220,6 +330,21 @@ def main(argumentos: list[str]) -> int:
             parser.error("Con --con-ia indica --limite-usd")
         texto = args.casos.read_text(encoding="utf-8")
         return asyncio.run(_evaluar_fraude(texto, args.casos.parent, args.con_ia, args.limite_usd))
+    if args.comando == "probar-factus":
+        try:
+            return asyncio.run(
+                _probar_factus(
+                    args.credenciales,
+                    args.emitir,
+                    args.total,
+                    args.descripcion,
+                    args.iva,
+                    args.rango,
+                )
+            )
+        except (ErrorDominio, ValueError, OSError) as error:
+            print(getattr(error, "mensaje", None) or str(error), file=sys.stderr)
+            return 1
     if args.comando == "openapi":
         args.salida.write_text(
             json.dumps(contrato_openapi(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
