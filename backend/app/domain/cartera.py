@@ -199,6 +199,8 @@ class LineaFacturable:
     cobro_parqueadero_id: UUID | None
     descripcion: str
     valor: int
+    # Multa de convivencia en firme que se cobra en esta cuenta.
+    proceso_sancion_id: UUID | None = None
 
 
 def lineas_por_concepto(
@@ -242,6 +244,7 @@ class ItemCuenta:
     cobro_parqueadero_id: UUID | None
     descripcion: str
     valor: int
+    proceso_sancion_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

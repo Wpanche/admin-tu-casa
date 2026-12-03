@@ -1,0 +1,717 @@
+"""Procesos de convivencia y sanciones (sección 6.8, Art. 59 y 60 Ley 675 de 2001).
+
+Debido proceso:
+    ABIERTO → CITADO_A_DESCARGOS (citación en PDF y plazo en días hábiles) → EN_DECISION
+    (con los descargos o vencido el plazo) → SANCIONADO o ARCHIVADO → EN_RECURSO (si la unidad
+    recurre dentro del plazo) → EN_FIRME o ARCHIVADO. Si no hay recurso, al vencer el plazo
+    la sanción queda EN_FIRME (tarea programada).
+
+Decide el órgano que define el reglamento para la conducta: el consejo vota (mayoría de los
+consejeros activos al abrir la ronda) o la administración registra la decisión de la asamblea
+con el acta. La multa no supera dos veces la cuota ordinaria mensual de la unidad (Art. 59);
+si la conducta tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito. Una
+multa en firme se cobra en la siguiente cuenta de cobro de la unidad.
+
+Los plazos cuentan días hábiles de lunes a viernes; los festivos no se descuentan.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
+from app.application.notificaciones import ServicioNotificaciones
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.cartera import lineas_por_concepto
+from app.domain.comunidad import (
+    Actuacion,
+    CambioProceso,
+    Conducta,
+    NuevaActuacion,
+    NuevoProceso,
+    ProcesoSancion,
+    VotoSancion,
+)
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
+from app.domain.enums import (
+    CategoriaDocumento,
+    EstadoSancion,
+    OrganoDecisor,
+    OrigenSancion,
+    Rol,
+    RondaSancion,
+    TipoActuacion,
+    TipoConcepto,
+    TipoDocumentoGenerado,
+)
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+
+_MAX_TEXTO = 5000
+_SABADO = 5
+_TOPE_CUOTAS = 2
+_ABIERTOS = frozenset(
+    {
+        EstadoSancion.ABIERTO,
+        EstadoSancion.CITADO_A_DESCARGOS,
+        EstadoSancion.EN_DECISION,
+        EstadoSancion.EN_RECURSO,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Expediente:
+    proceso: ProcesoSancion
+    actuaciones: Sequence[Actuacion]
+    # Votos de la ronda en curso o de la última (solo para la administración y el consejo).
+    votos: Sequence[VotoSancion] | None
+
+
+def sumar_dias_habiles(desde: date, dias: int) -> date:
+    """Fecha que resulta de contar ``dias`` hábiles (lunes a viernes) después de ``desde``."""
+    fecha = desde
+    contados = 0
+    while contados < dias:
+        fecha += timedelta(days=1)
+        if fecha.weekday() < _SABADO:
+            contados += 1
+    return fecha
+
+
+def _texto(valor: str | None, obligatorio: bool = True) -> str:
+    limpio = (valor or "").strip()
+    if (obligatorio and not limpio) or len(limpio) > _MAX_TEXTO:
+        raise DatosInvalidos(
+            "TEXTO_INVALIDO", f"El texto debe tener de 1 a {_MAX_TEXTO} caracteres"
+        )
+    return limpio
+
+
+def _cambio(proceso: ProcesoSancion, **campos: object) -> CambioProceso:
+    base = CambioProceso(
+        estado=proceso.estado,
+        plazo_descargos=proceso.plazo_descargos,
+        plazo_recurso=proceso.plazo_recurso,
+        ronda=proceso.ronda,
+        consejeros_requeridos=proceso.consejeros_requeridos,
+        valor_multa=proceso.valor_multa,
+        en_firme_en=proceso.en_firme_en,
+    )
+    return replace(base, **campos)  # type: ignore[arg-type]
+
+
+def _exigir_admin(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
+
+
+async def _usuarios(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, rol: Rol, unidad_id: UUID | None = None
+) -> list[Usuario]:
+    return [
+        m.usuario for m in await uow.membresias.buscar(conjunto_id, rol=rol, unidad_id=unidad_id)
+    ]
+
+
+async def _avisar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    usuarios: list[Usuario],
+    titulo: str,
+    cuerpo: str,
+) -> None:
+    await notificaciones.notificar(
+        uow,
+        proceso.conjunto_id,
+        usuarios,
+        AvisoInmediato(
+            tipo="CONVIVENCIA",
+            titulo=titulo,
+            cuerpo=cuerpo,
+            ruta=f"/convivencia/{proceso.id}",
+            etiqueta=f"convivencia-{proceso.id}",
+        ),
+    )
+
+
+async def _auditar(
+    uow: UnidadDeTrabajo, proceso: ProcesoSancion, accion: str, usuario_id: UUID | None
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="proceso_sancion",
+            entidad_id=str(proceso.id),
+            usuario_id=usuario_id,
+            conjunto_id=proceso.conjunto_id,
+            datos={"radicado": proceso.radicado},
+        )
+    )
+
+
+async def _actuar(
+    uow: UnidadDeTrabajo,
+    proceso: ProcesoSancion,
+    tipo: TipoActuacion,
+    autor_id: UUID | None,
+    texto: str,
+    ahora: datetime,
+    adjunto_archivo_id: UUID | None = None,
+    acta_documento_id: UUID | None = None,
+) -> Actuacion:
+    return await uow.convivencia.agregar_actuacion(
+        NuevaActuacion(
+            proceso_id=proceso.id,
+            tipo=tipo,
+            autor_id=autor_id,
+            texto=texto,
+            adjunto_archivo_id=adjunto_archivo_id,
+            acta_documento_id=acta_documento_id,
+            fecha=ahora,
+        )
+    )
+
+
+async def _adjunto(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    adjunto: tuple[str, bytes] | None,
+    max_bytes: int,
+) -> UUID | None:
+    if adjunto is None:
+        return None
+    nombre, contenido = adjunto
+    archivo = await guardar_archivo(
+        uow,
+        almacen,
+        contexto.conjunto_id,
+        contexto.usuario.id,
+        "convivencia",
+        nombre,
+        contenido,
+        PDF_O_IMAGEN,
+        max_bytes,
+    )
+    return archivo.id
+
+
+async def _proceso(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, proceso_id: UUID, *, bloquear: bool = False
+) -> ProcesoSancion:
+    proceso = await uow.convivencia.proceso(contexto.conjunto_id, proceso_id, bloquear=bloquear)
+    visible = proceso is not None and (
+        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or proceso.unidad_id in contexto.unidad_ids
+    )
+    if proceso is None or not visible:
+        raise NoEncontrado("PROCESO_NO_ENCONTRADO", "El proceso no existe")
+    return proceso
+
+
+async def cuota_ordinaria_mensual(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> int:
+    """Cuota ordinaria mensual de la unidad con los conceptos vigentes (sin el fondo)."""
+    conceptos = [
+        c
+        for c in await uow.configuracion_cartera.conceptos(conjunto_id, solo_activos=True)
+        if c.datos.tipo == TipoConcepto.ORDINARIA and not c.es_fondo
+    ]
+    unidades = {u.id: u.coeficiente for u in await uow.unidades.listar(conjunto_id) if u.activa}
+    if unidad_id not in unidades:
+        return 0
+    lineas = lineas_por_concepto(conceptos, unidades, Decimal(0))
+    return sum(linea.valor for linea in lineas[unidad_id])
+
+
+# -- apertura y citación ---------------------------------------------------------------------
+
+
+async def abrir(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    conducta_id: UUID,
+    hechos: str,
+    origen: OrigenSancion,
+    pqrs_id: UUID | None,
+    ahora: datetime,
+) -> ProcesoSancion:
+    _exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+    if unidad is None:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    conducta = await uow.convivencia.conducta(conjunto_id, conducta_id)
+    if conducta is None or not conducta.datos.activa:
+        raise DatosInvalidos("CONDUCTA_INVALIDA", "La conducta no existe o no está activa")
+    if (origen == OrigenSancion.PQRS) != (pqrs_id is not None):
+        raise DatosInvalidos("ORIGEN_INVALIDO", "Indica la PQRS solo si el proceso nace de una")
+    if pqrs_id is not None and await uow.pqrs.por_id(conjunto_id, pqrs_id) is None:
+        raise DatosInvalidos("PQRS_INVALIDA", "La PQRS no existe")
+    texto = _texto(hechos)
+    proceso = await uow.convivencia.crear_proceso(
+        NuevoProceso(
+            conjunto_id=conjunto_id,
+            unidad_id=unidad_id,
+            conducta=conducta,
+            hechos=texto,
+            origen=origen,
+            pqrs_id=pqrs_id,
+            abierto_por_id=contexto.usuario.id,
+            abierto_en=ahora,
+        )
+    )
+    await _actuar(uow, proceso, TipoActuacion.APERTURA, contexto.usuario.id, texto, ahora)
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_ABIERTO", contexto.usuario.id)
+    return proceso
+
+
+async def citar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    texto: str,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    """Cita a la unidad a presentar descargos y genera la citación en PDF (se envía por correo
+    a los residentes de la unidad)."""
+    _exigir_admin(contexto)
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.estado != EstadoSancion.ABIERTO:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso ya tiene citación")
+    configuracion = await uow.convivencia.configuracion(contexto.conjunto_id)
+    plazo = sumar_dias_habiles(hoy, configuracion.dias_descargos)
+    await uow.convivencia.actualizar_proceso(
+        contexto.conjunto_id,
+        proceso.id,
+        _cambio(proceso, estado=EstadoSancion.CITADO_A_DESCARGOS, plazo_descargos=plazo),
+        ahora,
+    )
+    await _actuar(uow, proceso, TipoActuacion.CITACION, contexto.usuario.id, _texto(texto), ahora)
+    await uow.documentos_generados.encolar_trabajo(
+        contexto.conjunto_id, TipoDocumentoGenerado.CITACION_DESCARGOS, proceso.id, True, ahora
+    )
+    await _avisar(
+        uow,
+        notificaciones,
+        proceso,
+        await _usuarios(uow, contexto.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
+        f"Citación a descargos {proceso.radicado}",
+        f"Presenta tus descargos hasta el {plazo:%d/%m/%Y}.",
+    )
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_CITADO", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
+
+
+# -- rondas de decisión ----------------------------------------------------------------------
+
+
+async def _abrir_ronda(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    ronda: RondaSancion,
+    ahora: datetime,
+) -> None:
+    estado = (
+        EstadoSancion.EN_DECISION if ronda == RondaSancion.DECISION else EstadoSancion.EN_RECURSO
+    )
+    consejeros: list[Usuario] = []
+    if proceso.organo_decisor == OrganoDecisor.CONSEJO:
+        consejeros = await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)
+        if not consejeros:
+            raise Conflicto("SIN_CONSEJO", "El conjunto no tiene consejeros activos para decidir")
+    await uow.convivencia.actualizar_proceso(
+        proceso.conjunto_id,
+        proceso.id,
+        _cambio(
+            proceso,
+            estado=estado,
+            ronda=ronda,
+            consejeros_requeridos=tuple(sorted({c.id for c in consejeros})),
+        ),
+        ahora,
+    )
+    que = "decidir" if ronda == RondaSancion.DECISION else "resolver el recurso de"
+    if consejeros:
+        await _avisar(
+            uow,
+            notificaciones,
+            proceso,
+            consejeros,
+            f"Votación pendiente {proceso.radicado}",
+            f"El consejo debe {que} el proceso de {proceso.unidad_etiqueta}.",
+        )
+    else:
+        await _avisar(
+            uow,
+            notificaciones,
+            proceso,
+            await _usuarios(uow, proceso.conjunto_id, Rol.ADMIN),
+            f"Decisión de asamblea pendiente {proceso.radicado}",
+            f"Registra el acta de la asamblea para {que} el proceso.",
+        )
+
+
+async def presentar_descargos(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    texto: str,
+    adjunto: tuple[str, bytes] | None,
+    max_bytes: int,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if not contexto.residencias(proceso.unidad_id):
+        raise AccesoDenegado(
+            "SOLO_LA_UNIDAD", "Solo los residentes de la unidad presentan descargos"
+        )
+    if proceso.estado != EstadoSancion.CITADO_A_DESCARGOS:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso no está en etapa de descargos")
+    if proceso.plazo_descargos is not None and hoy > proceso.plazo_descargos:
+        raise Conflicto("PLAZO_VENCIDO", "El plazo para presentar descargos ya venció")
+    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    await _actuar(
+        uow, proceso, TipoActuacion.DESCARGOS, contexto.usuario.id, _texto(texto), ahora, archivo_id
+    )
+    await _abrir_ronda(uow, notificaciones, proceso, RondaSancion.DECISION, ahora)
+    await _auditar(uow, proceso, "DESCARGOS_PRESENTADOS", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def pasar_a_decision(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    """Vencido el plazo sin descargos, la administración pasa el proceso a decisión."""
+    _exigir_admin(contexto)
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.estado != EstadoSancion.CITADO_A_DESCARGOS:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso no está en etapa de descargos")
+    if proceso.plazo_descargos is not None and hoy <= proceso.plazo_descargos:
+        raise Conflicto(
+            "PLAZO_VIGENTE",
+            f"La unidad puede presentar descargos hasta el {proceso.plazo_descargos:%d/%m/%Y}",
+        )
+    await _abrir_ronda(uow, notificaciones, proceso, RondaSancion.DECISION, ahora)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def agregar_prueba(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    texto: str,
+    adjunto: tuple[str, bytes] | None,
+    max_bytes: int,
+    ahora: datetime,
+) -> Expediente:
+    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.estado not in _ABIERTOS:
+        raise Conflicto("PROCESO_CERRADO", "El proceso ya no admite pruebas")
+    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    await _actuar(
+        uow, proceso, TipoActuacion.PRUEBA, contexto.usuario.id, _texto(texto), ahora, archivo_id
+    )
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def votar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    sancionar: bool,
+    comentario: str | None,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    """Voto de un consejero. En la ronda de recurso, votar a favor confirma la sanción.
+    La ronda se decide cuando una opción alcanza la mayoría de los consejeros requeridos."""
+    if not contexto.tiene_rol(Rol.CONSEJO):
+        raise AccesoDenegado("SOLO_CONSEJO", "Solo los consejeros votan")
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.organo_decisor != OrganoDecisor.CONSEJO or proceso.ronda is None:
+        raise Conflicto("SIN_VOTACION", "El proceso no tiene una votación del consejo abierta")
+    if proceso.estado not in {EstadoSancion.EN_DECISION, EstadoSancion.EN_RECURSO}:
+        raise Conflicto("SIN_VOTACION", "El proceso no tiene una votación del consejo abierta")
+    if contexto.usuario.id not in proceso.consejeros_requeridos:
+        raise AccesoDenegado("NO_CONVOCADO", "No estabas en el consejo al abrir esta votación")
+    detalle = _texto(comentario, obligatorio=False) or None
+    if not await uow.convivencia.votar(
+        proceso.id, proceso.ronda, contexto.usuario.id, sancionar, detalle, ahora
+    ):
+        raise Conflicto("VOTO_REPETIDO", "Ya votaste en esta ronda")
+    votos = await uow.convivencia.votos(proceso.id, proceso.ronda)
+    requeridos = len(proceso.consejeros_requeridos)
+    mayoria = requeridos // 2 + 1
+    a_favor = sum(1 for v in votos if v.a_favor)
+    en_contra = len(votos) - a_favor
+    pendientes = requeridos - len(votos)
+    if a_favor >= mayoria or a_favor + pendientes < mayoria:
+        sanciona = a_favor >= mayoria
+        texto = (
+            f"Decisión del consejo de administración: {a_favor} votos por "
+            f"{'sancionar' if proceso.ronda == RondaSancion.DECISION else 'confirmar la sanción'}"
+            f" y {en_contra} en contra, de {requeridos} consejeros."
+        )
+        await _resolver(uow, notificaciones, proceso, sanciona, texto, None, None, hoy, ahora)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def registrar_decision_asamblea(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    sancionar: bool,
+    texto: str,
+    acta_documento_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    _exigir_admin(contexto)
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.organo_decisor != OrganoDecisor.ASAMBLEA:
+        raise Conflicto("DECIDE_EL_CONSEJO", "Este proceso lo decide el consejo con su votación")
+    if proceso.estado not in {EstadoSancion.EN_DECISION, EstadoSancion.EN_RECURSO}:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso no está pendiente de decisión")
+    acta = await uow.documentos.por_id(contexto.conjunto_id, acta_documento_id)
+    if acta is None or acta.categoria != CategoriaDocumento.ACTA_ASAMBLEA:
+        raise DatosInvalidos("ACTA_INVALIDA", "El acta debe estar en el repositorio documental")
+    await _resolver(
+        uow,
+        notificaciones,
+        proceso,
+        sancionar,
+        _texto(texto),
+        contexto.usuario.id,
+        acta_documento_id,
+        hoy,
+        ahora,
+    )
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def _resolver(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    sancionar: bool,
+    texto: str,
+    autor_id: UUID | None,
+    acta_documento_id: UUID | None,
+    hoy: date,
+    ahora: datetime,
+) -> None:
+    conjunto_id = proceso.conjunto_id
+    es_recurso = proceso.ronda == RondaSancion.RECURSO
+    tipo = TipoActuacion.DECISION_RECURSO if es_recurso else TipoActuacion.DECISION
+    if not sancionar:
+        cambio = _cambio(proceso, estado=EstadoSancion.ARCHIVADO, ronda=None)
+        titulo = "Proceso archivado" if not es_recurso else "Sanción revocada"
+    elif es_recurso:
+        cambio = _cambio(proceso, estado=EstadoSancion.EN_FIRME, ronda=None, en_firme_en=ahora)
+        titulo = "Sanción confirmada y en firme"
+    else:
+        conducta = await uow.convivencia.conducta(conjunto_id, proceso.conducta_id)
+        valor = conducta.datos.valor_multa if conducta else 0
+        tope = _TOPE_CUOTAS * await cuota_ordinaria_mensual(uow, conjunto_id, proceso.unidad_id)
+        if tope and valor > tope:
+            texto = f"{texto} Multa ajustada al tope legal de dos cuotas ordinarias (Art. 59)."
+            valor = tope
+        configuracion = await uow.convivencia.configuracion(conjunto_id)
+        cambio = _cambio(
+            proceso,
+            estado=EstadoSancion.SANCIONADO,
+            ronda=None,
+            valor_multa=valor,
+            plazo_recurso=sumar_dias_habiles(hoy, configuracion.dias_recurso),
+        )
+        titulo = "Sanción impuesta"
+    await uow.convivencia.actualizar_proceso(conjunto_id, proceso.id, cambio, ahora)
+    await _actuar(uow, proceso, tipo, autor_id, texto[:_MAX_TEXTO], ahora, None, acta_documento_id)
+    await uow.documentos_generados.encolar_trabajo(
+        conjunto_id, TipoDocumentoGenerado.DECISION_SANCION, proceso.id, True, ahora
+    )
+    await _auditar(uow, proceso, f"PROCESO_CONVIVENCIA_{cambio.estado.value}", autor_id)
+    cuerpo = (
+        f"Puedes interponer recurso hasta el {cambio.plazo_recurso:%d/%m/%Y}."
+        if cambio.estado == EstadoSancion.SANCIONADO and cambio.plazo_recurso
+        else "Consulta la decisión en el expediente."
+    )
+    await _avisar(
+        uow,
+        notificaciones,
+        proceso,
+        await _usuarios(uow, conjunto_id, Rol.RESIDENT, proceso.unidad_id),
+        f"{titulo}: {proceso.radicado}",
+        cuerpo,
+    )
+
+
+async def interponer_recurso(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    texto: str,
+    adjunto: tuple[str, bytes] | None,
+    max_bytes: int,
+    hoy: date,
+    ahora: datetime,
+) -> Expediente:
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if not contexto.residencias(proceso.unidad_id):
+        raise AccesoDenegado("SOLO_LA_UNIDAD", "Solo los residentes de la unidad pueden recurrir")
+    if proceso.estado != EstadoSancion.SANCIONADO:
+        raise Conflicto("ESTADO_INVALIDO", "Solo se recurre una sanción que no está en firme")
+    if proceso.plazo_recurso is not None and hoy > proceso.plazo_recurso:
+        raise Conflicto("PLAZO_VENCIDO", "El plazo para interponer el recurso ya venció")
+    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    await _actuar(
+        uow, proceso, TipoActuacion.RECURSO, contexto.usuario.id, _texto(texto), ahora, archivo_id
+    )
+    await _abrir_ronda(uow, notificaciones, proceso, RondaSancion.RECURSO, ahora)
+    await _auditar(uow, proceso, "RECURSO_INTERPUESTO", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def archivar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    motivo: str,
+    ahora: datetime,
+) -> Expediente:
+    """La administración archiva un proceso antes de la decisión (por ejemplo, conciliación)."""
+    _exigir_admin(contexto)
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.estado not in {
+        EstadoSancion.ABIERTO,
+        EstadoSancion.CITADO_A_DESCARGOS,
+        EstadoSancion.EN_DECISION,
+    }:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso ya fue decidido")
+    await uow.convivencia.actualizar_proceso(
+        contexto.conjunto_id,
+        proceso.id,
+        _cambio(proceso, estado=EstadoSancion.ARCHIVADO, ronda=None),
+        ahora,
+    )
+    await _actuar(uow, proceso, TipoActuacion.ARCHIVO, contexto.usuario.id, _texto(motivo), ahora)
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_ARCHIVADO", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def firmar_vencidos(
+    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
+) -> int:
+    """Tarea diaria: las sanciones sin recurso quedan en firme al vencer el plazo."""
+    procesos = await uow.convivencia.por_firmar(hoy)
+    for proceso in procesos:
+        await uow.convivencia.actualizar_proceso(
+            proceso.conjunto_id,
+            proceso.id,
+            _cambio(proceso, estado=EstadoSancion.EN_FIRME, en_firme_en=ahora),
+            ahora,
+        )
+        await _actuar(
+            uow,
+            proceso,
+            TipoActuacion.FIRMEZA,
+            None,
+            "La sanción quedó en firme: venció el plazo sin que se interpusiera recurso.",
+            ahora,
+        )
+        await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_EN_FIRME", None)
+        if proceso.valor_multa:
+            await _avisar(
+                uow,
+                notificaciones,
+                proceso,
+                await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
+                f"Sanción en firme: {proceso.radicado}",
+                "La multa se cobrará en la próxima cuenta de cobro de la unidad.",
+            )
+    return len(procesos)
+
+
+# -- consultas -------------------------------------------------------------------------------
+
+
+async def listar(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, estado: EstadoSancion | None
+) -> Sequence[ProcesoSancion]:
+    estados = frozenset({estado}) if estado else None
+    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        return await uow.convivencia.procesos(contexto.conjunto_id, None, estados)
+    if not contexto.unidad_ids:
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.convivencia.procesos(contexto.conjunto_id, contexto.unidad_ids, estados)
+
+
+async def expediente(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, proceso_id: UUID
+) -> Expediente:
+    proceso = await _proceso(uow, contexto, proceso_id)
+    votos = None
+    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        ronda = proceso.ronda
+        if ronda is None:
+            tipos = {a.tipo for a in await uow.convivencia.actuaciones(proceso.id)}
+            ronda = (
+                RondaSancion.RECURSO if TipoActuacion.RECURSO in tipos else RondaSancion.DECISION
+            )
+        votos = await uow.convivencia.votos(proceso.id, ronda)
+    return Expediente(
+        proceso=proceso,
+        actuaciones=await uow.convivencia.actuaciones(proceso.id),
+        votos=votos,
+    )
+
+
+async def adjunto_actuacion(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    actuacion_id: UUID,
+) -> str:
+    proceso = await _proceso(uow, contexto, proceso_id)
+    actuacion = await uow.convivencia.actuacion(proceso.id, actuacion_id)
+    if actuacion is None or actuacion.adjunto_archivo_id is None:
+        raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "La actuación no tiene adjunto")
+    return await url_de(
+        almacen, await uow.archivos.por_id(contexto.conjunto_id, actuacion.adjunto_archivo_id)
+    )
+
+
+async def proceso_visible(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, proceso_id: UUID
+) -> ProcesoSancion:
+    """Para los documentos del proceso: la administración, el consejo y la unidad."""
+    return await _proceso(uow, contexto, proceso_id)
+
+
+async def conductas(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> Sequence[Conducta]:
+    """Conductas activas para abrir procesos (se configuran en la sección CONVIVENCIA)."""
+    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return [c for c in await uow.convivencia.conductas(contexto.conjunto_id) if c.datos.activa]

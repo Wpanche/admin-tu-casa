@@ -675,6 +675,10 @@ class RepositorioAccesos(Protocol):
 
     async def intentos_fallidos(self, guarda_id: UUID, desde: datetime) -> int: ...
 
+    async def contar(self, conjunto_id: UUID, desde: datetime, hasta: datetime) -> int:
+        """Ingresos registrados en portería entre dos instantes."""
+        ...
+
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
 
 

@@ -385,6 +385,14 @@ class RepositorioAccesosPostgres(RepositorioBase):
         )
         return int(fila["n"])
 
+    async def contar(self, conjunto_id: UUID, desde: datetime, hasta: datetime) -> int:
+        fila = await self._uno_obligatorio(
+            "SELECT count(*) AS n FROM registros_acceso "
+            "WHERE conjunto_id = %s AND hora_entrada >= %s AND hora_entrada < %s",
+            (conjunto_id, desde, hasta),
+        )
+        return int(fila["n"])
+
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
         return await self._ejecutar(
             """

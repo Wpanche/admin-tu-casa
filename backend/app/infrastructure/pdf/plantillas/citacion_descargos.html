@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}Citación a descargos {{ proceso.radicado }}{% endblock %}
+{% block meta %}
+  <div class="grande">Citación a descargos</div>
+  <div>Radicado {{ proceso.radicado }}</div>
+  <div>{{ citacion.fecha | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<p>Señores residentes de la unidad <strong>{{ proceso.unidad }}</strong>:</p>
+<p>La administración de <strong>{{ conjunto.nombre }}</strong> abrió un proceso por la presunta
+conducta <strong>{{ proceso.conducta }}</strong> ({{ proceso.articulo }} del reglamento de propiedad
+horizontal o manual de convivencia), que decide {{ proceso.organo }}.</p>
+<h2>Hechos</h2>
+<div class="caja texto">{{ proceso.hechos }}</div>
+<h2>Citación</h2>
+<div class="caja texto">{{ citacion.texto }}</div>
+<div class="caja">Pueden presentar sus descargos y aportar pruebas hasta el
+<strong>{{ proceso.plazo_descargos | fecha }}</strong> en {{ url_expediente }}.
+Vencido el plazo, el proceso pasa a decisión con lo que obre en el expediente.</div>
+<p class="nota">Este documento se expide en cumplimiento del debido proceso (Art. 29 de la Constitución
+Política y Art. 59 y 60 de la Ley 675 de 2001). Generado electrónicamente por tuCasa.</p>
+{% endblock %}

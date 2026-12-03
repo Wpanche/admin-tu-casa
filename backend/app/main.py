@@ -22,6 +22,7 @@ from app.api.v1 import (
     conjunto,
     cuenta,
     eventos,
+    gestion,
     llamadas,
     parqueaderos,
     plataforma,
@@ -39,7 +40,9 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.convivencia import firmar_vencidos
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
+from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
     alertar_tiempos_excedidos,
@@ -229,6 +232,13 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             ahora,
         ),
         "placasParqueaderoAnonimizadas": lambda uow: anonimizar_cobros(uow, ahora),
+        # Antes de facturar: las multas que quedan en firme entran en la cuenta del periodo.
+        "sancionesEnFirme": lambda uow: firmar_vencidos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "alertasVencimientos": lambda uow: alertar_vencimientos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
         # Cartera: primero la tasa del periodo, luego los intereses y la facturación.
         "tasaReferencia": lambda uow: cargar_tasa_referencia(
             uow,
@@ -325,6 +335,7 @@ def _construir(app: FastAPI) -> FastAPI:
         cartera.router,
         cartera.publico,
         comunidad.router,
+        gestion.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

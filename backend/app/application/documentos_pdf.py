@@ -1,4 +1,4 @@
-"""Documentos PDF de cartera (README, sección 6.4).
+"""Documentos PDF de cartera y de convivencia (README, secciones 6.4 y 6.8).
 
 Las transacciones de negocio solo encolan un trabajo en ``trabajos_documento`` (outbox). Un
 relevo lo publica en SQS y el worker lo procesa: arma los datos, genera el PDF, lo guarda
@@ -34,8 +34,18 @@ from app.domain.cartera import (
     inicio_periodo,
     periodo_de,
 )
+from app.domain.comunidad import ProcesoSancion
 from app.domain.entidades import Conjunto, ContextoConjunto, NuevoCorreo
-from app.domain.enums import CanalCuotas, EtapaConjunto, Rol, TipoDocumentoGenerado, TipoResidente
+from app.domain.enums import (
+    CanalCuotas,
+    EstadoSancion,
+    EtapaConjunto,
+    OrganoDecisor,
+    Rol,
+    TipoActuacion,
+    TipoDocumentoGenerado,
+    TipoResidente,
+)
 from app.domain.puertos import (
     AlmacenArchivos,
     ColaTrabajos,
@@ -52,6 +62,32 @@ _PLANTILLA = {
     TipoDocumentoGenerado.PAZ_Y_SALVO: "certificado.html",
     TipoDocumentoGenerado.CERTIFICADO_DEUDA: "certificado.html",
     TipoDocumentoGenerado.INFORME_RECAUDO: "informe_recaudo.html",
+    TipoDocumentoGenerado.CITACION_DESCARGOS: "citacion_descargos.html",
+    TipoDocumentoGenerado.DECISION_SANCION: "decision_sancion.html",
+}
+_DOCUMENTOS_CONVIVENCIA = frozenset(
+    {TipoDocumentoGenerado.CITACION_DESCARGOS, TipoDocumentoGenerado.DECISION_SANCION}
+)
+_ORGANO = {
+    OrganoDecisor.CONSEJO: "el consejo de administración",
+    OrganoDecisor.ASAMBLEA: "la asamblea general",
+}
+_ACTUACION = {
+    TipoActuacion.APERTURA: "Apertura",
+    TipoActuacion.CITACION: "Citación",
+    TipoActuacion.DESCARGOS: "Descargos",
+    TipoActuacion.PRUEBA: "Prueba",
+    TipoActuacion.DECISION: "Decisión",
+    TipoActuacion.RECURSO: "Recurso",
+    TipoActuacion.DECISION_RECURSO: "Decisión del recurso",
+    TipoActuacion.ARCHIVO: "Archivo",
+    TipoActuacion.FIRMEZA: "Firmeza",
+}
+_RESULTADO = {
+    EstadoSancion.SANCIONADO: "Sanción impuesta",
+    EstadoSancion.EN_FIRME: "Sanción en firme",
+    EstadoSancion.ARCHIVADO: "Proceso archivado",
+    EstadoSancion.EN_RECURSO: "Sanción recurrida",
 }
 # Tamaño máximo de un PDF generado (protege el almacenamiento ante un error de plantilla).
 _MAX_PDF = 20_000_000
@@ -193,7 +229,122 @@ class ServicioDocumentos:
             if certificado is None or certificado.codigo_verificacion is None:
                 return None
             return await self._certificado(uow, certificado)
+        if tipo in _DOCUMENTOS_CONVIVENCIA:
+            return await self._convivencia(uow, conjunto.id, tipo, entidad_id)
         return None
+
+    async def _convivencia(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto_id: UUID,
+        tipo: TipoDocumentoGenerado,
+        proceso_id: UUID,
+    ) -> Contenido | None:
+        proceso = await uow.convivencia.proceso(conjunto_id, proceso_id)
+        if proceso is None:
+            return None
+        if tipo == TipoDocumentoGenerado.CITACION_DESCARGOS:
+            return await self._citacion(uow, proceso)
+        return await self._decision(uow, proceso)
+
+    def _proceso_datos(self, proceso: ProcesoSancion) -> dict[str, object]:
+        return {
+            "radicado": proceso.radicado,
+            "unidad": proceso.unidad_etiqueta,
+            "conducta": proceso.conducta,
+            "articulo": proceso.articulo,
+            "organo": _ORGANO[proceso.organo_decisor],
+            "hechos": proceso.hechos,
+            "plazo_descargos": proceso.plazo_descargos,
+            "plazo_recurso": (
+                proceso.plazo_recurso if proceso.estado == EstadoSancion.SANCIONADO else None
+            ),
+            "valor_multa": proceso.valor_multa if proceso.estado != EstadoSancion.ARCHIVADO else 0,
+        }
+
+    async def _correos_unidad(
+        self, uow: UnidadDeTrabajo, proceso: ProcesoSancion
+    ) -> tuple[str, ...]:
+        miembros = await uow.membresias.buscar(
+            proceso.conjunto_id, rol=Rol.RESIDENT, unidad_id=proceso.unidad_id
+        )
+        return tuple(sorted({m.usuario.email for m in miembros}))
+
+    async def _citacion(self, uow: UnidadDeTrabajo, proceso: ProcesoSancion) -> Contenido | None:
+        citaciones = [
+            a
+            for a in await uow.convivencia.actuaciones(proceso.id)
+            if a.tipo == TipoActuacion.CITACION
+        ]
+        if not citaciones or proceso.plazo_descargos is None:
+            return None
+        citacion = citaciones[-1]
+        url = f"{self._url}/convivencia/{proceso.id}"
+        return Contenido(
+            nombre_archivo=f"citacion-{proceso.radicado}.pdf",
+            datos={
+                "proceso": self._proceso_datos(proceso),
+                "citacion": {"fecha": citacion.fecha, "texto": citacion.texto},
+                "url_expediente": url,
+            },
+            destinatarios=await self._correos_unidad(uow, proceso),
+            asunto=f"Citación a descargos {proceso.radicado} · {proceso.unidad_etiqueta}",
+            cuerpo=(
+                f"Adjuntamos la citación a descargos del proceso {proceso.radicado} "
+                f"({proceso.conducta}). Puedes presentar tus descargos hasta el "
+                f"{proceso.plazo_descargos:%d/%m/%Y} en {url}"
+            ),
+            unidad_id=proceso.unidad_id,
+        )
+
+    async def _decision(self, uow: UnidadDeTrabajo, proceso: ProcesoSancion) -> Contenido | None:
+        actuaciones = list(await uow.convivencia.actuaciones(proceso.id))
+        decisiones = [
+            a
+            for a in actuaciones
+            if a.tipo in {TipoActuacion.DECISION, TipoActuacion.DECISION_RECURSO}
+        ]
+        if not decisiones:
+            return None
+        decision = decisiones[-1]
+        acta = (
+            await uow.documentos.por_id(proceso.conjunto_id, decision.acta_documento_id)
+            if decision.acta_documento_id
+            else None
+        )
+        resultado = _RESULTADO.get(proceso.estado, proceso.estado.value)
+        titulo = (
+            "Decisión del recurso"
+            if decision.tipo == TipoActuacion.DECISION_RECURSO
+            else "Decisión del proceso"
+        )
+        url = f"{self._url}/convivencia/{proceso.id}"
+        return Contenido(
+            nombre_archivo=f"decision-{proceso.radicado}.pdf",
+            datos={
+                "titulo": titulo,
+                "resultado": resultado,
+                "proceso": self._proceso_datos(proceso),
+                "decision": {
+                    "fecha": decision.fecha,
+                    "texto": decision.texto,
+                    "acta": acta.titulo if acta else None,
+                },
+                "actuaciones": [
+                    {"fecha": a.fecha, "tipo": _ACTUACION[a.tipo], "texto": a.texto}
+                    for a in actuaciones
+                    if a.id != decision.id
+                ],
+                "url_expediente": url,
+            },
+            destinatarios=await self._correos_unidad(uow, proceso),
+            asunto=f"{titulo} {proceso.radicado} · {resultado}",
+            cuerpo=(
+                f"Adjuntamos la decisión del proceso {proceso.radicado} ({proceso.conducta}): "
+                f"{resultado.lower()}. Consulta el expediente en {url}"
+            ),
+            unidad_id=proceso.unidad_id,
+        )
 
     async def _cuenta_cobro(
         self, uow: UnidadDeTrabajo, conjunto: Conjunto, cuenta_id: UUID
@@ -440,6 +591,14 @@ async def documento_visible(
         raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
     if documento.tipo == TipoDocumentoGenerado.INFORME_RECAUDO:
         exigir_lectura(contexto)
+        return documento
+    if documento.tipo in _DOCUMENTOS_CONVIVENCIA:
+        proceso = await uow.convivencia.proceso(contexto.conjunto_id, documento.entidad_id)
+        visible = proceso is not None and (
+            contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or proceso.unidad_id in contexto.unidad_ids
+        )
+        if not visible:
+            raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
         return documento
     unidad_id = await _unidad_de_documento(uow, documento)
     if unidad_id is None:
