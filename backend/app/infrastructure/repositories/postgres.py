@@ -54,7 +54,9 @@ from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
 )
+from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
+from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
 from app.infrastructure.repositories.mantenimiento import (
     RepositorioContratosPostgres,
     RepositorioMantenimientoPostgres,
@@ -726,3 +728,5 @@ class UnidadDeTrabajoPostgres:
         self.contratos = RepositorioContratosPostgres(conexion)
         self.polizas = RepositorioPolizasPostgres(conexion)
         self.mantenimiento = RepositorioMantenimientoPostgres(conexion)
+        self.egresos = RepositorioEgresosPostgres(conexion)
+        self.alertas = RepositorioAlertasPostgres(conexion)

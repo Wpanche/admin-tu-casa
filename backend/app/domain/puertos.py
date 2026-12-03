@@ -86,6 +86,7 @@ from app.domain.enums import (
     EtapaConjunto,
     FormatoExtracto,
     ModoWompi,
+    NaturalezaMovimiento,
     Rol,
     TipoCertificado,
     TipoCorrespondencia,
@@ -144,6 +145,7 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
+from app.domain.puertos_transparencia import RepositorioAlertas, RepositorioEgresos
 
 
 @dataclass(frozen=True, slots=True)
@@ -1585,7 +1587,11 @@ class RepositorioExtractos(Protocol):
     ) -> MovimientoBancario | None: ...
 
     async def listar(
-        self, conjunto_id: UUID, solo_pendientes: bool, limite: int = 500
+        self,
+        conjunto_id: UUID,
+        solo_pendientes: bool,
+        limite: int = 500,
+        naturaleza: NaturalezaMovimiento | None = None,
     ) -> Sequence[MovimientoBancario]: ...
 
     async def marcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None: ...
@@ -1850,6 +1856,12 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def mantenimiento(self) -> RepositorioMantenimiento: ...
+
+    @property
+    def egresos(self) -> RepositorioEgresos: ...
+
+    @property
+    def alertas(self) -> RepositorioAlertas: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

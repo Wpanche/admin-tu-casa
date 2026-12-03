@@ -30,6 +30,7 @@ from app.api.v1 import (
     push,
     registros,
     residentes,
+    transparencia,
     trasteos,
     visitas,
 )
@@ -42,6 +43,7 @@ from app.application.cartera import (
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
+from app.application.egresos import revisar_votaciones
 from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
@@ -237,6 +239,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.notificaciones, hoy, ahora
         ),
         "rondasConsejo": lambda uow: revisar_rondas(uow, dependencias.notificaciones, hoy, ahora),
+        "votacionesEgresos": lambda uow: revisar_votaciones(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
         "alertasVencimientos": lambda uow: alertar_vencimientos(
             uow, dependencias.notificaciones, hoy, ahora
         ),
@@ -337,6 +342,7 @@ def _construir(app: FastAPI) -> FastAPI:
         cartera.publico,
         comunidad.router,
         gestion.router,
+        transparencia.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

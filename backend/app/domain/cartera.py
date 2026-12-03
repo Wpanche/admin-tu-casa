@@ -23,6 +23,7 @@ from app.domain.enums import (
     FormatoExtracto,
     MetodoPagoCuota,
     ModoWompi,
+    NaturalezaMovimiento,
     TipoCertificado,
     TipoConcepto,
     TipoDocumentoGenerado,
@@ -536,13 +537,15 @@ class NuevoMovimientoFondo:
 
 @dataclass(frozen=True, slots=True)
 class LineaExtracto:
-    """Crédito leído de un extracto o archivo de recaudo."""
+    """Movimiento leído de un extracto o archivo de recaudo. El valor siempre es positivo; la
+    naturaleza dice si entró (crédito) o salió (débito) dinero de la cuenta."""
 
     fecha: date
     valor: int
     descripcion: str
     referencia: str | None
     referencia_unidad: str | None
+    naturaleza: NaturalezaMovimiento = NaturalezaMovimiento.CREDITO
 
 
 @dataclass(frozen=True, slots=True)
@@ -569,6 +572,7 @@ class MovimientoBancario:
     referencia_unidad: str | None
     conciliado: bool
     pago_id: UUID | None = None
+    naturaleza: NaturalezaMovimiento = NaturalezaMovimiento.CREDITO
 
 
 @dataclass(frozen=True, slots=True)
@@ -586,7 +590,7 @@ class ImportacionExtracto:
 
 def coincide(pago: PagoCuota, movimiento: MovimientoBancario, tolerancia_dias: int) -> bool:
     """Coincidencia exacta de valor, fecha cercana y referencia (de unidad o del pago)."""
-    if pago.monto != movimiento.valor:
+    if movimiento.naturaleza != NaturalezaMovimiento.CREDITO or pago.monto != movimiento.valor:
         return False
     if abs((movimiento.fecha - pago.fecha_pago).days) > tolerancia_dias:
         return False

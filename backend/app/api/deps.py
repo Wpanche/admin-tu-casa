@@ -22,6 +22,7 @@ from app.application.configuracion.administradores import SeccionAdministradores
 from app.application.configuracion.cartera import SeccionCartera
 from app.application.configuracion.coeficientes import SeccionCoeficientes
 from app.application.configuracion.convivencia import SeccionConvivencia
+from app.application.configuracion.egresos import SeccionEgresos
 from app.application.configuracion.general import SeccionGeneral
 from app.application.configuracion.motor import MotorConfiguracion
 from app.application.configuracion.parqueaderos import SeccionParqueaderos
@@ -146,6 +147,7 @@ class Dependencias:
                 SeccionCartera(self.hoy),
                 SeccionZonasComunes(),
                 SeccionConvivencia(),
+                SeccionEgresos(),
             ],
             self.avisos,
             self.reloj,

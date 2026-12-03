@@ -43,6 +43,7 @@ from app.domain.enums import (
     FormatoExtracto,
     MetodoPagoCuota,
     ModoWompi,
+    NaturalezaMovimiento,
     TipoCertificado,
     TipoConcepto,
     TipoDocumentoGenerado,
@@ -1013,6 +1014,7 @@ def _movimiento(fila: Fila) -> MovimientoBancario:
         referencia_unidad=fila["referencia_unidad"],
         conciliado=fila["conciliado"],
         pago_id=fila["pago_id"],
+        naturaleza=NaturalezaMovimiento(fila["naturaleza"]),
     )
 
 
@@ -1073,8 +1075,8 @@ class RepositorioExtractosPostgres(RepositorioBase):
         fila = await self._uno(
             """
             INSERT INTO movimientos_bancarios (conjunto_id, importacion_id, fecha, valor,
-                descripcion, referencia, banco, formato, referencia_unidad, huella)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                descripcion, referencia, banco, formato, referencia_unidad, huella, naturaleza)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (conjunto_id, huella) DO NOTHING
             RETURNING *, NULL::uuid AS pago_id
             """,
@@ -1089,6 +1091,7 @@ class RepositorioExtractosPostgres(RepositorioBase):
                 str(nuevo.formato),
                 nuevo.linea.referencia_unidad,
                 nuevo.huella,
+                str(nuevo.linea.naturaleza),
             ),
         )
         return _movimiento(fila) if fila else None
@@ -1108,12 +1111,21 @@ class RepositorioExtractosPostgres(RepositorioBase):
         return _movimiento(fila) if fila else None
 
     async def listar(
-        self, conjunto_id: UUID, solo_pendientes: bool, limite: int = 500
+        self,
+        conjunto_id: UUID,
+        solo_pendientes: bool,
+        limite: int = 500,
+        naturaleza: NaturalezaMovimiento | None = None,
     ) -> Sequence[MovimientoBancario]:
+        filtros = Filtros("m.conjunto_id = %s", conjunto_id)
+        if solo_pendientes:
+            filtros.y("NOT m.conciliado")
+        if naturaleza is not None:
+            filtros.y("m.naturaleza = %s", str(naturaleza))
         filas = await self._todos(
-            f"{_CONSULTA_MOVIMIENTOS} WHERE m.conjunto_id = %s AND (NOT m.conciliado OR NOT %s) "
+            f"{_CONSULTA_MOVIMIENTOS} WHERE {filtros.sql} "
             "ORDER BY m.fecha DESC, m.valor DESC LIMIT %s",
-            (conjunto_id, solo_pendientes, limite),
+            (*filtros.parametros, limite),
         )
         return [_movimiento(f) for f in filas]
 

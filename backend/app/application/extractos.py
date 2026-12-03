@@ -3,8 +3,10 @@
 - El archivo de recaudo referenciado (Asobancaria 2001) trae la referencia de pago de la
   unidad: cada crédito se registra como pago aprobado e imputado de inmediato.
 - Los extractos (Bancolombia, Davivienda, genérico) se guardan como movimientos; la bandeja
-  del ADMIN sugiere el movimiento que coincide con cada pago en revisión (valor exacto,
+  del ADMIN sugiere el crédito que coincide con cada pago en revisión (valor exacto,
   fecha cercana y referencia), y la aprobación los liga.
+- Los débitos del extracto se guardan para ligarlos a los egresos pagados (Fase 7); un débito
+  sin egreso después del plazo configurado genera una alerta de control.
 """
 
 from dataclasses import dataclass
@@ -33,6 +35,7 @@ from app.domain.enums import (
     EstadoPagoCuota,
     FormatoExtracto,
     MetodoPagoCuota,
+    NaturalezaMovimiento,
 )
 from app.domain.puertos import AlmacenArchivos, FiltroPagos, Reloj, UnidadDeTrabajo
 
@@ -106,7 +109,7 @@ async def importar(
         permitidos = (_XLSX, _CSV)
     lineas = lectores_extracto.leer(formato, contenido, mapeo)
     if not lineas:
-        raise DatosInvalidos("SIN_CREDITOS", "El archivo no tiene créditos para importar")
+        raise DatosInvalidos("SIN_MOVIMIENTOS", "El archivo no tiene movimientos para importar")
     archivo = await guardar_archivo(
         uow, almacen, conjunto_id, contexto.usuario.id, "extractos", nombre, contenido,
         permitidos, max_bytes,
@@ -132,6 +135,7 @@ async def importar(
                     descripcion=linea.descripcion,
                     referencia=linea.referencia,
                     referencia_unidad=referencia,
+                    naturaleza=linea.naturaleza,
                 ),
                 banco=banco_limpio,
                 formato=formato,
@@ -141,7 +145,10 @@ async def importar(
         if movimiento is None:
             continue
         nuevas += 1
-        if formato != FormatoExtracto.RECAUDO_REFERENCIADO:
+        if (
+            formato != FormatoExtracto.RECAUDO_REFERENCIADO
+            or movimiento.naturaleza != NaturalezaMovimiento.CREDITO
+        ):
             continue
         if unidad_id is None:
             sin_referencia += 1
@@ -190,7 +197,9 @@ async def bandeja(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[Pago
     pagos = await uow.pagos_cuota.listar(
         conjunto_id, FiltroPagos(estado=EstadoPagoCuota.EN_REVISION)
     )
-    movimientos = await uow.extractos.listar(conjunto_id, solo_pendientes=True)
+    movimientos = await uow.extractos.listar(
+        conjunto_id, solo_pendientes=True, naturaleza=NaturalezaMovimiento.CREDITO
+    )
     referencias = await uow.cuentas_cobro.referencias(conjunto_id)
     resultado = []
     for pago in pagos:
