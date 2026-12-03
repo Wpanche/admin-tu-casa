@@ -6,14 +6,17 @@ from fastapi import APIRouter
 
 from app.api.deps import Contexto, Deps, Uow
 from app.api.schemas.contabilidad import (
+    AnulacionFacturaEntrada,
     ElementoCatalogoSalida,
     ExportacionEntrada,
     ExportacionGeneradaSalida,
     ExportacionSalida,
     FacturaSalida,
+    ReenvioFacturaEntrada,
 )
 from app.api.schemas.registros import DescargaSalida
 from app.application import contabilidad
+from app.application import facturacion_electronica as facturacion
 from app.domain.enums import EstadoFactura
 
 router = APIRouter(prefix="/contabilidad", tags=["contabilidad"])
@@ -58,3 +61,31 @@ async def facturas(
     uow: Uow, contexto: Contexto, estado: EstadoFactura | None = None
 ) -> list[FacturaSalida]:
     return [FacturaSalida.desde(f) for f in await contabilidad.facturas(uow, contexto, estado)]
+
+
+@router.post("/facturas/{factura_id}/reenviar", response_model=FacturaSalida)
+async def reenviar_factura(
+    factura_id: UUID, entrada: ReenvioFacturaEntrada, uow: Uow, deps: Deps, contexto: Contexto
+) -> FacturaSalida:
+    a = entrada.adquiriente
+    datos = facturacion.DatosAdquiriente(a.tipo, a.tipo_documento, a.documento, a.nombre, a.correo)
+    factura = await facturacion.reenviar(uow, contexto, factura_id, datos, deps.reloj.ahora())
+    return FacturaSalida.desde(factura)
+
+
+@router.post("/facturas/{factura_id}/anular", response_model=FacturaSalida)
+async def anular_factura(
+    factura_id: UUID, entrada: AnulacionFacturaEntrada, uow: Uow, deps: Deps, contexto: Contexto
+) -> FacturaSalida:
+    factura = await facturacion.anular(
+        uow, contexto, factura_id, entrada.motivo, deps.reloj.ahora()
+    )
+    return FacturaSalida.desde(factura)
+
+
+@router.post("/facturas/{factura_id}/nota-credito/reenviar", response_model=FacturaSalida)
+async def reenviar_nota_credito(
+    factura_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> FacturaSalida:
+    factura = await facturacion.reenviar_nota(uow, contexto, factura_id, deps.reloj.ahora())
+    return FacturaSalida.desde(factura)

@@ -15,9 +15,12 @@ from app.domain.enums import (
     EstadoEgreso,
     EstadoFactura,
     EstadoHallazgo,
+    EstadoNotaCredito,
     EstadoTurnoAuditoria,
     FormatoContable,
     MedioPagoEgreso,
+    MedioPagoFactura,
+    ModoFacturacion,
     OrigenFactura,
     OrigenMapeo,
     ReglaAprobacion,
@@ -409,6 +412,12 @@ class ConfiguracionContable:
     comprobante_recaudo: str | None
     comprobante_egreso: str | None
     empresa_software: str | None
+    # Proveedor tecnológico (Factus): ambiente, secreto con las credenciales y rangos.
+    factus_modo: ModoFacturacion | None = None
+    factus_secreto_ref: str | None = None
+    factus_secreto_pista: str | None = None
+    factus_rango_factura: int | None = None
+    factus_rango_nota_credito: int | None = None
 
     def comprobante(self, tipo: TipoComprobante) -> str | None:
         match tipo:
@@ -461,6 +470,8 @@ class IngresoGravado:
     origen_id: UUID
     total: int
     adquiriente: Mapping[str, str | None]
+    descripcion: str = "Ingreso gravado"
+    medio_pago: MedioPagoFactura = MedioPagoFactura.NO_DEFINIDO
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,6 +484,58 @@ class NuevaFactura:
     iva: int
     porcentaje_iva: Decimal
     creada_en: datetime
+    descripcion: str = "Ingreso gravado"
+    medio_pago: MedioPagoFactura = MedioPagoFactura.NO_DEFINIDO
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaNotaCredito:
+    id: UUID
+    conjunto_id: UUID
+    factura_id: UUID
+    codigo_correccion: str
+    motivo: str
+    referencia: str
+    solicitada_por_id: UUID | None
+    creada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class CierreEnvio:
+    """Resultado de un intento de envío al proveedor que se guarda en la factura o nota."""
+
+    estado: EstadoFactura | EstadoNotaCredito
+    intentos: int
+    ahora: datetime
+    respuesta: Mapping[str, object] | None = None
+    numero: str | None = None
+    cufe: str | None = None
+    url_publica: str | None = None
+    qr_url: str | None = None
+    validada_en: datetime | None = None
+    proximo_intento: datetime | None = None
+    ultimo_error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NotaCredito:
+    """Nota crédito que anula una factura aceptada ante la DIAN."""
+
+    id: UUID
+    factura_id: UUID
+    codigo_correccion: str
+    motivo: str
+    referencia: str
+    estado: EstadoNotaCredito
+    numero: str | None
+    cufe: str | None
+    url_publica: str | None
+    intentos: int
+    ultimo_error: str | None
+    detalle_rechazo: str | None
+    solicitada_por_nombre: str | None
+    creada_en: datetime
+    validada_en: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,6 +554,20 @@ class FacturaElectronica:
     creada_en: datetime
     # Motivo que el proveedor tecnológico o la DIAN dieron al rechazarla (visible al ADMIN).
     detalle_rechazo: str | None = None
+    descripcion: str = "Ingreso gravado"
+    medio_pago: MedioPagoFactura = MedioPagoFactura.NO_DEFINIDO
+    referencia: str | None = None
+    reenvios: int = 0
+    modo: ModoFacturacion | None = None
+    numero: str | None = None
+    url_publica: str | None = None
+    qr_url: str | None = None
+    validada_en: datetime | None = None
+    intentos: int = 0
+    proximo_intento: datetime | None = None
+    ultimo_error: str | None = None
+    anulada_en: datetime | None = None
+    nota_credito: NotaCredito | None = None
 
 
 def detalle_de_respuesta(respuesta: Mapping[str, object] | None) -> str | None:

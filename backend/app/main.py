@@ -40,6 +40,7 @@ from app.api.v1 import (
 from app.api.v1 import (
     fraude as fraude_api,
 )
+from app.application import facturacion_electronica as facturacion
 from app.application import fraude
 from app.application.alertas import revisar_controles
 from app.application.auditores import gestionar_turnos
@@ -72,6 +73,7 @@ from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
 from app.domain.enums import GRUPO_SUPER_ADMIN, EstadoRevisionIA
 from app.domain.puertos import UnidadDeTrabajo
+from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
 from app.infrastructure.aws.cola_sqs import ColaSqs, ColaTrabajosSqs
 from app.infrastructure.aws.correo_ses import EnviadorSes
@@ -84,6 +86,7 @@ from app.infrastructure.cognito.verificador import (
 )
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.facturacion.factus import ProveedorFactus
 from app.infrastructure.ia.bedrock import AnalizadorBedrock
 from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.push.web_push import CanalWebPush
@@ -192,6 +195,15 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         fuente_tasa=_fuente_tasa(settings),
         analizador_ia=analizador_ia(settings),
         ia_minutos_abandono=settings.ia_minutos_abandono,
+        facturador=ProveedorFactus(
+            settings.factus_url_pruebas,
+            settings.factus_url_produccion,
+            settings.factus_timeout_segundos,
+        ),
+        envio_facturas=facturacion.ParametrosEnvio(
+            minutos_abandono=settings.factus_minutos_abandono,
+            max_minutos_reintento=settings.factus_max_minutos_reintento,
+        ),
     )
 
 
@@ -224,6 +236,55 @@ async def relevar_documentos(dependencias: Dependencias) -> int:
         dependencias.reloj,
         dependencias.lote_documentos,
     )
+
+
+async def _enviar_un_documento(
+    dependencias: Dependencias,
+    proveedor: ProveedorFacturacion,
+    parametros: facturacion.ParametrosEnvio,
+) -> bool:
+    """Toma un documento en una transacción, lo envía sin transacción abierta (la DIAN
+    tarda unos segundos) y guarda el resultado en otra. Falso si no había nada por enviar."""
+    tomados: list[facturacion.TrabajoEnvio] = []
+
+    async def tomar(uow: UnidadDeTrabajo) -> int:
+        trabajo = await facturacion.tomar(
+            uow, dependencias.reloj.ahora(), parametros.minutos_abandono
+        )
+        tomados.extend([trabajo] if trabajo else [])
+        return len(tomados)
+
+    if not await en_transaccion(dependencias, tomar):
+        return False
+    trabajo = tomados[0]
+    resultado = await facturacion.enviar(trabajo, proveedor, dependencias.secretos)
+
+    async def cerrar(uow: UnidadDeTrabajo) -> int:
+        await facturacion.cerrar(
+            uow,
+            dependencias.notificaciones,
+            trabajo,
+            resultado,
+            dependencias.reloj.ahora(),
+            parametros.max_minutos_reintento,
+        )
+        return 1
+
+    await en_transaccion(dependencias, cerrar)
+    return True
+
+
+async def enviar_facturas_electronicas(dependencias: Dependencias) -> int:
+    """Envía al proveedor, una por una, las facturas y notas crédito pendientes."""
+    proveedor, parametros = dependencias.facturador, dependencias.envio_facturas
+    if proveedor is None or parametros is None:
+        return 0
+    enviados = 0
+    while enviados < dependencias.lote_documentos and await _enviar_un_documento(
+        dependencias, proveedor, parametros
+    ):
+        enviados += 1
+    return enviados
 
 
 async def procesar_revision_ia(dependencias: Dependencias) -> int:

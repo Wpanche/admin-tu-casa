@@ -11,7 +11,12 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.core.errores import Conflicto, NoEncontrado
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.facturacion_electronica import (
+    CuentaFacturacion,
+    RangoNumeracion,
+    RespuestaProveedor,
+)
 from app.domain.porteria import SuscripcionPush
 from app.domain.puertos import (
     Adjunto,
@@ -318,6 +323,91 @@ class PasarelaWompiEnMemoria:
     def leer_evento(self, cuenta: CuentaWompi, cuerpo: dict[str, object]) -> EventoWompi | None:
         real = PasarelaWompiHttp("https://a.invalid", "https://b.invalid", "https://c.invalid", 1)
         return real.leer_evento(cuenta, cuerpo)
+
+
+class ProveedorFacturacionEnMemoria:
+    """Simula Factus. Sin respuestas programadas, valida cada documento con el siguiente
+    número del rango; la prueba puede encolar respuestas en ``respuestas``."""
+
+    def __init__(self) -> None:
+        self.rangos_por_documento: dict[str, list[RangoNumeracion]] = {}
+        self.credenciales_validas = True
+        self.respuestas: list[RespuestaProveedor] = []
+        # Respuestas por ``reference_code``; tienen prioridad sobre ``respuestas``.
+        self.por_referencia: dict[str, list[RespuestaProveedor]] = {}
+        self.emitidas: list[tuple[str, CuentaFacturacion, dict[str, object]]] = []
+        self.eliminadas: list[tuple[str, str]] = []
+        self._consecutivos: dict[str, int] = {}
+
+    async def emitir_factura(
+        self, cuenta: CuentaFacturacion, cuerpo: dict[str, object]
+    ) -> RespuestaProveedor:
+        return self._emitir("factura", "SETP", cuenta, cuerpo)
+
+    async def emitir_nota_credito(
+        self, cuenta: CuentaFacturacion, cuerpo: dict[str, object]
+    ) -> RespuestaProveedor:
+        return self._emitir("nota", "NC", cuenta, cuerpo)
+
+    def _emitir(
+        self, tipo: str, prefijo: str, cuenta: CuentaFacturacion, cuerpo: dict[str, object]
+    ) -> RespuestaProveedor:
+        self.emitidas.append((tipo, cuenta, cuerpo))
+        programadas = self.por_referencia.get(str(cuerpo["reference_code"]))
+        if programadas:
+            return programadas.pop(0)
+        if self.respuestas:
+            return self.respuestas.pop(0)
+        if not self.credenciales_validas:
+            return RespuestaProveedor(401, {"message": "Credenciales inválidas"})
+        numero = self._consecutivos.get(prefijo, 0) + 1
+        self._consecutivos[prefijo] = numero
+        referencia = str(cuerpo["reference_code"])
+        return aceptada(f"{prefijo}{numero}", f"cufe-{referencia}")
+
+    async def eliminar_factura(self, cuenta: CuentaFacturacion, referencia: str) -> None:
+        self.eliminadas.append(("factura", referencia))
+
+    async def eliminar_nota_credito(self, cuenta: CuentaFacturacion, referencia: str) -> None:
+        self.eliminadas.append(("nota", referencia))
+
+    async def rangos(self, cuenta: CuentaFacturacion, documento: str) -> Sequence[RangoNumeracion]:
+        if not self.credenciales_validas:
+            raise DatosInvalidos("FACTUS_CREDENCIALES", "Factus no aceptó las credenciales")
+        return self.rangos_por_documento.get(documento, [])
+
+
+def aceptada(numero: str, cufe: str) -> RespuestaProveedor:
+    """Respuesta de ``validate`` cuando la DIAN aprueba el documento."""
+    return RespuestaProveedor(
+        201,
+        {
+            "status": "Created",
+            "message": "Documento con el número " + numero + " registrado con éxito",
+            "data": {
+                "number": numero,
+                "cufe": cufe,
+                "is_validated": True,
+                "errors": {},
+                "links": {
+                    "public_url": f"https://factura-de-pruebas.invalid/{cufe}",
+                    "qr": f"https://qr-de-pruebas.invalid/{cufe}",
+                },
+            },
+        },
+    )
+
+
+def rechazada(regla: str, texto: str) -> RespuestaProveedor:
+    """Respuesta de ``validate`` con una regla de rechazo de la DIAN."""
+    return RespuestaProveedor(
+        201,
+        {
+            "status": "Created",
+            "message": "Documento con errores",
+            "data": {"is_validated": False, "errors": {regla: f"Rechazo: {texto}"}},
+        },
+    )
 
 
 def evento_wompi(transaccion: TransaccionWompi, secreto_eventos: str) -> dict[str, Any]:

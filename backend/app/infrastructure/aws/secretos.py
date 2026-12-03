@@ -1,4 +1,4 @@
-"""Secretos de cada conjunto en AWS Secrets Manager (llaves de Wompi)."""
+"""Secretos de cada conjunto en AWS Secrets Manager (llaves de Wompi y cuenta de Factus)."""
 
 import asyncio
 import json
@@ -30,11 +30,11 @@ class AlmacenSecretosManager:
                 self._cliente.create_secret,
                 Name=referencia,
                 SecretString=json.dumps(valores),
-                Description="Credenciales de Wompi de un conjunto (tuCasa)",
+                Description="Credenciales de un proveedor de un conjunto (tuCasa)",
             )
         except ClientError as error:
             raise ServicioNoDisponible(
-                "SECRETOS", "No se pudieron guardar las llaves de Wompi"
+                "SECRETOS", "No se pudieron guardar las credenciales"
             ) from error
         return referencia
 
@@ -45,7 +45,7 @@ class AlmacenSecretosManager:
             respuesta = await asyncio.to_thread(self._cliente.get_secret_value, SecretId=referencia)
         except ClientError as error:
             raise ServicioNoDisponible(
-                "SECRETOS", "No se pudieron leer las llaves de Wompi"
+                "SECRETOS", "No se pudieron leer las credenciales"
             ) from error
         valores = json.loads(respuesta["SecretString"])
         return {str(k): str(v) for k, v in valores.items()}
