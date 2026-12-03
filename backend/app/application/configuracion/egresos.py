@@ -84,7 +84,8 @@ def _escalar_de(parametro: str, campo: str, valor: object) -> object:
         return booleano(parametro, valor)
     if campo == "dias_recordatorio":
         return entero(parametro, valor, 1, 30)
-    return entero(parametro, valor, 0, _MAX_VALOR)
+    # Igual que los CHECK de la tabla: un umbral o tope de 0 no tiene sentido.
+    return entero(parametro, valor, 1, _MAX_VALOR)
 
 
 def _con(configuracion: ConfiguracionEgresos, campo: str, valor: object) -> ConfiguracionEgresos:

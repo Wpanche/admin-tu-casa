@@ -1,18 +1,20 @@
 """Fase 7: egresos con aprobación del consejo, pagos urgentes, débitos del extracto y alertas
 de control."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
+import pytest
 
 from app.api.deps import Dependencias
 from app.application.auditores import periodo_objetivo
-from app.domain.enums import Rol, TipoResidente
-from app.domain.transparencia import desempate
+from app.domain.enums import EstadoTurnoAuditoria, Rol, TipoResidente
+from app.domain.transparencia import TurnoAuditoria, desempate
+from app.infrastructure.repositories.auditoria_ph import RepositorioAuditoresPostgres
 from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
 
@@ -60,6 +62,14 @@ async def _conjunto(cliente: httpx.AsyncClient, escenario: Escenario) -> Conjunt
 
     admin = persona(Rol.ADMIN)
     anio = str(_hoy().year)
+    # Un umbral o tope de 0 violaría el CHECK de la tabla al aplicar la solicitud.
+    for parametro in ("egresos.umbral_unanimidad", "egresos.tope_urgente"):
+        cero = await cliente.post(
+            "/api/v1/configuracion/cambios",
+            headers=admin.encabezados(conjunto),
+            json={"motivo": "Sin tope", "cambios": [{"parametro": parametro, "valor": 0}]},
+        )
+        assert cero.status_code == 422, cero.text
     respuesta = await cliente.post(
         "/api/v1/configuracion/cambios",
         headers=admin.encabezados(conjunto),
@@ -106,13 +116,17 @@ async def _conjunto(cliente: httpx.AsyncClient, escenario: Escenario) -> Conjunt
 
 
 async def _registrar(
-    cliente: httpx.AsyncClient, c: Conjunto, valor: int, soporte: bytes = FACTURA
+    cliente: httpx.AsyncClient,
+    c: Conjunto,
+    valor: int,
+    soporte: bytes = FACTURA,
+    fecha: date | None = None,
 ) -> str:
     respuesta = await cliente.post(
         "/api/v1/egresos",
         headers=c.de(c.admin),
         data={
-            "fecha": _hoy().isoformat(),
+            "fecha": (fecha or _hoy()).isoformat(),
             "categoriaId": c.categoria,
             "proveedorId": c.proveedor,
             "descripcion": "Poda de zonas verdes",
@@ -263,6 +277,30 @@ async def test_unanimidad_por_acumulado_y_soporte_duplicado(
     assert anulado.json()["egreso"]["estado"] == "ANULADO"
 
 
+async def test_una_fecha_antigua_no_saca_al_egreso_del_acumulado_por_proveedor(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    antigua = _hoy() - timedelta(days=90)
+
+    # Se envía primero uno de hoy y luego otro con fecha de hace 90 días: se suman.
+    reciente = await _registrar(cliente, c, 700_000)
+    await cliente.post(f"/api/v1/egresos/{reciente}/envio", headers=c.de(c.admin))
+    atrasado = await _registrar(cliente, c, 400_000, b"%PDF-1.4 otra factura", antigua)
+    enviado = await cliente.post(f"/api/v1/egresos/{atrasado}/envio", headers=c.de(c.admin))
+    assert enviado.json()["egreso"]["reglaAprobacion"] == "UNANIMIDAD"
+    assert enviado.json()["egreso"]["valorAcumulado"] == 1_100_000
+
+    # En el orden contrario también: el de hoy ve el atrasado porque se envió hace poco.
+    otro = await _conjunto(cliente, escenario)
+    primero = await _registrar(cliente, otro, 400_000, b"%PDF-1.4 factura vieja", antigua)
+    await cliente.post(f"/api/v1/egresos/{primero}/envio", headers=otro.de(otro.admin))
+    segundo = await _registrar(cliente, otro, 700_000)
+    enviado = await cliente.post(f"/api/v1/egresos/{segundo}/envio", headers=otro.de(otro.admin))
+    assert enviado.json()["egreso"]["reglaAprobacion"] == "UNANIMIDAD"
+    assert enviado.json()["egreso"]["valorAcumulado"] == 1_100_000
+
+
 async def test_pago_urgente_no_ratificado_genera_alerta(
     cliente: httpx.AsyncClient, escenario: Escenario
 ) -> None:
@@ -377,7 +415,10 @@ async def _conjunto_auditoria(escenario: Escenario) -> ConjuntoAuditoria:
 
 
 async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
-    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     c = await _conjunto_auditoria(escenario)
     hoy = _hoy()
@@ -478,6 +519,27 @@ async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
     )
     auditor = c.de(reemplazo)
     assert (await cliente.get("/api/v1/egresos", headers=auditor)).status_code == 200
+
+    # La tarea periódica leyó el turno como ASIGNADO justo antes de que se aceptara: no lo
+    # declina ni sortea otro auditor para el mismo cupo.
+    async def vencidos_desactualizados(
+        repositorio: RepositorioAuditoresPostgres, ahora: datetime
+    ) -> list[TurnoAuditoria]:
+        actual = await repositorio.turno(c.id, UUID(nuevo[0]["id"]))
+        assert actual is not None
+        return [replace(actual, estado=EstadoTurnoAuditoria.ASIGNADO)]
+
+    monkeypatch.setattr(
+        RepositorioAuditoresPostgres, "asignados_vencidos", vencidos_desactualizados
+    )
+    await ejecutar_tareas_periodicas(dependencias)
+    monkeypatch.undo()
+    turnos = escenario.consultar(
+        "SELECT array_agg(estado ORDER BY sorteado_en) FROM turnos_auditoria "
+        "WHERE conjunto_id = %s AND periodo = %s",
+        (c.id, periodo),
+    )
+    assert turnos == ["DECLINADO", "ACEPTADO"]
 
     # Accesos a datos sensibles: el auditor y el consejo quedan registrados; la administración
     # y la consulta de la propia unidad no.

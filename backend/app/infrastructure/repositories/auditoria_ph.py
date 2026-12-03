@@ -313,10 +313,15 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             (cuando, membresia_id, turno_id),
         )
 
-    async def declinar(self, turno_id: UUID, cuando: datetime) -> None:
-        await self._ejecutar(
-            "UPDATE turnos_auditoria SET estado = 'DECLINADO', declinado_en = %s WHERE id = %s",
-            (cuando, turno_id),
+    async def declinar(self, turno_id: UUID, cuando: datetime) -> bool:
+        # Solo un turno que sigue ASIGNADO: si el sorteado lo aceptó mientras tanto, no se toca.
+        return (
+            await self._ejecutar(
+                "UPDATE turnos_auditoria SET estado = 'DECLINADO', declinado_en = %s "
+                "WHERE id = %s AND estado = 'ASIGNADO'",
+                (cuando, turno_id),
+            )
+            == 1
         )
 
     async def cerrar(self, turno_id: UUID, informe: str, cuando: datetime) -> None:
@@ -326,9 +331,15 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             (informe, cuando, turno_id),
         )
 
-    async def marcar_sin_cierre(self, turno_id: UUID) -> None:
-        await self._ejecutar(
-            "UPDATE turnos_auditoria SET estado = 'SIN_CIERRE' WHERE id = %s", (turno_id,)
+    async def marcar_sin_cierre(self, turno_id: UUID) -> bool:
+        # Solo un turno que sigue ACEPTADO: si el auditor lo cerró mientras tanto, no se toca.
+        return (
+            await self._ejecutar(
+                "UPDATE turnos_auditoria SET estado = 'SIN_CIERRE' "
+                "WHERE id = %s AND estado = 'ACEPTADO'",
+                (turno_id,),
+            )
+            == 1
         )
 
     async def asignados_vencidos(self, ahora: datetime) -> Sequence[TurnoAuditoria]:

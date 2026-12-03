@@ -24,8 +24,12 @@ _FIRMA = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este
 
 def contenido_push(aviso: AvisoInmediato) -> str:
     """Carga útil en el formato que entiende el service worker de Angular."""
+    separador = "&" if "?" in aviso.ruta else "?"
     acciones = {
-        accion: {"operation": "navigateLastFocusedOrOpen", "url": f"{aviso.ruta}?accion={accion}"}
+        accion: {
+            "operation": "navigateLastFocusedOrOpen",
+            "url": f"{aviso.ruta}{separador}accion={accion}",
+        }
         for accion, _ in aviso.acciones
     }
     return json.dumps(

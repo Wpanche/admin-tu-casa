@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from app.application.archivos import url_de
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
@@ -144,10 +145,19 @@ async def exportar(
     periodo: str,
     formato: FormatoContable | None,
     ahora: datetime,
+    zona: ZoneInfo,
 ) -> ExportacionGenerada:
     _exigir(contexto, ROLES_EXPORTAR)
     conjunto_id = contexto.conjunto_id
-    desde, hasta = rango_de(periodo, ahora.date())
+    desde, hasta = rango_de(periodo, ahora.astimezone(zona).date())
+    # Los intereses del mes quedan en firme cuando la liquidación diaria pasó su último día
+    # (o cuando la cuenta se saldó). Antes, la exportación los tomaría incompletos.
+    cartera = await uow.configuracion_cartera.obtener(conjunto_id)
+    if cartera.intereses_liquidados_hasta is None or cartera.intereses_liquidados_hasta <= hasta:
+        raise Conflicto(
+            "INTERESES_SIN_LIQUIDAR",
+            "Los intereses de mora del periodo aún no se han liquidado; intenta más tarde",
+        )
     configuracion = await uow.contabilidad.configuracion(conjunto_id)
     escritor = escritores[formato or configuracion.formato_exportacion]
     _validar_escritor(
@@ -161,7 +171,7 @@ async def exportar(
 
     libro = construir_libro(
         periodo,
-        await uow.contabilidad.hechos(conjunto_id, desde, hasta),
+        await uow.contabilidad.hechos(conjunto_id, desde, hasta, zona.key),
         await uow.contabilidad.mapeos(conjunto_id),
     )
     if libro.faltantes:

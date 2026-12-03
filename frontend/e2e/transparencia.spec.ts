@@ -164,10 +164,14 @@ test.describe('Transparencia y control', () => {
         turnos = [turno()];
         return inscripciones[0];
       });
-    await e.iniciar('/control');
+    // El aviso del sorteo abre directamente la pestaña de propietarios auditores.
+    await e.iniciar('/control?pestana=auditores');
     await expect(page.getByRole('link', { name: 'Control y auditoría' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Alertas' })).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Propietarios auditores' }).click();
+    await expect(page.getByRole('tab', { name: 'Propietarios auditores' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await page.getByRole('button', { name: 'Inscribirme' }).click();
     await expect(page.getByText('por la unidad Torre 1 101')).toBeVisible();
     expect(e.enviadas('POST', '/auditoria/inscripciones')[0].cuerpo).toEqual({

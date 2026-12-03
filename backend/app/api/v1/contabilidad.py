@@ -41,6 +41,7 @@ async def exportar(
         entrada.periodo,
         entrada.formato,
         deps.reloj.ahora(),
+        deps.zona_horaria,
     )
     return ExportacionGeneradaSalida.desde(generada)
 

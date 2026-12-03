@@ -244,15 +244,36 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
         return [_egreso(f) for f in filas]
 
     async def acumulado_proveedor(
-        self, conjunto_id: UUID, proveedor_id: UUID, desde: date, hasta: date, excluir: UUID
+        self,
+        conjunto_id: UUID,
+        proveedor_id: UUID,
+        fecha: date,
+        dias: int,
+        enviados_desde: datetime,
+        excluir: UUID,
     ) -> int:
+        # El proveedor queda bloqueado hasta el fin de la transacción: un segundo envío al
+        # mismo proveedor espera y ve el primero ya sumado.
+        await self._uno_obligatorio(
+            "SELECT id FROM proveedores WHERE conjunto_id = %s AND id = %s FOR UPDATE",
+            (conjunto_id, proveedor_id),
+        )
         f = await self._uno_obligatorio(
             f"""
             SELECT coalesce(sum(valor), 0) AS total FROM egresos
-             WHERE conjunto_id = %s AND proveedor_id = %s AND fecha BETWEEN %s AND %s
-               AND id <> %s AND estado IN ({_VIGENTES})
+             WHERE conjunto_id = %(conjunto)s AND proveedor_id = %(proveedor)s
+               AND id <> %(excluir)s AND estado IN ({_VIGENTES})
+               AND (fecha BETWEEN %(fecha)s::date - %(dias)s AND %(fecha)s::date + %(dias)s
+                    OR enviado_en >= %(desde)s)
             """,
-            (conjunto_id, proveedor_id, desde, hasta, excluir),
+            {
+                "conjunto": conjunto_id,
+                "proveedor": proveedor_id,
+                "excluir": excluir,
+                "fecha": fecha,
+                "dias": dias,
+                "desde": enviados_desde,
+            },
         )
         return int(f["total"])
 

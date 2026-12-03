@@ -203,6 +203,7 @@ def _mapeos(d: Datos) -> dict[str, object]:
         "CUENTA_BASE.CAJA": "11050501",
         "CUENTA_BASE.BANCOS": "11100501",
         "CUENTA_BASE.INGRESO_ZONAS": "41750501",
+        "CUENTA_BASE.INGRESO_INTERESES": "42100501",
     }
     return {
         f"contabilidad.mapeo.{clave}": {"cuenta": cuenta, "centroCosto": None}
@@ -220,6 +221,24 @@ async def test_exportacion_mensual_en_los_cuatro_formatos(  # noqa: PLR0915
 ) -> None:
     d = await _operaciones_del_mes(cliente, escenario)
     ruta = "/api/v1/contabilidad/exportaciones"
+
+    # Interés del mes que quedó abierto (la cuenta se pagó dentro del mes y la liquidación
+    # diaria no lo vuelve a cerrar): también se exporta, pero solo cuando la liquidación ya
+    # pasó el fin del mes.
+    escenario.consultar(
+        "INSERT INTO intereses_mora (cuenta_cobro_id, periodo, dias_mora, capital_dias, "
+        "tasa_aplicada, valor, cerrado, calculado_en) SELECT id, periodo, 5, 1500000, 1.5, "
+        "8000, false, now() FROM cuentas_cobro WHERE conjunto_id = %s RETURNING id",
+        (d.conjunto,),
+    )
+    sin_liquidar = await cliente.post(ruta, headers=d.de(d.admin), json={"periodo": d.periodo})
+    assert sin_liquidar.status_code == 409, sin_liquidar.text
+    assert sin_liquidar.json()["codigo"] == "INTERESES_SIN_LIQUIDAR"
+    escenario.consultar(
+        "UPDATE configuracion_cartera SET intereses_liquidados_hasta = current_date "
+        "WHERE conjunto_id = %s RETURNING conjunto_id",
+        (d.conjunto,),
+    )
 
     # Sin mapeos no se exporta nada: el error dice qué falta.
     sin_mapeos = await cliente.post(ruta, headers=d.de(d.admin), json={"periodo": d.periodo})
@@ -250,15 +269,20 @@ async def test_exportacion_mensual_en_los_cuatro_formatos(  # noqa: PLR0915
     generada = await cliente.post(ruta, headers=d.de(d.admin), json={"periodo": d.periodo})
     assert generada.status_code == 201, generada.text
     assert generada.json()["exportacion"]["formato"] == "CSV_GENERICO"
-    assert generada.json()["exportacion"]["registros"] == 10
+    assert generada.json()["exportacion"]["registros"] == 12
     texto = _contenido(almacen, generada.json()["url"]).decode("utf-8-sig")
     filas = list(csv.DictReader(io.StringIO(texto), delimiter=";"))
-    assert len(filas) == 10
+    assert len(filas) == 12
     assert sum(int(f["Débito"]) for f in filas) == sum(int(f["Crédito"]) for f in filas)
-    assert sum(int(f["Débito"]) for f in filas) == 1_070_000
+    assert sum(int(f["Débito"]) for f in filas) == 1_078_000
+    assert next(f for f in filas if f["Cuenta"] == "42100501")["Crédito"] == "8000"
     por_cuenta = {(f["Cuenta"], f["Tipo comprobante"]): f for f in filas}
-    cartera = por_cuenta[("13050501", "CAUSACION")]
-    assert (cartera["Débito"], cartera["Identificación tercero"]) == ("300000", "1020304050")
+    cartera = sorted(
+        (f["Débito"], f["Identificación tercero"])
+        for f in filas
+        if (f["Cuenta"], f["Tipo comprobante"]) == ("13050501", "CAUSACION")
+    )
+    assert cartera == [("300000", "1020304050"), ("8000", "1020304050")]
     assert por_cuenta[("28050501", "RECAUDO")]["Crédito"] == "50000"
     assert por_cuenta[("11050501", "RECAUDO")]["Débito"] == "250000"
     gasto = por_cuenta[("51350501", "EGRESO")]
@@ -291,7 +315,7 @@ async def test_exportacion_mensual_en_los_cuatro_formatos(  # noqa: PLR0915
     hoja = load_workbook(io.BytesIO(_contenido(almacen, siigo.json()["url"]))).worksheets[0]
     filas_siigo = list(hoja.iter_rows(values_only=True))
     assert filas_siigo[0][0] == "Tipo de comprobante"
-    assert len(filas_siigo) == 11
+    assert len(filas_siigo) == 13
     egreso = next(f for f in filas_siigo[1:] if f[5] == "51350501")
     assert (egreso[0], egreso[6], egreso[21]) == ("CE-1", "900777888", 400000)
 

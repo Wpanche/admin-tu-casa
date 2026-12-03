@@ -47,7 +47,7 @@ async def emitir(
             tipo="ALERTA_CONTROL",
             titulo="Alerta de control",
             cuerpo=nueva.descripcion,
-            ruta="/transparencia/alertas",
+            ruta="/control?pestana=alertas",
             etiqueta=f"alerta-{alerta.id}",
         ),
     )

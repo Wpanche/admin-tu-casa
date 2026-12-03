@@ -87,9 +87,18 @@ class RepositorioEgresos(Protocol):
     ) -> Sequence[Egreso]: ...
 
     async def acumulado_proveedor(
-        self, conjunto_id: UUID, proveedor_id: UUID, desde: date, hasta: date, excluir: UUID
+        self,
+        conjunto_id: UUID,
+        proveedor_id: UUID,
+        fecha: date,
+        dias: int,
+        enviados_desde: datetime,
+        excluir: UUID,
     ) -> int:
-        """Suma de los egresos enviados (no rechazados ni anulados) al proveedor en el rango."""
+        """Suma de los egresos enviados (no rechazados ni anulados) al proveedor cuya fecha
+        está a ``dias`` o menos de ``fecha`` (antes o después) o que se enviaron desde
+        ``enviados_desde``. Bloquea al proveedor hasta el fin de la transacción, para que dos
+        envíos simultáneos al mismo proveedor se sumen entre sí."""
         ...
 
     async def enviar(self, conjunto_id: UUID, egreso_id: UUID, envio: EnvioEgreso) -> None: ...
@@ -206,11 +215,15 @@ class RepositorioAuditores(Protocol):
 
     async def aceptar(self, turno_id: UUID, membresia_id: UUID, cuando: datetime) -> None: ...
 
-    async def declinar(self, turno_id: UUID, cuando: datetime) -> None: ...
+    async def declinar(self, turno_id: UUID, cuando: datetime) -> bool:
+        """Declina el turno si sigue ASIGNADO; devuelve si lo declinó."""
+        ...
 
     async def cerrar(self, turno_id: UUID, informe: str, cuando: datetime) -> None: ...
 
-    async def marcar_sin_cierre(self, turno_id: UUID) -> None: ...
+    async def marcar_sin_cierre(self, turno_id: UUID) -> bool:
+        """Marca el turno SIN_CIERRE si sigue ACEPTADO; devuelve si lo marcó."""
+        ...
 
     async def asignados_vencidos(self, ahora: datetime) -> Sequence[TurnoAuditoria]:
         """Turnos de todos los conjuntos que nadie aceptó a tiempo."""
@@ -288,8 +301,11 @@ class RepositorioContabilidad(Protocol):
 
     async def eliminar_mapeo(self, conjunto_id: UUID, origen: OrigenMapeo, clave: str) -> None: ...
 
-    async def hechos(self, conjunto_id: UUID, desde: date, hasta: date) -> Sequence[HechoContable]:
-        """Operaciones del rango que se contabilizan (ver ``app.domain.contabilidad``)."""
+    async def hechos(
+        self, conjunto_id: UUID, desde: date, hasta: date, zona: str
+    ) -> Sequence[HechoContable]:
+        """Operaciones del rango que se contabilizan (ver ``app.domain.contabilidad``). Las
+        fechas de los instantes se toman en la zona horaria ``zona`` (nombre IANA)."""
         ...
 
     async def registrar_exportacion(self, nueva: NuevaExportacion) -> ExportacionContable: ...
