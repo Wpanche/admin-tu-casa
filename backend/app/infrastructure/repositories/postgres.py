@@ -63,6 +63,7 @@ from app.infrastructure.repositories.contabilidad import RepositorioContabilidad
 from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
 from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
+from app.infrastructure.repositories.fraude import RepositorioFraudePostgres
 from app.infrastructure.repositories.informes import RepositorioInformesPostgres
 from app.infrastructure.repositories.mantenimiento import (
     RepositorioContratosPostgres,
@@ -744,3 +745,4 @@ class UnidadDeTrabajoPostgres:
         self.contabilidad = RepositorioContabilidadPostgres(conexion)
         self.informes = RepositorioInformesPostgres(conexion)
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
+        self.fraude = RepositorioFraudePostgres(conexion)

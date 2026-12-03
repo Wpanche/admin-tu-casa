@@ -260,6 +260,13 @@ export const routes: Routes = [
             title: 'Control y auditoría · tuCasa',
           },
           {
+            path: 'control/senales',
+            canActivate: [rolGuard],
+            data: { roles: ['CONSEJO', 'AUDITOR'] },
+            loadComponent: () => import('./features/control/senales').then((m) => m.Senales),
+            title: 'Señales de riesgo · tuCasa',
+          },
+          {
             path: 'control/hallazgos/:hallazgoId',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
@@ -312,6 +319,12 @@ export const routes: Routes = [
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/tasas-referencia').then((m) => m.TasasReferencia),
             title: 'Tasas de referencia · tuCasa',
+          },
+          {
+            path: 'plataforma/ia',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/revision-ia').then((m) => m.RevisionIA),
+            title: 'Revisión con IA · tuCasa',
           },
           {
             path: 'plataforma/conjuntos',

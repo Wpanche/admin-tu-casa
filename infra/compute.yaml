@@ -1,6 +1,11 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: tuCasa - computo (ECS Fargate, ALB con HTTPS y WAF regional).
 
+Metadata:
+  # BedrockModeloArn vacío (sin IA) no es un ARN, pero solo se usa con la condición ConIA y la
+  # regla ModeloConArnYPrecios lo exige junto con el modelo.
+  cfn-lint: { config: { ignore_checks: [W1030] } }
+
 Parameters:
   Ambiente:
     Type: String
@@ -77,6 +82,41 @@ Parameters:
   TasaReferenciaCampoUsura:
     Type: String
     Default: ""
+  # Revisión de fraude con IA (Claude en Amazon Bedrock). Sin modelo, el SUPER_ADMIN no puede
+  # habilitar el módulo y la tarea no recibe el permiso de Bedrock.
+  BedrockModelo:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[A-Za-z0-9._:/-]{3,200}$'
+    Description: ID del modelo en Bedrock (con el prefijo anthropic.), o vacio.
+  BedrockModeloArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws[a-z-]*:bedrock[a-z-]*:[a-z0-9-]*:[0-9]{0,12}:.+$'
+    Description: ARN del modelo al que se limita el permiso bedrock-mantle:CreateInference.
+  BedrockPrecioEntradaUsdMillon:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[0-9]+(\.[0-9]+)?$'
+    Description: Precio en dolares por millon de tokens de entrada del modelo.
+  BedrockPrecioSalidaUsdMillon:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[0-9]+(\.[0-9]+)?$'
+    Description: Precio en dolares por millon de tokens de salida del modelo.
+
+Rules:
+  ModeloConArnYPrecios:
+    RuleCondition: !Not [!Equals [!Ref BedrockModelo, ""]]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref BedrockModeloArn, ""]]
+          - !Not [!Equals [!Ref BedrockPrecioEntradaUsdMillon, ""]]
+          - !Not [!Equals [!Ref BedrockPrecioSalidaUsdMillon, ""]]
+        AssertDescription: Con BedrockModelo define su ARN y sus precios.
+
+Conditions:
+  ConIA: !Not [!Equals [!Ref BedrockModelo, ""]]
 
 Resources:
   Cluster:
@@ -224,6 +264,17 @@ Resources:
               - Effect: Allow
                 Action: [chime:CreateAttendee, chime:DeleteMeeting]
                 Resource: !Sub "arn:${AWS::Partition}:chime:${AWS::Region}:${AWS::AccountId}:meeting/*"
+        # Revisión de fraude: solo el modelo configurado, por el endpoint bedrock-mantle.
+        - !If
+          - ConIA
+          - PolicyName: revision-fraude-ia
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: bedrock-mantle:CreateInference
+                  Resource: !Ref BedrockModeloArn
+          - !Ref AWS::NoValue
 
   DefinicionTarea:
     Type: AWS::ECS::TaskDefinition
@@ -269,6 +320,9 @@ Resources:
             - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
             - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
             - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            - { Name: BEDROCK_MODELO, Value: !Ref BedrockModelo }
+            - { Name: BEDROCK_PRECIO_ENTRADA_USD_MILLON, Value: !Ref BedrockPrecioEntradaUsdMillon }
+            - { Name: BEDROCK_PRECIO_SALIDA_USD_MILLON, Value: !Ref BedrockPrecioSalidaUsdMillon }
             # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
             - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
           Secrets:
@@ -333,6 +387,9 @@ Resources:
             - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
             - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
             - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            - { Name: BEDROCK_MODELO, Value: !Ref BedrockModelo }
+            - { Name: BEDROCK_PRECIO_ENTRADA_USD_MILLON, Value: !Ref BedrockPrecioEntradaUsdMillon }
+            - { Name: BEDROCK_PRECIO_SALIDA_USD_MILLON, Value: !Ref BedrockPrecioSalidaUsdMillon }
             # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
             - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
           Secrets:
@@ -397,6 +454,9 @@ Resources:
             - { Name: TASA_REFERENCIA_CAMPO_HASTA, Value: !Ref TasaReferenciaCampoHasta }
             - { Name: TASA_REFERENCIA_CAMPO_IBC, Value: !Ref TasaReferenciaCampoIbc }
             - { Name: TASA_REFERENCIA_CAMPO_USURA, Value: !Ref TasaReferenciaCampoUsura }
+            - { Name: BEDROCK_MODELO, Value: !Ref BedrockModelo }
+            - { Name: BEDROCK_PRECIO_ENTRADA_USD_MILLON, Value: !Ref BedrockPrecioEntradaUsdMillon }
+            - { Name: BEDROCK_PRECIO_SALIDA_USD_MILLON, Value: !Ref BedrockPrecioSalidaUsdMillon }
             # Caché de fuentes de WeasyPrint en el volumen efímero (la raíz es de solo lectura).
             - { Name: XDG_CACHE_HOME, Value: /tmp/cache }
           Secrets:

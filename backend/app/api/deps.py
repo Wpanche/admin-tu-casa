@@ -55,6 +55,7 @@ from app.domain.puertos import (
     UnidadDeTrabajo,
     VerificadorTokens,
 )
+from app.domain.puertos_fraude import AnalizadorIA
 from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
@@ -137,6 +138,9 @@ class Dependencias:
     fuente_tasa: FuenteTasaReferencia | None = None
     # Trabajos de documentos que procesa cada ronda del relevo.
     lote_documentos: int = 20
+    # Sin modelo configurado no se puede habilitar la revisión de fraude con IA.
+    analizador_ia: AnalizadorIA | None = None
+    ia_minutos_abandono: int = 60
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)

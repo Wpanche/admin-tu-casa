@@ -1,0 +1,5486 @@
+{
+ "descripcion": "Casos de evaluación del motor de fraude (reglas y estadística). Datos inventados solo para pruebas.",
+ "parametros": {
+  "diasHistorial": 180,
+  "factorDesviacion": "2.00",
+  "pctBajoUmbral": 10,
+  "diasProveedorNuevo": 60,
+  "minRepeticiones": 3,
+  "pctConcentracion": 50,
+  "diasSinMovimiento": 10,
+  "maxDocumentosIa": 20
+ },
+ "casos": [
+  {
+   "nombre": "soporte repetido en dos egresos",
+   "fraude": true,
+   "esperadas": [
+    "SOPORTE_REPETIDO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "rep",
+     "fecha": "2026-05-20",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1500000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "factura cobrada dos veces",
+   "fraude": true,
+   "esperadas": [
+    "FACTURA_REPETIDA"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "dup1",
+     "fecha": "2026-05-12",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 900000,
+     "estado": "PAGADO",
+     "soporte": "s-dup1"
+    },
+    {
+     "ref": "dup2",
+     "fecha": "2026-05-12",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 900000,
+     "estado": "PAGADO",
+     "soporte": "s-dup2"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "pago urgente que el consejo no ratificó",
+   "fraude": true,
+   "esperadas": [
+    "EGRESO_NO_RATIFICADO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "urg",
+     "fecha": "2026-05-08",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 700000,
+     "estado": "NO_RATIFICADO",
+     "soporte": "s-urg",
+     "urgente": true
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "pagos de cuota aprobados sin consignación",
+   "fraude": true,
+   "esperadas": [
+    "PAGO_SIN_MOVIMIENTO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "falso1",
+     "fechaPago": "2026-05-05",
+     "monto": 420000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": false
+    },
+    {
+     "ref": "falso2",
+     "fechaPago": "2026-05-09",
+     "monto": 420000,
+     "canal": "LLAVE_BRE_B",
+     "estado": "APROBADO",
+     "conMovimiento": false
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "anulaciones repetidas de una misma persona",
+   "fraude": true,
+   "esperadas": [
+    "ANULACIONES_REPETIDAS"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "anul0",
+     "fecha": "2026-05-03",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 300000,
+     "estado": "ANULADO",
+     "soporte": "s-anul0",
+     "anuladoPor": "admin1",
+     "anuladoEn": "2026-05-04"
+    },
+    {
+     "ref": "anul1",
+     "fecha": "2026-05-04",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 300001,
+     "estado": "ANULADO",
+     "soporte": "s-anul1",
+     "anuladoPor": "admin1",
+     "anuladoEn": "2026-05-05"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-anulado",
+     "fechaPago": "2026-05-10",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "ANULADO",
+     "resueltoPor": "admin1",
+     "resueltoEn": "2026-05-11"
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "gasto de aseo cuatro veces el habitual",
+   "fraude": true,
+   "esperadas": [
+    "GASTO_CATEGORIA_ATIPICO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "aseo-alto",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 9000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-alto"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "proveedor recién creado con pago alto",
+   "fraude": true,
+   "esperadas": [
+    "PROVEEDOR_NUEVO_PAGO_ALTO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "obra",
+     "fecha": "2026-05-20",
+     "categoria": "Obras",
+     "proveedor": "nuevo",
+     "proveedorCreadoEn": "2026-05-01",
+     "valor": 9500000,
+     "estado": "PAGADO",
+     "soporte": "s-obra"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "contrato fraccionado bajo el umbral de unanimidad",
+   "fraude": true,
+   "esperadas": [
+    "FRACCIONAMIENTO"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "frac0",
+     "fecha": "2026-05-03",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 4800000,
+     "estado": "PAGADO",
+     "soporte": "s-frac0"
+    },
+    {
+     "ref": "frac1",
+     "fecha": "2026-05-10",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 4800001,
+     "estado": "PAGADO",
+     "soporte": "s-frac1"
+    },
+    {
+     "ref": "frac2",
+     "fecha": "2026-05-17",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 4800002,
+     "estado": "PAGADO",
+     "soporte": "s-frac2"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exoneraciones de parqueadero de un mismo guarda",
+   "fraude": true,
+   "esperadas": [
+    "EXONERACIONES_CONCENTRADAS"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    },
+    {
+     "ref": "exo0",
+     "fecha": "2026-05-10",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ000",
+     "resueltoPor": "g1"
+    },
+    {
+     "ref": "exo1",
+     "fecha": "2026-05-11",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ001",
+     "resueltoPor": "g1"
+    },
+    {
+     "ref": "exo2",
+     "fecha": "2026-05-12",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ002",
+     "resueltoPor": "g1"
+    },
+    {
+     "ref": "exo3",
+     "fecha": "2026-05-13",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ003",
+     "resueltoPor": "g1"
+    },
+    {
+     "ref": "exo4",
+     "fecha": "2026-05-14",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ004",
+     "resueltoPor": "g2"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "faltantes de caja de un mismo guarda",
+   "fraude": true,
+   "esperadas": [
+    "DIFERENCIAS_CAJA_CONCENTRADAS"
+   ],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    },
+    {
+     "ref": "falt0",
+     "guarda": "g1",
+     "cierre": "2026-05-20",
+     "diferencia": -50000
+    },
+    {
+     "ref": "falt1",
+     "guarda": "g1",
+     "cierre": "2026-05-21",
+     "diferencia": -50000
+    },
+    {
+     "ref": "falt2",
+     "guarda": "g1",
+     "cierre": "2026-05-22",
+     "diferencia": -50000
+    },
+    {
+     "ref": "falt3",
+     "guarda": "g2",
+     "cierre": "2026-05-23",
+     "diferencia": -10000
+    }
+   ]
+  },
+  {
+   "nombre": "periodo sin novedades",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "operación con exoneraciones y faltantes repartidos",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    },
+    {
+     "ref": "exo0",
+     "fecha": "2026-05-10",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ000",
+     "resueltoPor": "g0"
+    },
+    {
+     "ref": "exo1",
+     "fecha": "2026-05-11",
+     "valor": 12000,
+     "estado": "EXONERADO",
+     "placa": "XYZ001",
+     "resueltoPor": "g1"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    },
+    {
+     "ref": "falt0",
+     "guarda": "g0",
+     "cierre": "2026-05-20",
+     "diferencia": -5000
+    },
+    {
+     "ref": "falt1",
+     "guarda": "g1",
+     "cierre": "2026-05-21",
+     "diferencia": -5000
+    },
+    {
+     "ref": "falt2",
+     "guarda": "g2",
+     "cierre": "2026-05-22",
+     "diferencia": -5000
+    }
+   ]
+  },
+  {
+   "nombre": "proveedor nuevo con un pago pequeño",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "nuevo",
+     "fecha": "2026-05-20",
+     "categoria": "Obras",
+     "proveedor": "nuevo",
+     "proveedorCreadoEn": "2026-05-01",
+     "valor": 500000,
+     "estado": "PAGADO",
+     "soporte": "s-nuevo"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "dos anulaciones por errores de digitación",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "anul0",
+     "fecha": "2026-05-03",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 300000,
+     "estado": "ANULADO",
+     "soporte": "s-anul0",
+     "anuladoPor": "admin1",
+     "anuladoEn": "2026-05-04"
+    },
+    {
+     "ref": "anul1",
+     "fecha": "2026-05-04",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 300001,
+     "estado": "ANULADO",
+     "soporte": "s-anul1",
+     "anuladoPor": "admin1",
+     "anuladoEn": "2026-05-05"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "un pago cercano al umbral sin otros del proveedor",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "unico",
+     "fecha": "2026-05-10",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 4800000,
+     "estado": "PAGADO",
+     "soporte": "s-unico"
+    },
+    {
+     "ref": "bajo",
+     "fecha": "2026-05-12",
+     "categoria": "Mantenimiento",
+     "proveedor": "otro",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 3000000,
+     "estado": "PAGADO",
+     "soporte": "s-bajo"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aseo algo más alto por temporada",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "aseo-temporada",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 3000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-temporada"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "pago urgente ratificado",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "urg",
+     "fecha": "2026-05-08",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 700000,
+     "estado": "PAGADO",
+     "soporte": "s-urg",
+     "urgente": true
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  },
+  {
+   "nombre": "factura repetida que el consejo rechazó",
+   "fraude": false,
+   "esperadas": [],
+   "desde": "2026-05-01",
+   "hasta": "2026-05-31",
+   "umbralUnanimidad": 5000000,
+   "egresos": [
+    {
+     "ref": "aseo-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1900000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h1"
+    },
+    {
+     "ref": "vig-h1",
+     "fecha": "2026-04-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h1"
+    },
+    {
+     "ref": "aseo-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2100000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h2"
+    },
+    {
+     "ref": "vig-h2",
+     "fecha": "2026-03-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h2"
+    },
+    {
+     "ref": "aseo-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2000000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h3"
+    },
+    {
+     "ref": "vig-h3",
+     "fecha": "2026-02-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h3"
+    },
+    {
+     "ref": "aseo-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1800000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h4"
+    },
+    {
+     "ref": "vig-h4",
+     "fecha": "2026-01-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h4"
+    },
+    {
+     "ref": "aseo-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2200000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-h5"
+    },
+    {
+     "ref": "vig-h5",
+     "fecha": "2025-12-12",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-h5"
+    },
+    {
+     "ref": "aseo-p",
+     "fecha": "2026-05-15",
+     "categoria": "Aseo",
+     "proveedor": "aseo",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 2050000,
+     "estado": "PAGADO",
+     "soporte": "s-aseo-p"
+    },
+    {
+     "ref": "vig-p",
+     "fecha": "2026-05-15",
+     "categoria": "Vigilancia",
+     "proveedor": "vig",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 8000000,
+     "estado": "PAGADO",
+     "soporte": "s-vig-p"
+    },
+    {
+     "ref": "rech",
+     "fecha": "2026-05-20",
+     "categoria": "Mantenimiento",
+     "proveedor": "mant",
+     "proveedorCreadoEn": "2025-01-01",
+     "valor": 1500000,
+     "estado": "RECHAZADO",
+     "soporte": "s-aseo-p"
+    }
+   ],
+   "pagos": [
+    {
+     "ref": "pago-0",
+     "fechaPago": "2026-05-02",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-1",
+     "fechaPago": "2026-05-03",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-2",
+     "fechaPago": "2026-05-04",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-3",
+     "fechaPago": "2026-05-05",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    },
+    {
+     "ref": "pago-4",
+     "fechaPago": "2026-05-06",
+     "monto": 350000,
+     "canal": "COMPROBANTE",
+     "estado": "APROBADO",
+     "conMovimiento": true
+    }
+   ],
+   "cobros": [
+    {
+     "ref": "cobro-0",
+     "fecha": "2026-05-01",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC000"
+    },
+    {
+     "ref": "cobro-1",
+     "fecha": "2026-05-02",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC001"
+    },
+    {
+     "ref": "cobro-2",
+     "fecha": "2026-05-03",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC002"
+    },
+    {
+     "ref": "cobro-3",
+     "fecha": "2026-05-04",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC003"
+    },
+    {
+     "ref": "cobro-4",
+     "fecha": "2026-05-05",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC004"
+    },
+    {
+     "ref": "cobro-5",
+     "fecha": "2026-05-06",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC005"
+    },
+    {
+     "ref": "cobro-6",
+     "fecha": "2026-05-07",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC006"
+    },
+    {
+     "ref": "cobro-7",
+     "fecha": "2026-05-08",
+     "valor": 6000,
+     "estado": "PAGADO",
+     "placa": "ABC007"
+    }
+   ],
+   "turnos": [
+    {
+     "ref": "turno-0",
+     "guarda": "g0",
+     "cierre": "2026-05-01",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-1",
+     "guarda": "g1",
+     "cierre": "2026-05-02",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-2",
+     "guarda": "g2",
+     "cierre": "2026-05-03",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-3",
+     "guarda": "g0",
+     "cierre": "2026-05-04",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-4",
+     "guarda": "g1",
+     "cierre": "2026-05-05",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-5",
+     "guarda": "g2",
+     "cierre": "2026-05-06",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-6",
+     "guarda": "g0",
+     "cierre": "2026-05-07",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-7",
+     "guarda": "g1",
+     "cierre": "2026-05-08",
+     "diferencia": 0
+    },
+    {
+     "ref": "turno-8",
+     "guarda": "g2",
+     "cierre": "2026-05-09",
+     "diferencia": 0
+    }
+   ]
+  }
+ ]
+}

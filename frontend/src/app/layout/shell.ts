@@ -131,9 +131,10 @@ export class Shell {
     const propietario = this.sesion.esPropietario();
     return MENU_CONJUNTO.filter(
       (e) =>
-        e.roles.length === 0 ||
-        e.roles.some((r) => roles.has(r)) ||
-        (e.propietarios && propietario),
+        !e.excluir?.some((r) => roles.has(r)) &&
+        (e.roles.length === 0 ||
+          e.roles.some((r) => roles.has(r)) ||
+          (e.propietarios && propietario)),
     );
   });
 }

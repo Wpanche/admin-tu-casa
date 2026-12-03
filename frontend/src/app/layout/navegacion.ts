@@ -8,6 +8,8 @@ export interface EntradaMenu {
   readonly roles: readonly Rol[];
   /** Además de los roles, la ven los propietarios (no arrendatarios ni familiares). */
   readonly propietarios?: boolean;
+  /** Roles que no la ven aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
+  readonly excluir?: readonly Rol[];
 }
 
 /** Menú del conjunto activo. Cada fase agrega aquí sus pantallas. */
@@ -107,6 +109,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     propietarios: true,
   },
   {
+    ruta: '/control/senales',
+    texto: 'Señales de riesgo',
+    icono: 'troubleshoot',
+    roles: ['CONSEJO', 'AUDITOR'],
+    excluir: ['ADMIN'],
+  },
+  {
     ruta: '/transparencia',
     texto: 'Informes de transparencia',
     icono: 'query_stats',
@@ -134,6 +143,7 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
+  { ruta: '/plataforma/ia', texto: 'Revisión con IA', icono: 'smart_toy', roles: [] },
   {
     ruta: '/plataforma/tasas-referencia',
     texto: 'Tasas de referencia',
