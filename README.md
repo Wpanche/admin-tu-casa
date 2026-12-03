@@ -1189,25 +1189,25 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
-- [ ] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
-- [ ] `infra/` (CloudFormation) para `dev`: stacks `network`, `data`, `compute`, `edge` (VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM) y `cfn-lint` en CI.
-- [ ] Stack `identity`: User Pool de Cognito (plan Essentials) para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
-- [ ] Backend: proyecto FastAPI con uv, configuración, psycopg async sin ORM, ejecutor de migraciones SQL, ruff, mypy y pytest.
-- [ ] Migración del núcleo (usuarios, políticas de datos, conjuntos, unidades, membresías, auditoría, consecutivos) con índices, restricciones y llaves compuestas por conjunto. Las demás tablas llegan con su fase.
-- [ ] Validación de JWT de Cognito, `get_current_user`, `get_tenant_context` y `require_roles`, con pruebas que usan tokens firmados localmente.
-- [ ] `identity_service.py` (invitar, reenviar, restablecer contraseña y MFA, deshabilitar y desloguear usuarios en Cognito).
-- [ ] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
-- [ ] Comando de operación `crear-super-admin` (correo y nombre reales, dados por quien opera): crea el usuario en Cognito, lo agrega al grupo `super-admin` y lo registra en la base de datos. **No hay datos semilla ni de demostración.**
-- [ ] Publicación de la política de tratamiento de datos por el SUPER_ADMIN (texto real, versionado); sin política publicada, nadie pasa del consentimiento.
-- [ ] Plataforma (API): crear conjuntos e invitar a su primer administrador.
-- [ ] Frontend: proyecto Angular (standalone, zoneless, strict) con Angular Material (tema de tuCasa), Tailwind, ESLint y Vitest.
-- [ ] Integración con Cognito (`aws-amplify/auth`) y `AuthService` que encadena los retos.
-- [ ] Pantallas propias de identidad: login, nueva contraseña (primer ingreso), configurar y verificar MFA, recuperar contraseña (solicitar y confirmar), invitación vencida y cierre de sesión.
-- [ ] Mi cuenta: perfil (con cambio de email verificado), seguridad (cambio de contraseña, activar/desactivar MFA, cerrar sesión en todos los dispositivos).
-- [ ] Generación del cliente desde OpenAPI, interceptores (Bearer token, `X-Conjunto-Id`, errores) y guards.
-- [ ] Pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
-- [ ] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
-- [ ] CI/CD con GitHub Actions: pruebas en cada PR y despliegue automático a `dev` (backend a ECS, frontend a S3 + CloudFront).
+- [x] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
+- [x] `infra/` (CloudFormation) para `dev`: stacks `network`, `data`, `compute`, `edge` (VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM) y `cfn-lint` en CI.
+- [x] Stack `identity`: User Pool de Cognito (plan Essentials) para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
+- [x] Backend: proyecto FastAPI con uv, configuración, psycopg async sin ORM, ejecutor de migraciones SQL, ruff, mypy y pytest.
+- [x] Migración del núcleo (usuarios, políticas de datos, conjuntos, unidades, membresías, auditoría, consecutivos) con índices, restricciones y llaves compuestas por conjunto. Las demás tablas llegan con su fase.
+- [x] Validación de JWT de Cognito, `get_current_user`, `get_tenant_context` y `require_roles`, con pruebas que usan tokens firmados localmente.
+- [x] `identity_service.py` (invitar, reenviar, restablecer contraseña y MFA, deshabilitar y desloguear usuarios en Cognito).
+- [x] Endpoint y bloqueo de Habeas Data (`403 HABEAS_DATA_REQUERIDO`).
+- [x] Comando de operación `crear-super-admin` (correo y nombre reales, dados por quien opera): crea el usuario en Cognito, lo agrega al grupo `super-admin` y lo registra en la base de datos. **No hay datos semilla ni de demostración.**
+- [x] Publicación de la política de tratamiento de datos por el SUPER_ADMIN (texto real, versionado); sin política publicada, nadie pasa del consentimiento.
+- [x] Plataforma (API): crear conjuntos e invitar a su primer administrador.
+- [x] Frontend: proyecto Angular (standalone, zoneless, strict) con Angular Material (tema de tuCasa), Tailwind, ESLint y Vitest.
+- [x] Integración con Cognito (`aws-amplify/auth`) y `AuthService` que encadena los retos.
+- [x] Pantallas propias de identidad: login, nueva contraseña (primer ingreso), configurar y verificar MFA, recuperar contraseña (solicitar y confirmar), invitación vencida y cierre de sesión.
+- [x] Mi cuenta: perfil (con cambio de email verificado), seguridad (cambio de contraseña, activar/desactivar MFA, cerrar sesión en todos los dispositivos).
+- [x] Generación del cliente desde OpenAPI, interceptores (Bearer token, `X-Conjunto-Id`, errores) y guards.
+- [x] Pantalla de Habeas Data, selector de conjunto y shell con sidebar según rol.
+- [x] Prueba de aislamiento en el API: un residente no accede a datos de otra unidad ni de otro conjunto.
+- [x] CI/CD con GitHub Actions: pruebas en cada PR y despliegue automático a `dev` (backend a ECS, frontend a S3 + CloudFront).
 
 ### Fase 2 — Censo y administración de unidades
 
@@ -1465,8 +1465,10 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`…).
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev app/main.py`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run python -m app.cli migrar`, `uv run python -m app.cli crear-super-admin --email … --nombre …`.
+  - Servicios locales: `docker compose up -d` (PostgreSQL y MinIO; credenciales en `.env`, ver `.env.example`).
+  - Infraestructura: `infra/desplegar.sh <ambiente> <stack>` (ver `infra/README.md`).
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
-- **Variables de entorno** (`backend/.env.example`, solo nombres, sin valores): `DATABASE_URL`, `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `WOMPI_SECRETS_PREFIX`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
+- **Variables de entorno** (`backend/.env.example`, solo nombres, sin valores): `DATABASE_URL` (o, en AWS, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, estos dos desde el secreto que RDS administra), `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `WOMPI_SECRETS_PREFIX`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend:** `apiUrl`, `cognitoRegion`, `cognitoUserPoolId` y `cognitoClientId` se leen **en tiempo de ejecución** de `/config.json`, que el despliegue genera con las salidas de CloudFormation. Así la misma compilación sirve para cualquier ambiente y no hay identificadores quemados.
 
 ---

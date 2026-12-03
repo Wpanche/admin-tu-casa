@@ -1,0 +1,132 @@
+name: Desplegar
+
+# Despliega la aplicación (no la infraestructura) en el ambiente `dev` con cada cambio en
+# main que pase la CI. La infraestructura se despliega con infra/desplegar.sh.
+#
+# Configuración del environment `dev` en GitHub (Settings → Environments):
+#   variables: AWS_ROLE_ARN (salida RolDespliegue del stack ci), AWS_REGION
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: desplegar-dev
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      AMBIENTE: dev
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ETIQUETA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ETIQUETA }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Leer salidas de los stacks
+        id: stacks
+        run: |
+          salida() {
+            aws cloudformation describe-stacks --region "$3" --stack-name "tucasa-$AMBIENTE-$1" \
+              --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
+          }
+          {
+            echo "ecr=$(salida ci RepositorioUri "$AWS_REGION")"
+            echo "cluster=$(salida compute Cluster "$AWS_REGION")"
+            echo "servicio=$(salida compute Servicio "$AWS_REGION")"
+            echo "familia=$(salida compute FamiliaTarea "$AWS_REGION")"
+            echo "sg=$(salida compute GrupoSeguridadServicio "$AWS_REGION")"
+            echo "subredes=$(salida network SubredesPrivadas "$AWS_REGION")"
+            echo "bucket=$(salida edge BucketFrontend us-east-1)"
+            echo "distribucion=$(salida edge Distribucion us-east-1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Construir y publicar la imagen del backend
+        run: |
+          REPOSITORIO="${{ steps.stacks.outputs.ecr }}"
+          IMAGEN="$REPOSITORIO:$ETIQUETA"
+          if aws ecr describe-images --repository-name "${REPOSITORIO#*/}" --image-ids imageTag="$ETIQUETA" >/dev/null 2>&1; then
+            echo "La imagen $ETIQUETA ya existe"
+          else
+            docker build -t "$IMAGEN" backend
+            docker push "$IMAGEN"
+          fi
+          echo "IMAGEN=$IMAGEN" >> "$GITHUB_ENV"
+
+      - name: Registrar la revisión de la tarea con la nueva imagen
+        run: |
+          aws ecs describe-task-definition --task-definition "${{ steps.stacks.outputs.familia }}" \
+            --query taskDefinition > actual.json
+          python3 - "$IMAGEN" <<'PY'
+          import json, sys
+          tarea = json.load(open("actual.json"))
+          for contenedor in tarea["containerDefinitions"]:
+              if contenedor["name"] == "backend":
+                  contenedor["image"] = sys.argv[1]
+          permitidas = {"family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions",
+                        "volumes", "placementConstraints", "requiresCompatibilities", "cpu", "memory",
+                        "runtimePlatform"}
+          json.dump({k: v for k, v in tarea.items() if k in permitidas}, open("nueva.json", "w"))
+          PY
+          ARN=$(aws ecs register-task-definition --cli-input-json file://nueva.json \
+            --query taskDefinition.taskDefinitionArn --output text)
+          echo "TAREA=$ARN" >> "$GITHUB_ENV"
+
+      - name: Migrar la base de datos
+        run: |
+          RED="awsvpcConfiguration={subnets=[${{ steps.stacks.outputs.subredes }}],securityGroups=[${{ steps.stacks.outputs.sg }}],assignPublicIp=DISABLED}"
+          ID=$(aws ecs run-task --cluster "${{ steps.stacks.outputs.cluster }}" --launch-type FARGATE \
+            --task-definition "$TAREA" --network-configuration "$RED" \
+            --overrides '{"containerOverrides":[{"name":"backend","command":["python","-m","app.cli","migrar"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "${{ steps.stacks.outputs.cluster }}" --tasks "$ID"
+          CODIGO=$(aws ecs describe-tasks --cluster "${{ steps.stacks.outputs.cluster }}" --tasks "$ID" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "Código de salida de la migración: $CODIGO"
+          test "$CODIGO" = "0"
+
+      - name: Actualizar el servicio
+        run: |
+          aws ecs update-service --cluster "${{ steps.stacks.outputs.cluster }}" \
+            --service "${{ steps.stacks.outputs.servicio }}" --task-definition "$TAREA" >/dev/null
+          aws ecs wait services-stable --cluster "${{ steps.stacks.outputs.cluster }}" \
+            --services "${{ steps.stacks.outputs.servicio }}"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Publicar el frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          SALIDA=dist/frontend/browser
+          ../infra/escribir-config.sh "$AMBIENTE" "$SALIDA/config.json"
+          # Archivos con hash: cache larga. index.html y config.json: siempre frescos.
+          aws s3 sync "$SALIDA" "s3://${{ steps.stacks.outputs.bucket }}" --delete \
+            --exclude index.html --exclude config.json --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp "$SALIDA/index.html" "s3://${{ steps.stacks.outputs.bucket }}/index.html" --cache-control "no-cache"
+          aws s3 cp "$SALIDA/config.json" "s3://${{ steps.stacks.outputs.bucket }}/config.json" --cache-control "no-store"
+          aws cloudfront create-invalidation --distribution-id "${{ steps.stacks.outputs.distribucion }}" \
+            --paths /index.html /config.json >/dev/null
