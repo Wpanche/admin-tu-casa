@@ -149,8 +149,10 @@ from app.domain.puertos_transparencia import (
     RepositorioAccesosSensibles,
     RepositorioAlertas,
     RepositorioAuditores,
+    RepositorioContabilidad,
     RepositorioEgresos,
     RepositorioHallazgos,
+    RepositorioInformes,
 )
 
 
@@ -1877,6 +1879,12 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def accesos_sensibles(self) -> RepositorioAccesosSensibles: ...
+
+    @property
+    def contabilidad(self) -> RepositorioContabilidad: ...
+
+    @property
+    def informes(self) -> RepositorioInformes: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

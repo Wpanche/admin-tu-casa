@@ -3,17 +3,24 @@
 Se separan de ``puertos.py`` para que cada módulo dependa solo de lo que usa.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.domain.contabilidad import HechoContable, LibroContable
+from app.domain.entidades import Conjunto
 from app.domain.enums import (
     DecisionVoto,
     EstadoEgreso,
+    EstadoFactura,
     EstadoHallazgo,
+    FormatoContable,
+    OrigenMapeo,
     Rol,
     TipoAlertaControl,
+    TipoInforme,
 )
 from app.domain.transparencia import (
     AccesoSensible,
@@ -21,19 +28,29 @@ from app.domain.transparencia import (
     Candidato,
     CategoriaEgreso,
     ConfiguracionAuditoria,
+    ConfiguracionContable,
     ConfiguracionEgresos,
     DatosCategoriaEgreso,
     Egreso,
+    EjecucionCategoria,
     EnvioEgreso,
+    ExportacionContable,
+    FacturaElectronica,
     Hallazgo,
     HechoControl,
+    InformeTransparencia,
+    IngresoGravado,
     Inscripcion,
+    MapeoContable,
     NuevaAlerta,
+    NuevaExportacion,
+    NuevaFactura,
     NuevoEgreso,
     NuevoHallazgo,
     NuevoTurno,
     PagoEgreso,
     RespuestaHallazgo,
+    ResumenControl,
     TurnoAuditoria,
     VotoEgreso,
 )
@@ -258,3 +275,102 @@ class RepositorioAccesosSensibles(Protocol):
     async def listar(
         self, conjunto_id: UUID, desde: datetime, hasta: datetime
     ) -> Sequence[AccesoSensible]: ...
+
+
+class RepositorioContabilidad(Protocol):
+    async def configuracion(self, conjunto_id: UUID) -> ConfiguracionContable: ...
+
+    async def guardar_configuracion(self, configuracion: ConfiguracionContable) -> None: ...
+
+    async def mapeos(self, conjunto_id: UUID) -> Sequence[MapeoContable]: ...
+
+    async def guardar_mapeo(self, conjunto_id: UUID, mapeo: MapeoContable) -> None: ...
+
+    async def eliminar_mapeo(self, conjunto_id: UUID, origen: OrigenMapeo, clave: str) -> None: ...
+
+    async def hechos(self, conjunto_id: UUID, desde: date, hasta: date) -> Sequence[HechoContable]:
+        """Operaciones del rango que se contabilizan (ver ``app.domain.contabilidad``)."""
+        ...
+
+    async def registrar_exportacion(self, nueva: NuevaExportacion) -> ExportacionContable: ...
+
+    async def exportaciones(self, conjunto_id: UUID) -> Sequence[ExportacionContable]: ...
+
+    async def exportacion(
+        self, conjunto_id: UUID, exportacion_id: UUID
+    ) -> ExportacionContable | None: ...
+
+    async def con_facturacion(self) -> Sequence[ConfiguracionContable]:
+        """Conjuntos con la facturación electrónica activa."""
+        ...
+
+    async def ingresos_sin_factura(
+        self, configuracion: ConfiguracionContable
+    ) -> Sequence[IngresoGravado]:
+        """Ingresos gravados recibidos desde la activación que aún no tienen factura."""
+        ...
+
+    async def registrar_factura(self, nueva: NuevaFactura) -> None:
+        """Registra la factura; si el ingreso ya tenía una, no hace nada."""
+        ...
+
+    async def facturas(
+        self, conjunto_id: UUID, estado: EstadoFactura | None
+    ) -> Sequence[FacturaElectronica]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ArchivoContable:
+    nombre: str
+    tipo_contenido: str
+    contenido: bytes
+
+
+class EscritorContable(Protocol):
+    """Convierte el libro neutro al archivo que importa un software contable."""
+
+    @property
+    def formato(self) -> FormatoContable: ...
+
+    @property
+    def exige_comprobantes(self) -> bool:
+        """Si el software necesita el código de cada tipo de comprobante."""
+        ...
+
+    @property
+    def exige_empresa(self) -> bool: ...
+
+    def escribir(
+        self, libro: LibroContable, configuracion: ConfiguracionContable, conjunto: Conjunto
+    ) -> ArchivoContable: ...
+
+
+class RepositorioInformes(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoInforme,
+        periodo: str,
+        datos: Mapping[str, object],
+        publicado_en: datetime,
+    ) -> InformeTransparencia | None:
+        """Publica el informe; ``None`` si el periodo ya tenía uno."""
+        ...
+
+    async def por_id(self, conjunto_id: UUID, informe_id: UUID) -> InformeTransparencia | None: ...
+
+    async def listar(self, conjunto_id: UUID) -> Sequence[InformeTransparencia]: ...
+
+    async def existe(self, conjunto_id: UUID, tipo: TipoInforme, periodo: str) -> bool: ...
+
+    async def marcar_enviado(self, informe_id: UUID) -> None: ...
+
+    async def ejecucion_egresos(
+        self, conjunto_id: UUID, desde: date, hasta: date
+    ) -> Sequence[EjecucionCategoria]:
+        """Egresos pagados en el rango por categoría, con el presupuesto del año de ``desde``."""
+        ...
+
+    async def resumen_control(
+        self, conjunto_id: UUID, desde: date, hasta: date
+    ) -> ResumenControl: ...

@@ -20,6 +20,7 @@ from app.api.v1 import (
     comunidad,
     configuracion,
     conjunto,
+    contabilidad,
     cuenta,
     eventos,
     gestion,
@@ -43,6 +44,7 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
 from app.application.egresos import revisar_votaciones
@@ -250,6 +252,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "alertasControl": lambda uow: revisar_controles(
             uow, dependencias.notificaciones, hoy, ahora
         ),
+        "facturasElectronicas": lambda uow: registrar_facturas(uow, ahora),
         "alertasVencimientos": lambda uow: alertar_vencimientos(
             uow, dependencias.notificaciones, hoy, ahora
         ),
@@ -351,6 +354,7 @@ def _construir(app: FastAPI) -> FastAPI:
         comunidad.router,
         gestion.router,
         transparencia.router,
+        contabilidad.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

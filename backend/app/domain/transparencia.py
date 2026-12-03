@@ -22,6 +22,7 @@ from app.domain.enums import (
     Rol,
     SeveridadHallazgo,
     TipoAlertaControl,
+    TipoComprobante,
     TipoEvidencia,
     TipoInforme,
 )
@@ -401,6 +402,20 @@ class ConfiguracionContable:
     porcentaje_iva: Decimal | None
     gravar_parqueadero: bool
     gravar_zonas_comunes: bool
+    facturacion_desde: datetime | None
+    comprobante_causacion: str | None
+    comprobante_recaudo: str | None
+    comprobante_egreso: str | None
+    empresa_software: str | None
+
+    def comprobante(self, tipo: TipoComprobante) -> str | None:
+        match tipo:
+            case TipoComprobante.CAUSACION:
+                return self.comprobante_causacion
+            case TipoComprobante.RECAUDO:
+                return self.comprobante_recaudo
+            case _:
+                return self.comprobante_egreso
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +437,28 @@ class ExportacionContable:
     registros: int
     generada_por_nombre: str
     generada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaExportacion:
+    conjunto_id: UUID
+    periodo: str
+    formato: FormatoContable
+    archivo_id: UUID
+    hash_sha256: str
+    registros: int
+    generada_por_id: UUID
+    generada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class IngresoGravado:
+    """Ingreso cobrado con IVA incluido que debe facturarse electrónicamente."""
+
+    origen: OrigenFactura
+    origen_id: UUID
+    total: int
+    adquiriente: Mapping[str, str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,3 +501,32 @@ class InformeTransparencia:
     datos: Mapping[str, object]
     publicado_en: datetime
     enviado_a_propietarios: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EjecucionCategoria:
+    """Lo pagado en una categoría de egreso frente a su presupuesto anual."""
+
+    categoria: str
+    pagado: int
+    egresos: int
+    presupuesto_anual: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class HallazgoPublicado:
+    numero: int
+    titulo: str
+    severidad: SeveridadHallazgo
+    estado: EstadoHallazgo
+
+
+@dataclass(frozen=True, slots=True)
+class ResumenControl:
+    """Cifras agregadas de control de un rango (sin datos personales)."""
+
+    alertas: Mapping[str, int]
+    hallazgos: Mapping[str, int]
+    publicados: Sequence[HallazgoPublicado]
+    turnos: Mapping[str, int]
+    egresos_aprobacion: Mapping[str, int]

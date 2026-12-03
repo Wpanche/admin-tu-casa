@@ -301,10 +301,19 @@ CREATE TABLE configuracion_contable (
     -- Ingresos que el concepto declara gravados.
     gravar_parqueadero             boolean NOT NULL DEFAULT false,
     gravar_zonas_comunes           boolean NOT NULL DEFAULT false,
+    -- Desde cuándo se registran facturas: lo anterior a la activación no se factura.
+    facturacion_desde              timestamptz,
+    -- Códigos que el software del contador asigna a cada tipo de comprobante y, en
+    -- World Office, el código de la empresa. Se exigen al exportar en esos formatos.
+    comprobante_causacion          text CHECK (comprobante_causacion ~ '^[A-Za-z0-9-]{1,10}$'),
+    comprobante_recaudo            text CHECK (comprobante_recaudo ~ '^[A-Za-z0-9-]{1,10}$'),
+    comprobante_egreso             text CHECK (comprobante_egreso ~ '^[A-Za-z0-9-]{1,10}$'),
+    empresa_software               text CHECK (length(btrim(empresa_software)) BETWEEN 1 AND 20),
     FOREIGN KEY (concepto_tributario_documento_id, conjunto_id)
         REFERENCES documentos (id, conjunto_id),
     CHECK (NOT facturacion_electronica
-           OR (concepto_tributario_documento_id IS NOT NULL AND porcentaje_iva IS NOT NULL))
+           OR (concepto_tributario_documento_id IS NOT NULL AND porcentaje_iva IS NOT NULL
+               AND facturacion_desde IS NOT NULL))
 );
 INSERT INTO configuracion_contable (conjunto_id) SELECT id FROM conjuntos;
 

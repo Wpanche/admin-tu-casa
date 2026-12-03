@@ -59,9 +59,11 @@ from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
 )
+from app.infrastructure.repositories.contabilidad import RepositorioContabilidadPostgres
 from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
 from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
+from app.infrastructure.repositories.informes import RepositorioInformesPostgres
 from app.infrastructure.repositories.mantenimiento import (
     RepositorioContratosPostgres,
     RepositorioMantenimientoPostgres,
@@ -688,7 +690,7 @@ class RepositorioAuditoriaPostgres(RepositorioBase):
 class UnidadDeTrabajoPostgres:
     """Repositorios que comparten la conexión y la transacción de la petición."""
 
-    def __init__(self, conexion: AsyncConnection[Fila]) -> None:
+    def __init__(self, conexion: AsyncConnection[Fila]) -> None:  # noqa: PLR0915 - un repositorio por línea
         self.usuarios = RepositorioUsuariosPostgres(conexion)
         self.politicas = RepositorioPoliticasPostgres(conexion)
         self.conjuntos = RepositorioConjuntosPostgres(conexion)
@@ -738,3 +740,5 @@ class UnidadDeTrabajoPostgres:
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)
         self.accesos_sensibles = RepositorioAccesosSensiblesPostgres(conexion)
+        self.contabilidad = RepositorioContabilidadPostgres(conexion)
+        self.informes = RepositorioInformesPostgres(conexion)

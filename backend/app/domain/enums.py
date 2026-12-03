@@ -392,6 +392,7 @@ class TipoDocumentoGenerado(StrEnum):
     PAZ_Y_SALVO = "PAZ_Y_SALVO"
     CERTIFICADO_DEUDA = "CERTIFICADO_DEUDA"
     INFORME_RECAUDO = "INFORME_RECAUDO"
+    INFORME_TRANSPARENCIA = "INFORME_TRANSPARENCIA"
     CITACION_DESCARGOS = "CITACION_DESCARGOS"
     DECISION_SANCION = "DECISION_SANCION"
 
@@ -576,6 +577,25 @@ class CuentaBase(StrEnum):
     SALDO_A_FAVOR = "SALDO_A_FAVOR"
     BANCOS = "BANCOS"
     CAJA = "CAJA"
+    IVA_POR_PAGAR = "IVA_POR_PAGAR"
+
+
+class TipoComprobante(StrEnum):
+    CAUSACION = "CAUSACION"
+    RECAUDO = "RECAUDO"
+    EGRESO = "EGRESO"
+
+
+class TipoHechoContable(StrEnum):
+    """Operación del sistema que origina un asiento contable."""
+
+    CAUSACION = "CAUSACION"
+    INTERES = "INTERES"
+    RECAUDO = "RECAUDO"
+    APLICACION_SALDO = "APLICACION_SALDO"
+    PAGO_PARQUEADERO = "PAGO_PARQUEADERO"
+    RESERVA_ZONA = "RESERVA_ZONA"
+    EGRESO = "EGRESO"
 
 
 class OrigenFactura(StrEnum):
