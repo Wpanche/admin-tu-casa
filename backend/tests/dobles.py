@@ -9,6 +9,7 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.errores import Conflicto, NoEncontrado
+from app.domain.puertos import EstadoCuenta
 
 
 class LlavesLocales:
@@ -132,3 +133,33 @@ class ProveedorIdentidadEnMemoria:
 
     async def email_verificado(self, sub: str) -> str:
         return self._cuenta(sub).email
+
+    async def estado_cuenta(self, sub: str) -> EstadoCuenta:
+        cuenta = self._cuenta(sub)
+        return EstadoCuenta(estado="CONFIRMED", habilitada=cuenta.habilitada, mfa=cuenta.mfa)
+
+
+class AlmacenEnMemoria:
+    """Guarda los archivos en memoria en lugar de S3."""
+
+    def __init__(self) -> None:
+        self.objetos: dict[str, tuple[bytes, str]] = {}
+
+    async def guardar(self, llave: str, contenido: bytes, tipo_contenido: str) -> None:
+        self.objetos[llave] = (contenido, tipo_contenido)
+
+    async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
+        if llave not in self.objetos:
+            raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
+        return f"https://almacen-de-pruebas.invalid/{llave}?expira={segundos}"
+
+
+class EnviadorEnMemoria:
+    """Registra los correos que la aplicación envía."""
+
+    def __init__(self) -> None:
+        self.enviados: list[tuple[str, str, str]] = []
+
+    async def enviar(self, destinatario: str, asunto: str, cuerpo: str) -> str:
+        self.enviados.append((destinatario, asunto, cuerpo))
+        return uuid.uuid4().hex

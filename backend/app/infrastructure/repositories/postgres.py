@@ -5,11 +5,11 @@ conjunto reciben siempre ``conjunto_id`` y lo usan en el ``WHERE``.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from psycopg import AsyncConnection
-from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from app.domain.entidades import (
@@ -20,15 +20,26 @@ from app.domain.entidades import (
     MiembroConjunto,
     NuevaMembresia,
     NuevaPoliticaDatos,
+    NuevaUnidad,
     NuevoConjunto,
     NuevoUsuario,
     PoliticaDatos,
+    Torre,
     Unidad,
     Usuario,
 )
 from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
-
-Fila = DictRow
+from app.infrastructure.repositories.base import Fila, RepositorioBase
+from app.infrastructure.repositories.configuracion import (
+    RepositorioCorreosPostgres,
+    RepositorioSolicitudesPostgres,
+)
+from app.infrastructure.repositories.registros import (
+    RepositorioArchivosPostgres,
+    RepositorioDocumentosPostgres,
+    RepositorioMascotasPostgres,
+    RepositorioVehiculosPostgres,
+)
 
 _COLUMNAS_USUARIO = (
     "id, cognito_sub, email::text AS email, nombre_completo, telefono, documento_identidad, activo"
@@ -41,7 +52,8 @@ _COLUMNAS_CONJUNTO = (
 _COLUMNAS_UNIDAD = "id, conjunto_id, torre_bloque, numero, tipo, coeficiente, activa"
 _COLUMNAS_MEMBRESIA = (
     "m.id, m.usuario_id, m.conjunto_id, m.unidad_id, m.rol, m.tipo_residente, "
-    "m.reside_en_unidad, m.fecha_inicio, m.fecha_fin, m.activo"
+    "m.reside_en_unidad, m.fecha_inicio, m.fecha_fin, m.activo, m.hogar_de_id, "
+    "m.acta_documento_id, m.ve_finanzas"
 )
 
 
@@ -106,6 +118,9 @@ def _membresia(fila: Fila) -> Membresia:
         fecha_inicio=fila["fecha_inicio"],
         fecha_fin=fila["fecha_fin"],
         activo=fila["activo"],
+        hogar_de_id=fila["hogar_de_id"],
+        acta_documento_id=fila["acta_documento_id"],
+        ve_finanzas=fila["ve_finanzas"],
     )
 
 
@@ -117,26 +132,27 @@ def _etiqueta_unidad(fila: Fila) -> str | None:
     return f"{torre} {numero}".strip()
 
 
-class _Repositorio:
-    def __init__(self, conexion: AsyncConnection[Fila]) -> None:
-        self._conexion = conexion
-
-    async def _uno(self, sql: str, parametros: Sequence[object] = ()) -> Fila | None:
-        cursor = await self._conexion.execute(sql, parametros)
-        return await cursor.fetchone()
-
-    async def _uno_obligatorio(self, sql: str, parametros: Sequence[object] = ()) -> Fila:
-        fila = await self._uno(sql, parametros)
-        if fila is None:
-            raise LookupError("La consulta no devolvió filas")
-        return fila
-
-    async def _todos(self, sql: str, parametros: Sequence[object] = ()) -> list[Fila]:
-        cursor = await self._conexion.execute(sql, parametros)
-        return await cursor.fetchall()
+_CONSULTA_MIEMBROS = f"""
+    SELECT {_COLUMNAS_MEMBRESIA},
+           us.id AS us_id, us.cognito_sub AS us_cognito_sub, us.email::text AS us_email,
+           us.nombre_completo AS us_nombre_completo, us.telefono AS us_telefono,
+           us.documento_identidad AS us_documento_identidad, us.activo AS us_activo,
+           u.torre_bloque AS unidad_torre, u.numero AS unidad_numero
+      FROM membresias m
+      JOIN usuarios us ON us.id = m.usuario_id
+      LEFT JOIN unidades u ON u.id = m.unidad_id AND u.conjunto_id = m.conjunto_id
+"""
 
 
-class RepositorioUsuariosPostgres(_Repositorio):
+def _miembro(fila: Fila) -> MiembroConjunto:
+    return MiembroConjunto(
+        membresia=_membresia(fila),
+        usuario=_usuario(fila, prefijo="us_"),
+        unidad_etiqueta=_etiqueta_unidad(fila),
+    )
+
+
+class RepositorioUsuariosPostgres(RepositorioBase):
     async def por_sub(self, sub: str) -> Usuario | None:
         fila = await self._uno(
             f"SELECT {_COLUMNAS_USUARIO} FROM usuarios WHERE cognito_sub = %s", (sub,)
@@ -205,7 +221,7 @@ class RepositorioUsuariosPostgres(_Repositorio):
         return bool(fila["existe"])
 
 
-class RepositorioPoliticasPostgres(_Repositorio):
+class RepositorioPoliticasPostgres(RepositorioBase):
     async def vigente(self, ahora: datetime) -> PoliticaDatos | None:
         fila = await self._uno(
             f"""
@@ -262,7 +278,7 @@ class RepositorioPoliticasPostgres(_Repositorio):
         )
 
 
-class RepositorioConjuntosPostgres(_Repositorio):
+class RepositorioConjuntosPostgres(RepositorioBase):
     async def crear(self, nuevo: NuevoConjunto) -> Conjunto:
         fila = await self._uno_obligatorio(
             f"""
@@ -297,8 +313,42 @@ class RepositorioConjuntosPostgres(_Repositorio):
         filas = await self._todos(f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos ORDER BY nombre")
         return [_conjunto(fila) for fila in filas]
 
+    async def bloquear(self, conjunto_id: UUID) -> Conjunto | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos WHERE id = %s FOR UPDATE",
+            (conjunto_id,),
+        )
+        return _conjunto(fila) if fila else None
 
-class RepositorioUnidadesPostgres(_Repositorio):
+    async def actualizar_general(
+        self,
+        conjunto_id: UUID,
+        nombre: str,
+        nit: str,
+        direccion: str,
+        ciudad: str,
+        telefono: str | None,
+        email_administracion: str | None,
+    ) -> Conjunto:
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE conjuntos
+               SET nombre = %s, nit = %s, direccion = %s, ciudad = %s, telefono = %s,
+                   email_administracion = %s
+             WHERE id = %s
+            RETURNING {_COLUMNAS_CONJUNTO}
+            """,
+            (nombre, nit, direccion, ciudad, telefono, email_administracion, conjunto_id),
+        )
+        return _conjunto(fila)
+
+    async def cambiar_etapa(self, conjunto_id: UUID, etapa: EtapaConjunto) -> None:
+        await self._ejecutar(
+            "UPDATE conjuntos SET etapa = %s WHERE id = %s", (str(etapa), conjunto_id)
+        )
+
+
+class RepositorioUnidadesPostgres(RepositorioBase):
     async def listar(
         self, conjunto_id: UUID, solo_ids: frozenset[UUID] | None = None
     ) -> Sequence[Unidad]:
@@ -323,14 +373,83 @@ class RepositorioUnidadesPostgres(_Repositorio):
         )
         return _unidad(fila) if fila else None
 
+    async def por_ubicacion(
+        self, conjunto_id: UUID, torre_bloque: str, numero: str
+    ) -> Unidad | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_UNIDAD} FROM unidades "
+            "WHERE conjunto_id = %s AND torre_bloque = %s AND numero = %s",
+            (conjunto_id, torre_bloque, numero),
+        )
+        return _unidad(fila) if fila else None
 
-class RepositorioMembresiasPostgres(_Repositorio):
+    async def crear(self, nueva: NuevaUnidad) -> Unidad:
+        fila = await self._uno_obligatorio(
+            f"""
+            INSERT INTO unidades (conjunto_id, torre_bloque, numero, tipo, coeficiente)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING {_COLUMNAS_UNIDAD}
+            """,
+            (
+                nueva.conjunto_id,
+                nueva.torre_bloque,
+                nueva.numero,
+                str(nueva.tipo),
+                nueva.coeficiente,
+            ),
+        )
+        return _unidad(fila)
+
+    async def actualizar(
+        self, conjunto_id: UUID, unidad_id: UUID, torre_bloque: str, numero: str, tipo: TipoUnidad
+    ) -> Unidad:
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE unidades SET torre_bloque = %s, numero = %s, tipo = %s
+             WHERE conjunto_id = %s AND id = %s
+            RETURNING {_COLUMNAS_UNIDAD}
+            """,
+            (torre_bloque, numero, str(tipo), conjunto_id, unidad_id),
+        )
+        return _unidad(fila)
+
+    async def cambiar_coeficiente(
+        self, conjunto_id: UUID, unidad_id: UUID, coeficiente: Decimal
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE unidades SET coeficiente = %s WHERE conjunto_id = %s AND id = %s",
+            (coeficiente, conjunto_id, unidad_id),
+        )
+
+    async def cambiar_activa(self, conjunto_id: UUID, unidad_id: UUID, activa: bool) -> None:
+        await self._ejecutar(
+            "UPDATE unidades SET activa = %s WHERE conjunto_id = %s AND id = %s",
+            (activa, conjunto_id, unidad_id),
+        )
+
+    async def torres(self, conjunto_id: UUID) -> Sequence[Torre]:
+        filas = await self._todos(
+            "SELECT torre_bloque, count(*) FILTER (WHERE activa) AS unidades FROM unidades "
+            "WHERE conjunto_id = %s GROUP BY torre_bloque ORDER BY torre_bloque",
+            (conjunto_id,),
+        )
+        return [Torre(nombre=f["torre_bloque"], unidades=int(f["unidades"])) for f in filas]
+
+    async def renombrar_torre(self, conjunto_id: UUID, actual: str, nueva: str) -> int:
+        return await self._ejecutar(
+            "UPDATE unidades SET torre_bloque = %s WHERE conjunto_id = %s AND torre_bloque = %s",
+            (nueva, conjunto_id, actual),
+        )
+
+
+class RepositorioMembresiasPostgres(RepositorioBase):
     async def crear(self, nueva: NuevaMembresia) -> Membresia:
         fila = await self._uno_obligatorio(
             """
             INSERT INTO membresias AS m (usuario_id, conjunto_id, unidad_id, rol,
-                                         tipo_residente, reside_en_unidad, invitado_por_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                         tipo_residente, reside_en_unidad, invitado_por_id,
+                                         hogar_de_id, fecha_inicio, fecha_fin, acta_documento_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, current_date), %s, %s)
             RETURNING """
             + _COLUMNAS_MEMBRESIA,
             (
@@ -341,6 +460,10 @@ class RepositorioMembresiasPostgres(_Repositorio):
                 str(nueva.tipo_residente) if nueva.tipo_residente else None,
                 nueva.reside_en_unidad,
                 nueva.invitado_por_id,
+                nueva.hogar_de_id,
+                nueva.fecha_inicio,
+                nueva.fecha_fin,
+                nueva.acta_documento_id,
             ),
         )
         return _membresia(fila)
@@ -392,28 +515,10 @@ class RepositorioMembresiasPostgres(_Repositorio):
 
     async def miembros(self, conjunto_id: UUID) -> Sequence[MiembroConjunto]:
         filas = await self._todos(
-            f"""
-            SELECT {_COLUMNAS_MEMBRESIA},
-                   us.id AS us_id, us.cognito_sub AS us_cognito_sub, us.email::text AS us_email,
-                   us.nombre_completo AS us_nombre_completo, us.telefono AS us_telefono,
-                   us.documento_identidad AS us_documento_identidad, us.activo AS us_activo,
-                   u.torre_bloque AS unidad_torre, u.numero AS unidad_numero
-              FROM membresias m
-              JOIN usuarios us ON us.id = m.usuario_id
-              LEFT JOIN unidades u ON u.id = m.unidad_id AND u.conjunto_id = m.conjunto_id
-             WHERE m.conjunto_id = %s
-             ORDER BY us.nombre_completo, m.rol
-            """,
+            f"{_CONSULTA_MIEMBROS} WHERE m.conjunto_id = %s ORDER BY us.nombre_completo, m.rol",
             (conjunto_id,),
         )
-        return [
-            MiembroConjunto(
-                membresia=_membresia(fila),
-                usuario=_usuario(fila, prefijo="us_"),
-                unidad_etiqueta=_etiqueta_unidad(fila),
-            )
-            for fila in filas
-        ]
+        return [_miembro(fila) for fila in filas]
 
     async def cambiar_estado(
         self, conjunto_id: UUID, membresia_id: UUID, activo: bool
@@ -440,8 +545,78 @@ class RepositorioMembresiasPostgres(_Repositorio):
         )
         return int(fila["total"])
 
+    async def buscar(
+        self,
+        conjunto_id: UUID,
+        *,
+        rol: Rol | None = None,
+        unidad_id: UUID | None = None,
+        tipo_residente: TipoResidente | None = None,
+        hogar_de_id: UUID | None = None,
+        solo_activas: bool = True,
+    ) -> Sequence[MiembroConjunto]:
+        # Cada filtro es un fragmento fijo; los valores van siempre como parámetros.
+        condiciones = ["m.conjunto_id = %s"]
+        parametros: list[object] = [conjunto_id]
+        if rol is not None:
+            condiciones.append("m.rol = %s")
+            parametros.append(str(rol))
+        if unidad_id is not None:
+            condiciones.append("m.unidad_id = %s")
+            parametros.append(unidad_id)
+        if tipo_residente is not None:
+            condiciones.append("m.tipo_residente = %s")
+            parametros.append(str(tipo_residente))
+        if hogar_de_id is not None:
+            condiciones.append("m.hogar_de_id = %s")
+            parametros.append(hogar_de_id)
+        if solo_activas:
+            condiciones.append("m.activo")
+        filas = await self._todos(
+            f"{_CONSULTA_MIEMBROS} WHERE {' AND '.join(condiciones)} "
+            "ORDER BY us.nombre_completo, m.rol",
+            parametros,
+        )
+        return [_miembro(fila) for fila in filas]
 
-class RepositorioAuditoriaPostgres(_Repositorio):
+    async def miembro(self, conjunto_id: UUID, membresia_id: UUID) -> MiembroConjunto | None:
+        fila = await self._uno(
+            f"{_CONSULTA_MIEMBROS} WHERE m.conjunto_id = %s AND m.id = %s",
+            (conjunto_id, membresia_id),
+        )
+        return _miembro(fila) if fila else None
+
+    async def terminar(
+        self, conjunto_id: UUID, membresia_id: UUID, fecha_fin: date, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            """
+            UPDATE membresias
+               SET activo = false, terminada_en = %s,
+                   fecha_fin = greatest(fecha_inicio, least(coalesce(fecha_fin, %s), %s))
+             WHERE conjunto_id = %s AND id = %s
+            """,
+            (cuando, fecha_fin, fecha_fin, conjunto_id, membresia_id),
+        )
+
+    async def cambiar_ve_finanzas(
+        self, conjunto_id: UUID, membresia_id: UUID, ve_finanzas: bool
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE membresias SET ve_finanzas = %s WHERE conjunto_id = %s AND id = %s",
+            (ve_finanzas, conjunto_id, membresia_id),
+        )
+
+    async def arriendos_vencidos(self, hoy: date) -> Sequence[Membresia]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_MEMBRESIA} FROM membresias m "
+            "WHERE m.activo AND m.tipo_residente = 'ARRENDATARIO' AND m.fecha_fin < %s",
+            (hoy,),
+        )
+        return [_membresia(fila) for fila in filas]
+
+
+class RepositorioAuditoriaPostgres(RepositorioBase):
     async def registrar(self, evento: EventoAuditoria) -> None:
         await self._conexion.execute(
             """
@@ -469,3 +644,9 @@ class UnidadDeTrabajoPostgres:
         self.unidades = RepositorioUnidadesPostgres(conexion)
         self.membresias = RepositorioMembresiasPostgres(conexion)
         self.auditoria = RepositorioAuditoriaPostgres(conexion)
+        self.archivos = RepositorioArchivosPostgres(conexion)
+        self.documentos = RepositorioDocumentosPostgres(conexion)
+        self.vehiculos = RepositorioVehiculosPostgres(conexion)
+        self.mascotas = RepositorioMascotasPostgres(conexion)
+        self.solicitudes = RepositorioSolicitudesPostgres(conexion)
+        self.correos = RepositorioCorreosPostgres(conexion)

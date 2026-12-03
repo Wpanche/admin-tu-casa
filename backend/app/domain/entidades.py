@@ -5,7 +5,18 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from app.domain.enums import EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.domain.enums import (
+    CategoriaDocumento,
+    EstadoSolicitud,
+    EtapaConjunto,
+    Rol,
+    SeccionConfiguracion,
+    TipoResidente,
+    TipoSolicitud,
+    TipoUnidad,
+    TipoVehiculo,
+    Voto,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +109,9 @@ class Membresia:
     fecha_inicio: date
     fecha_fin: date | None
     activo: bool
+    hogar_de_id: UUID | None = None
+    acta_documento_id: UUID | None = None
+    ve_finanzas: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +123,10 @@ class NuevaMembresia:
     unidad_id: UUID | None = None
     tipo_residente: TipoResidente | None = None
     reside_en_unidad: bool = False
+    hogar_de_id: UUID | None = None
+    fecha_inicio: date | None = None
+    fecha_fin: date | None = None
+    acta_documento_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,9 +155,16 @@ class ContextoConjunto:
     conjunto_id: UUID
     roles: frozenset[Rol]
     unidad_ids: frozenset[UUID]
+    membresias: tuple[Membresia, ...] = ()
 
     def tiene_rol(self, *roles: Rol) -> bool:
         return not self.roles.isdisjoint(roles)
+
+    def residencias(self, unidad_id: UUID) -> tuple[Membresia, ...]:
+        """Membresías de residente del usuario en una unidad."""
+        return tuple(
+            m for m in self.membresias if m.rol == Rol.RESIDENT and m.unidad_id == unidad_id
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,3 +175,154 @@ class EventoAuditoria:
     usuario_id: UUID | None
     conjunto_id: UUID | None = None
     datos: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaUnidad:
+    conjunto_id: UUID
+    torre_bloque: str
+    numero: str
+    tipo: TipoUnidad
+    coeficiente: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Torre:
+    nombre: str
+    unidades: int
+
+
+@dataclass(frozen=True, slots=True)
+class Archivo:
+    id: UUID
+    conjunto_id: UUID
+    llave: str
+    nombre: str
+    tipo_contenido: str
+    tamano_bytes: int
+    hash_sha256: str
+    subido_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NuevoArchivo:
+    conjunto_id: UUID
+    llave: str
+    nombre: str
+    tipo_contenido: str
+    tamano_bytes: int
+    hash_sha256: str
+    subido_por_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class Documento:
+    id: UUID
+    conjunto_id: UUID
+    titulo: str
+    categoria: CategoriaDocumento
+    archivo: Archivo
+    visible_para_residentes: bool
+    creado_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Vehiculo:
+    id: UUID
+    conjunto_id: UUID
+    unidad_id: UUID
+    placa: str
+    tipo: TipoVehiculo
+    marca_color: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class DatosMascota:
+    nombre: str
+    especie: str
+    raza: str | None
+    potencialmente_peligrosa: bool
+    vacunas_vigentes_hasta: date | None
+    poliza_vence: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class Mascota:
+    id: UUID
+    conjunto_id: UUID
+    unidad_id: UUID
+    datos: DatosMascota
+    carne_vacunas: Archivo | None
+    poliza: Archivo | None
+
+
+@dataclass(frozen=True, slots=True)
+class Cambio:
+    """Antes y después de un parámetro de configuración (valores serializables a JSON)."""
+
+    seccion: SeccionConfiguracion
+    parametro: str
+    etiqueta: str
+    anterior: object
+    nuevo: object
+
+
+@dataclass(frozen=True, slots=True)
+class Aprobador:
+    usuario_id: UUID
+    membresia_id: UUID
+    nombre: str
+    voto: Voto | None
+    comentario: str | None
+    votado_en: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class SolicitudCambio:
+    id: UUID
+    conjunto_id: UUID
+    tipo: TipoSolicitud
+    propuesta_por_id: UUID
+    motivo: str
+    cambios: tuple[Cambio, ...]
+    estado: EstadoSolicitud
+    creada_en: datetime
+    expira_en: datetime | None
+    resuelta_en: datetime | None
+    aplicada_en: datetime | None
+    aprobadores: tuple[Aprobador, ...] = ()
+    propuesta_por_nombre: str = ""
+
+    @property
+    def parametros(self) -> frozenset[str]:
+        return frozenset(c.parametro for c in self.cambios)
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaSolicitud:
+    conjunto_id: UUID
+    tipo: TipoSolicitud
+    propuesta_por_id: UUID
+    motivo: str
+    cambios: tuple[Cambio, ...]
+    estado: EstadoSolicitud
+    expira_en: datetime | None
+    aplicada_en: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class CorreoSaliente:
+    id: UUID
+    destinatario: str
+    asunto: str
+    cuerpo: str
+    intentos: int
+
+
+@dataclass(frozen=True, slots=True)
+class NuevoCorreo:
+    conjunto_id: UUID | None
+    tipo: str
+    destinatario: str
+    asunto: str
+    cuerpo: str

@@ -11,14 +11,21 @@ import httpx
 import psycopg
 import pytest
 
-from app.api.deps import Dependencias
+from app.api.deps import Dependencias, ParametrosCorreo
+from app.application.avisos import Avisos
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
 from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.pool import Pool, crear_pool
 from app.infrastructure.reloj import RelojSistema
 from app.main import crear_app
-from tests.dobles import EmisorTokens, LlavesLocales, ProveedorIdentidadEnMemoria
+from tests.dobles import (
+    AlmacenEnMemoria,
+    EmisorTokens,
+    EnviadorEnMemoria,
+    LlavesLocales,
+    ProveedorIdentidadEnMemoria,
+)
 
 MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
 ISSUER_PRUEBAS = "https://emisor-de-pruebas.invalid/pool"
@@ -74,6 +81,20 @@ def identidad() -> ProveedorIdentidadEnMemoria:
 
 
 @pytest.fixture
+def almacen() -> AlmacenEnMemoria:
+    return AlmacenEnMemoria()
+
+
+@pytest.fixture
+def enviador() -> EnviadorEnMemoria:
+    return EnviadorEnMemoria()
+
+
+URL_APP_PRUEBAS = "https://app-de-pruebas.invalid"
+MAX_BYTES_PRUEBAS = 200_000
+
+
+@pytest.fixture
 async def pool(dsn: str) -> AsyncIterator[Pool]:
     p = crear_pool(dsn, 1, 4)
     await p.open(wait=True)
@@ -82,18 +103,33 @@ async def pool(dsn: str) -> AsyncIterator[Pool]:
 
 
 @pytest.fixture
-async def cliente(
-    pool: Pool, llaves: LlavesLocales, identidad: ProveedorIdentidadEnMemoria
-) -> AsyncIterator[httpx.AsyncClient]:
-    dependencias = Dependencias(
+def dependencias(
+    pool: Pool,
+    llaves: LlavesLocales,
+    identidad: ProveedorIdentidadEnMemoria,
+    almacen: AlmacenEnMemoria,
+    enviador: EnviadorEnMemoria,
+) -> Dependencias:
+    return Dependencias(
         pool=pool,
         verificador_tokens=VerificadorAccessTokenCognito(
             llaves, issuer=ISSUER_PRUEBAS, client_id=CLIENTE_PRUEBAS
         ),
         proveedor_identidad=identidad,
         reloj=RelojSistema(),
+        almacen=almacen,
+        enviador_correo=enviador,
+        avisos=Avisos(URL_APP_PRUEBAS),
+        correo=ParametrosCorreo(
+            intervalo_segundos=1, lote=50, max_intentos=3, despachar_en_segundo_plano=False
+        ),
+        archivo_max_bytes=MAX_BYTES_PRUEBAS,
         mfa_cache_segundos=0,
     )
+
+
+@pytest.fixture
+async def cliente(dependencias: Dependencias) -> AsyncIterator[httpx.AsyncClient]:
     app = crear_app(dependencias, cors_origins=[])
     transporte = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transporte, base_url="http://api") as c:
@@ -171,16 +207,62 @@ class Escenario:
             )
         )
 
-    def unidad(self, conjunto_id: UUID, numero: str) -> UUID:
+    def unidad(
+        self,
+        conjunto_id: UUID,
+        numero: str,
+        coeficiente: Decimal = Decimal("1.0000"),
+        torre: str = "T1",
+    ) -> UUID:
         return UUID(
             str(
                 self._uno(
                     "INSERT INTO unidades (conjunto_id, torre_bloque, numero, tipo, coeficiente) "
                     "VALUES (%s, %s, %s, 'APARTAMENTO', %s) RETURNING id",
-                    (conjunto_id, "T1", numero, Decimal("1.0000")),
+                    (conjunto_id, torre, numero, coeficiente),
                 )
             )
         )
+
+    def documento(
+        self, conjunto_id: UUID, subido_por: Persona, categoria: str = "ACTA_ASAMBLEA"
+    ) -> UUID:
+        archivo = self._uno(
+            "INSERT INTO archivos (conjunto_id, llave, nombre, tipo_contenido, tamano_bytes, "
+            "hash_sha256, subido_por_id) VALUES (%s, %s, 'acta.pdf', 'application/pdf', 10, "
+            "%s, %s) RETURNING id",
+            (conjunto_id, f"pruebas/{uuid.uuid4()}.pdf", "0" * 64, subido_por.id),
+        )
+        return UUID(
+            str(
+                self._uno(
+                    "INSERT INTO documentos (conjunto_id, titulo, categoria, archivo_id, "
+                    "creado_por_id) VALUES (%s, 'Acta', %s, %s, %s) RETURNING id",
+                    (conjunto_id, categoria, archivo, subido_por.id),
+                )
+            )
+        )
+
+    def consejero(self, persona: Persona, conjunto_id: UUID, registrado_por: Persona) -> UUID:
+        acta = self.documento(conjunto_id, registrado_por)
+        return UUID(
+            str(
+                self._uno(
+                    "INSERT INTO membresias (usuario_id, conjunto_id, rol, acta_documento_id) "
+                    "VALUES (%s, %s, 'CONSEJO', %s) RETURNING id",
+                    (persona.id, conjunto_id, acta),
+                )
+            )
+        )
+
+    def en_operacion(self, conjunto_id: UUID) -> None:
+        self._uno(
+            "UPDATE conjuntos SET etapa = 'EN_OPERACION' WHERE id = %s RETURNING id",
+            (conjunto_id,),
+        )
+
+    def consultar(self, sql: str, parametros: tuple[Any, ...]) -> Any:
+        return self._uno(sql, parametros)
 
     def membresia(
         self,

@@ -39,3 +39,50 @@ class TipoUnidad(StrEnum):
 
 
 GRUPO_SUPER_ADMIN = "super-admin"
+
+
+class CategoriaDocumento(StrEnum):
+    REGLAMENTO_PH = "REGLAMENTO_PH"
+    MANUAL_CONVIVENCIA = "MANUAL_CONVIVENCIA"
+    ACTA_ASAMBLEA = "ACTA_ASAMBLEA"
+    ESTADOS_FINANCIEROS = "ESTADOS_FINANCIEROS"
+
+
+class TipoVehiculo(StrEnum):
+    CARRO = "CARRO"
+    MOTO = "MOTO"
+    BICICLETA = "BICICLETA"
+
+
+class SeccionConfiguracion(StrEnum):
+    GENERAL = "GENERAL"
+    COEFICIENTES = "COEFICIENTES"
+    ADMINISTRADORES = "ADMINISTRADORES"
+
+
+class TipoSolicitud(StrEnum):
+    # Cambio aplicado sin aprobación durante la configuración inicial.
+    DIRECTO = "DIRECTO"
+    # Cambio que espera la aprobación unánime del consejo.
+    APROBACION = "APROBACION"
+    # Aprobación de la configuración inicial completa para pasar a operación.
+    CONFIGURACION_INICIAL = "CONFIGURACION_INICIAL"
+
+
+class EstadoSolicitud(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    APROBADA = "APROBADA"
+    RECHAZADA = "RECHAZADA"
+    CANCELADA = "CANCELADA"
+    VENCIDA = "VENCIDA"
+
+
+class Voto(StrEnum):
+    APROBADA = "APROBADA"
+    RECHAZADA = "RECHAZADA"
+
+
+class EstadoCorreo(StrEnum):
+    EN_COLA = "EN_COLA"
+    ENVIADO = "ENVIADO"
+    FALLIDO = "FALLIDO"
