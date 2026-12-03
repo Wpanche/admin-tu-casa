@@ -31,7 +31,10 @@
     "Tareas": "<numero de tareas>",
     "DiasLogs": "<dias de retencion de logs>",
     "FrecuenciaTareas": "<rate(15 minutes) u otra frecuencia>",
-    "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>"
+    "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>",
+    "LlavePublicaVapid": "<llavePublica de python -m app.cli llaves-vapid>",
+    "SecretoVapid": "<ARN del secreto con el campo llavePrivada>",
+    "ContactoPush": "<mailto:correo-de-soporte>"
   },
   "edge": {
     "ZonaDns": "<Id de la zona hospedada de Route 53>",

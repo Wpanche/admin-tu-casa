@@ -16,7 +16,16 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 
 1. Copia `parametros/ambiente.example.json` como `parametros/<amb>.json` y completa los valores
    (el archivo no se versiona). Requisitos previos: zona de Route 53, certificados ACM de la API y
-   del frontend, identidad de SES verificada y un bucket para artefactos de CloudFormation.
+   del frontend, identidad de SES verificada, un bucket para artefactos de CloudFormation y el
+   secreto con la llave privada de notificaciones push:
+
+   ```bash
+   cd backend && uv run python -m app.cli llaves-vapid
+   ```
+
+   El comando imprime `llavePublica` y `llavePrivada`. Guarda la privada en Secrets Manager en
+   un secreto con el campo `llavePrivada` y anota su ARN en `SecretoVapid`; la pública va en
+   `LlavePublicaVapid`. Si cambias las llaves, los dispositivos deben suscribirse de nuevo.
 2. Despliega en orden:
 
    ```bash
@@ -49,8 +58,17 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 `compute.yaml` crea la definición de tarea `tucasa-<amb>-tareas`, que ejecuta
 `python -m app.cli tareas-periodicas` con la frecuencia del parámetro `FrecuenciaTareas`:
 vence las solicitudes de cambio sin resolver, recuerda a los consejeros las que siguen
-pendientes, cierra los arriendos terminados, avisa los vencimientos de vacunas y pólizas de
-mascotas y despacha la cola de correos. Cada ejecución es idempotente.
+pendientes, vence las autorizaciones de visita, cierra los arriendos terminados, avisa los
+vencimientos de vacunas y pólizas de mascotas, anonimiza los datos de visitantes y del personal
+de trasteos fuera del plazo de retención del conjunto y despacha la cola de correos.
+
+## Llamadas de portería
+
+Las llamadas de audio usan Amazon Chime SDK Meetings en la región del stack (el rol de la
+tarea tiene `chime:CreateMeeting`, `chime:CreateAttendee` y `chime:DeleteMeeting`). No se graba
+el audio. La política de seguridad de contenido del frontend permite las conexiones a
+`*.chime.aws`, y la cabecera `Permissions-Policy` limita la cámara (lector de QR) y el
+micrófono a la propia aplicación. Cada ejecución es idempotente.
 
 Después, cada cambio en la rama principal lo despliega GitHub Actions: imagen → migraciones →
 servicio ECS → frontend (con `config.json` generado por `escribir-config.sh`).
