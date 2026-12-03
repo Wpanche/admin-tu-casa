@@ -106,7 +106,7 @@ async def _avisar(
             tipo="AUDITORIA",
             titulo=titulo,
             cuerpo=cuerpo,
-            ruta="/auditoria",
+            ruta="/control?pestana=auditores",
             etiqueta=etiqueta,
         ),
     )
@@ -451,13 +451,17 @@ async def gestionar_turnos(
     """Vence los turnos no aceptados (con reemplazo), marca los que no se cerraron a tiempo y
     completa los sorteos del mes objetivo. Devuelve cuántos turnos sorteó."""
     sorteados = 0
+    # La lista se lee sin bloqueo: el sorteado puede aceptar (o el auditor cerrar) mientras la
+    # tarea avanza. Las actualizaciones solo aplican si el turno sigue en el estado leído.
     for turno in await uow.auditores.asignados_vencidos(ahora):
-        await uow.auditores.declinar(turno.id, ahora)
+        if not await uow.auditores.declinar(turno.id, ahora):
+            continue
         await _auditar(uow, turno.conjunto_id, None, "TURNO_AUDITORIA_VENCIDO", turno.id, {})
         nuevos = await sortear(uow, notificaciones, turno.conjunto_id, turno.periodo, hoy, ahora)
         sorteados += len(nuevos)
     for turno in await uow.auditores.aceptados_sin_cierre(hoy):
-        await uow.auditores.marcar_sin_cierre(turno.id)
+        if not await uow.auditores.marcar_sin_cierre(turno.id):
+            continue
         await _terminar_membresia(uow, turno, turno.fin_cierre, ahora)
         await _avisar(
             uow,

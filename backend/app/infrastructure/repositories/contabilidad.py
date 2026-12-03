@@ -62,7 +62,7 @@ _HECHOS = f"""
       JOIN cuentas_cobro c ON c.id = im.cuenta_cobro_id
       JOIN unidades un ON un.id = c.unidad_id
       {_PROPIETARIO}
-     WHERE c.conjunto_id = %(conjunto)s AND im.periodo = %(periodo)s AND im.cerrado
+     WHERE c.conjunto_id = %(conjunto)s AND im.periodo = %(periodo)s
        AND im.valor > 0
     UNION ALL
     SELECT 'RECAUDO', p.id, p.fecha_pago,
@@ -71,7 +71,7 @@ _HECHOS = f"""
            COALESCE((
                SELECT sum(a.monto_interes + a.monto_capital)
                  FROM aplicaciones_pago a
-                WHERE a.pago_id = p.id AND a.creada_en::date <= %(hasta)s
+                WHERE a.pago_id = p.id AND (a.creada_en AT TIME ZONE %(zona)s)::date <= %(hasta)s
            ), 0),
            0
       FROM pagos_cuota p
@@ -80,7 +80,7 @@ _HECHOS = f"""
      WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
        AND p.fecha_pago BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
-    SELECT 'APLICACION_SALDO', p.id, max(a.creada_en::date),
+    SELECT 'APLICACION_SALDO', p.id, max((a.creada_en AT TIME ZONE %(zona)s)::date),
            'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo,
            sum(a.monto_interes + a.monto_capital),
            pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0
@@ -90,11 +90,11 @@ _HECHOS = f"""
       {_PROPIETARIO}
      WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
        AND p.fecha_pago < %(desde)s
-       AND a.creada_en::date BETWEEN %(desde)s AND %(hasta)s
+       AND (a.creada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
      GROUP BY p.id, p.anio_recibo, p.numero_recibo, pr.documento, pr.nombre,
               un.torre_bloque, un.numero
     UNION ALL
-    SELECT 'PAGO_PARQUEADERO', pp.id, pp.actualizado_en::date,
+    SELECT 'PAGO_PARQUEADERO', pp.id, (pp.actualizado_en AT TIME ZONE %(zona)s)::date,
            'Parqueadero visitante ' || cp.anio || '-' || cp.numero, pp.monto,
            NULL, NULL, NULL, NULL, pp.metodo = 'EFECTIVO', 0, COALESCE(f.iva, 0)
       FROM pagos_parqueadero pp
@@ -102,9 +102,9 @@ _HECHOS = f"""
       LEFT JOIN facturas_electronicas f
              ON f.origen = 'COBRO_PARQUEADERO' AND f.origen_id = cp.id AND f.total = pp.monto
      WHERE pp.conjunto_id = %(conjunto)s AND pp.estado = 'APROBADO'
-       AND pp.actualizado_en::date BETWEEN %(desde)s AND %(hasta)s
+       AND (pp.actualizado_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
-    SELECT 'RESERVA_ZONA', r.id, r.actualizada_en::date,
+    SELECT 'RESERVA_ZONA', r.id, (r.actualizada_en AT TIME ZONE %(zona)s)::date,
            'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'), r.valor,
            us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0, COALESCE(f.iva, 0)
       FROM reservas_zona r
@@ -112,7 +112,7 @@ _HECHOS = f"""
       JOIN usuarios us ON us.id = r.solicitante_id
       LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id
      WHERE r.conjunto_id = %(conjunto)s AND r.estado = 'CONFIRMADA' AND r.valor > 0
-       AND r.actualizada_en::date BETWEEN %(desde)s AND %(hasta)s
+       AND (r.actualizada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'EGRESO', e.id, e.fecha_pago,
            'Egreso ' || e.anio || '-' || e.numero || ' - ' || left(e.descripcion, 80), e.valor,
@@ -287,7 +287,9 @@ class RepositorioContabilidadPostgres(RepositorioBase):
             (conjunto_id, origen, clave),
         )
 
-    async def hechos(self, conjunto_id: UUID, desde: date, hasta: date) -> Sequence[HechoContable]:
+    async def hechos(
+        self, conjunto_id: UUID, desde: date, hasta: date, zona: str
+    ) -> Sequence[HechoContable]:
         filas = await self._todos(
             _HECHOS,
             {
@@ -295,6 +297,7 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 "desde": desde,
                 "hasta": hasta,
                 "periodo": f"{desde:%Y-%m}",
+                "zona": zona,
             },
         )
         return [_hecho(f) for f in filas]

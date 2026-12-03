@@ -87,7 +87,7 @@ async def _avisar(
             tipo="HALLAZGO",
             titulo=titulo,
             cuerpo=cuerpo,
-            ruta=f"/auditoria/hallazgos/{hallazgo.id}",
+            ruta=f"/control/hallazgos/{hallazgo.id}",
             etiqueta=f"hallazgo-{hallazgo.id}",
         ),
     )

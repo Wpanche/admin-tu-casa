@@ -303,12 +303,15 @@ async def _envio(
     ahora: datetime,
 ) -> EnvioEgreso:
     configuracion = await uow.egresos.configuracion(egreso.conjunto_id)
-    fecha = egreso.datos.fecha
+    # La ventana cubre la fecha del egreso hacia atrás y hacia adelante y, además, todo lo
+    # enviado en los últimos días: la fecha la escribe la administración, y una fecha
+    # antigua no debe sacar al egreso de la suma por proveedor.
     acumulado = egreso.datos.valor + await uow.egresos.acumulado_proveedor(
         egreso.conjunto_id,
         egreso.datos.proveedor_id,
-        fecha - timedelta(days=DIAS_ACUMULADO),
-        fecha,
+        egreso.datos.fecha,
+        DIAS_ACUMULADO,
+        ahora - timedelta(days=DIAS_ACUMULADO),
         egreso.id,
     )
     return EnvioEgreso(
