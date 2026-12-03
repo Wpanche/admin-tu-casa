@@ -212,7 +212,8 @@ class NuevoArchivo:
     tipo_contenido: str
     tamano_bytes: int
     hash_sha256: str
-    subido_por_id: UUID
+    # Nulo si lo generó el sistema (por ejemplo, un PDF de una tarea programada).
+    subido_por_id: UUID | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,6 +318,9 @@ class CorreoSaliente:
     asunto: str
     cuerpo: str
     intentos: int
+    # Llave del PDF adjunto en el almacenamiento y nombre con que se envía.
+    adjunto_llave: str | None = None
+    adjunto_nombre: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,3 +330,6 @@ class NuevoCorreo:
     destinatario: str
     asunto: str
     cuerpo: str
+    documento_id: UUID | None = None
+    adjunto_llave: str | None = None
+    adjunto_nombre: str | None = None

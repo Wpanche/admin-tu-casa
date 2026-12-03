@@ -61,6 +61,7 @@ class SeccionConfiguracion(StrEnum):
     PORTERIA = "PORTERIA"
     PARQUEADEROS = "PARQUEADEROS"
     RECAUDO = "RECAUDO"
+    CARTERA = "CARTERA"
 
 
 class TipoSolicitud(StrEnum):
@@ -88,6 +89,9 @@ class Voto(StrEnum):
 class EstadoCorreo(StrEnum):
     EN_COLA = "EN_COLA"
     ENVIADO = "ENVIADO"
+    ENTREGADO = "ENTREGADO"
+    REBOTADO = "REBOTADO"
+    QUEJA = "QUEJA"
     FALLIDO = "FALLIDO"
 
 
@@ -298,3 +302,88 @@ class TipoLlaveBreB(StrEnum):
     CELULAR = "CELULAR"
     CORREO = "CORREO"
     ALFANUMERICA = "ALFANUMERICA"
+
+
+# -- Cartera y recaudo (Fase 5) -------------------------------------------------------------
+
+
+class TipoConcepto(StrEnum):
+    ORDINARIA = "ORDINARIA"
+    EXTRAORDINARIA = "EXTRAORDINARIA"
+    FONDO_IMPREVISTOS = "FONDO_IMPREVISTOS"
+    MULTA = "MULTA"
+    OTRO = "OTRO"
+
+
+class EstadoCuentaCobro(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    PAGO_PARCIAL = "PAGO_PARCIAL"
+    PAGADA = "PAGADA"
+    VENCIDA = "VENCIDA"
+
+
+class EstadoCartera(StrEnum):
+    AL_DIA = "AL_DIA"
+    EN_MORA = "EN_MORA"
+
+
+class CanalPagoCuota(StrEnum):
+    WOMPI = "WOMPI"
+    LLAVE_BRE_B = "LLAVE_BRE_B"
+    COMPROBANTE = "COMPROBANTE"
+    EFECTIVO = "EFECTIVO"
+    RECAUDO_BANCARIO = "RECAUDO_BANCARIO"
+
+
+class MetodoPagoCuota(StrEnum):
+    PSE = "PSE"
+    NEQUI = "NEQUI"
+    DAVIPLATA = "DAVIPLATA"
+    TARJETA = "TARJETA"
+    BRE_B = "BRE_B"
+    TRANSFERENCIA = "TRANSFERENCIA"
+    CONSIGNACION = "CONSIGNACION"
+    EFECTIVO = "EFECTIVO"
+    OTRO = "OTRO"
+
+
+class EstadoPagoCuota(StrEnum):
+    PENDIENTE_PASARELA = "PENDIENTE_PASARELA"
+    EN_REVISION = "EN_REVISION"
+    APROBADO = "APROBADO"
+    RECHAZADO = "RECHAZADO"
+    ANULADO = "ANULADO"
+
+
+class TipoMovimientoFondo(StrEnum):
+    APORTE = "APORTE"
+    USO = "USO"
+    RENDIMIENTO = "RENDIMIENTO"
+    AJUSTE = "AJUSTE"
+
+
+class FormatoExtracto(StrEnum):
+    BANCOLOMBIA = "BANCOLOMBIA"
+    DAVIVIENDA = "DAVIVIENDA"
+    GENERICO_CSV = "GENERICO_CSV"
+    RECAUDO_REFERENCIADO = "RECAUDO_REFERENCIADO"
+
+
+class TipoCertificado(StrEnum):
+    PAZ_Y_SALVO = "PAZ_Y_SALVO"
+    CERTIFICADO_DEUDA = "CERTIFICADO_DEUDA"
+
+
+class EstadoCertificado(StrEnum):
+    SOLICITADO = "SOLICITADO"
+    EMITIDO = "EMITIDO"
+    RECHAZADO = "RECHAZADO"
+    ANULADO = "ANULADO"
+
+
+class TipoDocumentoGenerado(StrEnum):
+    CUENTA_COBRO = "CUENTA_COBRO"
+    RECIBO_PAGO = "RECIBO_PAGO"
+    PAZ_Y_SALVO = "PAZ_Y_SALVO"
+    CERTIFICADO_DEUDA = "CERTIFICADO_DEUDA"
+    INFORME_RECAUDO = "INFORME_RECAUDO"

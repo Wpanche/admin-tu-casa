@@ -125,6 +125,7 @@ async def despachar_cola(dependencias: Dependencias) -> int:
         return await despachar_correos(
             UnidadDeTrabajoPostgres(conexion),
             dependencias.enviador_correo,
+            dependencias.almacen,
             dependencias.reloj,
             dependencias.correo.lote,
             dependencias.correo.max_intentos,

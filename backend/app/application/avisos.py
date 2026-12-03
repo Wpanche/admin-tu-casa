@@ -3,11 +3,20 @@
 
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
+from app.domain.cartera import CertificadoCartera, PagoCuota, TasaReferencia
 from app.domain.entidades import Conjunto, MiembroConjunto, NuevoCorreo, SolicitudCambio
 from app.domain.enums import EstadoSolicitud, Rol
-from app.domain.puertos import EnviadorCorreo, Reloj, UnidadDeTrabajo, VencimientoMascota
+from app.domain.puertos import (
+    Adjunto,
+    AlmacenArchivos,
+    EnviadorCorreo,
+    Reloj,
+    UnidadDeTrabajo,
+    VencimientoMascota,
+)
 
 _FIRMA = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
 
@@ -17,6 +26,11 @@ _ESTADO_LEGIBLE = {
     EstadoSolicitud.CANCELADA: "cancelada",
     EstadoSolicitud.VENCIDA: "vencida sin completar las aprobaciones",
 }
+
+
+def pesos(valor: int) -> str:
+    """Valor en pesos con separador de miles colombiano: $1.234.567."""
+    return f"${valor:,}".replace(",", ".")
 
 
 def _fecha(valor: datetime | date) -> str:
@@ -173,10 +187,96 @@ class Avisos:
             cuerpo,
         )
 
+    # -- cartera (Fase 5) ---------------------------------------------------------------------
+
+    async def tasa_mora_sobre_tope(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        tasa_conjunto: Decimal,
+        referencia: TasaReferencia,
+    ) -> None:
+        cuerpo = (
+            f"La Superintendencia Financiera certificó la tasa del periodo "
+            f"{_fecha(referencia.vigente_desde)} a {_fecha(referencia.vigente_hasta)}. "
+            f"El tope de mora en propiedad horizontal queda en {referencia.tope_mensual_ph} % "
+            f"mensual, por debajo de la tasa de {conjunto.nombre} ({tasa_conjunto} % mensual).\n\n"
+            "Mientras tanto los intereses se liquidan con el tope. Ajusta la tasa de mora en la "
+            f"configuración del conjunto: {self._url}/admin/configuracion"
+        )
+        destinatarios = await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN)
+        destinatarios += await self._correos_de_rol(uow, conjunto.id, Rol.CONSEJO)
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "TASA_MORA_SOBRE_TOPE",
+            destinatarios,
+            f"[{conjunto.nombre}] La tasa de mora supera el tope legal",
+            cuerpo,
+        )
+
+    async def falta_tasa_referencia(
+        self, uow: UnidadDeTrabajo, destinatarios: Sequence[str], hoy: date
+    ) -> None:
+        """Un aviso al día como máximo."""
+        tipo = "FALTA_TASA_REFERENCIA"
+        if not destinatarios or await uow.correos.encolado_desde(tipo, hoy):
+            return
+        cuerpo = (
+            f"No hay tasa de referencia registrada para el {_fecha(hoy)} y no se pudo leer de la "
+            "fuente oficial. Sin ella no se liquidan intereses de mora este mes.\n\n"
+            "Regístrala con la resolución de la Superintendencia Financiera en "
+            f"{self._url}/plataforma/tasas"
+        )
+        await self._encolar(
+            uow, None, tipo, destinatarios, "[tuCasa] Falta la tasa de referencia del mes", cuerpo
+        )
+
+    async def pago_rechazado(
+        self, uow: UnidadDeTrabajo, conjunto: Conjunto, pago: PagoCuota, destinatario: str
+    ) -> None:
+        cuerpo = (
+            f"La administración de {conjunto.nombre} rechazó el pago de "
+            f"{pesos(pago.monto)} de la unidad {pago.unidad_etiqueta} registrado el "
+            f"{_fecha(pago.creado_en)}.\n\nMotivo: {pago.observacion_admin}\n\n"
+            f"Consulta tus pagos en {self._url}/cartera"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "PAGO_RECHAZADO",
+            [destinatario],
+            f"[{conjunto.nombre}] Pago rechazado",
+            cuerpo,
+        )
+
+    async def certificado_anulado(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        certificado: CertificadoCartera,
+        destinatario: str,
+    ) -> None:
+        cuerpo = (
+            f"El certificado de la unidad {certificado.unidad_etiqueta} de {conjunto.nombre} "
+            f"(código {certificado.codigo_verificacion}) fue anulado: "
+            f"{certificado.motivo_anulacion or 'cambió la cartera a la fecha de corte'}.\n\n"
+            f"Puedes solicitar uno nuevo en {self._url}/cartera"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "CERTIFICADO_ANULADO",
+            [destinatario],
+            f"[{conjunto.nombre}] Certificado anulado",
+            cuerpo,
+        )
+
 
 async def despachar_correos(
     uow: UnidadDeTrabajo,
     enviador: EnviadorCorreo,
+    almacen: AlmacenArchivos,
     reloj: Reloj,
     limite: int,
     max_intentos: int,
@@ -185,7 +285,13 @@ async def despachar_correos(
     enviados = 0
     for correo in await uow.correos.tomar_pendientes(limite):
         try:
-            mensaje_id = await enviador.enviar(correo.destinatario, correo.asunto, correo.cuerpo)
+            adjuntos: list[Adjunto] = []
+            if correo.adjunto_llave is not None and correo.adjunto_nombre is not None:
+                contenido = await almacen.leer(correo.adjunto_llave)
+                adjuntos.append(Adjunto(correo.adjunto_nombre, contenido, "application/pdf"))
+            mensaje_id = await enviador.enviar(
+                correo.destinatario, correo.asunto, correo.cuerpo, adjuntos
+            )
         except Exception as error:
             await uow.correos.marcar_fallo(
                 correo.id, str(error), definitivo=correo.intentos + 1 >= max_intentos

@@ -8,13 +8,17 @@ dependencies = [
     "email-validator>=2.2",
     "fastapi>=0.115",
     "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "openpyxl>=3.1.5",
     "psycopg[binary,pool]>=3.2",
     "pydantic>=2.9",
     "pydantic-settings>=2.5",
     "pyjwt[crypto]>=2.9",
     "python-multipart>=0.0.34",
     "pywebpush>=2.0",
+    "segno>=1.6.6",
     "uvicorn[standard]>=0.55.0",
+    "weasyprint>=70.0",
 ]
 
 [dependency-groups]

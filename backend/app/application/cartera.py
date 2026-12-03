@@ -1,0 +1,768 @@
+"""Cartera: facturación mensual, intereses de mora, imputación de pagos, saldo a favor,
+fondo de imprevistos, tasas de referencia e indicadores (README, secciones 6.1 a 6.4)."""
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from app.application.avisos import Avisos
+from app.application.configuracion.coeficientes import CIEN, suma_coeficientes
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.cartera import (
+    TRAMOS_EDAD,
+    AbonoCapital,
+    CuentaCobro,
+    InteresMes,
+    LineaFacturable,
+    MovimientoFondo,
+    NuevaCuentaCobro,
+    NuevaTasaReferencia,
+    NuevoMovimientoFondo,
+    PagoCuota,
+    SaldoCuenta,
+    TasaReferencia,
+    base_interes,
+    dias_del_mes,
+    estado_cartera,
+    estado_de_cuenta,
+    fecha_en_periodo,
+    fin_de_mes,
+    imputar,
+    inicio_periodo,
+    interes_del_mes,
+    lineas_por_concepto,
+    mes_siguiente,
+    periodo_de,
+    tasa_aplicable,
+    tope_mensual_ph,
+    tramo_de,
+)
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Unidad
+from app.domain.enums import (
+    GRUPO_SUPER_ADMIN,
+    CategoriaDocumento,
+    EstadoPagoCuota,
+    EtapaConjunto,
+    Rol,
+    TipoDocumentoGenerado,
+    TipoMovimientoFondo,
+    TipoResidente,
+)
+from app.domain.puertos import (
+    EventoTiempoReal,
+    FiltroPagos,
+    FuenteTasaReferencia,
+    MorosoUnidad,
+    ProveedorIdentidad,
+    Reloj,
+    UnidadDeTrabajo,
+)
+
+_log = logging.getLogger("tucasa.cartera")
+
+EVENTO_CARTERA = "CARTERA"
+ROLES_LECTURA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+
+
+# -- permisos ---------------------------------------------------------------------------------
+
+
+def exigir_admin(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+
+
+def exigir_lectura(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(*ROLES_LECTURA):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+
+
+def unidades_con_finanzas(contexto: ContextoConjunto) -> frozenset[UUID]:
+    """Unidades cuya cartera puede ver el usuario como residente: propietarios y arrendatarios
+    (solidarios en el pago, Art. 29) y familiares a quienes el titular se lo permite."""
+    return frozenset(
+        m.unidad_id
+        for m in contexto.membresias
+        if m.rol == Rol.RESIDENT
+        and m.unidad_id is not None
+        and (m.tipo_residente != TipoResidente.FAMILIAR or m.ve_finanzas)
+    )
+
+
+def exigir_finanzas_de(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    if contexto.tiene_rol(*ROLES_LECTURA):
+        return
+    if unidad_id not in unidades_con_finanzas(contexto):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+
+
+async def publicar_cambio(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_ids: set[UUID]) -> None:
+    """Avisa a las pantallas de cartera (administración, consejo y residentes de la unidad)."""
+    await uow.eventos.publicar(
+        EventoTiempoReal(
+            conjunto_id=conjunto_id,
+            tipo=EVENTO_CARTERA,
+            roles=frozenset(ROLES_LECTURA),
+            unidad_ids=frozenset(unidad_ids),
+        )
+    )
+
+
+# -- tasas ------------------------------------------------------------------------------------
+
+
+async def registrar_tasa_referencia(
+    uow: UnidadDeTrabajo,
+    avisos: Avisos,
+    nueva: NuevaTasaReferencia,
+) -> TasaReferencia:
+    """Registra la tasa certificada del periodo y avisa a los conjuntos cuya tasa de mora
+    queda por encima del nuevo tope (se liquidará con el tope)."""
+    if nueva.vigente_hasta < nueva.vigente_desde:
+        raise DatosInvalidos("VIGENCIA_INVALIDA", "La vigencia termina antes de empezar")
+    if nueva.tasa_usura_ea < nueva.interes_bancario_corriente_ea:
+        raise DatosInvalidos(
+            "TASAS_INCOHERENTES", "La tasa de usura no puede ser menor que el bancario corriente"
+        )
+    if await uow.tasas_referencia.vigente_en(nueva.vigente_desde) is not None or (
+        await uow.tasas_referencia.vigente_en(nueva.vigente_hasta) is not None
+    ):
+        raise Conflicto("VIGENCIA_TRASLAPADA", "Ya hay una tasa registrada para esas fechas")
+    tope = tope_mensual_ph(nueva.interes_bancario_corriente_ea, nueva.tasa_usura_ea)
+    tasa = await uow.tasas_referencia.crear(nueva, tope)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="REGISTRAR_TASA_REFERENCIA",
+            entidad="tasa_referencia",
+            entidad_id=str(tasa.id),
+            usuario_id=nueva.registrada_por_id,
+            datos={
+                "vigenteDesde": tasa.vigente_desde.isoformat(),
+                "interesBancarioCorrienteEa": str(tasa.interes_bancario_corriente_ea),
+                "tasaUsuraEa": str(tasa.tasa_usura_ea),
+                "topeMensualPh": str(tope),
+                "fuente": tasa.fuente,
+            },
+        )
+    )
+    for conjunto in await uow.conjuntos.listar():
+        vigente = await uow.configuracion_cartera.tasa_mora_en(conjunto.id, tasa.vigente_desde)
+        if vigente is not None and vigente.tasa_mensual > tope:
+            await avisos.tasa_mora_sobre_tope(uow, conjunto, vigente.tasa_mensual, tasa)
+    return tasa
+
+
+async def cargar_tasa_referencia(
+    uow: UnidadDeTrabajo,
+    fuente: FuenteTasaReferencia,
+    identidad: ProveedorIdentidad,
+    avisos: Avisos,
+    hoy: date,
+) -> int:
+    """Tarea diaria: si no hay tasa de referencia para hoy, la lee de la fuente oficial; si no
+    lo logra, avisa a los SUPER_ADMIN (una vez al día) para que la registren a mano."""
+    if await uow.tasas_referencia.vigente_en(hoy) is not None:
+        return 0
+    try:
+        certificada = await fuente.certificada_para(hoy)
+    except Exception:
+        _log.exception("No se pudo consultar la fuente de la tasa de referencia")
+        certificada = None
+    if certificada is not None and certificada.vigente_desde <= hoy <= certificada.vigente_hasta:
+        await registrar_tasa_referencia(
+            uow,
+            avisos,
+            NuevaTasaReferencia(
+                vigente_desde=certificada.vigente_desde,
+                vigente_hasta=certificada.vigente_hasta,
+                interes_bancario_corriente_ea=certificada.interes_bancario_corriente_ea,
+                tasa_usura_ea=certificada.tasa_usura_ea,
+                fuente=certificada.fuente,
+                registrada_por_id=None,
+            ),
+        )
+        return 1
+    await avisos.falta_tasa_referencia(
+        uow, await identidad.correos_del_grupo(GRUPO_SUPER_ADMIN), hoy
+    )
+    return 0
+
+
+# -- facturación ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ResumenFacturacion:
+    periodo: str
+    creadas: int
+    existentes: int
+    total_facturado: int
+    suma_coeficientes: str
+
+
+async def _validar_coeficientes(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    unidades: Sequence[Unidad],
+    periodo: str,
+    usuario_id: UUID | None,
+    forzar: bool,
+) -> Decimal:
+    """La suma de coeficientes de las unidades activas debe ser 100; forzarla queda auditado."""
+    suma = suma_coeficientes(unidades)
+    if suma == CIEN:
+        return suma
+    if not forzar:
+        raise Conflicto(
+            "COEFICIENTES_DESCUADRADOS",
+            f"La suma de coeficientes es {suma} y debe ser 100.0000; corrígela o fuerza la "
+            "facturación (queda registrado en la auditoría)",
+        )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="FORZAR_FACTURACION",
+            entidad="conjunto",
+            entidad_id=str(conjunto_id),
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos={"periodo": periodo, "sumaCoeficientes": str(suma)},
+        )
+    )
+    return suma
+
+
+async def _cargos_por_unidad(
+    uow: UnidadDeTrabajo, conjunto_id: UUID
+) -> dict[UUID, list[LineaFacturable]]:
+    cargos: dict[UUID, list[LineaFacturable]] = {}
+    for cargo in await uow.cuentas_cobro.cargos_parqueadero_pendientes(conjunto_id):
+        cargos.setdefault(cargo.unidad_id, []).append(
+            LineaFacturable(None, cargo.cobro_id, cargo.descripcion, cargo.valor)
+        )
+    return cargos
+
+
+async def _registrar_cuenta(
+    uow: UnidadDeTrabajo,
+    nueva: NuevaCuentaCobro,
+    fondo_id: UUID | None,
+    hoy: date,
+) -> CuentaCobro | None:
+    """Crea la cuenta, marca los cargos incluidos, registra el aporte al fondo, aplica el
+    saldo a favor y encola el PDF con su envío por correo."""
+    cuenta = await uow.cuentas_cobro.crear(nueva)
+    if cuenta is None:
+        return None
+    for linea in nueva.lineas:
+        if linea.cobro_parqueadero_id is not None:
+            await uow.cuentas_cobro.incluir_cargo(linea.cobro_parqueadero_id, cuenta.id)
+    aporte = sum(r.valor for r in nueva.lineas if fondo_id and r.concepto_id == fondo_id)
+    if aporte > 0:
+        await uow.fondo.crear(
+            NuevoMovimientoFondo(
+                conjunto_id=nueva.conjunto_id,
+                tipo=TipoMovimientoFondo.APORTE,
+                valor=aporte,
+                fecha=nueva.fecha_emision,
+                descripcion=(
+                    f"Aporte de la cuenta {cuenta.anio}-{cuenta.numero:05d} ({nueva.periodo})"
+                ),
+                cuenta_cobro_id=cuenta.id,
+                soporte_archivo_id=None,
+                acta_documento_id=None,
+                registrado_por_id=nueva.generada_por_id,
+                registrado_en=nueva.creada_en,
+            )
+        )
+    await aplicar_saldo_a_favor(uow, nueva.conjunto_id, nueva.unidad_id, hoy, nueva.creada_en)
+    await uow.documentos_generados.encolar_trabajo(
+        nueva.conjunto_id, TipoDocumentoGenerado.CUENTA_COBRO, cuenta.id, True, nueva.creada_en
+    )
+    await recalcular_estado_cartera(uow, nueva.conjunto_id, nueva.unidad_id, hoy)
+    return cuenta
+
+
+async def generar_facturacion(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    hoy: date,
+    conjunto_id: UUID,
+    periodo: str,
+    usuario_id: UUID | None,
+    forzar: bool = False,
+) -> ResumenFacturacion:
+    """Crea una cuenta de cobro por unidad activa con un ítem por concepto activo, más los
+    cargos de parqueadero pendientes. Es idempotente: las unidades que ya tienen la cuenta del
+    periodo se omiten (restricción única ``(unidad_id, periodo)``)."""
+    conjunto = await uow.conjuntos.bloquear(conjunto_id)
+    if conjunto is None:
+        raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
+    if conjunto.etapa != EtapaConjunto.EN_OPERACION:
+        raise Conflicto(
+            "CONJUNTO_EN_CONFIGURACION",
+            "La facturación empieza cuando el conjunto entra en operación",
+        )
+    if inicio_periodo(periodo) > hoy.replace(day=1):
+        raise DatosInvalidos("PERIODO_FUTURO", "No se puede facturar un periodo futuro")
+    configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
+    unidades = [u for u in await uow.unidades.listar(conjunto_id) if u.activa]
+    if not unidades:
+        raise Conflicto("SIN_UNIDADES", "El conjunto no tiene unidades activas")
+    suma = await _validar_coeficientes(uow, conjunto_id, unidades, periodo, usuario_id, forzar)
+    conceptos = await uow.configuracion_cartera.conceptos(conjunto_id, solo_activos=True)
+    lineas = lineas_por_concepto(
+        conceptos,
+        {u.id: u.coeficiente for u in unidades},
+        configuracion.porcentaje_fondo_imprevistos,
+    )
+    fondo_id = next((c.id for c in conceptos if c.es_fondo), None)
+    cargos = await _cargos_por_unidad(uow, conjunto_id)
+    existentes = await uow.cuentas_cobro.periodos_existentes(conjunto_id, periodo)
+    # Se emite hoy; vence el día límite del periodo (o hoy, si ese día ya pasó).
+    vencimiento = max(fecha_en_periodo(periodo, configuracion.dia_limite_pago), hoy)
+    ahora = reloj.ahora()
+    creadas: list[CuentaCobro] = []
+    for unidad in unidades:
+        renglones = tuple(lineas.get(unidad.id, [])) + tuple(cargos.get(unidad.id, []))
+        if unidad.id in existentes or not renglones:
+            continue
+        cuenta = await _registrar_cuenta(
+            uow,
+            NuevaCuentaCobro(
+                conjunto_id=conjunto_id,
+                unidad_id=unidad.id,
+                periodo=periodo,
+                fecha_emision=hoy,
+                fecha_vencimiento=vencimiento,
+                lineas=renglones,
+                generada_por_id=usuario_id,
+                creada_en=ahora,
+            ),
+            fondo_id,
+            hoy,
+        )
+        if cuenta is not None:
+            creadas.append(cuenta)
+    total = sum(c.valor_capital for c in creadas)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="GENERAR_FACTURACION",
+            entidad="conjunto",
+            entidad_id=str(conjunto_id),
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos={"periodo": periodo, "cuentas": len(creadas), "total": total},
+        )
+    )
+    if creadas:
+        await publicar_cambio(uow, conjunto_id, {c.unidad_id for c in creadas})
+    return ResumenFacturacion(
+        periodo=periodo,
+        creadas=len(creadas),
+        existentes=len(existentes),
+        total_facturado=total,
+        suma_coeficientes=str(suma),
+    )
+
+
+async def facturacion_automatica(uow: UnidadDeTrabajo, reloj: Reloj, hoy: date) -> int:
+    """Tarea programada: factura el mes en los conjuntos que lo tienen activado, a partir del
+    día de emisión. Si los coeficientes no suman 100 no fuerza nada: el admin lo resuelve."""
+    creadas = 0
+    periodo = periodo_de(hoy)
+    for conjunto in await uow.conjuntos.listar():
+        if not conjunto.activo or conjunto.etapa != EtapaConjunto.EN_OPERACION:
+            continue
+        configuracion = await uow.configuracion_cartera.obtener(conjunto.id)
+        if not configuracion.facturacion_automatica or hoy.day < configuracion.dia_emision:
+            continue
+        try:
+            resumen = await generar_facturacion(uow, reloj, hoy, conjunto.id, periodo, None)
+        except (Conflicto, DatosInvalidos) as error:
+            _log.warning("Facturación automática omitida en %s: %s", conjunto.id, error.mensaje)
+            continue
+        creadas += resumen.creadas
+    return creadas
+
+
+# -- intereses de mora ------------------------------------------------------------------------
+
+
+class _Tasas:
+    """Tasas del conjunto y de referencia por mes, consultadas una sola vez por mes."""
+
+    def __init__(self, uow: UnidadDeTrabajo, conjunto_id: UUID) -> None:
+        self._uow = uow
+        self._conjunto_id = conjunto_id
+        self._cache: dict[date, tuple[Decimal | None, TasaReferencia | None]] = {}
+
+    async def del_mes(self, inicio: date) -> tuple[Decimal | None, TasaReferencia | None]:
+        if inicio not in self._cache:
+            mora = await self._uow.configuracion_cartera.tasa_mora_en(self._conjunto_id, inicio)
+            referencia = await self._uow.tasas_referencia.vigente_en(inicio)
+            self._cache[inicio] = (mora.tasa_mensual if mora else None, referencia)
+        return self._cache[inicio]
+
+
+async def _intereses_calculados(
+    uow: UnidadDeTrabajo,
+    cuenta: CuentaCobro,
+    hasta: date,
+    tasas: _Tasas,
+    abonos_extra: Sequence[AbonoCapital] = (),
+) -> list[InteresMes]:
+    """Intereses de los meses abiertos de la cuenta hasta ``hasta`` (sin guardarlos)."""
+    guardados = {i.periodo: i for i in await uow.cuentas_cobro.intereses(cuenta.id)}
+    abonos = [AbonoCapital(f, m) for f, m in await uow.cuentas_cobro.abonos_capital(cuenta.id)]
+    abonos.extend(abonos_extra)
+    resultado: list[InteresMes] = []
+    mes = (cuenta.fecha_vencimiento + timedelta(days=1)).replace(day=1)
+    while mes <= hasta:
+        periodo = periodo_de(mes)
+        guardado = guardados.get(periodo)
+        if guardado is not None and guardado.cerrado:
+            resultado.append(guardado)
+        else:
+            base = base_interes(
+                cuenta.valor_capital,
+                cuenta.fecha_vencimiento,
+                abonos,
+                mes,
+                min(fin_de_mes(mes), hasta),
+            )
+            tasa_conjunto, referencia = await tasas.del_mes(mes)
+            tope = referencia.tope_mensual_ph if referencia else None
+            aplicada = tasa_aplicable(tasa_conjunto, tope)
+            resultado.append(
+                InteresMes(
+                    cuenta_cobro_id=cuenta.id,
+                    periodo=periodo,
+                    dias_mora=base.dias_mora,
+                    capital_dias=base.capital_dias,
+                    tasa_conjunto=tasa_conjunto,
+                    tasa_referencia_id=referencia.id if referencia else None,
+                    tope_mensual=tope,
+                    tasa_aplicada=aplicada,
+                    valor=interes_del_mes(base, aplicada, dias_del_mes(mes)),
+                    cerrado=fin_de_mes(mes) < hasta,
+                )
+            )
+        mes = mes_siguiente(mes)
+    return resultado
+
+
+async def recalcular_intereses(
+    uow: UnidadDeTrabajo,
+    cuenta: CuentaCobro,
+    hasta: date,
+    hoy: date,
+    ahora: datetime,
+    tasas: _Tasas | None = None,
+) -> CuentaCobro:
+    """Liquida los intereses de la cuenta hasta ``hasta``. Nunca deja el interés causado por
+    debajo de lo ya pagado: si un recálculo lo bajara, se conserva el anterior."""
+    if hasta <= cuenta.fecha_vencimiento:
+        return cuenta
+    meses = await _intereses_calculados(
+        uow, cuenta, hasta, tasas or _Tasas(uow, cuenta.conjunto_id)
+    )
+    total = sum(m.valor for m in meses)
+    if total < cuenta.interes_pagado:
+        return cuenta
+    for mes in meses:
+        if mes.valor > 0 or mes.dias_mora > 0:
+            await uow.cuentas_cobro.guardar_interes(mes, ahora)
+    saldo = cuenta.valor_capital - cuenta.capital_pagado + total - cuenta.interes_pagado
+    estado = estado_de_cuenta(
+        saldo, cuenta.capital_pagado + cuenta.interes_pagado, cuenta.fecha_vencimiento, hoy
+    )
+    await uow.cuentas_cobro.actualizar_saldos(
+        cuenta.conjunto_id, cuenta.id, total, cuenta.capital_pagado, cuenta.interes_pagado, estado
+    )
+    actualizada = await uow.cuentas_cobro.por_id(cuenta.conjunto_id, cuenta.id)
+    return actualizada or cuenta
+
+
+async def liquidar_intereses(uow: UnidadDeTrabajo, reloj: Reloj, hoy: date) -> int:
+    """Tarea diaria: liquida los intereses de mora y actualiza estados de cuentas y unidades.
+    Corre una vez al día por conjunto."""
+    ahora = reloj.ahora()
+    cuentas_actualizadas = 0
+    for conjunto in await uow.conjuntos.listar():
+        configuracion = await uow.configuracion_cartera.obtener(conjunto.id)
+        if configuracion.intereses_liquidados_hasta is not None and (
+            configuracion.intereses_liquidados_hasta >= hoy
+        ):
+            continue
+        tasas = _Tasas(uow, conjunto.id)
+        unidades: set[UUID] = set()
+        for cuenta in await uow.cuentas_cobro.vencidas_con_saldo(conjunto.id, hoy):
+            await recalcular_intereses(uow, cuenta, hoy, hoy, ahora, tasas)
+            unidades.add(cuenta.unidad_id)
+            cuentas_actualizadas += 1
+        for cuenta in await uow.cuentas_cobro.por_vencer_estado(conjunto.id, hoy):
+            estado = estado_de_cuenta(
+                cuenta.saldo_pendiente,
+                cuenta.capital_pagado + cuenta.interes_pagado,
+                cuenta.fecha_vencimiento,
+                hoy,
+            )
+            await uow.cuentas_cobro.actualizar_saldos(
+                conjunto.id,
+                cuenta.id,
+                cuenta.valor_interes_mora,
+                cuenta.capital_pagado,
+                cuenta.interes_pagado,
+                estado,
+            )
+            unidades.add(cuenta.unidad_id)
+        for unidad_id in set(await uow.cuentas_cobro.unidades_con_saldo(conjunto.id)) | unidades:
+            await recalcular_estado_cartera(uow, conjunto.id, unidad_id, hoy)
+        await uow.configuracion_cartera.marcar_intereses(conjunto.id, hoy)
+        if unidades:
+            await publicar_cambio(uow, conjunto.id, unidades)
+    return cuentas_actualizadas
+
+
+async def recalcular_estado_cartera(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, hoy: date
+) -> None:
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, unidad_id)
+    await uow.cuentas_cobro.cambiar_estado_cartera(
+        conjunto_id, unidad_id, estado_cartera(cuentas, hoy)
+    )
+
+
+# -- imputación ---------------------------------------------------------------------------------
+
+
+async def imputar_pago(
+    uow: UnidadDeTrabajo, pago: PagoCuota, monto: int, fecha: date, hoy: date, ahora: datetime
+) -> int:
+    """Imputa ``monto`` del pago a las cuentas con saldo de la unidad, en una sola transacción.
+
+    1. Liquida los intereses hasta el día anterior al pago (lo causado antes de pagar).
+    2. Imputa: cuenta más antigua primero; en cada una, intereses y luego capital.
+    3. Vuelve a liquidar hasta hoy con el abono, que deja de causar intereses desde ``fecha``.
+
+    Devuelve lo que no se pudo imputar (saldo a favor).
+    """
+    conjunto_id = pago.conjunto_id
+    tasas = _Tasas(uow, conjunto_id)
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(
+        conjunto_id, pago.unidad_id, bloquear=True
+    )
+    previas: list[CuentaCobro] = []
+    for cuenta in cuentas:
+        previas.append(
+            await recalcular_intereses(uow, cuenta, fecha - timedelta(days=1), hoy, ahora, tasas)
+        )
+    resultado = imputar(
+        monto,
+        [
+            SaldoCuenta(c.id, c.periodo, c.fecha_vencimiento, c.saldo_interes, c.saldo_capital)
+            for c in previas
+            if c.saldo_pendiente > 0
+        ],
+    )
+    await uow.pagos_cuota.aplicar(pago.id, resultado.aplicaciones, fecha, ahora)
+    por_cuenta = {c.id: c for c in previas}
+    for aplicacion in resultado.aplicaciones:
+        cuenta = por_cuenta[aplicacion.cuenta_cobro_id]
+        capital = cuenta.capital_pagado + aplicacion.monto_capital
+        interes = cuenta.interes_pagado + aplicacion.monto_interes
+        saldo = cuenta.valor_capital - capital + cuenta.valor_interes_mora - interes
+        await uow.cuentas_cobro.actualizar_saldos(
+            conjunto_id,
+            cuenta.id,
+            cuenta.valor_interes_mora,
+            capital,
+            interes,
+            estado_de_cuenta(saldo, capital + interes, cuenta.fecha_vencimiento, hoy),
+        )
+    for previa in previas:
+        actualizada = await uow.cuentas_cobro.por_id(conjunto_id, previa.id)
+        if actualizada is not None:
+            await recalcular_intereses(uow, actualizada, hoy, hoy, ahora, tasas)
+    return resultado.sobrante
+
+
+async def aplicar_saldo_a_favor(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, hoy: date, ahora: datetime
+) -> int:
+    """Imputa el saldo a favor de la unidad (lo no imputado de pagos aprobados, del más
+    antiguo al más reciente) a sus cuentas con saldo. Devuelve lo imputado."""
+    imputado = 0
+    for pago in await uow.pagos_cuota.con_saldo_a_favor(conjunto_id, unidad_id, bloquear=True):
+        cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, unidad_id)
+        if not any(c.saldo_pendiente > 0 for c in cuentas):
+            break
+        sobrante = await imputar_pago(uow, pago, pago.sin_imputar, hoy, hoy, ahora)
+        imputado += pago.sin_imputar - sobrante
+    return imputado
+
+
+async def saldo_a_favor(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> int:
+    return sum(
+        p.sin_imputar for p in await uow.pagos_cuota.con_saldo_a_favor(conjunto_id, unidad_id)
+    )
+
+
+# -- estado de cuenta de la unidad ---------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class EstadoCuentaUnidad:
+    unidad_id: UUID
+    unidad_etiqueta: str
+    referencia_pago: str
+    saldo_pendiente: int
+    saldo_vencido: int
+    saldo_a_favor: int
+    cuentas: list[CuentaCobro]
+
+
+async def estado_de_cuenta_unidad(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID, hoy: date
+) -> EstadoCuentaUnidad:
+    exigir_finanzas_de(contexto, unidad_id)
+    conjunto_id = contexto.conjunto_id
+    unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+    if unidad is None:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    cuentas = list(await uow.cuentas_cobro.de_unidad(conjunto_id, unidad_id))
+    return EstadoCuentaUnidad(
+        unidad_id=unidad_id,
+        unidad_etiqueta=f"{unidad.torre_bloque} {unidad.numero}".strip(),
+        referencia_pago=await uow.cuentas_cobro.referencia_de(conjunto_id, unidad_id),
+        saldo_pendiente=sum(c.saldo_pendiente for c in cuentas),
+        saldo_vencido=sum(c.saldo_pendiente for c in cuentas if c.fecha_vencimiento < hoy),
+        saldo_a_favor=await saldo_a_favor(uow, conjunto_id, unidad_id),
+        cuentas=sorted(cuentas, key=lambda c: c.periodo, reverse=True),
+    )
+
+
+# -- fondo de imprevistos -----------------------------------------------------------------------
+
+
+async def registrar_movimiento_fondo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    tipo: TipoMovimientoFondo,
+    valor: int,
+    fecha: date,
+    descripcion: str,
+    acta_documento_id: UUID | None,
+    soporte_archivo_id: UUID | None,
+) -> MovimientoFondo:
+    """Usos, rendimientos y ajustes manuales. El aporte lo registra la facturación.
+
+    Usar el fondo exige el acta que lo autoriza (repositorio documental) y un soporte del egreso.
+    """
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    if tipo == TipoMovimientoFondo.APORTE:
+        raise DatosInvalidos("APORTE_AUTOMATICO", "Los aportes los registra la facturación")
+    if valor <= 0:
+        raise DatosInvalidos("VALOR_INVALIDO", "El valor debe ser positivo")
+    if not descripcion.strip():
+        raise DatosInvalidos("DESCRIPCION_REQUERIDA", "Describe el movimiento")
+    con_signo = valor
+    if tipo == TipoMovimientoFondo.USO:
+        if acta_documento_id is None or soporte_archivo_id is None:
+            raise DatosInvalidos(
+                "ACTA_REQUERIDA",
+                "Usar el fondo exige el acta que lo autoriza y el soporte del egreso",
+            )
+        documento = await uow.documentos.por_id(conjunto_id, acta_documento_id)
+        if documento is None or documento.categoria != CategoriaDocumento.ACTA_ASAMBLEA:
+            raise DatosInvalidos("ACTA_INVALIDA", "El acta debe estar en el repositorio documental")
+        if await uow.archivos.por_id(conjunto_id, soporte_archivo_id) is None:
+            raise DatosInvalidos("SOPORTE_INVALIDO", "El soporte no existe")
+        if valor > await uow.fondo.saldo(conjunto_id):
+            raise Conflicto("FONDO_INSUFICIENTE", "El fondo no tiene saldo suficiente")
+        con_signo = -valor
+    movimiento = await uow.fondo.crear(
+        NuevoMovimientoFondo(
+            conjunto_id=conjunto_id,
+            tipo=tipo,
+            valor=con_signo,
+            fecha=fecha,
+            descripcion=descripcion.strip(),
+            cuenta_cobro_id=None,
+            soporte_archivo_id=soporte_archivo_id,
+            acta_documento_id=acta_documento_id,
+            registrado_por_id=contexto.usuario.id,
+            registrado_en=reloj.ahora(),
+        )
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="MOVIMIENTO_FONDO",
+            entidad="movimiento_fondo",
+            entidad_id=str(movimiento.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"tipo": str(tipo), "valor": con_signo, "descripcion": movimiento.descripcion},
+        )
+    )
+    return movimiento
+
+
+# -- indicadores ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Indicadores:
+    periodo: str
+    facturado: int
+    recaudado: int
+    porcentaje_recaudo: Decimal
+    cuentas: int
+    cuentas_pagadas: int
+    cartera_vencida: int
+    unidades_en_mora: int
+    cartera_por_edad: dict[str, int]
+    saldo_fondo: int
+    pagos_en_revision: int
+    morosos: list[MorosoUnidad]
+
+
+async def indicadores(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, periodo: str, hoy: date
+) -> Indicadores:
+    exigir_lectura(contexto)
+    conjunto_id = contexto.conjunto_id
+    recaudo = await uow.cuentas_cobro.recaudo_periodo(conjunto_id, periodo)
+    morosos = list(await uow.cuentas_cobro.morosos(conjunto_id, hoy))
+    edades = {nombre: 0 for nombre, _, _ in TRAMOS_EDAD}
+    for cuenta in await uow.cuentas_cobro.vencidas_con_saldo(conjunto_id, hoy):
+        tramo = tramo_de((hoy - cuenta.fecha_vencimiento).days)
+        if tramo is not None:
+            edades[tramo] += cuenta.saldo_pendiente
+    porcentaje = (
+        (Decimal(recaudo.recaudado) * 100 / Decimal(recaudo.facturado)).quantize(Decimal("0.01"))
+        if recaudo.facturado
+        else Decimal(0)
+    )
+    en_revision = await uow.pagos_cuota.listar(
+        conjunto_id, FiltroPagos(estado=EstadoPagoCuota.EN_REVISION)
+    )
+    return Indicadores(
+        periodo=periodo,
+        facturado=recaudo.facturado,
+        recaudado=recaudo.recaudado,
+        porcentaje_recaudo=porcentaje,
+        cuentas=recaudo.cuentas,
+        cuentas_pagadas=recaudo.pagadas,
+        cartera_vencida=sum(m.saldo_vencido for m in morosos),
+        unidades_en_mora=len(morosos),
+        cartera_por_edad=edades,
+        saldo_fondo=await uow.fondo.saldo(conjunto_id),
+        pagos_en_revision=len(en_revision),
+        morosos=morosos,
+    )

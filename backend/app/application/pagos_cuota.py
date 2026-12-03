@@ -1,0 +1,634 @@
+"""Pagos de cuotas de administración (README, sección 6.4).
+
+- Comprobante y llave Bre-B: el residente registra el pago, que queda EN_REVISION y no
+  descuenta saldo hasta que el ADMIN lo aprueba (idealmente contra el extracto).
+- Wompi: checkout desde la app; el webhook confirma el pago, que se aprueba e imputa solo.
+- Efectivo: lo registra el ADMIN y queda aprobado.
+- Al aprobar, en una sola transacción: imputación (intereses → capital, cuenta más antigua
+  primero), saldo a favor, estado de cartera, recibo PDF, auditoría y anulación de los
+  certificados con fecha de corte igual o posterior a la fecha del pago.
+"""
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from uuid import UUID
+
+from app.application.archivos import PDF_O_IMAGEN, guardar_archivo
+from app.application.avisos import Avisos
+from app.application.cartera import (
+    exigir_admin,
+    exigir_finanzas_de,
+    imputar_pago,
+    publicar_cambio,
+    recalcular_estado_cartera,
+    unidades_con_finanzas,
+)
+from app.application.cobros import Pasarela, ReceptorTransaccion, cuenta_wompi
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.cartera import AplicacionPago, NuevoPagoCuota, PagoCuota
+from app.domain.entidades import ContextoConjunto, EventoAuditoria
+from app.domain.enums import (
+    ROLES_DE_CONTROL,
+    CanalCuotas,
+    CanalPagoCuota,
+    EstadoPagoCuota,
+    MetodoPagoCuota,
+    Rol,
+    TipoDocumentoGenerado,
+)
+from app.domain.parqueaderos import ConfiguracionRecaudo
+from app.domain.puertos import (
+    AlmacenArchivos,
+    EstadoTransaccion,
+    FiltroPagos,
+    Reloj,
+    TransaccionWompi,
+    UnidadDeTrabajo,
+)
+
+PREFIJO_REFERENCIA = "cuota-"
+_CENTAVOS = 100
+_MAX_REFERENCIA = 60
+_ESTADO_POR_TRANSACCION = {
+    EstadoTransaccion.DECLINED: EstadoPagoCuota.RECHAZADO,
+    EstadoTransaccion.ERROR: EstadoPagoCuota.RECHAZADO,
+    EstadoTransaccion.VOIDED: EstadoPagoCuota.ANULADO,
+}
+_METODO_WOMPI = {
+    "NEQUI": MetodoPagoCuota.NEQUI,
+    "PSE": MetodoPagoCuota.PSE,
+    "CARD": MetodoPagoCuota.TARJETA,
+    "DAVIPLATA": MetodoPagoCuota.DAVIPLATA,
+    "BANCOLOMBIA_BNPL": MetodoPagoCuota.OTRO,
+}
+
+
+async def _exigir_canal(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, canal: CanalCuotas
+) -> ConfiguracionRecaudo:
+    recaudo = await uow.configuracion_recaudo.obtener(conjunto_id)
+    habilitado = canal in recaudo.canales_cuotas and (
+        (canal != CanalCuotas.WOMPI or recaudo.wompi_activo)
+        and (canal != CanalCuotas.LLAVE_BRE_B or recaudo.breb_activo)
+    )
+    if not habilitado:
+        raise Conflicto("CANAL_NO_HABILITADO", "El conjunto no tiene habilitado este canal de pago")
+    return recaudo
+
+
+def _validar_pago(monto: int, fecha_pago: date, hoy: date) -> None:
+    if monto <= 0:
+        raise DatosInvalidos("MONTO_INVALIDO", "El monto debe ser mayor que cero")
+    if fecha_pago > hoy:
+        raise DatosInvalidos("FECHA_FUTURA", "La fecha del pago no puede ser futura")
+
+
+def _referencia(parametro: str, valor: str | None, *, obligatoria: bool) -> str | None:
+    limpia = (valor or "").strip()
+    if not limpia:
+        if obligatoria:
+            raise DatosInvalidos("REFERENCIA_REQUERIDA", f"Indica {parametro}")
+        return None
+    if len(limpia) > _MAX_REFERENCIA:
+        raise DatosInvalidos(
+            "REFERENCIA_INVALIDA", f"{parametro}: máximo {_MAX_REFERENCIA} caracteres"
+        )
+    return limpia
+
+
+async def _cuenta_de_unidad(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, cuenta_id: UUID | None
+) -> UUID | None:
+    if cuenta_id is None:
+        return None
+    cuenta = await uow.cuentas_cobro.por_id(conjunto_id, cuenta_id)
+    if cuenta is None or cuenta.unidad_id != unidad_id:
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    return cuenta_id
+
+
+def _exigir_pagador(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    """Pagan los residentes con acceso a las finanzas de la unidad, o el ADMIN."""
+    if contexto.tiene_rol(Rol.ADMIN):
+        return
+    if unidad_id not in unidades_con_finanzas(contexto):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+
+
+# -- registro por el residente --------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class DatosPagoManual:
+    unidad_id: UUID
+    monto: int
+    fecha_pago: date
+    metodo: MetodoPagoCuota
+    referencia: str | None
+    cuenta_cobro_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class Soporte:
+    nombre: str
+    contenido: bytes
+    max_bytes: int
+
+
+async def registrar_comprobante(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    reloj: Reloj,
+    hoy: date,
+    contexto: ContextoConjunto,
+    datos: DatosPagoManual,
+    soporte: Soporte,
+) -> PagoCuota:
+    """Transferencia o consignación tradicional con su soporte: queda en revisión."""
+    conjunto_id = contexto.conjunto_id
+    _exigir_pagador(contexto, datos.unidad_id)
+    await _exigir_canal(uow, conjunto_id, CanalCuotas.COMPROBANTE)
+    _validar_pago(datos.monto, datos.fecha_pago, hoy)
+    if datos.metodo not in {
+        MetodoPagoCuota.TRANSFERENCIA,
+        MetodoPagoCuota.CONSIGNACION,
+        MetodoPagoCuota.PSE,
+        MetodoPagoCuota.OTRO,
+    }:
+        raise DatosInvalidos("METODO_INVALIDO", "Método no válido para un comprobante")
+    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    archivo = await guardar_archivo(
+        uow,
+        almacen,
+        conjunto_id,
+        contexto.usuario.id,
+        "comprobantes",
+        soporte.nombre,
+        soporte.contenido,
+        PDF_O_IMAGEN,
+        soporte.max_bytes,
+    )
+    pago = await uow.pagos_cuota.crear(
+        NuevoPagoCuota(
+            conjunto_id=conjunto_id,
+            unidad_id=datos.unidad_id,
+            cuenta_cobro_id=cuenta_id,
+            registrado_por_id=contexto.usuario.id,
+            monto=datos.monto,
+            canal=CanalPagoCuota.COMPROBANTE,
+            metodo=datos.metodo,
+            referencia=_referencia("la referencia", datos.referencia, obligatoria=False),
+            comprobante_archivo_id=archivo.id,
+            estado=EstadoPagoCuota.EN_REVISION,
+            fecha_pago=datos.fecha_pago,
+            creado_en=reloj.ahora(),
+        )
+    )
+    await publicar_cambio(uow, conjunto_id, {datos.unidad_id})
+    return pago
+
+
+async def registrar_pago_llave(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    reloj: Reloj,
+    hoy: date,
+    contexto: ContextoConjunto,
+    datos: DatosPagoManual,
+    soporte: Soporte | None,
+) -> PagoCuota:
+    """Transferencia a la llave Bre-B del conjunto con la referencia de la unidad: queda en
+    revisión hasta conciliarse contra el extracto."""
+    conjunto_id = contexto.conjunto_id
+    _exigir_pagador(contexto, datos.unidad_id)
+    await _exigir_canal(uow, conjunto_id, CanalCuotas.LLAVE_BRE_B)
+    _validar_pago(datos.monto, datos.fecha_pago, hoy)
+    referencia = _referencia(
+        "la referencia de la transferencia", datos.referencia, obligatoria=True
+    )
+    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    archivo_id = None
+    if soporte is not None:
+        archivo = await guardar_archivo(
+            uow,
+            almacen,
+            conjunto_id,
+            contexto.usuario.id,
+            "comprobantes",
+            soporte.nombre,
+            soporte.contenido,
+            PDF_O_IMAGEN,
+            soporte.max_bytes,
+        )
+        archivo_id = archivo.id
+    pago = await uow.pagos_cuota.crear(
+        NuevoPagoCuota(
+            conjunto_id=conjunto_id,
+            unidad_id=datos.unidad_id,
+            cuenta_cobro_id=cuenta_id,
+            registrado_por_id=contexto.usuario.id,
+            monto=datos.monto,
+            canal=CanalPagoCuota.LLAVE_BRE_B,
+            metodo=MetodoPagoCuota.BRE_B,
+            referencia=referencia,
+            comprobante_archivo_id=archivo_id,
+            estado=EstadoPagoCuota.EN_REVISION,
+            fecha_pago=datos.fecha_pago,
+            creado_en=reloj.ahora(),
+        )
+    )
+    await publicar_cambio(uow, conjunto_id, {datos.unidad_id})
+    return pago
+
+
+async def registrar_efectivo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    hoy: date,
+    contexto: ContextoConjunto,
+    datos: DatosPagoManual,
+) -> PagoCuota:
+    """Pago en efectivo recibido en la administración: lo registra el ADMIN y queda aprobado."""
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    _validar_pago(datos.monto, datos.fecha_pago, hoy)
+    if await uow.unidades.por_id(conjunto_id, datos.unidad_id) is None:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    ahora = reloj.ahora()
+    pago = await uow.pagos_cuota.crear(
+        NuevoPagoCuota(
+            conjunto_id=conjunto_id,
+            unidad_id=datos.unidad_id,
+            cuenta_cobro_id=cuenta_id,
+            registrado_por_id=contexto.usuario.id,
+            monto=datos.monto,
+            canal=CanalPagoCuota.EFECTIVO,
+            metodo=MetodoPagoCuota.EFECTIVO,
+            referencia=_referencia("la referencia", datos.referencia, obligatoria=False),
+            comprobante_archivo_id=None,
+            estado=EstadoPagoCuota.EN_REVISION,
+            fecha_pago=datos.fecha_pago,
+            creado_en=ahora,
+        )
+    )
+    return await aprobar(uow, pago, hoy, ahora, contexto.usuario.id)
+
+
+# -- aprobación e imputación ------------------------------------------------------------------
+
+
+async def aprobar(
+    uow: UnidadDeTrabajo, pago: PagoCuota, hoy: date, ahora: datetime, usuario_id: UUID | None
+) -> PagoCuota:
+    """Aprueba e imputa el pago en la transacción en curso."""
+    conjunto_id = pago.conjunto_id
+    sobrante = await imputar_pago(uow, pago, pago.monto, pago.fecha_pago, hoy, ahora)
+    await uow.pagos_cuota.resolver(
+        conjunto_id, pago.id, EstadoPagoCuota.APROBADO, usuario_id, pago.observacion_admin, ahora
+    )
+    numero = await uow.pagos_cuota.asignar_recibo(conjunto_id, pago.id, hoy.year)
+    await recalcular_estado_cartera(uow, conjunto_id, pago.unidad_id, hoy)
+    await _anular_certificados_afectados(uow, pago, ahora)
+    await uow.documentos_generados.encolar_trabajo(
+        conjunto_id, TipoDocumentoGenerado.RECIBO_PAGO, pago.id, True, ahora
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="APROBAR_PAGO_CUOTA",
+            entidad="pago_cuota",
+            entidad_id=str(pago.id),
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos={
+                "unidadId": str(pago.unidad_id),
+                "monto": pago.monto,
+                "canal": str(pago.canal),
+                "fechaPago": pago.fecha_pago.isoformat(),
+                "saldoAFavor": sobrante,
+                "recibo": f"{hoy.year}-{numero}",
+            },
+        )
+    )
+    await publicar_cambio(uow, conjunto_id, {pago.unidad_id})
+    actualizado = await uow.pagos_cuota.por_id(conjunto_id, pago.id)
+    if actualizado is None:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    return actualizado
+
+
+async def _anular_certificados_afectados(
+    uow: UnidadDeTrabajo, pago: PagoCuota, ahora: datetime
+) -> None:
+    """Un pago con fecha igual o anterior al corte cambia lo certificado: se anula y se avisa."""
+    afectados = await uow.certificados.emitidos_desde(
+        pago.conjunto_id, pago.unidad_id, pago.fecha_pago
+    )
+    for certificado in afectados:
+        motivo = f"se aprobó un pago del {pago.fecha_pago:%d/%m/%Y}, anterior a la fecha de corte"
+        await uow.certificados.anular(pago.conjunto_id, certificado.id, motivo, ahora)
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="ANULAR_CERTIFICADO",
+                entidad="certificado_cartera",
+                entidad_id=str(certificado.id),
+                usuario_id=None,
+                conjunto_id=pago.conjunto_id,
+                datos={"motivo": motivo, "pagoId": str(pago.id)},
+            )
+        )
+
+
+async def notificar_anulaciones(
+    uow: UnidadDeTrabajo, avisos: Avisos, conjunto_id: UUID, desde: datetime
+) -> None:
+    """Avisa a quien pidió cada certificado anulado desde ``desde``."""
+    conjunto = await uow.conjuntos.por_id(conjunto_id)
+    if conjunto is None:
+        return
+    for certificado in await uow.certificados.listar(conjunto_id):
+        if certificado.anulado_en is None or certificado.anulado_en < desde:
+            continue
+        usuario = await uow.usuarios.por_id(certificado.solicitado_por_id)
+        if usuario is not None:
+            await avisos.certificado_anulado(uow, conjunto, certificado, usuario.email)
+
+
+async def _pago_en_revision(uow: UnidadDeTrabajo, conjunto_id: UUID, pago_id: UUID) -> PagoCuota:
+    pago = await uow.pagos_cuota.por_id(conjunto_id, pago_id, bloquear=True)
+    if pago is None:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    if pago.estado != EstadoPagoCuota.EN_REVISION:
+        raise Conflicto("PAGO_YA_RESUELTO", "El pago ya fue resuelto")
+    return pago
+
+
+async def aprobar_pago(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    avisos: Avisos,
+    hoy: date,
+    contexto: ContextoConjunto,
+    pago_id: UUID,
+    movimiento_id: UUID | None,
+) -> PagoCuota:
+    """El ADMIN aprueba un pago en revisión, opcionalmente ligado a su movimiento bancario."""
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    pago = await _pago_en_revision(uow, conjunto_id, pago_id)
+    ahora = reloj.ahora()
+    if movimiento_id is not None:
+        movimiento = await uow.extractos.por_id(conjunto_id, movimiento_id, bloquear=True)
+        if movimiento is None:
+            raise NoEncontrado("MOVIMIENTO_NO_ENCONTRADO", "El movimiento bancario no existe")
+        if movimiento.conciliado:
+            raise Conflicto(
+                "MOVIMIENTO_CONCILIADO", "El movimiento ya está conciliado con otro pago"
+            )
+        if movimiento.valor != pago.monto:
+            raise Conflicto("VALOR_NO_COINCIDE", "El valor del movimiento no coincide con el pago")
+        await uow.pagos_cuota.vincular_movimiento(conjunto_id, pago.id, movimiento_id)
+        await uow.extractos.marcar_conciliado(conjunto_id, movimiento_id)
+    aprobado = await aprobar(uow, pago, hoy, ahora, contexto.usuario.id)
+    await notificar_anulaciones(uow, avisos, conjunto_id, ahora)
+    return aprobado
+
+
+async def rechazar_pago(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    avisos: Avisos,
+    contexto: ContextoConjunto,
+    pago_id: UUID,
+    observacion: str,
+) -> PagoCuota:
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    motivo = observacion.strip()
+    if not motivo:
+        raise DatosInvalidos("OBSERVACION_REQUERIDA", "Indica el motivo del rechazo")
+    pago = await _pago_en_revision(uow, conjunto_id, pago_id)
+    ahora = reloj.ahora()
+    await uow.pagos_cuota.resolver(
+        conjunto_id, pago.id, EstadoPagoCuota.RECHAZADO, contexto.usuario.id, motivo, ahora
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RECHAZAR_PAGO_CUOTA",
+            entidad="pago_cuota",
+            entidad_id=str(pago.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"monto": pago.monto, "motivo": motivo},
+        )
+    )
+    rechazado = await uow.pagos_cuota.por_id(conjunto_id, pago.id)
+    if rechazado is None:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    conjunto = await uow.conjuntos.por_id(conjunto_id)
+    if conjunto is not None and pago.registrado_por_id is not None:
+        usuario = await uow.usuarios.por_id(pago.registrado_por_id)
+        if usuario is not None:
+            await avisos.pago_rechazado(uow, conjunto, rechazado, usuario.email)
+    await publicar_cambio(uow, conjunto_id, {pago.unidad_id})
+    return rechazado
+
+
+# -- Wompi ------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class EnlacePagoCuota:
+    pago: PagoCuota
+    url: str
+    expira: datetime
+
+
+async def iniciar_pago_wompi(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    pasarela: Pasarela,
+    hoy: date,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    cuenta_id: UUID | None,
+    url_retorno: str,
+) -> EnlacePagoCuota:
+    """Checkout de Wompi por el saldo de una cuenta o por todo el saldo de la unidad."""
+    conjunto_id = contexto.conjunto_id
+    _exigir_pagador(contexto, unidad_id)
+    await _exigir_canal(uow, conjunto_id, CanalCuotas.WOMPI)
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, unidad_id)
+    if cuenta_id is not None:
+        cuentas = [c for c in cuentas if c.id == cuenta_id]
+        if not cuentas:
+            raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta no existe o ya está pagada")
+    monto = sum(c.saldo_pendiente for c in cuentas)
+    if monto <= 0:
+        raise Conflicto("SIN_SALDO", "No hay saldo pendiente por pagar")
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, conjunto_id)
+    ahora = reloj.ahora()
+    referencia = f"{PREFIJO_REFERENCIA}{uuid.uuid4().hex}"
+    pago = await uow.pagos_cuota.crear(
+        NuevoPagoCuota(
+            conjunto_id=conjunto_id,
+            unidad_id=unidad_id,
+            cuenta_cobro_id=cuenta_id,
+            registrado_por_id=contexto.usuario.id,
+            monto=monto,
+            canal=CanalPagoCuota.WOMPI,
+            metodo=MetodoPagoCuota.OTRO,
+            referencia=None,
+            comprobante_archivo_id=None,
+            estado=EstadoPagoCuota.PENDIENTE_PASARELA,
+            fecha_pago=hoy,
+            creado_en=ahora,
+            referencia_pasarela=referencia,
+            wompi_modo=cuenta.modo,
+        )
+    )
+    expira = ahora + timedelta(minutes=pasarela.minutos_enlace)
+    url = pasarela.wompi.url_checkout(
+        cuenta,
+        referencia,
+        monto * _CENTAVOS,
+        f"{url_retorno.rstrip('/')}/cartera/pagos/{pago.id}",
+        expira,
+    )
+    return EnlacePagoCuota(pago=pago, url=url, expira=expira)
+
+
+async def _aplicar_transaccion(
+    uow: UnidadDeTrabajo, reloj: Reloj, hoy: date, pago: PagoCuota, transaccion: TransaccionWompi
+) -> PagoCuota:
+    if transaccion.referencia != pago.referencia_pasarela or (
+        transaccion.monto_centavos != pago.monto * _CENTAVOS
+    ):
+        raise Conflicto("TRANSACCION_NO_COINCIDE", "La transacción no coincide con el pago")
+    if pago.estado != EstadoPagoCuota.PENDIENTE_PASARELA:
+        return pago
+    ahora = reloj.ahora()
+    if transaccion.estado == EstadoTransaccion.APPROVED:
+        await uow.pagos_cuota.registrar_transaccion(pago.conjunto_id, pago.id, transaccion.id)
+        actualizado = await uow.pagos_cuota.por_id(pago.conjunto_id, pago.id)
+        return await aprobar(uow, actualizado or pago, hoy, ahora, None)
+    nuevo = _ESTADO_POR_TRANSACCION.get(transaccion.estado)
+    if nuevo is None:
+        return pago
+    await uow.pagos_cuota.registrar_transaccion(pago.conjunto_id, pago.id, transaccion.id)
+    await uow.pagos_cuota.resolver(
+        pago.conjunto_id, pago.id, nuevo, None, f"Wompi: {transaccion.estado.value}", ahora
+    )
+    await publicar_cambio(uow, pago.conjunto_id, {pago.unidad_id})
+    return await uow.pagos_cuota.por_id(pago.conjunto_id, pago.id) or pago
+
+
+def receptor_cuotas(reloj: Reloj, hoy: Callable[[], date]) -> ReceptorTransaccion:
+    """Recibe del webhook de Wompi las transacciones de cuotas (referencia ``cuota-…``)."""
+
+    async def recibir(
+        uow: UnidadDeTrabajo, conjunto_id: UUID, transaccion: TransaccionWompi
+    ) -> bool:
+        if not transaccion.referencia.startswith(PREFIJO_REFERENCIA):
+            return False
+        pago = await uow.pagos_cuota.por_referencia_pasarela(transaccion.referencia, bloquear=True)
+        if pago is None or pago.conjunto_id != conjunto_id:
+            return False
+        await _aplicar_transaccion(uow, reloj, hoy(), pago, transaccion)
+        return True
+
+    return recibir
+
+
+async def consultar_pago_wompi(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    pasarela: Pasarela,
+    hoy: date,
+    contexto: ContextoConjunto,
+    pago_id: UUID,
+) -> PagoCuota:
+    """Al volver del checkout, la app consulta el estado si el webhook aún no llega."""
+    pago = await obtener_pago(uow, contexto, pago_id)
+    if pago.estado != EstadoPagoCuota.PENDIENTE_PASARELA:
+        return pago
+    bloqueado = await uow.pagos_cuota.por_id(contexto.conjunto_id, pago_id, bloquear=True)
+    return await _consultar_en_wompi(uow, reloj, pasarela, hoy, bloqueado or pago)
+
+
+async def _consultar_en_wompi(
+    uow: UnidadDeTrabajo, reloj: Reloj, pasarela: Pasarela, hoy: date, pago: PagoCuota
+) -> PagoCuota:
+    if pago.referencia_pasarela is None:
+        return pago
+    cuenta = await cuenta_wompi(uow, pasarela.secretos, pago.conjunto_id)
+    if pago.id_externo is not None:
+        transaccion: TransaccionWompi | None = await pasarela.wompi.consultar(
+            cuenta, pago.id_externo
+        )
+    else:
+        transaccion = await pasarela.wompi.transaccion_por_referencia(
+            cuenta, pago.referencia_pasarela
+        )
+    if transaccion is None:
+        return pago
+    return await _aplicar_transaccion(uow, reloj, hoy, pago, transaccion)
+
+
+async def conciliar_pagos_cuota_wompi(
+    uow: UnidadDeTrabajo, reloj: Reloj, pasarela: Pasarela, hoy: date, ahora: datetime
+) -> int:
+    """Tarea periódica: consulta en Wompi los pagos de cuotas pendientes y anula los enlaces
+    vencidos que nunca se usaron."""
+    limite = ahora - timedelta(minutes=pasarela.minutos_enlace)
+    revisados = 0
+    for pago in await uow.pagos_cuota.pendientes_pasarela(ahora - timedelta(minutes=5)):
+        bloqueado = await uow.pagos_cuota.por_id(pago.conjunto_id, pago.id, bloquear=True)
+        if bloqueado is None or bloqueado.estado != EstadoPagoCuota.PENDIENTE_PASARELA:
+            continue
+        actualizado = await _consultar_en_wompi(uow, reloj, pasarela, hoy, bloqueado)
+        if (
+            actualizado.estado == EstadoPagoCuota.PENDIENTE_PASARELA
+            and actualizado.id_externo is None
+            and pago.creado_en < limite
+        ):
+            await uow.pagos_cuota.resolver(
+                pago.conjunto_id, pago.id, EstadoPagoCuota.ANULADO, None, "Enlace vencido", ahora
+            )
+        revisados += 1
+    return revisados
+
+
+# -- consultas --------------------------------------------------------------------------------
+
+
+async def obtener_pago(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, pago_id: UUID
+) -> PagoCuota:
+    pago = await uow.pagos_cuota.por_id(contexto.conjunto_id, pago_id)
+    if pago is None:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    if not contexto.tiene_rol(*ROLES_DE_CONTROL) and pago.unidad_id not in unidades_con_finanzas(
+        contexto
+    ):
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    return pago
+
+
+async def listar_pagos(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, filtro: FiltroPagos
+) -> list[PagoCuota]:
+    if filtro.unidad_id is not None:
+        exigir_finanzas_de(contexto, filtro.unidad_id)
+    elif not contexto.tiene_rol(*ROLES_DE_CONTROL):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Indica la unidad")
+    return list(await uow.pagos_cuota.listar(contexto.conjunto_id, filtro))
+
+
+async def aplicaciones(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, pago_id: UUID
+) -> list[AplicacionPago]:
+    pago = await obtener_pago(uow, contexto, pago_id)
+    return list(await uow.pagos_cuota.aplicaciones(pago.id))

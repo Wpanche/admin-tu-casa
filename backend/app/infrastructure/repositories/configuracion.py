@@ -1,7 +1,7 @@
 """Repositorios de solicitudes de cambio de configuración y de la cola de correos."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -245,15 +245,32 @@ class RepositorioSolicitudesPostgres(RepositorioBase):
 class RepositorioCorreosPostgres(RepositorioBase):
     async def encolar(self, nuevo: NuevoCorreo) -> None:
         await self._ejecutar(
-            "INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (nuevo.conjunto_id, nuevo.tipo, nuevo.destinatario, nuevo.asunto, nuevo.cuerpo),
+            "INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo, "
+            "documento_id, adjunto_llave, adjunto_nombre) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                nuevo.conjunto_id,
+                nuevo.tipo,
+                nuevo.destinatario,
+                nuevo.asunto,
+                nuevo.cuerpo,
+                nuevo.documento_id,
+                nuevo.adjunto_llave,
+                nuevo.adjunto_nombre,
+            ),
         )
+
+    async def encolado_desde(self, tipo: str, fecha: date) -> bool:
+        fila = await self._uno(
+            "SELECT 1 FROM envios_correo WHERE tipo = %s AND creado_en >= %s LIMIT 1",
+            (tipo, fecha),
+        )
+        return fila is not None
 
     async def tomar_pendientes(self, limite: int) -> Sequence[CorreoSaliente]:
         filas = await self._todos(
             """
-            SELECT id, destinatario::text AS destinatario, asunto, cuerpo, intentos
+            SELECT id, destinatario::text AS destinatario, asunto, cuerpo, intentos,
+                   adjunto_llave, adjunto_nombre
               FROM envios_correo
              WHERE estado = %s
              ORDER BY creado_en
@@ -269,6 +286,8 @@ class RepositorioCorreosPostgres(RepositorioBase):
                 asunto=f["asunto"],
                 cuerpo=f["cuerpo"],
                 intentos=int(f["intentos"]),
+                adjunto_llave=f["adjunto_llave"],
+                adjunto_nombre=f["adjunto_nombre"],
             )
             for f in filas
         ]
