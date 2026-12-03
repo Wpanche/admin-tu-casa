@@ -1,4 +1,13 @@
 import type {
+  CategoriaComunicado,
+  EstadoPqrs,
+  EstadoReserva,
+  EstadoSancion,
+  OrganoDecisor,
+  OrigenSancion,
+  TipoActuacion,
+  TipoPoliza,
+  TipoPqrs,
   CategoriaDocumento,
   CategoriaMinuta,
   EstadoCorrespondencia,
@@ -69,6 +78,8 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   PARQUEADEROS: 'Parqueaderos',
   RECAUDO: 'Recaudo',
   CARTERA: 'Cartera',
+  ZONAS_COMUNES: 'Zonas comunes',
+  CONVIVENCIA: 'Convivencia',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
@@ -149,11 +160,80 @@ export const NOMBRE_ESTADO_LLAMADA: Record<EstadoLlamada, string> = {
   TERMINADA: 'Terminada',
 };
 
+export const NOMBRE_ESTADO_RESERVA: Record<EstadoReserva, string> = {
+  PENDIENTE_PAGO: 'Pendiente de aprobación',
+  CONFIRMADA: 'Confirmada',
+  RECHAZADA: 'Rechazada',
+  CANCELADA: 'Cancelada',
+};
+
+export const NOMBRE_CATEGORIA_COMUNICADO: Record<CategoriaComunicado, string> = {
+  GENERAL: 'General',
+  MANTENIMIENTO: 'Mantenimiento',
+  SEGURIDAD: 'Seguridad',
+  ASAMBLEA: 'Asamblea',
+};
+
+export const NOMBRE_TIPO_PQRS: Record<TipoPqrs, string> = {
+  PETICION: 'Petición',
+  QUEJA: 'Queja',
+  RECLAMO: 'Reclamo',
+  SUGERENCIA: 'Sugerencia',
+};
+
+export const NOMBRE_ESTADO_PQRS: Record<EstadoPqrs, string> = {
+  ABIERTO: 'Abierta',
+  EN_PROCESO: 'En proceso',
+  RESUELTO: 'Resuelta',
+  CERRADO: 'Cerrada',
+};
+
+export const NOMBRE_ORGANO: Record<OrganoDecisor, string> = {
+  CONSEJO: 'Consejo de administración',
+  ASAMBLEA: 'Asamblea de copropietarios',
+};
+
+export const NOMBRE_ORIGEN_SANCION: Record<OrigenSancion, string> = {
+  PQRS: 'Queja (PQRS)',
+  MINUTA: 'Novedad de la minuta',
+  ADMIN: 'Administración',
+};
+
+export const NOMBRE_ESTADO_SANCION: Record<EstadoSancion, string> = {
+  ABIERTO: 'Abierto',
+  CITADO_A_DESCARGOS: 'Citado a descargos',
+  EN_DECISION: 'En decisión',
+  SANCIONADO: 'Sancionado',
+  ARCHIVADO: 'Archivado',
+  EN_RECURSO: 'En recurso',
+  EN_FIRME: 'En firme',
+};
+
+export const NOMBRE_ACTUACION: Record<TipoActuacion, string> = {
+  APERTURA: 'Apertura',
+  CITACION: 'Citación a descargos',
+  DESCARGOS: 'Descargos',
+  PRUEBA: 'Prueba',
+  DECISION: 'Decisión',
+  RECURSO: 'Recurso de reposición',
+  DECISION_RECURSO: 'Decisión del recurso',
+  ARCHIVO: 'Archivo',
+  FIRMEZA: 'Firmeza',
+};
+
+export const NOMBRE_TIPO_POLIZA: Record<TipoPoliza, string> = {
+  AREAS_COMUNES: 'Áreas comunes',
+  RESPONSABILIDAD_CIVIL: 'Responsabilidad civil',
+  MANEJO: 'Manejo',
+  OTRA: 'Otra',
+};
+
 /** Texto legible para un valor de configuración (antes o después de un cambio). */
 export function valorLegible(valor: unknown): string {
   if (valor === null || valor === undefined || valor === '') return '—';
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
-  if (Array.isArray(valor)) return valor.length === 0 ? '—' : valor.map((v) => valorLegible(v)).join(', ');
+  if (Array.isArray(valor))
+    return valor.length === 0 ? '—' : valor.map((v) => valorLegible(v)).join(', ');
   if (typeof valor === 'object') {
     const v = valor as Record<string, unknown>;
     if ('tipo' in v && 'coeficiente' in v) {

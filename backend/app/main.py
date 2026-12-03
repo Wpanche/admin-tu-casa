@@ -17,10 +17,12 @@ from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, Parame
 from app.api.v1 import (
     cartera,
     censo,
+    comunidad,
     configuracion,
     conjunto,
     cuenta,
     eventos,
+    gestion,
     llamadas,
     parqueaderos,
     plataforma,
@@ -38,7 +40,9 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.convivencia import firmar_vencidos
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
+from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
     alertar_tiempos_excedidos,
@@ -228,6 +232,13 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             ahora,
         ),
         "placasParqueaderoAnonimizadas": lambda uow: anonimizar_cobros(uow, ahora),
+        # Antes de facturar: las multas que quedan en firme entran en la cuenta del periodo.
+        "sancionesEnFirme": lambda uow: firmar_vencidos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "alertasVencimientos": lambda uow: alertar_vencimientos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
         # Cartera: primero la tasa del periodo, luego los intereses y la facturación.
         "tasaReferencia": lambda uow: cargar_tasa_referencia(
             uow,
@@ -292,6 +303,14 @@ def _construir(app: FastAPI) -> FastAPI:
             content={"codigo": "DATO_DUPLICADO", "mensaje": "El registro ya existe"},
         )
 
+    @app.exception_handler(pg_errors.ExclusionViolation)
+    async def manejar_cruce(_: Request, __: pg_errors.ExclusionViolation) -> JSONResponse:
+        # Respaldo de la base cuando dos peticiones reservan la misma franja a la vez.
+        return JSONResponse(
+            status_code=409,
+            content={"codigo": "FRANJA_OCUPADA", "mensaje": "La franja ya está reservada"},
+        )
+
     @app.get("/health", tags=["operacion"])
     async def salud(request: Request) -> dict[str, str]:
         dependencias: Dependencias = request.app.state.dependencias
@@ -315,6 +334,8 @@ def _construir(app: FastAPI) -> FastAPI:
         parqueaderos.router,
         cartera.router,
         cartera.publico,
+        comunidad.router,
+        gestion.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

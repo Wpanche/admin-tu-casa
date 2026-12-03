@@ -1,0 +1,348 @@
+"""Reservas de zonas comunes (sección 6.5).
+
+Reservan el propietario que reside, el arrendatario y los familiares del hogar (nunca el
+propietario no residente). El servidor valida el horario de la zona, la duración máxima, la
+anticipación, que la franja no se cruce con otra reserva activa (con la zona bloqueada para
+evitar carreras y una restricción de exclusión en la base como respaldo) y, si la zona lo exige,
+que la unidad no tenga saldo vencido. Si la zona requiere aprobación o tiene valor de alquiler,
+la reserva espera a la administración.
+"""
+
+from collections.abc import Sequence
+from datetime import date, datetime, time, timedelta
+from uuid import UUID
+
+from app.application.notificaciones import ServicioNotificaciones
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.comunidad import NuevaReserva, Reserva, ZonaComun
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
+from app.domain.enums import EstadoReserva, Rol, TipoResidente
+from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
+
+_MAX_TEXTO = 1000
+_MAX_RANGO_DIAS = 62
+ESTADOS_ACTIVOS = frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA})
+MENSAJE_MORA = "Tu unidad presenta saldo vencido; ponte al día para reservar"
+
+
+def puede_reservar(membresia: Membresia) -> bool:
+    return membresia.tipo_residente != TipoResidente.PROPIETARIO or membresia.reside_en_unidad
+
+
+def _texto(valor: str | None) -> str | None:
+    if valor is None or not valor.strip():
+        return None
+    limpio = valor.strip()
+    if len(limpio) > _MAX_TEXTO:
+        raise DatosInvalidos("TEXTO_MUY_LARGO", f"El texto admite máximo {_MAX_TEXTO} caracteres")
+    return limpio
+
+
+def _minutos(hora: time) -> int:
+    return hora.hour * 60 + hora.minute
+
+
+def _validar_franja(zona: ZonaComun, nueva: NuevaReserva, ahora: datetime) -> None:
+    d = zona.datos
+    hoy = ahora.date()
+    if nueva.hora_fin <= nueva.hora_inicio:
+        raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
+    if nueva.fecha < hoy or (nueva.fecha == hoy and nueva.hora_inicio <= ahora.time()):
+        raise DatosInvalidos("FECHA_PASADA", "La franja elegida ya pasó")
+    if nueva.fecha > hoy + timedelta(days=d.anticipacion_dias):
+        raise DatosInvalidos(
+            "ANTICIPACION_EXCEDIDA",
+            f"{d.nombre} se reserva con máximo {d.anticipacion_dias} días de anticipación",
+        )
+    if nueva.hora_inicio < d.horario_apertura or nueva.hora_fin > d.horario_cierre:
+        raise DatosInvalidos(
+            "FUERA_DE_HORARIO",
+            f"{d.nombre} se puede reservar entre {d.horario_apertura:%H:%M} y "
+            f"{d.horario_cierre:%H:%M}",
+        )
+    if _minutos(nueva.hora_fin) - _minutos(nueva.hora_inicio) > d.max_horas * 60:
+        raise DatosInvalidos(
+            "DURACION_EXCEDIDA", f"{d.nombre} se reserva por máximo {d.max_horas} horas"
+        )
+    if nueva.asistentes < 1 or nueva.asistentes > d.capacidad:
+        raise DatosInvalidos(
+            "CAPACIDAD_EXCEDIDA", f"{d.nombre} admite máximo {d.capacidad} personas"
+        )
+
+
+async def unidad_en_mora(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, hoy: date
+) -> bool:
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, unidad_id)
+    return any(c.saldo_pendiente > 0 and c.fecha_vencimiento < hoy for c in cuentas)
+
+
+async def _avisar_admin(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    conjunto_id: UUID,
+    aviso: AvisoInmediato,
+) -> None:
+    miembros = await uow.membresias.buscar(conjunto_id, rol=Rol.ADMIN)
+    await notificaciones.notificar(uow, conjunto_id, [m.usuario for m in miembros], aviso)
+
+
+async def _avisar_solicitante(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    reserva: Reserva,
+    aviso: AvisoInmediato,
+) -> None:
+    usuario = await uow.usuarios.por_id(reserva.solicitante_id)
+    if usuario is not None:
+        await notificaciones.notificar(uow, reserva.conjunto_id, [usuario], aviso)
+
+
+async def zonas_disponibles(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto
+) -> Sequence[ZonaComun]:
+    """Zonas activas; la administración y el consejo ven también las inactivas."""
+    solo_activas = not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO)
+    return await uow.zonas.listar(contexto.conjunto_id, solo_activas)
+
+
+async def reservar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    nueva: NuevaReserva,
+    acepto_reglamento: bool,
+    ahora: datetime,
+) -> Reserva:
+    """``ahora`` va en la zona horaria del conjunto (las franjas son horas locales)."""
+    if not any(puede_reservar(m) for m in contexto.residencias(nueva.unidad_id)):
+        raise AccesoDenegado(
+            "SOLO_QUIEN_RESIDE",
+            "Solo quienes residen en la unidad pueden reservar zonas comunes",
+        )
+    if not acepto_reglamento:
+        raise DatosInvalidos(
+            "REGLAMENTO_REQUERIDO", "Debes aceptar el reglamento de uso de la zona"
+        )
+    conjunto_id = contexto.conjunto_id
+    zona = await uow.zonas.por_id(conjunto_id, nueva.zona_id, bloquear=True)
+    if zona is None or not zona.datos.activa:
+        raise NoEncontrado("ZONA_NO_ENCONTRADA", "La zona común no existe o no está disponible")
+    nueva = NuevaReserva(
+        conjunto_id=conjunto_id,
+        zona_id=zona.id,
+        unidad_id=nueva.unidad_id,
+        solicitante_id=contexto.usuario.id,
+        fecha=nueva.fecha,
+        hora_inicio=nueva.hora_inicio,
+        hora_fin=nueva.hora_fin,
+        asistentes=nueva.asistentes,
+        observaciones=_texto(nueva.observaciones),
+        valor=zona.datos.valor_alquiler,
+        estado=EstadoReserva.PENDIENTE_PAGO if zona.nace_pendiente else EstadoReserva.CONFIRMADA,
+    )
+    _validar_franja(zona, nueva, ahora)
+    if zona.datos.bloquear_si_en_mora and await unidad_en_mora(
+        uow, conjunto_id, nueva.unidad_id, ahora.date()
+    ):
+        raise Conflicto("UNIDAD_EN_MORA", MENSAJE_MORA)
+    if await uow.reservas.cruces(nueva):
+        raise Conflicto("FRANJA_OCUPADA", f"{zona.nombre} ya está reservada en parte de esa franja")
+    reserva = await uow.reservas.crear(nueva)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_CREADA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={"zona": zona.nombre, "fecha": nueva.fecha.isoformat(), "estado": nueva.estado},
+        )
+    )
+    if reserva.estado == EstadoReserva.PENDIENTE_PAGO:
+        await _avisar_admin(
+            uow,
+            notificaciones,
+            conjunto_id,
+            AvisoInmediato(
+                tipo="RESERVA_POR_APROBAR",
+                titulo=f"Reserva por aprobar: {zona.nombre}",
+                cuerpo=f"{reserva.unidad_etiqueta} el {reserva.fecha:%d/%m/%Y} de "
+                f"{reserva.hora_inicio:%H:%M} a {reserva.hora_fin:%H:%M}.",
+                ruta="/zonas-comunes",
+                etiqueta=f"reserva-{reserva.id}",
+            ),
+        )
+    return reserva
+
+
+def _rango(desde: date, hasta: date) -> None:
+    if hasta < desde:
+        raise DatosInvalidos("RANGO_INVALIDO", "La fecha final debe ser posterior a la inicial")
+    if (hasta - desde).days > _MAX_RANGO_DIAS:
+        raise DatosInvalidos("RANGO_MUY_AMPLIO", f"Consulta máximo {_MAX_RANGO_DIAS} días a la vez")
+
+
+async def ocupacion(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, zona_id: UUID, desde: date, hasta: date
+) -> Sequence[Reserva]:
+    """Franjas ocupadas de una zona para el calendario (cualquier miembro del conjunto).
+    El router solo expone las horas y si la reserva es de las unidades de quien consulta."""
+    _rango(desde, hasta)
+    if await uow.zonas.por_id(contexto.conjunto_id, zona_id) is None:
+        raise NoEncontrado("ZONA_NO_ENCONTRADA", "La zona común no existe")
+    return await uow.reservas.listar(
+        contexto.conjunto_id, desde, hasta, zona_id=zona_id, estados=ESTADOS_ACTIVOS
+    )
+
+
+async def listar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    desde: date,
+    hasta: date,
+    zona_id: UUID | None,
+    estado: EstadoReserva | None,
+) -> Sequence[Reserva]:
+    _rango(desde, hasta)
+    estados = frozenset({estado}) if estado else None
+    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        unidades = None
+    elif contexto.unidad_ids:
+        unidades = contexto.unidad_ids
+    else:
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.reservas.listar(
+        contexto.conjunto_id, desde, hasta, zona_id=zona_id, unidad_ids=unidades, estados=estados
+    )
+
+
+async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> Sequence[Reserva]:
+    """Portería ve las reservas confirmadas de hoy para permitir el uso de la zona."""
+    if not contexto.tiene_rol(Rol.GUARD, Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.reservas.listar(
+        contexto.conjunto_id, hoy, hoy, estados=frozenset({EstadoReserva.CONFIRMADA})
+    )
+
+
+async def _reserva(uow: UnidadDeTrabajo, contexto: ContextoConjunto, reserva_id: UUID) -> Reserva:
+    reserva = await uow.reservas.por_id(contexto.conjunto_id, reserva_id, bloquear=True)
+    visible = reserva is not None and (
+        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or reserva.unidad_id in contexto.unidad_ids
+    )
+    if reserva is None or not visible:
+        raise NoEncontrado("RESERVA_NO_ENCONTRADA", "La reserva no existe")
+    return reserva
+
+
+async def obtener(uow: UnidadDeTrabajo, contexto: ContextoConjunto, reserva_id: UUID) -> Reserva:
+    return await _reserva(uow, contexto, reserva_id)
+
+
+async def resolver(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    reserva_id: UUID,
+    aprobar: bool,
+    motivo: str | None,
+    ahora: datetime,
+) -> Reserva:
+    """La administración confirma (aprobación o pago recibido) o rechaza con motivo."""
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
+    reserva = await _reserva(uow, contexto, reserva_id)
+    if reserva.estado != EstadoReserva.PENDIENTE_PAGO:
+        raise Conflicto("RESERVA_YA_RESUELTA", "La reserva ya fue resuelta")
+    detalle = _texto(motivo)
+    if not aprobar and detalle is None:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    estado = EstadoReserva.CONFIRMADA if aprobar else EstadoReserva.RECHAZADA
+    await uow.reservas.resolver(
+        contexto.conjunto_id, reserva.id, estado, contexto.usuario.id, detalle, ahora
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_CONFIRMADA" if aprobar else "RESERVA_RECHAZADA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"motivo": detalle} if detalle else {},
+        )
+    )
+    franja = (
+        f"{reserva.zona_nombre} el {reserva.fecha:%d/%m/%Y} de {reserva.hora_inicio:%H:%M} a "
+        f"{reserva.hora_fin:%H:%M}"
+    )
+    await _avisar_solicitante(
+        uow,
+        notificaciones,
+        reserva,
+        AvisoInmediato(
+            tipo="RESERVA_RESUELTA",
+            titulo="Reserva confirmada" if aprobar else "Reserva rechazada",
+            cuerpo=franja if aprobar else f"{franja}. Motivo: {detalle}",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
+    return await _reserva(uow, contexto, reserva.id)
+
+
+async def cancelar(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    reserva_id: UUID,
+    motivo: str | None,
+    ahora: datetime,
+) -> Reserva:
+    """Quien reside en la unidad cancela antes de la hora de inicio; la administración
+    puede cancelar con motivo (por ejemplo, un cierre de la zona por mantenimiento)."""
+    reserva = await _reserva(uow, contexto, reserva_id)
+    es_admin = contexto.tiene_rol(Rol.ADMIN)
+    if not es_admin and not any(puede_reservar(m) for m in contexto.residencias(reserva.unidad_id)):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No puedes cancelar esta reserva")
+    if reserva.estado not in ESTADOS_ACTIVOS:
+        raise Conflicto("RESERVA_NO_ACTIVA", "La reserva ya no está activa")
+    inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
+    if inicio <= ahora:
+        raise Conflicto("RESERVA_INICIADA", "La reserva ya empezó o terminó")
+    detalle = _texto(motivo)
+    if es_admin and detalle is None:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo de la cancelación")
+    detalle = detalle or "Cancelada por quien reservó"
+    await uow.reservas.resolver(
+        contexto.conjunto_id,
+        reserva.id,
+        EstadoReserva.CANCELADA,
+        contexto.usuario.id,
+        detalle,
+        ahora,
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_CANCELADA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"motivo": detalle},
+        )
+    )
+    if es_admin and reserva.solicitante_id != contexto.usuario.id:
+        await _avisar_solicitante(
+            uow,
+            notificaciones,
+            reserva,
+            AvisoInmediato(
+                tipo="RESERVA_CANCELADA",
+                titulo=f"Reserva cancelada: {reserva.zona_nombre}",
+                cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada. Motivo: {detalle}",
+                ruta="/zonas-comunes",
+                etiqueta=f"reserva-{reserva.id}",
+            ),
+        )
+    return await _reserva(uow, contexto, reserva.id)

@@ -1,0 +1,286 @@
+"""Zonas comunes y reservas, muro de comunicados y PQRS."""
+
+from datetime import date, timedelta
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, File, Form, Query, UploadFile
+
+from app.api.archivos import leer_limitado
+from app.api.deps import Contexto, Deps, Uow
+from app.api.schemas.comunidad import (
+    CancelacionEntrada,
+    ComunicadoEntrada,
+    ComunicadoSalida,
+    DetallePqrsSalida,
+    FranjaOcupadaSalida,
+    PqrsSalida,
+    ReservaEntrada,
+    ReservaSalida,
+    ResolucionReservaEntrada,
+    ResumenPqrsSalida,
+    ZonaComunSalida,
+)
+from app.api.schemas.registros import DescargaSalida
+from app.application import comunicados, pqrs, reservas
+from app.domain.comunidad import DatosComunicado, NuevaReserva
+from app.domain.enums import CategoriaComunicado, EstadoPqrs, EstadoReserva, TipoPqrs
+
+router = APIRouter(tags=["comunidad"])
+
+
+async def _adjunto(archivo: UploadFile | None, max_bytes: int) -> tuple[str, bytes] | None:
+    if archivo is None or not archivo.filename:
+        return None
+    return archivo.filename, await leer_limitado(archivo, max_bytes)
+
+
+# -- zonas comunes y reservas --------------------------------------------------------------
+
+
+@router.get("/zonas-comunes", response_model=list[ZonaComunSalida])
+async def zonas(uow: Uow, contexto: Contexto) -> list[ZonaComunSalida]:
+    return [ZonaComunSalida.desde(z) for z in await reservas.zonas_disponibles(uow, contexto)]
+
+
+@router.get("/zonas-comunes/{zona_id}/ocupacion", response_model=list[FranjaOcupadaSalida])
+async def ocupacion(
+    zona_id: UUID, uow: Uow, contexto: Contexto, desde: date, hasta: date
+) -> list[FranjaOcupadaSalida]:
+    return [
+        FranjaOcupadaSalida(
+            fecha=r.fecha,
+            hora_inicio=r.hora_inicio,
+            hora_fin=r.hora_fin,
+            estado=r.estado,
+            propia=r.unidad_id in contexto.unidad_ids,
+        )
+        for r in await reservas.ocupacion(uow, contexto, zona_id, desde, hasta)
+    ]
+
+
+@router.post("/reservas", response_model=ReservaSalida, status_code=201)
+async def reservar(
+    uow: Uow, deps: Deps, contexto: Contexto, entrada: ReservaEntrada
+) -> ReservaSalida:
+    nueva = NuevaReserva(
+        conjunto_id=contexto.conjunto_id,
+        zona_id=entrada.zona_id,
+        unidad_id=entrada.unidad_id,
+        solicitante_id=contexto.usuario.id,
+        fecha=entrada.fecha,
+        hora_inicio=entrada.hora_inicio,
+        hora_fin=entrada.hora_fin,
+        asistentes=entrada.asistentes,
+        observaciones=entrada.observaciones,
+        valor=0,
+        estado=EstadoReserva.PENDIENTE_PAGO,
+    )
+    reserva = await reservas.reservar(
+        uow, deps.notificaciones, contexto, nueva, entrada.acepto_reglamento, deps.ahora_local()
+    )
+    return ReservaSalida.desde(reserva)
+
+
+@router.get("/reservas", response_model=list[ReservaSalida])
+async def listar_reservas(
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    desde: date | None = None,
+    hasta: date | None = None,
+    zona_id: Annotated[UUID | None, Query(alias="zonaId")] = None,
+    estado: EstadoReserva | None = None,
+) -> list[ReservaSalida]:
+    inicio = desde or deps.hoy()
+    fin = hasta or inicio + timedelta(days=31)
+    return [
+        ReservaSalida.desde(r)
+        for r in await reservas.listar(uow, contexto, inicio, fin, zona_id, estado)
+    ]
+
+
+@router.get("/porteria/reservas", response_model=list[ReservaSalida])
+async def reservas_del_dia(uow: Uow, deps: Deps, contexto: Contexto) -> list[ReservaSalida]:
+    return [ReservaSalida.desde(r) for r in await reservas.del_dia(uow, contexto, deps.hoy())]
+
+
+@router.get("/reservas/{reserva_id}", response_model=ReservaSalida)
+async def obtener_reserva(reserva_id: UUID, uow: Uow, contexto: Contexto) -> ReservaSalida:
+    return ReservaSalida.desde(await reservas.obtener(uow, contexto, reserva_id))
+
+
+@router.post("/reservas/{reserva_id}/resolucion", response_model=ReservaSalida)
+async def resolver_reserva(
+    reserva_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: ResolucionReservaEntrada
+) -> ReservaSalida:
+    reserva = await reservas.resolver(
+        uow,
+        deps.notificaciones,
+        contexto,
+        reserva_id,
+        entrada.aprobar,
+        entrada.motivo,
+        deps.reloj.ahora(),
+    )
+    return ReservaSalida.desde(reserva)
+
+
+@router.post("/reservas/{reserva_id}/cancelar", response_model=ReservaSalida)
+async def cancelar_reserva(
+    reserva_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: CancelacionEntrada
+) -> ReservaSalida:
+    reserva = await reservas.cancelar(
+        uow, deps.notificaciones, contexto, reserva_id, entrada.motivo, deps.ahora_local()
+    )
+    return ReservaSalida.desde(reserva)
+
+
+# -- comunicados ---------------------------------------------------------------------------
+
+
+@router.get("/comunicados", response_model=list[ComunicadoSalida])
+async def muro(
+    uow: Uow, contexto: Contexto, categoria: CategoriaComunicado | None = None
+) -> list[ComunicadoSalida]:
+    return [ComunicadoSalida.desde(c) for c in await comunicados.listar(uow, contexto, categoria)]
+
+
+@router.post("/comunicados", response_model=ComunicadoSalida, status_code=201)
+async def publicar(
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    titulo: Annotated[str, Form(min_length=1, max_length=150)],
+    contenido: Annotated[str, Form(min_length=1, max_length=10_000)],
+    categoria: Annotated[CategoriaComunicado, Form()],
+    fijado: Annotated[bool, Form()] = False,
+    adjunto: Annotated[UploadFile | None, File()] = None,
+) -> ComunicadoSalida:
+    comunicado = await comunicados.publicar(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        DatosComunicado(titulo=titulo, contenido=contenido, categoria=categoria, fijado=fijado),
+        await _adjunto(adjunto, deps.archivo_max_bytes),
+        deps.archivo_max_bytes,
+        deps.reloj.ahora(),
+    )
+    return ComunicadoSalida.desde(comunicado)
+
+
+@router.put("/comunicados/{comunicado_id}", response_model=ComunicadoSalida)
+async def editar_comunicado(
+    comunicado_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: ComunicadoEntrada
+) -> ComunicadoSalida:
+    datos = DatosComunicado(
+        titulo=entrada.titulo,
+        contenido=entrada.contenido,
+        categoria=entrada.categoria,
+        fijado=entrada.fijado,
+    )
+    comunicado = await comunicados.editar(uow, contexto, comunicado_id, datos, deps.reloj.ahora())
+    return ComunicadoSalida.desde(comunicado)
+
+
+@router.delete("/comunicados/{comunicado_id}", status_code=204)
+async def retirar_comunicado(comunicado_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> None:
+    await comunicados.retirar(uow, contexto, comunicado_id, deps.reloj.ahora())
+
+
+@router.get("/comunicados/{comunicado_id}/adjunto", response_model=DescargaSalida)
+async def adjunto_comunicado(
+    comunicado_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    return DescargaSalida(url=await comunicados.adjunto(uow, deps.almacen, contexto, comunicado_id))
+
+
+# -- PQRS ----------------------------------------------------------------------------------
+
+
+@router.post("/pqrs", response_model=PqrsSalida, status_code=201)
+async def radicar(
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    unidad_id: Annotated[UUID, Form(alias="unidadId")],
+    tipo: Annotated[TipoPqrs, Form()],
+    asunto: Annotated[str, Form(min_length=1, max_length=150)],
+    descripcion: Annotated[str, Form(min_length=1, max_length=5000)],
+    evidencia: Annotated[UploadFile | None, File()] = None,
+) -> PqrsSalida:
+    radicada = await pqrs.radicar(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        unidad_id,
+        tipo,
+        asunto,
+        descripcion,
+        await _adjunto(evidencia, deps.archivo_max_bytes),
+        deps.archivo_max_bytes,
+        deps.reloj.ahora(),
+    )
+    return PqrsSalida.desde(radicada)
+
+
+@router.get("/pqrs", response_model=list[PqrsSalida])
+async def listar_pqrs(
+    uow: Uow, contexto: Contexto, estado: EstadoPqrs | None = None
+) -> list[PqrsSalida]:
+    return [PqrsSalida.desde(p) for p in await pqrs.listar(uow, contexto, estado)]
+
+
+@router.get("/pqrs/resumen", response_model=ResumenPqrsSalida)
+async def resumen_pqrs(uow: Uow, contexto: Contexto) -> ResumenPqrsSalida:
+    return ResumenPqrsSalida.desde(await pqrs.resumen(uow, contexto))
+
+
+@router.get("/pqrs/{pqrs_id}", response_model=DetallePqrsSalida)
+async def detalle_pqrs(pqrs_id: UUID, uow: Uow, contexto: Contexto) -> DetallePqrsSalida:
+    return DetallePqrsSalida.desde(await pqrs.detalle(uow, contexto, pqrs_id))
+
+
+@router.post("/pqrs/{pqrs_id}/mensajes", response_model=DetallePqrsSalida)
+async def responder_pqrs(
+    pqrs_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    mensaje: Annotated[str, Form(min_length=1, max_length=5000)],
+    respuesta_oficial: Annotated[bool, Form(alias="respuestaOficial")] = False,
+    adjunto: Annotated[UploadFile | None, File()] = None,
+) -> DetallePqrsSalida:
+    detalle = await pqrs.responder(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        pqrs_id,
+        mensaje,
+        respuesta_oficial,
+        await _adjunto(adjunto, deps.archivo_max_bytes),
+        deps.archivo_max_bytes,
+        deps.reloj.ahora(),
+    )
+    return DetallePqrsSalida.desde(detalle)
+
+
+@router.post("/pqrs/{pqrs_id}/cerrar", response_model=DetallePqrsSalida)
+async def cerrar_pqrs(pqrs_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> DetallePqrsSalida:
+    return DetallePqrsSalida.desde(await pqrs.cerrar(uow, contexto, pqrs_id, deps.reloj.ahora()))
+
+
+@router.get("/pqrs/{pqrs_id}/evidencia", response_model=DescargaSalida)
+async def evidencia_pqrs(
+    pqrs_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    mensaje_id: Annotated[UUID | None, Query(alias="mensajeId")] = None,
+) -> DescargaSalida:
+    return DescargaSalida(
+        url=await pqrs.evidencia(uow, deps.almacen, contexto, pqrs_id, mensaje_id)
+    )

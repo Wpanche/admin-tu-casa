@@ -44,9 +44,22 @@ from app.infrastructure.repositories.cobros import (
     RepositorioCobrosPostgres,
     RepositorioTurnosCajaPostgres,
 )
+from app.infrastructure.repositories.comunidad import (
+    RepositorioComunicadosPostgres,
+    RepositorioPqrsPostgres,
+    RepositorioReservasPostgres,
+    RepositorioZonasPostgres,
+)
 from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
+)
+from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
+from app.infrastructure.repositories.mantenimiento import (
+    RepositorioContratosPostgres,
+    RepositorioMantenimientoPostgres,
+    RepositorioPolizasPostgres,
+    RepositorioProveedoresPostgres,
 )
 from app.infrastructure.repositories.parqueaderos import (
     PublicadorEventosPostgres,
@@ -704,3 +717,12 @@ class UnidadDeTrabajoPostgres:
         self.certificados = RepositorioCertificadosPostgres(conexion)
         self.documentos_generados = RepositorioDocumentosGeneradosPostgres(conexion)
         self.eventos = PublicadorEventosPostgres(conexion)
+        self.zonas = RepositorioZonasPostgres(conexion)
+        self.reservas = RepositorioReservasPostgres(conexion)
+        self.comunicados = RepositorioComunicadosPostgres(conexion)
+        self.pqrs = RepositorioPqrsPostgres(conexion)
+        self.convivencia = RepositorioConvivenciaPostgres(conexion)
+        self.proveedores = RepositorioProveedoresPostgres(conexion)
+        self.contratos = RepositorioContratosPostgres(conexion)
+        self.polizas = RepositorioPolizasPostgres(conexion)
+        self.mantenimiento = RepositorioMantenimientoPostgres(conexion)

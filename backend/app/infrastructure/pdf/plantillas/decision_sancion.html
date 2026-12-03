@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Decisión {{ proceso.radicado }}{% endblock %}
+{% block meta %}
+  <div class="grande">{{ titulo }}</div>
+  <div>Radicado {{ proceso.radicado }}</div>
+  <div>{{ decision.fecha | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<p>Proceso de convivencia de la unidad <strong>{{ proceso.unidad }}</strong> por la conducta
+<strong>{{ proceso.conducta }}</strong> ({{ proceso.articulo }}).</p>
+<h2>Hechos</h2>
+<div class="caja texto">{{ proceso.hechos }}</div>
+<h2>Actuaciones</h2>
+<table>
+  <thead><tr><th>Fecha</th><th>Actuación</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for a in actuaciones %}<tr><td>{{ a.fecha | fecha }}</td><td>{{ a.tipo }}</td><td class="texto">{{ a.texto }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+<h2>Decisión</h2>
+<div class="caja texto">{{ decision.texto }}</div>
+{% if decision.acta %}<p>Soporte: acta de asamblea «{{ decision.acta }}».</p>{% endif %}
+<div class="caja">
+  <div>Resultado: <strong>{{ resultado }}</strong></div>
+  {% if proceso.valor_multa %}<div>Multa: <strong>{{ proceso.valor_multa | pesos }}</strong>, que se cobra en la cuenta de cobro de la unidad una vez quede en firme.</div>{% endif %}
+  {% if proceso.plazo_recurso %}<div>Contra esta decisión procede recurso hasta el <strong>{{ proceso.plazo_recurso | fecha }}</strong>, en {{ url_expediente }}.</div>{% endif %}
+</div>
+<p class="nota">Ley 675 de 2001, Art. 59 y 60. Generado electrónicamente por tuCasa.</p>
+{% endblock %}

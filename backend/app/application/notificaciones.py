@@ -119,3 +119,11 @@ class ServicioNotificaciones:
             if await canal.notificar(usuario, aviso):
                 return True
         return False
+
+
+_MAX_EXTRACTO = 140
+
+
+def extracto(texto: str, maximo: int = _MAX_EXTRACTO) -> str:
+    """Primeros caracteres de un texto para el cuerpo de una notificación."""
+    return texto if len(texto) <= maximo else f"{texto[: maximo - 3]}..."

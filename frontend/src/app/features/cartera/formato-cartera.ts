@@ -80,6 +80,8 @@ export const NOMBRE_DOCUMENTO: Record<TipoDocumentoGenerado, string> = {
   PAZ_Y_SALVO: 'Paz y salvo',
   CERTIFICADO_DEUDA: 'Certificado de deuda',
   INFORME_RECAUDO: 'Informe de recaudo',
+  CITACION_DESCARGOS: 'Citación a descargos',
+  DECISION_SANCION: 'Decisión de convivencia',
 };
 
 /** Periodo AAAA-MM de una fecha local. */

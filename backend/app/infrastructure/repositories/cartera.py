@@ -371,13 +371,15 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
             await self._ejecutar(
                 """
                 INSERT INTO cuenta_cobro_items
-                    (cuenta_cobro_id, concepto_cobro_id, cobro_parqueadero_id, descripcion, valor)
-                VALUES (%s, %s, %s, %s, %s)
+                    (cuenta_cobro_id, concepto_cobro_id, cobro_parqueadero_id,
+                     proceso_sancion_id, descripcion, valor)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 (
                     cuenta_id,
                     linea.concepto_id,
                     linea.cobro_parqueadero_id,
+                    linea.proceso_sancion_id,
                     linea.descripcion,
                     linea.valor,
                 ),
@@ -424,11 +426,12 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
     async def items(self, cuenta_id: UUID) -> Sequence[ItemCuenta]:
         filas = await self._todos(
             """
-            SELECT i.id, i.concepto_cobro_id, i.cobro_parqueadero_id, i.descripcion, i.valor
+            SELECT i.id, i.concepto_cobro_id, i.cobro_parqueadero_id, i.proceso_sancion_id,
+                   i.descripcion, i.valor
               FROM cuenta_cobro_items i
               LEFT JOIN conceptos_cobro k ON k.id = i.concepto_cobro_id
              WHERE i.cuenta_cobro_id = %s
-             ORDER BY i.cobro_parqueadero_id IS NOT NULL, k.tipo = 'FONDO_IMPREVISTOS',
+             ORDER BY i.concepto_cobro_id IS NULL, k.tipo = 'FONDO_IMPREVISTOS',
                       k.creado_en, i.descripcion
             """,
             (cuenta_id,),
@@ -438,6 +441,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
                 id=f["id"],
                 concepto_cobro_id=f["concepto_cobro_id"],
                 cobro_parqueadero_id=f["cobro_parqueadero_id"],
+                proceso_sancion_id=f["proceso_sancion_id"],
                 descripcion=f["descripcion"],
                 valor=int(f["valor"]),
             )

@@ -95,6 +95,7 @@ class ItemCuentaSalida(Esquema):
     descripcion: str
     valor: int
     es_parqueadero: bool
+    es_multa: bool
 
     @classmethod
     def desde(cls, i: ItemCuenta) -> "ItemCuentaSalida":
@@ -103,6 +104,7 @@ class ItemCuentaSalida(Esquema):
             descripcion=i.descripcion,
             valor=i.valor,
             es_parqueadero=i.cobro_parqueadero_id is not None,
+            es_multa=i.proceso_sancion_id is not None,
         )
 
 

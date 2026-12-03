@@ -246,6 +246,10 @@ async def _cargos_por_unidad(
         cargos.setdefault(cargo.unidad_id, []).append(
             LineaFacturable(None, cargo.cobro_id, cargo.descripcion, cargo.valor)
         )
+    for multa in await uow.convivencia.multas_pendientes(conjunto_id):
+        cargos.setdefault(multa.unidad_id, []).append(
+            LineaFacturable(None, None, multa.descripcion, multa.valor, multa.proceso_id)
+        )
     return cargos
 
 
@@ -263,6 +267,8 @@ async def _registrar_cuenta(
     for linea in nueva.lineas:
         if linea.cobro_parqueadero_id is not None:
             await uow.cuentas_cobro.incluir_cargo(linea.cobro_parqueadero_id, cuenta.id)
+        if linea.proceso_sancion_id is not None:
+            await uow.convivencia.incluir_multa(linea.proceso_sancion_id, cuenta.id)
     aporte = sum(r.valor for r in nueva.lineas if fondo_id and r.concepto_id == fondo_id)
     if aporte > 0:
         await uow.fondo.crear(

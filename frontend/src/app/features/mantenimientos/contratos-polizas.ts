@@ -1,0 +1,396 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { GestionApi } from '../../core/api/gestion-api';
+import type { Contrato, Poliza, Proveedor, TipoPoliza } from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { abrirDescarga } from '../../shared/descargas';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_TIPO_POLIZA } from '../../shared/etiquetas';
+import { aFechaLocal } from '../../shared/fechas';
+import { pesos } from '../parqueaderos/estado-celda';
+
+/** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
+export function diasHasta(fecha: string, hoy: string): number {
+  return Math.round((Date.parse(`${fecha}T00:00:00`) - Date.parse(`${hoy}T00:00:00`)) / 86_400_000);
+}
+
+/** Contratos con proveedores: documento, vigencia, renovación y alerta de vencimiento. */
+@Component({
+  selector: 'tc-contratos',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
+  template: `
+    @if (esAdmin()) {
+      <form
+        [formGroup]="formulario"
+        (ngSubmit)="crear()"
+        class="flex max-w-4xl flex-col gap-1 pt-4"
+      >
+        <div class="flex flex-wrap gap-3">
+          <mat-form-field class="flex-1">
+            <mat-label>Proveedor</mat-label>
+            <mat-select formControlName="proveedorId">
+              @for (p of activos(); track p.id) {
+                <mat-option [value]="p.id">{{ p.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="flex-[2]">
+            <mat-label>Objeto del contrato</mat-label>
+            <input matInput formControlName="objeto" maxlength="500" />
+          </mat-form-field>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <mat-form-field class="flex-1">
+            <mat-label>Inicio</mat-label>
+            <input matInput type="date" formControlName="inicio" />
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Fin</mat-label>
+            <input matInput type="date" formControlName="fin" />
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Valor mensual (opcional)</mat-label>
+            <input matInput type="number" formControlName="valorMensual" min="0" />
+          </mat-form-field>
+          <mat-form-field class="w-40">
+            <mat-label>Alertar días antes</mat-label>
+            <input matInput type="number" formControlName="diasAlerta" min="1" max="365" />
+          </mat-form-field>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <mat-checkbox formControlName="renovacionAutomatica">Renovación automática</mat-checkbox>
+          <label class="text-sm">
+            Contrato firmado (PDF)
+            <input type="file" accept="application/pdf" (change)="elegir($event)" />
+          </label>
+          <span class="flex-1"></span>
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="formulario.invalid || !documento() || ocupado()"
+          >
+            Registrar contrato
+          </button>
+        </div>
+      </form>
+    }
+    <table class="tc-tabla mt-2 w-full max-w-5xl">
+      <thead>
+        <tr>
+          <th scope="col">Proveedor</th>
+          <th scope="col">Objeto</th>
+          <th scope="col">Vigencia</th>
+          <th scope="col">Valor mensual</th>
+          <th scope="col">Estado</th>
+          <th scope="col"><span class="sr-only">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of contratos(); track c.id) {
+          <tr>
+            <td>{{ c.proveedorNombre }}</td>
+            <td>{{ c.objeto }}</td>
+            <td>{{ c.inicio | date: 'dd/MM/yyyy' }} – {{ c.fin | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ c.valorMensual === null ? '—' : pesos(c.valorMensual) }}</td>
+            <td>
+              @if (c.terminadoEn) {
+                Terminado
+              } @else if (dias(c.fin) < 0) {
+                <span class="tc-error">Vencido</span>
+              } @else if (dias(c.fin) <= c.diasAlerta) {
+                <span class="tc-error">Vence en {{ dias(c.fin) }} días</span>
+              } @else {
+                Vigente
+              }
+              @if (c.renovacionAutomatica && !c.terminadoEn) {
+                <br /><span class="text-sm">Renovación automática</span>
+              }
+            </td>
+            <td class="whitespace-nowrap">
+              <button mat-button type="button" (click)="descargar(c)">Documento</button>
+              @if (esAdmin() && !c.terminadoEn) {
+                <button mat-button type="button" [disabled]="ocupado()" (click)="terminar(c)">
+                  Terminar
+                </button>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Sin contratos registrados.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  `,
+})
+export class Contratos {
+  readonly contratos = input.required<Contrato[]>();
+  readonly proveedores = input.required<Proveedor[]>();
+  readonly cambio = output<void>();
+
+  private readonly api = inject(GestionApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly pesos = pesos;
+  private readonly hoy = aFechaLocal(new Date());
+  protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly activos = computed(() => this.proveedores().filter((p) => p.activo));
+  protected readonly documento = signal<File | null>(null);
+  protected readonly ocupado = signal(false);
+  protected readonly formulario = inject(NonNullableFormBuilder).group({
+    proveedorId: ['', Validators.required],
+    objeto: ['', [Validators.required, Validators.maxLength(500)]],
+    inicio: ['', Validators.required],
+    fin: ['', Validators.required],
+    valorMensual: [null as number | null, Validators.min(0)],
+    diasAlerta: [30, [Validators.required, Validators.min(1), Validators.max(365)]],
+    renovacionAutomatica: [false],
+  });
+
+  protected dias(fecha: string): number {
+    return diasHasta(fecha, this.hoy);
+  }
+
+  protected elegir(evento: Event): void {
+    this.documento.set((evento.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  protected async crear(): Promise<void> {
+    const documento = this.documento();
+    if (!documento) return;
+    const v = this.formulario.getRawValue();
+    await this.ejecutar(async () => {
+      await this.api.crearContrato(
+        {
+          ...v,
+          objeto: v.objeto.trim(),
+          diasAlerta: Number(v.diasAlerta),
+          valorMensual:
+            v.valorMensual === null || String(v.valorMensual) === ''
+              ? null
+              : Number(v.valorMensual),
+        },
+        documento,
+      );
+      this.formulario.reset();
+      this.documento.set(null);
+    });
+  }
+
+  protected async terminar(c: Contrato): Promise<void> {
+    await this.ejecutar(() => this.api.terminarContrato(c.id));
+  }
+
+  protected async descargar(c: Contrato): Promise<void> {
+    try {
+      abrirDescarga((await this.api.documentoContrato(c.id)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    }
+  }
+
+  private async ejecutar(accion: () => Promise<unknown>): Promise<void> {
+    this.ocupado.set(true);
+    try {
+      await accion();
+      this.cambio.emit();
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+}
+
+/** Pólizas del conjunto (Ley 675 art. 15): una nueva por tipo reemplaza a la anterior al renovar. */
+@Component({
+  selector: 'tc-polizas',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
+  template: `
+    @if (esAdmin()) {
+      <form
+        [formGroup]="formulario"
+        (ngSubmit)="crear()"
+        class="flex max-w-4xl flex-col gap-1 pt-4"
+      >
+        <div class="flex flex-wrap gap-3">
+          <mat-form-field class="flex-1">
+            <mat-label>Tipo</mat-label>
+            <mat-select formControlName="tipo">
+              @for (t of listaTipos; track t) {
+                <mat-option [value]="t">{{ tipos[t] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Aseguradora</mat-label>
+            <input matInput formControlName="aseguradora" maxlength="150" />
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Número de póliza</mat-label>
+            <input matInput formControlName="numero" maxlength="80" />
+          </mat-form-field>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <mat-form-field class="flex-1">
+            <mat-label>Valor asegurado</mat-label>
+            <input matInput type="number" formControlName="valorAsegurado" min="1" />
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Inicio</mat-label>
+            <input matInput type="date" formControlName="inicio" />
+          </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Vence</mat-label>
+            <input matInput type="date" formControlName="vence" />
+          </mat-form-field>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="text-sm">
+            Póliza (PDF)
+            <input type="file" accept="application/pdf" (change)="elegir($event)" />
+          </label>
+          <span class="flex-1"></span>
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="formulario.invalid || !documento() || ocupado()"
+          >
+            Registrar póliza
+          </button>
+        </div>
+        <p class="m-0 text-sm">
+          Se avisa a la administración y al consejo 60, 30 y 7 días antes del vencimiento y el día
+          que vence.
+        </p>
+      </form>
+    }
+    <table class="tc-tabla mt-2 w-full max-w-5xl">
+      <thead>
+        <tr>
+          <th scope="col">Tipo</th>
+          <th scope="col">Aseguradora</th>
+          <th scope="col">Valor asegurado</th>
+          <th scope="col">Vigencia</th>
+          <th scope="col">Estado</th>
+          <th scope="col"><span class="sr-only">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of polizas(); track p.id) {
+          <tr>
+            <td>{{ tipos[p.tipo] }}</td>
+            <td>
+              {{ p.aseguradora }}<br /><span class="font-mono text-sm">{{ p.numero }}</span>
+            </td>
+            <td>{{ pesos(p.valorAsegurado) }}</td>
+            <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
+            <td>
+              @if (dias(p.vence) < 0) {
+                <span class="tc-error">Vencida</span>
+              } @else if (dias(p.vence) <= 60) {
+                <span class="tc-error">Vence en {{ dias(p.vence) }} días</span>
+              } @else {
+                Vigente
+              }
+            </td>
+            <td><button mat-button type="button" (click)="descargar(p)">Documento</button></td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Sin pólizas registradas.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  `,
+})
+export class Polizas {
+  readonly polizas = input.required<Poliza[]>();
+  readonly cambio = output<void>();
+
+  private readonly api = inject(GestionApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly tipos = NOMBRE_TIPO_POLIZA;
+  protected readonly listaTipos = Object.keys(NOMBRE_TIPO_POLIZA) as TipoPoliza[];
+  protected readonly pesos = pesos;
+  private readonly hoy = aFechaLocal(new Date());
+  protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly documento = signal<File | null>(null);
+  protected readonly ocupado = signal(false);
+  protected readonly formulario = inject(NonNullableFormBuilder).group({
+    tipo: ['AREAS_COMUNES' as TipoPoliza, Validators.required],
+    aseguradora: ['', [Validators.required, Validators.maxLength(150)]],
+    numero: ['', [Validators.required, Validators.maxLength(80)]],
+    valorAsegurado: [0, [Validators.required, Validators.min(1)]],
+    inicio: ['', Validators.required],
+    vence: ['', Validators.required],
+  });
+
+  protected dias(fecha: string): number {
+    return diasHasta(fecha, this.hoy);
+  }
+
+  protected elegir(evento: Event): void {
+    this.documento.set((evento.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  protected async crear(): Promise<void> {
+    const documento = this.documento();
+    if (!documento) return;
+    const v = this.formulario.getRawValue();
+    this.ocupado.set(true);
+    try {
+      await this.api.crearPoliza(
+        {
+          ...v,
+          aseguradora: v.aseguradora.trim(),
+          numero: v.numero.trim(),
+          valorAsegurado: Number(v.valorAsegurado),
+        },
+        documento,
+      );
+      this.formulario.reset();
+      this.documento.set(null);
+      this.cambio.emit();
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async descargar(p: Poliza): Promise<void> {
+    try {
+      abrirDescarga((await this.api.documentoPoliza(p.id)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    }
+  }
+}

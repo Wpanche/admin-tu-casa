@@ -17,7 +17,9 @@ import { SeccionCoeficientes } from './seccion-coeficientes';
 import { SeccionGeneral } from './seccion-general';
 import { SeccionParqueaderos } from './seccion-parqueaderos';
 import { SeccionPorteria } from './seccion-porteria';
+import { SeccionConvivencia } from './seccion-convivencia';
 import { SeccionRecaudo } from './seccion-recaudo';
+import { SeccionZonas } from './seccion-zonas';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -36,11 +38,15 @@ import { SeccionRecaudo } from './seccion-recaudo';
     SeccionParqueaderos,
     SeccionRecaudo,
     SeccionCartera,
+    SeccionZonas,
+    SeccionConvivencia,
     Historial,
     DetalleSolicitud,
   ],
   template: `
-    <h1 class="text-2xl">{{ soloLectura() ? 'Consejo de administración' : 'Configuración del conjunto' }}</h1>
+    <h1 class="text-2xl">
+      {{ soloLectura() ? 'Consejo de administración' : 'Configuración del conjunto' }}
+    </h1>
     @if (cargando() && !configuracion()) {
       <mat-progress-bar mode="indeterminate" />
     }
@@ -51,25 +57,36 @@ import { SeccionRecaudo } from './seccion-recaudo';
       <div class="tc-aviso mb-4 max-w-3xl">
         @if (c.etapa === 'CONFIGURACION_INICIAL') {
           <p class="m-0">
-            <strong>Configuración inicial.</strong> Los cambios se aplican de inmediato y quedan en el historial.
-            Cuando todo esté listo, la configuración completa se envía al consejo; con la aprobación de todos los
-            consejeros el conjunto pasa a operación.
+            <strong>Configuración inicial.</strong> Los cambios se aplican de inmediato y quedan en
+            el historial. Cuando todo esté listo, la configuración completa se envía al consejo; con
+            la aprobación de todos los consejeros el conjunto pasa a operación.
           </p>
           @if (!soloLectura() && !c.solicitudOperacion) {
-            <button mat-flat-button type="button" class="mt-2" [disabled]="ocupado()" (click)="solicitarOperacion()">
+            <button
+              mat-flat-button
+              type="button"
+              class="mt-2"
+              [disabled]="ocupado()"
+              (click)="solicitarOperacion()"
+            >
               Enviar al consejo para pasar a operación
             </button>
           }
         } @else {
           <p class="m-0">
-            <strong>En operación.</strong> Cada cambio se envía al consejo y se aplica solo con la aprobación de todos
-            los consejeros; un rechazo lo rechaza y vence a los 7 días sin respuesta.
+            <strong>En operación.</strong> Cada cambio se envía al consejo y se aplica solo con la
+            aprobación de todos los consejeros; un rechazo lo rechaza y vence a los 7 días sin
+            respuesta.
           </p>
         }
       </div>
       @if (c.solicitudOperacion; as s) {
         <h2 class="text-lg">Solicitud de paso a operación</h2>
-        <tc-detalle-solicitud class="mb-4 block max-w-4xl" [solicitud]="s" (actualizada)="recargar()" />
+        <tc-detalle-solicitud
+          class="mb-4 block max-w-4xl"
+          [solicitud]="s"
+          (actualizada)="recargar()"
+        />
       }
       <mat-tab-group mat-stretch-tabs="false">
         @if (soloLectura()) {
@@ -78,25 +95,67 @@ import { SeccionRecaudo } from './seccion-recaudo';
           </mat-tab>
         }
         <mat-tab label="Datos generales">
-          <tc-seccion-general [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-general
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Unidades y coeficientes">
-          <tc-seccion-coeficientes [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-coeficientes
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Administradores">
-          <tc-seccion-administradores [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-administradores
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Portería">
-          <tc-seccion-porteria [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-porteria
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Parqueaderos">
-          <tc-seccion-parqueaderos [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-parqueaderos
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Recaudo">
-          <tc-seccion-recaudo [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-recaudo
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         <mat-tab label="Cartera">
-          <tc-seccion-cartera [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+          <tc-seccion-cartera
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
+        </mat-tab>
+        <mat-tab label="Zonas comunes">
+          <tc-seccion-zonas
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
+        </mat-tab>
+        <mat-tab label="Convivencia">
+          <tc-seccion-convivencia
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
         </mat-tab>
         @if (!soloLectura()) {
           <mat-tab label="Historial">
