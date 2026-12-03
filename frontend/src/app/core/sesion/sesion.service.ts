@@ -42,6 +42,11 @@ export class SesionService {
     () => new Set(this.membresiasActivas().map((m) => m.rol)),
   );
 
+  /** Propietario de alguna unidad del conjunto activo (no arrendatario ni familiar). */
+  readonly esPropietario = computed(() =>
+    this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.tipoResidente === 'PROPIETARIO'),
+  );
+
   readonly superAdmin = computed(() => this.perfil()?.superAdmin ?? false);
 
   tieneRol(...roles: Rol[]): boolean {

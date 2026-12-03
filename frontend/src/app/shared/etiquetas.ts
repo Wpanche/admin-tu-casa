@@ -80,6 +80,9 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   CARTERA: 'Cartera',
   ZONAS_COMUNES: 'Zonas comunes',
   CONVIVENCIA: 'Convivencia',
+  EGRESOS: 'Egresos',
+  AUDITORIA: 'Auditoría y control',
+  CONTABILIDAD: 'Contabilidad',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {

@@ -41,6 +41,7 @@ from app.api.schemas.cartera import (
 )
 from app.api.schemas.registros import DescargaSalida
 from app.application import (
+    accesos_sensibles,
     cartera,
     certificados,
     documentos_pdf,
@@ -98,12 +99,16 @@ async def estado_cuenta(
     unidad_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
 ) -> EstadoCuentaCarteraSalida:
     estado = await cartera.estado_de_cuenta_unidad(uow, contexto, unidad_id, deps.hoy())
+    await accesos_sensibles.registrar(
+        uow, contexto, "ESTADO_CUENTA", unidad_id, unidad_id, deps.reloj.ahora()
+    )
     return EstadoCuentaCarteraSalida.desde(estado)
 
 
 @router.get("/cartera/cuentas", response_model=list[CuentaCobroSalida])
 async def listar_cuentas(
     uow: Uow,
+    deps: Deps,
     contexto: Contexto,
     periodo: Periodo | None = None,
     unidad_id: Annotated[UUID | None, Query(alias="unidadId")] = None,
@@ -113,12 +118,27 @@ async def listar_cuentas(
     filtro = FiltroCuentas(
         periodo=periodo, unidad_id=unidad_id, estado=estado, solo_con_saldo=con_saldo
     )
-    return [CuentaCobroSalida.desde(c) for c in await cartera.listar_cuentas(uow, contexto, filtro)]
+    cuentas = await cartera.listar_cuentas(uow, contexto, filtro)
+    await accesos_sensibles.registrar(
+        uow,
+        contexto,
+        "CUENTAS_COBRO",
+        unidad_id or contexto.conjunto_id,
+        unidad_id,
+        deps.reloj.ahora(),
+    )
+    return [CuentaCobroSalida.desde(c) for c in cuentas]
 
 
 @router.get("/cartera/cuentas/{cuenta_id}", response_model=DetalleCuentaSalida)
-async def detalle_cuenta(cuenta_id: UUID, uow: Uow, contexto: Contexto) -> DetalleCuentaSalida:
-    return DetalleCuentaSalida.desde(await cartera.detalle_cuenta(uow, contexto, cuenta_id))
+async def detalle_cuenta(
+    cuenta_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DetalleCuentaSalida:
+    detalle = await cartera.detalle_cuenta(uow, contexto, cuenta_id)
+    await accesos_sensibles.registrar(
+        uow, contexto, "CUENTA_COBRO", cuenta_id, detalle.cuenta.unidad_id, deps.reloj.ahora()
+    )
+    return DetalleCuentaSalida.desde(detalle)
 
 
 @router.get("/cartera/cuentas/{cuenta_id}/pdf", response_model=DescargaSalida)
@@ -254,6 +274,7 @@ async def pagar_wompi(
 @router.get("/cartera/pagos", response_model=list[PagoCuotaSalida])
 async def listar_pagos(
     uow: Uow,
+    deps: Deps,
     contexto: Contexto,
     estado: EstadoPagoCuota | None = None,
     unidad_id: Annotated[UUID | None, Query(alias="unidadId")] = None,
@@ -262,12 +283,25 @@ async def listar_pagos(
     hasta: date | None = None,
 ) -> list[PagoCuotaSalida]:
     filtro = FiltroPagos(estado=estado, unidad_id=unidad_id, canal=canal, desde=desde, hasta=hasta)
-    return [PagoCuotaSalida.desde(p) for p in await pagos_cuota.listar_pagos(uow, contexto, filtro)]
+    pagos = await pagos_cuota.listar_pagos(uow, contexto, filtro)
+    await accesos_sensibles.registrar(
+        uow,
+        contexto,
+        "PAGOS_CUOTA",
+        unidad_id or contexto.conjunto_id,
+        unidad_id,
+        deps.reloj.ahora(),
+    )
+    return [PagoCuotaSalida.desde(p) for p in pagos]
 
 
 @router.get("/cartera/pagos/{pago_id}", response_model=PagoCuotaSalida)
-async def obtener_pago(pago_id: UUID, uow: Uow, contexto: Contexto) -> PagoCuotaSalida:
-    return PagoCuotaSalida.desde(await pagos_cuota.obtener_pago(uow, contexto, pago_id))
+async def obtener_pago(pago_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> PagoCuotaSalida:
+    pago = await pagos_cuota.obtener_pago(uow, contexto, pago_id)
+    await accesos_sensibles.registrar(
+        uow, contexto, "PAGO_CUOTA", pago_id, pago.unidad_id, deps.reloj.ahora()
+    )
+    return PagoCuotaSalida.desde(pago)
 
 
 @router.post("/cartera/pagos/{pago_id}/consulta", response_model=PagoCuotaSalida)

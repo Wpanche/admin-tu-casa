@@ -20,9 +20,11 @@ from app.api.v1 import (
     comunidad,
     configuracion,
     conjunto,
+    contabilidad,
     cuenta,
     eventos,
     gestion,
+    informes,
     llamadas,
     parqueaderos,
     plataforma,
@@ -30,9 +32,12 @@ from app.api.v1 import (
     push,
     registros,
     residentes,
+    transparencia,
     trasteos,
     visitas,
 )
+from app.application.alertas import revisar_controles
+from app.application.auditores import gestionar_turnos
 from app.application.avisos import Avisos, despachar_correos
 from app.application.cartera import (
     cargar_tasa_referencia,
@@ -40,8 +45,11 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
+from app.application.egresos import revisar_votaciones
+from app.application.informes import publicar_mensuales
 from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
@@ -237,6 +245,16 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.notificaciones, hoy, ahora
         ),
         "rondasConsejo": lambda uow: revisar_rondas(uow, dependencias.notificaciones, hoy, ahora),
+        "votacionesEgresos": lambda uow: revisar_votaciones(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "turnosAuditoria": lambda uow: gestionar_turnos(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "alertasControl": lambda uow: revisar_controles(
+            uow, dependencias.notificaciones, hoy, ahora
+        ),
+        "facturasElectronicas": lambda uow: registrar_facturas(uow, ahora),
         "alertasVencimientos": lambda uow: alertar_vencimientos(
             uow, dependencias.notificaciones, hoy, ahora
         ),
@@ -255,6 +273,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "informeRecaudo": lambda uow: informe_recaudo(
             uow, dependencias.documentos, dependencias.reloj, hoy
+        ),
+        "informesTransparencia": lambda uow: publicar_mensuales(
+            uow, dependencias.documentos, ahora, hoy
         ),
     }
     resultado: dict[str, int] = {}
@@ -337,6 +358,9 @@ def _construir(app: FastAPI) -> FastAPI:
         cartera.publico,
         comunidad.router,
         gestion.router,
+        transparencia.router,
+        informes.router,
+        contabilidad.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

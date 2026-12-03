@@ -20,6 +20,9 @@ import { SeccionPorteria } from './seccion-porteria';
 import { SeccionConvivencia } from './seccion-convivencia';
 import { SeccionRecaudo } from './seccion-recaudo';
 import { SeccionZonas } from './seccion-zonas';
+import { SeccionAuditoria } from './seccion-auditoria';
+import { SeccionContabilidad } from './seccion-contabilidad';
+import { SeccionEgresos } from './seccion-egresos';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -40,6 +43,9 @@ import { SeccionZonas } from './seccion-zonas';
     SeccionCartera,
     SeccionZonas,
     SeccionConvivencia,
+    SeccionEgresos,
+    SeccionAuditoria,
+    SeccionContabilidad,
     Historial,
     DetalleSolicitud,
   ],
@@ -152,6 +158,27 @@ import { SeccionZonas } from './seccion-zonas';
         </mat-tab>
         <mat-tab label="Convivencia">
           <tc-seccion-convivencia
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
+        </mat-tab>
+        <mat-tab label="Egresos">
+          <tc-seccion-egresos
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
+        </mat-tab>
+        <mat-tab label="Auditoría y control">
+          <tc-seccion-auditoria
+            [configuracion]="c"
+            [soloLectura]="soloLectura()"
+            (propuesta)="propuesta($event)"
+          />
+        </mat-tab>
+        <mat-tab label="Contabilidad">
+          <tc-seccion-contabilidad
             [configuracion]="c"
             [soloLectura]="soloLectura()"
             (propuesta)="propuesta($event)"

@@ -35,6 +35,7 @@ from app.domain.enums import (
     CanalPagoCuota,
     EstadoPagoCuota,
     MetodoPagoCuota,
+    NaturalezaMovimiento,
     Rol,
     TipoDocumentoGenerado,
 )
@@ -405,6 +406,8 @@ async def aprobar_pago(
         movimiento = await uow.extractos.por_id(conjunto_id, movimiento_id, bloquear=True)
         if movimiento is None:
             raise NoEncontrado("MOVIMIENTO_NO_ENCONTRADO", "El movimiento bancario no existe")
+        if movimiento.naturaleza != NaturalezaMovimiento.CREDITO:
+            raise Conflicto("MOVIMIENTO_DEBITO", "Un pago solo se liga a un crédito del extracto")
         if movimiento.conciliado:
             raise Conflicto(
                 "MOVIMIENTO_CONCILIADO", "El movimiento ya está conciliado con otro pago"

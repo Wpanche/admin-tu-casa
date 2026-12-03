@@ -1,0 +1,91 @@
+import { DatePipe } from '@angular/common';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import type { AccesoSensible } from '../../core/api/tipos';
+import { TransparenciaApi } from '../../core/api/transparencia-api';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { aFechaLocal } from '../../shared/fechas';
+
+const DIAS_POR_DEFECTO = 30;
+
+/** Quién del consejo, la auditoría o la revisoría consultó datos personales, y cuándo. */
+@Component({
+  selector: 'tc-accesos-sensibles',
+  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  template: `
+    <form [formGroup]="rango" (ngSubmit)="cargar()" class="flex flex-wrap items-center gap-3 pt-4">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>Desde</mat-label>
+        <input matInput type="date" formControlName="desde" />
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>Hasta</mat-label>
+        <input matInput type="date" formControlName="hasta" />
+      </mat-form-field>
+      <button mat-stroked-button type="submit" [disabled]="rango.invalid">Consultar</button>
+    </form>
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    <table class="tc-tabla mt-4 w-full max-w-5xl">
+      <thead>
+        <tr>
+          <th scope="col">Fecha</th>
+          <th scope="col">Persona</th>
+          <th scope="col">Rol</th>
+          <th scope="col">Información consultada</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of accesos(); track $index) {
+          <tr>
+            <td>{{ a.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <td>{{ a.usuarioNombre }}</td>
+            <td>{{ roles[a.rol] }}</td>
+            <td>{{ a.recurso }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4">Sin accesos en el rango.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  `,
+})
+export class AccesosSensibles {
+  private readonly api = inject(TransparenciaApi);
+  private readonly sesion = inject(SesionService);
+
+  protected readonly roles = NOMBRE_ROL;
+  protected readonly accesos = signal<AccesoSensible[]>([]);
+  protected readonly error = signal('');
+  protected readonly rango = inject(NonNullableFormBuilder).group({
+    desde: [
+      aFechaLocal(new Date(Date.now() - DIAS_POR_DEFECTO * 24 * 3600 * 1000)),
+      Validators.required,
+    ],
+    hasta: [aFechaLocal(new Date()), Validators.required],
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargar());
+    });
+  }
+
+  protected async cargar(): Promise<void> {
+    const { desde, hasta } = this.rango.getRawValue();
+    this.error.set('');
+    try {
+      this.accesos.set(await this.api.accesos(desde, hasta));
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    }
+  }
+}

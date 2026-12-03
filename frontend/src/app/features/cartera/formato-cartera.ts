@@ -82,6 +82,7 @@ export const NOMBRE_DOCUMENTO: Record<TipoDocumentoGenerado, string> = {
   INFORME_RECAUDO: 'Informe de recaudo',
   CITACION_DESCARGOS: 'Citación a descargos',
   DECISION_SANCION: 'Decisión de convivencia',
+  INFORME_TRANSPARENCIA: 'Informe de transparencia',
 };
 
 /** Periodo AAAA-MM de una fecha local. */

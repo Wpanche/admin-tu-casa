@@ -1,0 +1,67 @@
+import { DatePipe } from '@angular/common';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
+import type { AlertaControl } from '../../core/api/tipos';
+import { TransparenciaApi } from '../../core/api/transparencia-api';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+import { formatearPesos } from '../cartera/formato-cartera';
+import { NOMBRE_ALERTA } from '../transparencia/etiquetas-transparencia';
+
+/** Alertas automáticas de control: pagos sin respaldo, débitos sin egreso, soportes repetidos… */
+@Component({
+  selector: 'tc-alertas-control',
+  imports: [DatePipe],
+  template: `
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    <table class="tc-tabla mt-4 w-full max-w-5xl">
+      <thead>
+        <tr>
+          <th scope="col">Fecha</th>
+          <th scope="col">Alerta</th>
+          <th scope="col">Detalle</th>
+          <th scope="col" class="text-right">Valor</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of alertas(); track a.id) {
+          <tr>
+            <td>{{ a.fecha | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ nombre[a.tipo] }}</td>
+            <td>{{ a.descripcion }}</td>
+            <td class="text-right">{{ a.valor === null ? '—' : pesos(a.valor) }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4">Sin alertas.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  `,
+})
+export class AlertasControl {
+  private readonly api = inject(TransparenciaApi);
+  private readonly sesion = inject(SesionService);
+
+  protected readonly nombre = NOMBRE_ALERTA;
+  protected readonly pesos = formatearPesos;
+  protected readonly alertas = signal<AlertaControl[]>([]);
+  protected readonly error = signal('');
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargar());
+    });
+  }
+
+  private async cargar(): Promise<void> {
+    this.error.set('');
+    try {
+      this.alertas.set(await this.api.alertas());
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    }
+  }
+}

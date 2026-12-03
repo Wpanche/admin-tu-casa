@@ -1,0 +1,260 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTabsModule } from '@angular/material/tabs';
+import type {
+  EstadoFactura,
+  Exportacion,
+  FacturaElectronica,
+  FormatoContable,
+} from '../../core/api/tipos';
+import { TransparenciaApi } from '../../core/api/transparencia-api';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { abrirDescarga } from '../../shared/descargas';
+import { mensajeDeError } from '../../shared/errores';
+import { formatearPesos, periodoDe } from '../cartera/formato-cartera';
+import {
+  NOMBRE_ESTADO_FACTURA,
+  NOMBRE_FORMATO_CONTABLE,
+} from '../transparencia/etiquetas-transparencia';
+
+const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
+  COBRO_PARQUEADERO: 'Parqueadero de visitantes',
+  RESERVA_ZONA: 'Alquiler de zona común',
+  OTRO_INGRESO_GRAVADO: 'Otro ingreso gravado',
+};
+
+/** Mes anterior al actual: el último periodo cerrado que se puede exportar. */
+function mesAnterior(): string {
+  const hoy = new Date();
+  return periodoDe(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+}
+
+/**
+ * Contabilidad: exportación mensual al software del contador, historial de exportaciones con
+ * su huella, e ingresos gravados registrados para facturación electrónica.
+ */
+@Component({
+  selector: 'tc-contabilidad',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatTabsModule,
+  ],
+  template: `
+    <h1 class="text-2xl">Contabilidad</h1>
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    <mat-tab-group mat-stretch-tabs="false">
+      <mat-tab label="Exportaciones">
+        <div class="flex max-w-5xl flex-col gap-4 pt-4">
+          @if (esAdmin()) {
+            <form
+              [formGroup]="formulario"
+              (ngSubmit)="exportar()"
+              class="flex flex-wrap items-center gap-3"
+            >
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Mes cerrado</mat-label>
+                <input matInput type="month" formControlName="periodo" />
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Formato</mat-label>
+                <mat-select formControlName="formato">
+                  <mat-option value="">El configurado</mat-option>
+                  @for (f of formatos; track f[0]) {
+                    <mat-option [value]="f[0]">{{ f[1] }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+                Exportar
+              </button>
+            </form>
+            <p class="m-0 text-sm">
+              Las cuentas del PUC y los códigos de comprobante se configuran en Configuración →
+              Contabilidad. Si falta alguno, la exportación indica cuál.
+            </p>
+          }
+          <table class="tc-tabla w-full">
+            <thead>
+              <tr>
+                <th scope="col">Periodo</th>
+                <th scope="col">Formato</th>
+                <th scope="col" class="text-right">Registros</th>
+                <th scope="col">Generada</th>
+                <th scope="col">Huella SHA-256</th>
+                <th scope="col"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of exportaciones(); track x.id) {
+                <tr>
+                  <td>{{ x.periodo }}</td>
+                  <td>{{ nombreFormato[x.formato] }}</td>
+                  <td class="text-right">{{ x.registros }}</td>
+                  <td>
+                    {{ x.generadaEn | date: 'dd/MM/yyyy HH:mm' }}<br /><span class="text-sm">{{
+                      x.generadaPorNombre
+                    }}</span>
+                  </td>
+                  <td class="font-mono text-xs break-all">{{ x.hashSha256 }}</td>
+                  <td>
+                    <button mat-button type="button" (click)="descargar(x.id)">Descargar</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6">Sin exportaciones.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </mat-tab>
+      <mat-tab label="Facturación electrónica">
+        <div class="flex max-w-5xl flex-col gap-3 pt-4">
+          <p class="m-0 text-sm">
+            Los ingresos gravados (parqueadero de visitantes y alquiler de zonas comunes, según la
+            configuración) se registran aquí desde que se activa la facturación. La emisión ante la
+            DIAN aún no está conectada: quedan pendientes de emitir.
+          </p>
+          <mat-form-field subscriptSizing="dynamic" class="w-64">
+            <mat-label>Estado</mat-label>
+            <mat-select
+              [value]="estadoFactura()"
+              (selectionChange)="estadoFactura.set($event.value)"
+            >
+              <mat-option [value]="null">Todos</mat-option>
+              @for (e of estadosFactura; track e[0]) {
+                <mat-option [value]="e[0]">{{ e[1] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <table class="tc-tabla w-full">
+            <thead>
+              <tr>
+                <th scope="col">Fecha</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Adquiriente</th>
+                <th scope="col" class="text-right">Base</th>
+                <th scope="col" class="text-right">IVA</th>
+                <th scope="col" class="text-right">Total</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of facturas(); track f.id) {
+                <tr>
+                  <td>{{ f.creadaEn | date: 'dd/MM/yyyy' }}</td>
+                  <td>{{ nombreOrigen[f.origen] }}</td>
+                  <td>
+                    {{ f.adquirienteNombre ?? 'Consumidor final' }}
+                    @if (f.adquirienteDocumento) {
+                      <br /><span class="text-sm">{{ f.adquirienteDocumento }}</span>
+                    }
+                  </td>
+                  <td class="text-right">{{ pesos(f.base) }}</td>
+                  <td class="text-right">{{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</td>
+                  <td class="text-right">{{ pesos(f.total) }}</td>
+                  <td>{{ nombreEstadoFactura[f.estado] }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7">Sin ingresos gravados registrados.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  `,
+})
+export class Contabilidad {
+  private readonly api = inject(TransparenciaApi);
+  private readonly sesion = inject(SesionService);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly nombreFormato = NOMBRE_FORMATO_CONTABLE;
+  protected readonly formatos = Object.entries(NOMBRE_FORMATO_CONTABLE) as [
+    FormatoContable,
+    string,
+  ][];
+  protected readonly nombreEstadoFactura = NOMBRE_ESTADO_FACTURA;
+  protected readonly estadosFactura = Object.entries(NOMBRE_ESTADO_FACTURA) as [
+    EstadoFactura,
+    string,
+  ][];
+  protected readonly nombreOrigen = NOMBRE_ORIGEN_FACTURA;
+  protected readonly pesos = formatearPesos;
+  protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly exportaciones = signal<Exportacion[]>([]);
+  protected readonly facturas = signal<FacturaElectronica[]>([]);
+  protected readonly estadoFactura = signal<EstadoFactura | null>(null);
+  protected readonly ocupado = signal(false);
+  protected readonly error = signal('');
+  protected readonly formulario = inject(NonNullableFormBuilder).group({
+    periodo: [mesAnterior(), [Validators.required, Validators.pattern(/^\d{4}-\d{2}$/)]],
+    formato: ['' as FormatoContable | ''],
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargarExportaciones());
+    });
+    effect(() => {
+      const estado = this.estadoFactura();
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargarFacturas(estado));
+    });
+  }
+
+  private async cargarExportaciones(): Promise<void> {
+    try {
+      this.exportaciones.set(await this.api.exportaciones());
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    }
+  }
+
+  private async cargarFacturas(estado: EstadoFactura | null): Promise<void> {
+    try {
+      this.facturas.set(await this.api.facturas(estado));
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    }
+  }
+
+  protected async exportar(): Promise<void> {
+    const { periodo, formato } = this.formulario.getRawValue();
+    this.ocupado.set(true);
+    try {
+      const generada = await this.api.exportar(periodo, formato || null);
+      abrirDescarga(generada.url);
+      this.avisos.open(`Exportación de ${periodo} generada.`, 'Cerrar', { duration: 5000 });
+      await this.cargarExportaciones();
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 10000 });
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async descargar(id: string): Promise<void> {
+    try {
+      abrirDescarga((await this.api.archivoExportacion(id)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    }
+  }
+}

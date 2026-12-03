@@ -41,6 +41,7 @@ from app.domain.enums import (
     EstadoPagoCuota,
     FormatoExtracto,
     MetodoPagoCuota,
+    NaturalezaMovimiento,
     TipoCertificado,
     TipoDocumentoGenerado,
     TipoMovimientoFondo,
@@ -318,6 +319,7 @@ class MovimientoSalida(Esquema):
     referencia_unidad: str | None
     conciliado: bool
     pago_id: UUID | None
+    naturaleza: NaturalezaMovimiento
 
     @classmethod
     def desde(cls, m: MovimientoBancario) -> "MovimientoSalida":
@@ -332,6 +334,7 @@ class MovimientoSalida(Esquema):
             referencia_unidad=m.referencia_unidad,
             conciliado=m.conciliado,
             pago_id=m.pago_id,
+            naturaleza=m.naturaleza,
         )
 
 

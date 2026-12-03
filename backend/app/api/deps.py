@@ -19,9 +19,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.application import habeas_data
 from app.application.avisos import Avisos
 from app.application.configuracion.administradores import SeccionAdministradores
+from app.application.configuracion.auditoria import SeccionAuditoria
 from app.application.configuracion.cartera import SeccionCartera
 from app.application.configuracion.coeficientes import SeccionCoeficientes
+from app.application.configuracion.contabilidad import SeccionContabilidad
 from app.application.configuracion.convivencia import SeccionConvivencia
+from app.application.configuracion.egresos import SeccionEgresos
 from app.application.configuracion.general import SeccionGeneral
 from app.application.configuracion.motor import MotorConfiguracion
 from app.application.configuracion.parqueaderos import SeccionParqueaderos
@@ -51,6 +54,7 @@ from app.domain.puertos import (
     UnidadDeTrabajo,
     VerificadorTokens,
 )
+from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
@@ -146,6 +150,9 @@ class Dependencias:
                 SeccionCartera(self.hoy),
                 SeccionZonasComunes(),
                 SeccionConvivencia(),
+                SeccionEgresos(),
+                SeccionAuditoria(),
+                SeccionContabilidad(self.reloj),
             ],
             self.avisos,
             self.reloj,
@@ -154,6 +161,7 @@ class Dependencias:
         self.documentos = ServicioDocumentos(
             self.generador_pdf, self.almacen, self.reloj, self.avisos.url_app
         )
+        self.escritores_contables = escritores()
 
     def hoy(self) -> date:
         """Fecha de hoy en la zona horaria de operación."""

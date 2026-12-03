@@ -1,5 +1,6 @@
 """Lectores de extractos y eventos de entrega de SES."""
 
+import hashlib
 import json
 from datetime import date
 
@@ -15,7 +16,7 @@ from app.application.lectores_extracto import (
     valor_pesos,
 )
 from app.core.errores import DatosInvalidos
-from app.domain.enums import EstadoCorreo, FormatoExtracto
+from app.domain.enums import EstadoCorreo, FormatoExtracto, NaturalezaMovimiento
 
 
 @pytest.mark.parametrize(
@@ -35,7 +36,7 @@ def test_valor_pesos(texto: str, esperado: int | None) -> None:
     assert valor_pesos(texto) == esperado
 
 
-def test_tabular_toma_solo_creditos_y_busca_encabezado() -> None:
+def test_tabular_distingue_creditos_y_debitos_y_busca_encabezado() -> None:
     contenido = (
         "Extracto de cuenta\n\nFECHA;DESCRIPCIÓN;REFERENCIA;DÉBITO;CRÉDITO\n"
         "01/12/2026;CUOTA ;ABC;;200.000,00\n"
@@ -43,7 +44,23 @@ def test_tabular_toma_solo_creditos_y_busca_encabezado() -> None:
         "sin fecha;;;;1000\n"
     ).encode("cp1252")
     lineas = leer_tabular(filas_csv(contenido), None)
-    assert [(linea.fecha, linea.valor) for linea in lineas] == [(date(2026, 12, 1), 200_000)]
+    assert [(linea.fecha, linea.valor, linea.naturaleza) for linea in lineas] == [
+        (date(2026, 12, 1), 200_000, NaturalezaMovimiento.CREDITO),
+        (date(2026, 12, 2), 9_900, NaturalezaMovimiento.DEBITO),
+    ]
+
+
+def test_columna_unica_negativa_es_debito_y_huella_de_credito_estable() -> None:
+    contenido = b"Fecha;Descripcion;Valor\n2026-12-03;Pago;-80.000\n2026-12-03;Pago;80.000\n"
+    debito, credito = leer_tabular(filas_csv(contenido), None)
+    assert (debito.valor, debito.naturaleza) == (80_000, NaturalezaMovimiento.DEBITO)
+    assert (credito.valor, credito.naturaleza) == (80_000, NaturalezaMovimiento.CREDITO)
+    huella_debito, huella_credito = huellas(FormatoExtracto.BANCOLOMBIA, [debito, credito])
+    # Mismos datos con distinta naturaleza no colisionan.
+    assert huella_debito != huella_credito
+    # La huella de un crédito no cambia respecto a la de las importaciones anteriores.
+    clave = "|".join(str(p) for p in ("BANCOLOMBIA", credito.fecha, 80_000, "Pago", None, 1))
+    assert huella_credito == hashlib.sha256(clave.encode()).hexdigest()
 
 
 def test_tabular_generico_con_mapeo() -> None:

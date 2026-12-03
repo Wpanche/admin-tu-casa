@@ -372,7 +372,8 @@ async def test_extracto_sugiere_movimiento_para_pago_bre_b(
         files={"archivo": ("extracto.csv", extracto, "text/csv")},
     )
     assert importado.status_code == 201, importado.text
-    assert importado.json()["importacion"]["nuevas"] == 1
+    # El débito también se guarda (para ligarlo a un egreso), pero no se sugiere a pagos.
+    assert importado.json()["importacion"]["nuevas"] == 2
     bandeja = (await cliente.get("/api/v1/cartera/bandeja", headers=admin)).json()
     sugeridos = bandeja[0]["sugeridos"]
     assert [m["valor"] for m in sugeridos] == [150_000]
@@ -384,7 +385,7 @@ async def test_extracto_sugiere_movimiento_para_pago_bre_b(
     assert aprobado.status_code == 200, aprobado.text
     assert aprobado.json()["movimientoBancarioId"] == sugeridos[0]["id"]
     pendientes = (await cliente.get("/api/v1/cartera/movimientos", headers=admin)).json()
-    assert pendientes == []
+    assert [(m["valor"], m["naturaleza"]) for m in pendientes] == [(80_000, "DEBITO")]
 
 
 async def test_pago_wompi_por_webhook(

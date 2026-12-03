@@ -160,6 +160,14 @@ class ContextoConjunto:
     def tiene_rol(self, *roles: Rol) -> bool:
         return not self.roles.isdisjoint(roles)
 
+    @property
+    def es_propietario(self) -> bool:
+        """Propietario de alguna unidad (no arrendatario ni familiar)."""
+        return any(
+            m.rol == Rol.RESIDENT and m.tipo_residente == TipoResidente.PROPIETARIO
+            for m in self.membresias
+        )
+
     def residencias(self, unidad_id: UUID) -> tuple[Membresia, ...]:
         """Membresías de residente del usuario en una unidad."""
         return tuple(

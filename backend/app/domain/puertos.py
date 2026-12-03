@@ -86,6 +86,7 @@ from app.domain.enums import (
     EtapaConjunto,
     FormatoExtracto,
     ModoWompi,
+    NaturalezaMovimiento,
     Rol,
     TipoCertificado,
     TipoCorrespondencia,
@@ -143,6 +144,15 @@ from app.domain.puertos_comunidad import (
     RepositorioProveedores,
     RepositorioReservas,
     RepositorioZonas,
+)
+from app.domain.puertos_transparencia import (
+    RepositorioAccesosSensibles,
+    RepositorioAlertas,
+    RepositorioAuditores,
+    RepositorioContabilidad,
+    RepositorioEgresos,
+    RepositorioHallazgos,
+    RepositorioInformes,
 )
 
 
@@ -1585,7 +1595,11 @@ class RepositorioExtractos(Protocol):
     ) -> MovimientoBancario | None: ...
 
     async def listar(
-        self, conjunto_id: UUID, solo_pendientes: bool, limite: int = 500
+        self,
+        conjunto_id: UUID,
+        solo_pendientes: bool,
+        limite: int = 500,
+        naturaleza: NaturalezaMovimiento | None = None,
     ) -> Sequence[MovimientoBancario]: ...
 
     async def marcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None: ...
@@ -1850,6 +1864,27 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def mantenimiento(self) -> RepositorioMantenimiento: ...
+
+    @property
+    def egresos(self) -> RepositorioEgresos: ...
+
+    @property
+    def alertas(self) -> RepositorioAlertas: ...
+
+    @property
+    def auditores(self) -> RepositorioAuditores: ...
+
+    @property
+    def hallazgos(self) -> RepositorioHallazgos: ...
+
+    @property
+    def accesos_sensibles(self) -> RepositorioAccesosSensibles: ...
+
+    @property
+    def contabilidad(self) -> RepositorioContabilidad: ...
+
+    @property
+    def informes(self) -> RepositorioInformes: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

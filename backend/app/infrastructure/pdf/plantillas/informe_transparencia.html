@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block meta %}
+  <div class="grande">{{ titulo }}</div>
+  <div>Del {{ desde | fecha }} al {{ hasta | fecha }}</div>
+{% endblock %}
+{% block contenido %}
+<h2>Recaudo</h2>
+<div class="dos">
+  <div class="caja"><div>Facturado</div><div class="grande">{{ recaudo.facturado | pesos }}</div></div>
+  <div class="caja"><div>Recaudado</div><div class="grande">{{ recaudo.recaudado | pesos }}</div></div>
+  <div class="caja"><div>Recaudo</div><div class="grande">{{ recaudo.porcentaje | porcentaje }}</div></div>
+</div>
+{% if recaudo.meses %}
+<table>
+  <thead><tr><th>Mes</th><th class="num">Facturado</th><th class="num">Recaudado</th></tr></thead>
+  <tbody>{% for m in recaudo.meses %}<tr><td>{{ m.periodo }}</td><td class="num">{{ m.facturado | pesos }}</td><td class="num">{{ m.recaudado | pesos }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% if recaudo.canales %}
+<table>
+  <thead><tr><th>Canal de pago</th><th class="num">Pagos</th><th class="num">Valor</th></tr></thead>
+  <tbody>{% for c in recaudo.canales %}<tr><td>{{ c.canal | replace("_", " ") | capitalize }}</td><td class="num">{{ c.pagos }}</td><td class="num">{{ c.total | pesos }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+<div class="dos">
+  <div class="caja"><div>Cartera vencida</div><div class="grande">{{ cartera.vencida | pesos }}</div></div>
+  <div class="caja"><div>Unidades en mora</div><div class="grande">{{ cartera.unidadesEnMora }} de {{ cartera.unidades }}</div></div>
+  <div class="caja"><div>Fondo de imprevistos</div><div class="grande">{{ cartera.fondoImprevistos | pesos }}</div></div>
+</div>
+
+<h2>Egresos pagados: {{ egresos.total | pesos }}</h2>
+{% if egresos.categorias %}
+<table>
+  <thead><tr><th>Categoría</th><th class="num">Egresos</th><th class="num">Pagado</th><th class="num">Presupuesto anual</th><th class="num">Ejecución</th></tr></thead>
+  <tbody>{% for c in egresos.categorias %}<tr><td>{{ c.categoria }}</td><td class="num">{{ c.egresos }}</td><td class="num">{{ c.pagado | pesos }}</td><td class="num">{{ c.presupuestoAnual | pesos }}</td><td class="num">{{ c.ejecucion | porcentaje }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% if egresos.aprobacion %}
+<table>
+  <thead><tr><th>Cómo se aprobaron los egresos pagados</th><th class="num">Egresos</th></tr></thead>
+  <tbody>{% for clave, n in egresos.aprobacion | dictsort %}<tr><td>{{ clave | replace("_", " ") | capitalize }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+
+<h2>Control</h2>
+<div class="dos">
+  <div class="caja"><div>Alertas automáticas</div><div class="grande">{{ control.alertas.values() | sum }}</div></div>
+  <div class="caja"><div>Hallazgos registrados</div><div class="grande">{{ control.hallazgos.values() | sum }}</div></div>
+  <div class="caja"><div>Turnos de auditoría</div><div class="grande">{{ control.turnosAuditoria.values() | sum }}</div></div>
+</div>
+{% if control.alertas %}
+<table>
+  <thead><tr><th>Tipo de alerta</th><th class="num">Cantidad</th></tr></thead>
+  <tbody>{% for clave, n in control.alertas | dictsort %}<tr><td>{{ clave | replace("_", " ") | capitalize }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% if control.hallazgosPublicados %}
+<table>
+  <thead><tr><th>Hallazgo publicado</th><th>Severidad</th><th>Estado</th></tr></thead>
+  <tbody>{% for h in control.hallazgosPublicados %}<tr><td>{{ h.numero }}. {{ h.titulo }}</td><td>{{ h.severidad | capitalize }}</td><td>{{ h.estado | capitalize }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+<p class="nota">Informe con cifras agregadas del conjunto para sus propietarios. No incluye datos personales ni identifica unidades (Ley 1581 de 2012).</p>
+{% endblock %}

@@ -1,4 +1,4 @@
-"""Lectura de extractos bancarios y archivos de recaudo (solo créditos).
+"""Lectura de extractos bancarios (créditos y débitos) y archivos de recaudo (créditos).
 
 - Tabulares (CSV o Excel): la fila de encabezados se busca por nombre de columna. Para
   Bancolombia y Davivienda se reconocen los nombres usuales de sus exportaciones; para un
@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from app.core.errores import DatosInvalidos
 from app.domain.cartera import LineaExtracto
-from app.domain.enums import FormatoExtracto
+from app.domain.enums import FormatoExtracto, NaturalezaMovimiento
 
 _MAX_FILAS_ENCABEZADO = 30
 _FORMATOS_FECHA = ("%d/%m/%Y", "%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%Y%m%d", "%d/%m/%y")
@@ -166,7 +166,9 @@ def _alias_de(mapeo: MapeoColumnas | None) -> dict[str, tuple[str, ...]]:
 def leer_tabular(
     filas: Sequence[Sequence[str]], mapeo: MapeoColumnas | None
 ) -> list[LineaExtracto]:
-    """Créditos de una tabla. Las filas sin fecha o sin valor positivo se ignoran."""
+    """Movimientos de una tabla. Si el archivo trae columna de débitos, un valor en ella es
+    una salida; si trae una sola columna de valor, un valor negativo es una salida. Las filas
+    sin fecha o con valor cero se ignoran."""
     alias = _alias_de(mapeo)
     inicio = None
     indices: dict[str, int] = {}
@@ -189,17 +191,26 @@ def leer_tabular(
     lineas: list[LineaExtracto] = []
     for fila in filas[inicio:]:
         fecha = fecha_texto(campo(fila, "fecha"))
-        valor = valor_pesos(campo(fila, "valor"))
-        debito = valor_pesos(campo(fila, "debito")) if "debito" in indices else None
-        if fecha is None or valor is None or valor <= 0 or (debito is not None and debito > 0):
+        if fecha is None:
+            continue
+        valor = valor_pesos(campo(fila, "valor")) or 0
+        debito = abs(valor_pesos(campo(fila, "debito")) or 0) if "debito" in indices else 0
+        if debito > 0:
+            naturaleza, monto = NaturalezaMovimiento.DEBITO, debito
+        elif valor < 0:
+            naturaleza, monto = NaturalezaMovimiento.DEBITO, -valor
+        elif valor > 0:
+            naturaleza, monto = NaturalezaMovimiento.CREDITO, valor
+        else:
             continue
         lineas.append(
             LineaExtracto(
                 fecha=fecha,
-                valor=valor,
+                valor=monto,
                 descripcion=campo(fila, "descripcion")[:300],
                 referencia=campo(fila, "referencia")[:100] or None,
                 referencia_unidad=None,
+                naturaleza=naturaleza,
             )
         )
     return lineas
@@ -292,11 +303,20 @@ def es_excel(contenido: bytes) -> bool:
 
 def huellas(formato: FormatoExtracto, lineas: Sequence[LineaExtracto]) -> list[str]:
     """Huella por línea: dos líneas idénticas en el mismo archivo se distinguen por su orden,
-    y la misma línea en otro archivo (extractos traslapados) se reconoce como repetida."""
+    y la misma línea en otro archivo (extractos traslapados) se reconoce como repetida. Los
+    débitos llevan su naturaleza en la huella; los créditos conservan la huella de siempre."""
     vistas: Counter[tuple[object, ...]] = Counter()
     resultado = []
     for linea in lineas:
-        clave = (formato.value, linea.fecha, linea.valor, linea.descripcion, linea.referencia)
+        clave: tuple[object, ...] = (
+            formato.value,
+            linea.fecha,
+            linea.valor,
+            linea.descripcion,
+            linea.referencia,
+        )
+        if linea.naturaleza == NaturalezaMovimiento.DEBITO:
+            clave = (*clave, linea.naturaleza.value)
         vistas[clave] += 1
         texto = "|".join(str(p) for p in (*clave, vistas[clave]))
         resultado.append(hashlib.sha256(texto.encode()).hexdigest())
