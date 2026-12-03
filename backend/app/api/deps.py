@@ -1,0 +1,159 @@
+"""Raíz de composición y dependencias de FastAPI.
+
+Aquí se conectan los puertos del dominio con sus implementaciones. Los
+routers piden lo que necesitan (unidad de trabajo, usuario, contexto,
+roles) y nunca crean conexiones ni clientes por su cuenta.
+"""
+
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, Header, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.application import habeas_data
+from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
+from app.core.errores import AccesoDenegado, NoAutenticado
+from app.domain.entidades import ContextoConjunto, Identidad, Usuario
+from app.domain.enums import ROLES_CON_MFA, Rol
+from app.domain.puertos import ProveedorIdentidad, Reloj, UnidadDeTrabajo, VerificadorTokens
+from app.infrastructure.db.pool import Pool
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
+
+
+class VerificadorMfa:
+    """Consulta si la cuenta tiene MFA activo, con una caché corta por cuenta."""
+
+    def __init__(self, proveedor: ProveedorIdentidad, segundos: int) -> None:
+        self._proveedor = proveedor
+        self._segundos = segundos
+        self._cache: dict[str, tuple[float, bool]] = {}
+
+    async def activo(self, sub: str) -> bool:
+        ahora = time.monotonic()
+        guardado = self._cache.get(sub)
+        if guardado is not None and ahora - guardado[0] < self._segundos:
+            return guardado[1]
+        activo = await self._proveedor.mfa_activo(sub)
+        self._cache[sub] = (ahora, activo)
+        return activo
+
+
+@dataclass
+class Dependencias:
+    pool: Pool
+    verificador_tokens: VerificadorTokens
+    proveedor_identidad: ProveedorIdentidad
+    reloj: Reloj
+    verificador_mfa: VerificadorMfa = field(init=False)
+    mfa_cache_segundos: int = 60
+
+    def __post_init__(self) -> None:
+        self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
+
+
+def obtener_dependencias(request: Request) -> Dependencias:
+    dependencias: Dependencias = request.app.state.dependencias
+    return dependencias
+
+
+Deps = Annotated[Dependencias, Depends(obtener_dependencias)]
+
+
+async def obtener_uow(deps: Deps) -> AsyncIterator[UnidadDeTrabajo]:
+    """Una transacción por petición: se confirma al terminar o se revierte si hay error."""
+    async with deps.pool.connection() as conexion, conexion.transaction():
+        yield UnidadDeTrabajoPostgres(conexion)
+
+
+Uow = Annotated[UnidadDeTrabajo, Depends(obtener_uow)]
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+def obtener_identidad(
+    deps: Deps,
+    credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> Identidad:
+    if credenciales is None:
+        raise NoAutenticado("TOKEN_REQUERIDO", "Falta el token de acceso")
+    return deps.verificador_tokens.verificar(credenciales.credentials)
+
+
+IdentidadActual = Annotated[Identidad, Depends(obtener_identidad)]
+
+
+async def obtener_usuario(uow: Uow, identidad: IdentidadActual) -> Usuario:
+    """Usuario registrado y activo. No exige el consentimiento de datos."""
+    return await usuario_actual(uow, identidad)
+
+
+UsuarioActual = Annotated[Usuario, Depends(obtener_usuario)]
+
+
+async def obtener_usuario_con_consentimiento(
+    uow: Uow, deps: Deps, usuario: UsuarioActual
+) -> Usuario:
+    await habeas_data.exigir_consentimiento(uow, deps.reloj, usuario)
+    return usuario
+
+
+UsuarioConsentido = Annotated[Usuario, Depends(obtener_usuario_con_consentimiento)]
+
+
+async def _exigir_mfa(deps: Dependencias, usuario: Usuario) -> None:
+    if not await deps.verificador_mfa.activo(usuario.cognito_sub):
+        raise AccesoDenegado(
+            "MFA_REQUERIDO", "Debes activar la verificación en dos pasos para continuar"
+        )
+
+
+async def obtener_super_admin_sin_consentimiento(
+    deps: Deps, identidad: IdentidadActual, usuario: UsuarioActual
+) -> Usuario:
+    """SUPER_ADMIN con MFA. Solo para publicar la política de datos."""
+    if not es_super_admin(identidad):
+        raise AccesoDenegado("SOLO_SUPER_ADMIN", "Acción reservada a la plataforma")
+    await _exigir_mfa(deps, usuario)
+    return usuario
+
+
+SuperAdminSinConsentimiento = Annotated[Usuario, Depends(obtener_super_admin_sin_consentimiento)]
+
+
+async def obtener_super_admin(
+    uow: Uow, deps: Deps, usuario: SuperAdminSinConsentimiento
+) -> Usuario:
+    await habeas_data.exigir_consentimiento(uow, deps.reloj, usuario)
+    return usuario
+
+
+SuperAdmin = Annotated[Usuario, Depends(obtener_super_admin)]
+
+
+async def obtener_contexto(
+    uow: Uow,
+    usuario: UsuarioConsentido,
+    conjunto_id: Annotated[UUID, Header(alias="X-Conjunto-Id")],
+) -> ContextoConjunto:
+    return await contexto_en_conjunto(uow, usuario, conjunto_id)
+
+
+Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
+
+
+def requiere_roles(*roles: Rol) -> Callable[..., Awaitable[ContextoConjunto]]:
+    """Exige al menos uno de los roles; si el rol que habilita el acceso exige MFA, lo verifica."""
+
+    async def dependencia(deps: Deps, contexto: Contexto) -> ContextoConjunto:
+        habilitantes = contexto.roles.intersection(roles)
+        if not habilitantes:
+            raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+        if habilitantes <= ROLES_CON_MFA:
+            await _exigir_mfa(deps, contexto.usuario)
+        return contexto
+
+    return dependencia

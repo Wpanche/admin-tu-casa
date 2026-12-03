@@ -1,0 +1,134 @@
+"""Dobles de prueba. Solo existen en las pruebas; la aplicación nunca los usa."""
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from app.core.errores import Conflicto, NoEncontrado
+
+
+class LlavesLocales:
+    """Par de llaves RSA generado al iniciar las pruebas, en lugar del JWKS de Cognito."""
+
+    def __init__(self) -> None:
+        self.privada = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.kid = uuid.uuid4().hex
+
+    def llave_para(self, token: str) -> Any:
+        encabezado = jwt.get_unverified_header(token)
+        if encabezado.get("kid") != self.kid:
+            raise jwt.InvalidKeyError("kid desconocido")
+        return self.privada.public_key()
+
+
+@dataclass
+class EmisorTokens:
+    llaves: LlavesLocales
+    issuer: str
+    client_id: str
+
+    def access_token(
+        self,
+        sub: str,
+        grupos: list[str] | None = None,
+        *,
+        token_use: str = "access",
+        client_id: str | None = None,
+        issuer: str | None = None,
+        expira_en: int = 300,
+        llave: Any = None,
+    ) -> str:
+        ahora = int(time.time())
+        claims: dict[str, Any] = {
+            "sub": sub,
+            "iss": issuer or self.issuer,
+            "client_id": client_id or self.client_id,
+            "token_use": token_use,
+            "iat": ahora,
+            "exp": ahora + expira_en,
+        }
+        if grupos:
+            claims["cognito:groups"] = grupos
+        return jwt.encode(
+            claims,
+            llave or self.llaves.privada,
+            algorithm="RS256",
+            headers={"kid": self.llaves.kid},
+        )
+
+
+@dataclass
+class CuentaEnMemoria:
+    sub: str
+    email: str
+    nombre: str
+    habilitada: bool = True
+    mfa: bool = False
+    grupos: set[str] = field(default_factory=set)
+
+
+class ProveedorIdentidadEnMemoria:
+    """Registra lo que la aplicación le pide a Cognito."""
+
+    def __init__(self) -> None:
+        self.cuentas: dict[str, CuentaEnMemoria] = {}
+        self.llamadas: list[tuple[str, str]] = []
+
+    def _cuenta(self, sub: str) -> CuentaEnMemoria:
+        if sub not in self.cuentas:
+            raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta no existe")
+        return self.cuentas[sub]
+
+    def registrar(self, email: str, nombre: str, *, mfa: bool = False) -> str:
+        sub = str(uuid.uuid4())
+        self.cuentas[sub] = CuentaEnMemoria(sub=sub, email=email, nombre=nombre, mfa=mfa)
+        return sub
+
+    async def invitar(self, email: str, nombre_completo: str) -> str:
+        if any(c.email == email for c in self.cuentas.values()):
+            raise Conflicto("CUENTA_EXISTENTE", "Ya existe una cuenta con ese correo")
+        sub = self.registrar(email, nombre_completo)
+        self.llamadas.append(("invitar", sub))
+        return sub
+
+    async def eliminar(self, sub: str) -> None:
+        self.cuentas.pop(sub, None)
+        self.llamadas.append(("eliminar", sub))
+
+    async def reenviar_invitacion(self, sub: str) -> None:
+        self._cuenta(sub)
+        self.llamadas.append(("reenviar_invitacion", sub))
+
+    async def agregar_a_grupo(self, sub: str, grupo: str) -> None:
+        self._cuenta(sub).grupos.add(grupo)
+        self.llamadas.append(("agregar_a_grupo", sub))
+
+    async def restablecer_contrasena(self, sub: str) -> None:
+        self._cuenta(sub)
+        self.llamadas.append(("restablecer_contrasena", sub))
+
+    async def restablecer_mfa(self, sub: str) -> None:
+        self._cuenta(sub).mfa = False
+        self.llamadas.append(("restablecer_mfa", sub))
+
+    async def deshabilitar(self, sub: str) -> None:
+        self._cuenta(sub).habilitada = False
+        self.llamadas.append(("deshabilitar", sub))
+
+    async def habilitar(self, sub: str) -> None:
+        self._cuenta(sub).habilitada = True
+        self.llamadas.append(("habilitar", sub))
+
+    async def cerrar_sesiones(self, sub: str) -> None:
+        self._cuenta(sub)
+        self.llamadas.append(("cerrar_sesiones", sub))
+
+    async def mfa_activo(self, sub: str) -> bool:
+        return self._cuenta(sub).mfa
+
+    async def email_verificado(self, sub: str) -> str:
+        return self._cuenta(sub).email
