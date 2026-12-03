@@ -18,12 +18,13 @@ from app.api.schemas.cartera import (
     DocumentoGeneradoSalida,
     EfectivoEntrada,
     EnlacePagoCuotaSalida,
-    EstadoCuentaSalida,
+    EstadoCuentaCarteraSalida,
     FacturacionEntrada,
     FondoSalida,
-    ImportacionSalida,
+    ImportacionExtractoSalida,
     IndicadoresSalida,
-    MotivoEntrada,
+    MediosPagoCuotaSalida,
+    MotivoCertificadoEntrada,
     MovimientoFondoSalida,
     MovimientoSalida,
     PagoCuotaSalida,
@@ -86,12 +87,18 @@ def _pasarela(deps: Deps) -> Pasarela:
 # -- estado de cuenta y cuentas de cobro -----
 
 
-@router.get("/cartera/unidades/{unidad_id}/estado-cuenta", response_model=EstadoCuentaSalida)
+@router.get("/cartera/medios-pago", response_model=MediosPagoCuotaSalida)
+async def medios_de_pago(uow: Uow, contexto: Contexto) -> MediosPagoCuotaSalida:
+    """Canales habilitados para pagar las cuotas y la llave Bre-B del conjunto."""
+    return MediosPagoCuotaSalida.desde(await pagos_cuota.medios_de_pago(uow, contexto.conjunto_id))
+
+
+@router.get("/cartera/unidades/{unidad_id}/estado-cuenta", response_model=EstadoCuentaCarteraSalida)
 async def estado_cuenta(
     unidad_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
-) -> EstadoCuentaSalida:
+) -> EstadoCuentaCarteraSalida:
     estado = await cartera.estado_de_cuenta_unidad(uow, contexto, unidad_id, deps.hoy())
-    return EstadoCuentaSalida.desde(estado)
+    return EstadoCuentaCarteraSalida.desde(estado)
 
 
 @router.get("/cartera/cuentas", response_model=list[CuentaCobroSalida])
@@ -370,9 +377,11 @@ async def importar_extracto(
     return ResultadoImportacionSalida.desde(resultado)
 
 
-@router.get("/cartera/extractos", response_model=list[ImportacionSalida])
-async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionSalida]:
-    return [ImportacionSalida.desde(i) for i in await extractos.importaciones(uow, contexto)]
+@router.get("/cartera/extractos", response_model=list[ImportacionExtractoSalida])
+async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionExtractoSalida]:
+    return [
+        ImportacionExtractoSalida.desde(i) for i in await extractos.importaciones(uow, contexto)
+    ]
 
 
 @router.get("/cartera/movimientos", response_model=list[MovimientoSalida])
@@ -456,7 +465,7 @@ async def aprobar_certificado(
 
 @router.post("/cartera/certificados/{certificado_id}/rechazo", response_model=CertificadoSalida)
 async def rechazar_certificado(
-    certificado_id: UUID, uow: Uow, contexto: SoloAdmin, entrada: MotivoEntrada
+    certificado_id: UUID, uow: Uow, contexto: SoloAdmin, entrada: MotivoCertificadoEntrada
 ) -> CertificadoSalida:
     certificado = await certificados.rechazar(uow, contexto, certificado_id, entrada.motivo)
     return CertificadoSalida.desde(certificado)
@@ -464,7 +473,11 @@ async def rechazar_certificado(
 
 @router.post("/cartera/certificados/{certificado_id}/anulacion", response_model=CertificadoSalida)
 async def anular_certificado(
-    certificado_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: MotivoEntrada
+    certificado_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: MotivoCertificadoEntrada,
 ) -> CertificadoSalida:
     certificado = await certificados.anular(
         uow, deps.reloj, deps.avisos, contexto, certificado_id, entrada.motivo

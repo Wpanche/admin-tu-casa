@@ -36,6 +36,11 @@ export const routes: Routes = [
     title: 'Comprobante · tuCasa',
   },
   {
+    path: 'verificar/:codigo',
+    loadComponent: () => import('./features/cartera/verificar-certificado').then((m) => m.VerificarCertificado),
+    title: 'Verificar certificado · tuCasa',
+  },
+  {
     path: 'sin-acceso',
     loadComponent: () => import('./features/acceso/sin-acceso').then((m) => m.SinAcceso),
     title: 'Sin acceso · tuCasa',
@@ -161,6 +166,27 @@ export const routes: Routes = [
             title: 'Mi parqueadero · tuCasa',
           },
           {
+            path: 'cartera',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/cartera/mi-cartera').then((m) => m.MiCartera),
+            title: 'Mi estado de cuenta · tuCasa',
+          },
+          {
+            path: 'cartera/pagos/:pagoId',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/cartera/pago-cuota').then((m) => m.PagoCuotaRetorno),
+            title: 'Pago de la administración · tuCasa',
+          },
+          {
+            path: 'admin/cartera',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/cartera/admin-cartera').then((m) => m.AdminCartera),
+            title: 'Cartera · tuCasa',
+          },
+          {
             path: 'admin/parqueaderos',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
@@ -174,6 +200,12 @@ export const routes: Routes = [
             data: { roles: ['ADMIN'] },
             loadComponent: () => import('./features/admin/usuarios').then((m) => m.Usuarios),
             title: 'Usuarios · tuCasa',
+          },
+          {
+            path: 'plataforma/tasas-referencia',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/tasas-referencia').then((m) => m.TasasReferencia),
+            title: 'Tasas de referencia · tuCasa',
           },
           {
             path: 'plataforma/conjuntos',

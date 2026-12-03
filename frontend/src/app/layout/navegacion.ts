@@ -16,6 +16,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/caja', texto: 'Caja', icono: 'point_of_sale', roles: ['GUARD', 'ADMIN'] },
   { ruta: '/visitas', texto: 'Mis visitas', icono: 'qr_code_2', roles: ['RESIDENT'] },
   { ruta: '/parqueadero', texto: 'Mi parqueadero', icono: 'garage', roles: ['RESIDENT'] },
+  { ruta: '/cartera', texto: 'Mi estado de cuenta', icono: 'account_balance_wallet', roles: ['RESIDENT'] },
   { ruta: '/correspondencia', texto: 'Correspondencia', icono: 'inventory_2', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
   { ruta: '/trasteos', texto: 'Trasteos', icono: 'local_shipping', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
   { ruta: '/porteria/minuta', texto: 'Minuta y accesos', icono: 'menu_book', roles: ['GUARD', 'ADMIN'] },
@@ -24,6 +25,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/vehiculos-mascotas', texto: 'Vehículos y mascotas', icono: 'directions_car', roles: ['ADMIN', 'GUARD'] },
   { ruta: '/admin/usuarios', texto: 'Usuarios', icono: 'group', roles: ['ADMIN'] },
   { ruta: '/admin/parqueaderos', texto: 'Gestión de parqueaderos', icono: 'garage_home', roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+  { ruta: '/admin/cartera', texto: 'Cartera', icono: 'request_quote', roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
   { ruta: '/admin/configuracion', texto: 'Configuración', icono: 'tune', roles: ['ADMIN'] },
   { ruta: '/consejo', texto: 'Consejo', icono: 'gavel', roles: ['CONSEJO'] },
 ];
@@ -31,4 +33,5 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
 export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/conjuntos', texto: 'Conjuntos', icono: 'domain', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
+  { ruta: '/plataforma/tasas-referencia', texto: 'Tasas de referencia', icono: 'percent', roles: [] },
 ];

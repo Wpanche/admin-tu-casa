@@ -343,6 +343,10 @@ async def test_extracto_sugiere_movimiento_para_pago_bre_b(
     cliente: httpx.AsyncClient, escenario: Escenario
 ) -> None:
     c = await _conjunto(cliente, escenario)
+    medios = await cliente.get("/api/v1/cartera/medios-pago", headers=c.residente.encabezados(c.id))
+    assert medios.status_code == 200, medios.text
+    assert {"LLAVE_BRE_B", "COMPROBANTE"} <= set(medios.json()["canales"])
+    assert medios.json()["llave"] == "3001234567"
     await _facturar(cliente, c)
     pago = await cliente.post(
         "/api/v1/cartera/pagos/llave",

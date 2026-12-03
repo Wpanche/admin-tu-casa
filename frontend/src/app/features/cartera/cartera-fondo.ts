@@ -1,0 +1,220 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { CarteraApi } from '../../core/api/cartera-api';
+import { RegistrosApi } from '../../core/api/registros-api';
+import type { Documento, Fondo, TipoMovimientoFondo } from '../../core/api/tipos';
+import { mensajeDeError } from '../../shared/errores';
+import { aFechaLocal } from '../../shared/fechas';
+import { formatearPesos, leerMonto, NOMBRE_MOVIMIENTO_FONDO } from './formato-cartera';
+
+/** Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. */
+const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'AJUSTE'];
+
+/** Fondo de imprevistos (Ley 675, art. 35): saldo, movimientos y registro de usos con su soporte. */
+@Component({
+  selector: 'tc-cartera-fondo',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatSelectModule,
+  ],
+  template: `
+    <div class="flex flex-col gap-3 pt-4">
+      @if (error()) {
+        <p class="tc-error" role="alert">{{ error() }}</p>
+      }
+      @if (fondo(); as f) {
+        <div class="max-w-xs rounded-lg border border-solid p-3">
+          <p class="m-0 text-sm">Saldo del fondo</p>
+          <p class="m-0 text-2xl font-medium">{{ pesos(f.saldo) }}</p>
+        </div>
+      }
+      @if (esAdmin()) {
+        <form
+          [formGroup]="formulario"
+          class="flex max-w-3xl flex-col gap-1"
+          (ngSubmit)="registrar()"
+        >
+          <h2 class="m-0 text-lg">Registrar movimiento</h2>
+          <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+            <mat-form-field>
+              <mat-label>Tipo</mat-label>
+              <mat-select formControlName="tipo">
+                @for (t of tipos; track t) {
+                  <mat-option [value]="t">{{ nombres[t] }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Valor</mat-label>
+              <input matInput formControlName="valor" inputmode="numeric" />
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Fecha</mat-label>
+              <input matInput type="date" formControlName="fecha" />
+            </mat-form-field>
+          </div>
+          @if (esUso()) {
+            <mat-form-field>
+              <mat-label>Acta de asamblea que autoriza el uso</mat-label>
+              <mat-select formControlName="acta">
+                @for (a of actas(); track a.id) {
+                  <mat-option [value]="a.id">{{ a.titulo }}</mat-option>
+                } @empty {
+                  <mat-option disabled value=""
+                    >Publica el acta en Documentos para poder usar el fondo</mat-option
+                  >
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field>
+            <mat-label>Descripción</mat-label>
+            <input matInput formControlName="descripcion" maxlength="500" />
+          </mat-form-field>
+          <label class="flex flex-col gap-1">
+            <span
+              >Soporte del movimiento (factura o comprobante, PDF o imagen){{
+                esUso() ? '' : ' · opcional'
+              }}</span
+            >
+            <input
+              type="file"
+              accept="application/pdf,image/png,image/jpeg"
+              (change)="elegirArchivo($event)"
+            />
+          </label>
+          <div>
+            <button mat-flat-button type="submit" [disabled]="ocupado() || !listo()">
+              Registrar
+            </button>
+          </div>
+        </form>
+      }
+      @if (ocupado()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      @if (fondo(); as f) {
+        <section aria-labelledby="movimientos-titulo">
+          <h2 id="movimientos-titulo" class="mb-1 text-lg">Movimientos</h2>
+          @if (f.movimientos.length === 0) {
+            <p>El fondo aún no tiene movimientos.</p>
+          } @else {
+            <div class="max-h-[32rem] overflow-auto">
+              <table class="tc-tabla w-full">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Valor</th>
+                    <th scope="col">Descripción</th>
+                    <th scope="col">Soporte</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of f.movimientos; track m.id) {
+                    <tr>
+                      <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
+                      <td>{{ nombres[m.tipo] }}</td>
+                      <td>{{ pesos(m.valor) }}</td>
+                      <td>{{ m.descripcion }}</td>
+                      <td>{{ m.tieneSoporte ? 'Sí' : 'No' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  `,
+})
+export class CarteraFondo implements OnInit {
+  readonly esAdmin = input.required<boolean>();
+  private readonly api = inject(CarteraApi);
+  private readonly registros = inject(RegistrosApi);
+  protected readonly tipos = TIPOS_MANUALES;
+  protected readonly nombres = NOMBRE_MOVIMIENTO_FONDO;
+  protected readonly pesos = formatearPesos;
+  protected readonly fondo = signal<Fondo | null>(null);
+  protected readonly ocupado = signal(false);
+  protected readonly error = signal<string | null>(null);
+  private readonly soporte = signal<File | null>(null);
+  protected readonly formulario = inject(NonNullableFormBuilder).group({
+    tipo: ['USO' as TipoMovimientoFondo, Validators.required],
+    valor: ['', Validators.required],
+    fecha: [aFechaLocal(new Date()), Validators.required],
+    descripcion: ['', [Validators.required, Validators.maxLength(500)]],
+    acta: [''],
+  });
+  private readonly tipo = toSignal(this.formulario.controls.tipo.valueChanges, {
+    initialValue: this.formulario.controls.tipo.value,
+  });
+  protected readonly esUso = computed(() => this.tipo() === 'USO');
+  protected readonly actas = signal<Documento[]>([]);
+
+  ngOnInit(): void {
+    void this.cargar();
+  }
+
+  protected listo(): boolean {
+    if (this.formulario.invalid) return false;
+    return !this.esUso() || (this.formulario.controls.acta.value !== '' && this.soporte() !== null);
+  }
+
+  private async cargar(): Promise<void> {
+    try {
+      const [fondo, actas] = await Promise.all([
+        this.api.fondo(),
+        this.esAdmin() ? this.registros.documentos('ACTA_ASAMBLEA') : Promise.resolve([]),
+      ]);
+      this.fondo.set(fondo);
+      this.actas.set(actas);
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    }
+  }
+
+  protected elegirArchivo(evento: Event): void {
+    this.soporte.set((evento.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  protected async registrar(): Promise<void> {
+    const v = this.formulario.getRawValue();
+    const valor = leerMonto(v.valor);
+    if (valor === null) {
+      this.error.set('Escribe el valor en pesos, sin decimales.');
+      return;
+    }
+    this.ocupado.set(true);
+    this.error.set(null);
+    try {
+      await this.api.registrarMovimientoFondo({
+        tipo: v.tipo,
+        valor,
+        fecha: v.fecha,
+        descripcion: v.descripcion.trim(),
+        actaDocumentoId: v.tipo === 'USO' ? v.acta : null,
+        soporte: this.soporte(),
+      });
+      this.formulario.patchValue({ valor: '', descripcion: '' });
+      await this.cargar();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+}

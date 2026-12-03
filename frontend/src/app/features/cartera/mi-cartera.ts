@@ -1,0 +1,359 @@
+import { DatePipe } from '@angular/common';
+import { Component, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { CarteraApi } from '../../core/api/cartera-api';
+import type {
+  Certificado,
+  EstadoCuentaCartera,
+  MediosPagoCuota,
+  PagoCuota,
+  TipoCertificado,
+} from '../../core/api/tipos';
+import { abrirDescarga } from '../../shared/descargas';
+import { mensajeDeError } from '../../shared/errores';
+import { unidadesPropias } from '../visitas/unidades-propias';
+import { pagarCuota } from './dialogo-pago-cuota';
+import {
+  formatearPesos,
+  NOMBRE_CANAL,
+  NOMBRE_ESTADO_CERTIFICADO,
+  NOMBRE_ESTADO_CUENTA,
+  NOMBRE_ESTADO_PAGO,
+  NOMBRE_TIPO_CERTIFICADO,
+} from './formato-cartera';
+
+/**
+ * Residente: estado de cuenta de su unidad, cuentas de cobro en PDF, pago de la administración,
+ * pagos registrados con su recibo y solicitud de paz y salvo o certificado de deuda.
+ */
+@Component({
+  selector: 'tc-mi-cartera',
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatCardModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatSelectModule,
+  ],
+  template: `
+    <h1 class="text-2xl">Mi estado de cuenta</h1>
+    @if (unidades().length > 1) {
+      <mat-form-field class="w-64">
+        <mat-label>Unidad</mat-label>
+        <mat-select [value]="unidadId()" (selectionChange)="unidadId.set($event.value)">
+          @for (u of unidades(); track u.id) {
+            <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (unidades().length === 0) {
+      <p class="tc-aviso max-w-xl">Tu cuenta no está asociada a una unidad como residente.</p>
+    }
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+
+    @if (estado(); as e) {
+      <section class="grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Resumen">
+        <div class="rounded-lg border border-solid p-3">
+          <p class="m-0 text-sm">Saldo pendiente</p>
+          <p class="m-0 text-2xl font-medium">{{ pesos(e.saldoPendiente) }}</p>
+        </div>
+        <div class="rounded-lg border border-solid p-3">
+          <p class="m-0 text-sm">Vencido</p>
+          <p class="m-0 text-2xl font-medium" [class.tc-error]="e.saldoVencido > 0">
+            {{ pesos(e.saldoVencido) }}
+          </p>
+        </div>
+        <div class="rounded-lg border border-solid p-3">
+          <p class="m-0 text-sm">Saldo a favor</p>
+          <p class="m-0 text-2xl font-medium">{{ pesos(e.saldoAFavor) }}</p>
+        </div>
+      </section>
+      <p class="max-w-3xl">
+        Referencia de pago de tu unidad: <strong>{{ e.referenciaPago }}</strong>. Úsala en las
+        transferencias y en el recaudo del banco para que el pago se aplique solo.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        @if (medios(); as m) {
+          @if (m.canales.length > 0) {
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="e.saldoPendiente <= 0"
+              (click)="pagar(e, m)"
+            >
+              <mat-icon>payments</mat-icon>
+              Pagar
+            </button>
+          } @else {
+            <p class="m-0">
+              El conjunto todavía no habilitó pagos en línea. Paga en la administración.
+            </p>
+          }
+        }
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="ocupado()"
+          (click)="solicitar('PAZ_Y_SALVO')"
+        >
+          Solicitar paz y salvo
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="ocupado()"
+          (click)="solicitar('CERTIFICADO_DEUDA')"
+        >
+          Solicitar certificado de deuda
+        </button>
+      </div>
+
+      <section aria-labelledby="cuentas-titulo">
+        <h2 id="cuentas-titulo" class="mb-1 mt-4 text-lg">Cuentas de cobro</h2>
+        @if (e.cuentas.length === 0) {
+          <p>Aún no hay cuentas de cobro para tu unidad.</p>
+        } @else {
+          <div class="overflow-auto">
+            <table class="tc-tabla w-full">
+              <thead>
+                <tr>
+                  <th scope="col">Periodo</th>
+                  <th scope="col">Número</th>
+                  <th scope="col">Vence</th>
+                  <th scope="col">Capital</th>
+                  <th scope="col">Intereses</th>
+                  <th scope="col">Saldo</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col"><span class="sr-only">PDF</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of e.cuentas; track c.id) {
+                  <tr>
+                    <td>{{ c.periodo }}</td>
+                    <td>{{ c.numero }}</td>
+                    <td>{{ c.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ pesos(c.valorCapital) }}</td>
+                    <td>{{ pesos(c.valorInteresMora) }}</td>
+                    <td>{{ pesos(c.saldoPendiente) }}</td>
+                    <td>
+                      <span
+                        class="tc-pastilla"
+                        [class.tc-ok]="c.estado === 'PAGADA'"
+                        [class.tc-mal]="c.estado === 'VENCIDA'"
+                      >
+                        {{ estadosCuenta[c.estado] }}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        [attr.aria-label]="'PDF de la cuenta ' + c.numero"
+                        (click)="pdfCuenta(c.id)"
+                      >
+                        <mat-icon>picture_as_pdf</mat-icon>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section aria-labelledby="pagos-titulo">
+        <h2 id="pagos-titulo" class="mb-1 mt-4 text-lg">Mis pagos</h2>
+        @if (pagos().length === 0) {
+          <p>No has registrado pagos.</p>
+        } @else {
+          <div class="overflow-auto">
+            <table class="tc-tabla w-full">
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Valor</th>
+                  <th scope="col">Canal</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Recibo</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of pagos(); track p.id) {
+                  <tr>
+                    <td>{{ p.fechaPago | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ pesos(p.monto) }}</td>
+                    <td>{{ canales[p.canal] }}</td>
+                    <td>
+                      <span
+                        class="tc-pastilla"
+                        [class.tc-ok]="p.estado === 'APROBADO'"
+                        [class.tc-mal]="p.estado === 'RECHAZADO'"
+                      >
+                        {{ estadosPago[p.estado] }}
+                      </span>
+                      @if (p.observacionAdmin) {
+                        <span class="block text-sm">{{ p.observacionAdmin }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (p.recibo) {
+                        <button mat-button type="button" (click)="recibo(p.id)">
+                          {{ p.recibo }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section aria-labelledby="certificados-titulo">
+        <h2 id="certificados-titulo" class="mb-1 mt-4 text-lg">Certificados</h2>
+        @if (certificados().length === 0) {
+          <p>No has solicitado certificados.</p>
+        } @else {
+          <ul class="m-0 flex list-none flex-col gap-2 p-0">
+            @for (c of certificados(); track c.id) {
+              <li class="flex flex-wrap items-center gap-2">
+                <span
+                  >{{ tiposCertificado[c.tipo] }} · {{ c.solicitadoEn | date: 'dd/MM/yyyy' }}</span
+                >
+                <span
+                  class="tc-pastilla"
+                  [class.tc-ok]="c.estado === 'EMITIDO'"
+                  [class.tc-mal]="c.estado === 'RECHAZADO' || c.estado === 'ANULADO'"
+                >
+                  {{ estadosCertificado[c.estado] }}
+                </span>
+                @if (c.estado === 'EMITIDO') {
+                  <span class="text-sm"
+                    >Vigente hasta {{ c.vigenteHasta | date: 'dd/MM/yyyy' }}</span
+                  >
+                  <button mat-button type="button" (click)="pdfCertificado(c.id)">Descargar</button>
+                }
+                @if (c.motivoRechazo || c.motivoAnulacion) {
+                  <span class="text-sm">{{ c.motivoRechazo ?? c.motivoAnulacion }}</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+  `,
+})
+export class MiCartera {
+  private readonly api = inject(CarteraApi);
+  private readonly dialogo = inject(MatDialog);
+  private readonly aviso = inject(MatSnackBar);
+  protected readonly unidades = unidadesPropias();
+  protected readonly unidadId = signal<string | null>(null);
+  protected readonly estado = signal<EstadoCuentaCartera | null>(null);
+  protected readonly medios = signal<MediosPagoCuota | null>(null);
+  protected readonly pagos = signal<PagoCuota[]>([]);
+  protected readonly certificados = signal<Certificado[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly ocupado = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly pesos = formatearPesos;
+  protected readonly estadosCuenta = NOMBRE_ESTADO_CUENTA;
+  protected readonly estadosPago = NOMBRE_ESTADO_PAGO;
+  protected readonly canales = NOMBRE_CANAL;
+  protected readonly tiposCertificado = NOMBRE_TIPO_CERTIFICADO;
+  protected readonly estadosCertificado = NOMBRE_ESTADO_CERTIFICADO;
+
+  constructor() {
+    effect(() => {
+      const unidades = this.unidades();
+      if (!this.unidadId() && unidades.length > 0) this.unidadId.set(unidades[0].id);
+    });
+    effect(() => {
+      const unidad = this.unidadId();
+      if (unidad) void this.cargar(unidad);
+    });
+  }
+
+  private async cargar(unidadId: string): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      const [estado, medios, pagos, certificados] = await Promise.all([
+        this.api.estadoCuenta(unidadId),
+        this.api.mediosPago(),
+        this.api.pagos({ unidadId }),
+        this.api.certificados(null),
+      ]);
+      this.estado.set(estado);
+      this.medios.set(medios);
+      this.pagos.set(pagos);
+      this.certificados.set(certificados.filter((c) => c.unidadId === unidadId));
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected async pagar(estado: EstadoCuentaCartera, medios: MediosPagoCuota): Promise<void> {
+    if (await pagarCuota(this.dialogo, { estado, medios })) {
+      this.aviso.open(
+        'Pago registrado. La administración lo revisa y te envía el recibo.',
+        'Cerrar',
+        { duration: 6000 },
+      );
+      await this.cargar(estado.unidadId);
+    }
+  }
+
+  protected async solicitar(tipo: TipoCertificado): Promise<void> {
+    const unidad = this.unidadId();
+    if (!unidad) return;
+    await this.accion(async () => {
+      await this.api.solicitarCertificado(unidad, tipo);
+      this.aviso.open('Solicitud enviada a la administración.', 'Cerrar', { duration: 5000 });
+      await this.cargar(unidad);
+    });
+  }
+
+  protected pdfCuenta(id: string): Promise<void> {
+    return this.accion(async () => abrirDescarga(await this.api.pdfCuenta(id)));
+  }
+
+  protected recibo(id: string): Promise<void> {
+    return this.accion(async () => abrirDescarga(await this.api.recibo(id)));
+  }
+
+  protected pdfCertificado(id: string): Promise<void> {
+    return this.accion(async () => abrirDescarga(await this.api.pdfCertificado(id)));
+  }
+
+  private async accion(trabajo: () => Promise<void>): Promise<void> {
+    this.ocupado.set(true);
+    this.error.set(null);
+    try {
+      await trabajo();
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+}

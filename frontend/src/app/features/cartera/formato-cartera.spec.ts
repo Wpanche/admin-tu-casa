@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { leerMonto, periodoDe } from './formato-cartera';
+
+describe('formato-cartera', () => {
+  it('calcula el periodo AAAA-MM de una fecha local', () => {
+    expect(periodoDe(new Date(2026, 0, 31))).toBe('2026-01');
+    expect(periodoDe(new Date(2026, 11, 1))).toBe('2026-12');
+  });
+
+  it('lee montos en pesos con o sin separador de miles', () => {
+    expect(leerMonto('606.000')).toBe(606000);
+    expect(leerMonto('$ 1.250.000')).toBe(1250000);
+    expect(leerMonto('150000')).toBe(150000);
+    expect(leerMonto('0')).toBeNull();
+    expect(leerMonto('12,5')).toBeNull();
+    expect(leerMonto('abc')).toBeNull();
+  });
+});

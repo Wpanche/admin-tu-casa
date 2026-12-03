@@ -69,11 +69,7 @@ async def _exigir_canal(
     uow: UnidadDeTrabajo, conjunto_id: UUID, canal: CanalCuotas
 ) -> ConfiguracionRecaudo:
     recaudo = await uow.configuracion_recaudo.obtener(conjunto_id)
-    habilitado = canal in recaudo.canales_cuotas and (
-        (canal != CanalCuotas.WOMPI or recaudo.wompi_activo)
-        and (canal != CanalCuotas.LLAVE_BRE_B or recaudo.breb_activo)
-    )
-    if not habilitado:
+    if not _canal_habilitado(recaudo, canal):
         raise Conflicto("CANAL_NO_HABILITADO", "El conjunto no tiene habilitado este canal de pago")
     return recaudo
 
@@ -135,6 +131,35 @@ class Soporte:
     nombre: str
     contenido: bytes
     max_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class MediosPagoCuota:
+    """Canales con que el residente paga su cuota y la llave Bre-B a la que transfiere."""
+
+    canales: tuple[CanalCuotas, ...]
+    llave: str | None
+    titular: str | None
+    banco: str | None
+
+
+def _canal_habilitado(recaudo: ConfiguracionRecaudo, canal: CanalCuotas) -> bool:
+    return canal in recaudo.canales_cuotas and (
+        (canal != CanalCuotas.WOMPI or recaudo.wompi_activo)
+        and (canal != CanalCuotas.LLAVE_BRE_B or recaudo.breb_activo)
+    )
+
+
+async def medios_de_pago(uow: UnidadDeTrabajo, conjunto_id: UUID) -> MediosPagoCuota:
+    recaudo = await uow.configuracion_recaudo.obtener(conjunto_id)
+    canales = tuple(c for c in CanalCuotas if _canal_habilitado(recaudo, c))
+    con_llave = CanalCuotas.LLAVE_BRE_B in canales
+    return MediosPagoCuota(
+        canales=canales,
+        llave=recaudo.breb_llave if con_llave else None,
+        titular=recaudo.breb_titular if con_llave else None,
+        banco=recaudo.breb_banco if con_llave else None,
+    )
 
 
 async def registrar_comprobante(

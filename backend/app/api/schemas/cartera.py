@@ -17,7 +17,7 @@ from app.application.cartera import (
 from app.application.certificados import Verificacion
 from app.application.documentos_pdf import DocumentoConEnvios
 from app.application.extractos import PagoConSugerencias, ResultadoImportacion
-from app.application.pagos_cuota import EnlacePagoCuota
+from app.application.pagos_cuota import EnlacePagoCuota, MediosPagoCuota
 from app.domain.cartera import (
     AplicacionPago,
     CertificadoCartera,
@@ -33,8 +33,10 @@ from app.domain.cartera import (
     TasaReferencia,
 )
 from app.domain.enums import (
+    CanalCuotas,
     CanalPagoCuota,
     EstadoCertificado,
+    EstadoCorreo,
     EstadoCuentaCobro,
     EstadoPagoCuota,
     FormatoExtracto,
@@ -162,7 +164,18 @@ class DetalleCuentaSalida(Esquema):
         )
 
 
-class EstadoCuentaSalida(Esquema):
+class MediosPagoCuotaSalida(Esquema):
+    canales: list[CanalCuotas]
+    llave: str | None
+    titular: str | None
+    banco: str | None
+
+    @classmethod
+    def desde(cls, m: MediosPagoCuota) -> "MediosPagoCuotaSalida":
+        return cls(canales=list(m.canales), llave=m.llave, titular=m.titular, banco=m.banco)
+
+
+class EstadoCuentaCarteraSalida(Esquema):
     unidad_id: UUID
     unidad_etiqueta: str
     referencia_pago: str
@@ -172,7 +185,7 @@ class EstadoCuentaSalida(Esquema):
     cuentas: list[CuentaCobroSalida]
 
     @classmethod
-    def desde(cls, e: EstadoCuentaUnidad) -> "EstadoCuentaSalida":
+    def desde(cls, e: EstadoCuentaUnidad) -> "EstadoCuentaCarteraSalida":
         return cls(
             unidad_id=e.unidad_id,
             unidad_etiqueta=e.unidad_etiqueta,
@@ -320,7 +333,7 @@ class MovimientoSalida(Esquema):
         )
 
 
-class ImportacionSalida(Esquema):
+class ImportacionExtractoSalida(Esquema):
     id: UUID
     formato: FormatoExtracto
     banco: str
@@ -330,7 +343,7 @@ class ImportacionSalida(Esquema):
     importado_en: datetime
 
     @classmethod
-    def desde(cls, i: ImportacionExtracto) -> "ImportacionSalida":
+    def desde(cls, i: ImportacionExtracto) -> "ImportacionExtractoSalida":
         return cls(
             id=i.id,
             formato=i.formato,
@@ -343,14 +356,14 @@ class ImportacionSalida(Esquema):
 
 
 class ResultadoImportacionSalida(Esquema):
-    importacion: ImportacionSalida
+    importacion: ImportacionExtractoSalida
     repetidas: int
     sin_referencia: int
 
     @classmethod
     def desde(cls, r: ResultadoImportacion) -> "ResultadoImportacionSalida":
         return cls(
-            importacion=ImportacionSalida.desde(r.importacion),
+            importacion=ImportacionExtractoSalida.desde(r.importacion),
             repetidas=r.repetidas,
             sin_referencia=r.sin_referencia,
         )
@@ -470,7 +483,7 @@ class SolicitudCertificadoEntrada(Esquema):
     tipo: TipoCertificado
 
 
-class MotivoEntrada(Esquema):
+class MotivoCertificadoEntrada(Esquema):
     motivo: Motivo
 
 
@@ -544,7 +557,7 @@ class VerificacionSalida(Esquema):
 
 class EnvioSalida(Esquema):
     destinatario: str
-    estado: str
+    estado: EstadoCorreo
     intentos: int
     enviado_en: datetime | None
     entregado_en: datetime | None
@@ -555,7 +568,7 @@ class EnvioSalida(Esquema):
     def desde(cls, e: EnvioDocumento) -> "EnvioSalida":
         return cls(
             destinatario=e.destinatario,
-            estado=e.estado,
+            estado=EstadoCorreo(e.estado),
             intentos=e.intentos,
             enviado_en=e.enviado_en,
             entregado_en=e.entregado_en,
