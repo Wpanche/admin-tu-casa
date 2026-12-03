@@ -169,7 +169,7 @@ async def reservar(
                 titulo=f"Reserva por aprobar: {zona.nombre}",
                 cuerpo=f"{reserva.unidad_etiqueta} el {reserva.fecha:%d/%m/%Y} de "
                 f"{reserva.hora_inicio:%H:%M} a {reserva.hora_fin:%H:%M}.",
-                ruta="/admin/reservas",
+                ruta="/zonas-comunes",
                 etiqueta=f"reserva-{reserva.id}",
             ),
         )
@@ -284,7 +284,7 @@ async def resolver(
             tipo="RESERVA_RESUELTA",
             titulo="Reserva confirmada" if aprobar else "Reserva rechazada",
             cuerpo=franja if aprobar else f"{franja}. Motivo: {detalle}",
-            ruta="/reservas",
+            ruta="/zonas-comunes",
             etiqueta=f"reserva-{reserva.id}",
         ),
     )
@@ -341,7 +341,7 @@ async def cancelar(
                 tipo="RESERVA_CANCELADA",
                 titulo=f"Reserva cancelada: {reserva.zona_nombre}",
                 cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada. Motivo: {detalle}",
-                ruta="/reservas",
+                ruta="/zonas-comunes",
                 etiqueta=f"reserva-{reserva.id}",
             ),
         )

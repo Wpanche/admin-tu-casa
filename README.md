@@ -1308,14 +1308,25 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 6 — Zonas comunes, comunicados y PQRS
 
-- [ ] Configuración de zonas comunes y calendario de reservas.
-- [ ] Validación en servidor de horario, cruces y bloqueo por mora. Aprobación o rechazo por el admin.
-- [ ] Muro de comunicados con anuncios fijados y adjuntos.
-- [ ] PQRS con radicado consecutivo, evidencia, hilo de mensajes, respuesta oficial y flujo de estados.
-- [ ] Convivencia: conductas tipificadas, proceso con citación, descargos, decisión, recurso y firmeza; documentos PDF; paso de la multa en firme a la cuenta de cobro.
-- [ ] Mantenimientos, proveedores, contratos y pólizas con alertas de vencimiento.
-- [ ] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
-- [ ] Pruebas E2E (Playwright) de los criterios de aceptación.
+- [x] Configuración de zonas comunes y calendario de reservas.
+- [x] Validación en servidor de horario, cruces y bloqueo por mora. Aprobación o rechazo por el admin.
+- [x] Muro de comunicados con anuncios fijados y adjuntos.
+- [x] PQRS con radicado consecutivo, evidencia, hilo de mensajes, respuesta oficial y flujo de estados.
+- [x] Convivencia: conductas tipificadas, proceso con citación, descargos, decisión, recurso y firmeza; documentos PDF; paso de la multa en firme a la cuenta de cobro.
+- [x] Mantenimientos, proveedores, contratos y pólizas con alertas de vencimiento.
+- [x] KPIs restantes del dashboard (PQRS abiertas, accesos del día).
+- [x] Pruebas E2E (Playwright) de los criterios de aceptación.
+
+**Notas de implementación de la Fase 6:**
+
+- **Módulos:** `application/reservas.py`, `comunicados.py`, `pqrs.py`, `convivencia.py`, `mantenimientos.py` (proveedores, contratos, pólizas, activos y planes) y `tablero.py`; routers `api/v1/comunidad.py` y `api/v1/gestion.py`. Las zonas comunes y las conductas sancionables se configuran en dos pestañas nuevas de la ventana de configuración (`ZONAS_COMUNES` y `CONVIVENCIA`), sujetas a aprobación del consejo como las demás.
+- **Reservas:** el servidor bloquea la zona (`FOR UPDATE`) y valida que la franja esté en el horario, no supere el máximo de horas ni la anticipación, no esté en el pasado ni exceda la capacidad y no se cruce con otra reserva; la restricción `EXCLUDE` de la base de datos es el respaldo ante carreras (`409 FRANJA_OCUPADA`). El bloqueo por mora es opcional por zona (las zonas de recreo no son servicios esenciales, Ley 675 art. 30) y mira las cuentas de cobro con saldo y fecha de vencimiento pasada. Una zona con alquiler o que exige aprobación deja la reserva pendiente hasta que la administración la confirma. El propietario que no reside en la unidad no reserva.
+- **Comunicados:** el contenido es texto plano; la app respeta los saltos de línea y nunca interpreta HTML. Retirar un comunicado lo oculta (borrado lógico).
+- **PQRS:** radicado `PQRS-AAAA-NNNN` por conjunto y año. Estados: la respuesta oficial de la administración la deja *Resuelta*; una respuesta de la administración sobre una abierta, o del residente sobre una resuelta, la deja *En proceso*; solo se cierra desde *Resuelta*. El consejo la consulta sin responder; auditoría y revisoría ven solo el resumen.
+- **Convivencia:** los plazos de descargos y recurso cuentan días hábiles de lunes a viernes; **los festivos no se descuentan** (no hay calendario oficial de festivos cargado). Cuando decide el consejo, votan los consejeros vigentes al abrir la ronda y decide la mayoría absoluta; cuando decide la asamblea, la administración registra la decisión con el acta publicada en Documentos. La multa se ajusta al tope del art. 59 de la Ley 675 (dos cuotas ordinarias mensuales de la unidad) y la decisión lo dice. La firmeza la aplica la tarea periódica `sancionesEnFirme` al vencer el plazo del recurso, y la multa en firme entra en la siguiente cuenta de cobro como un ítem más (`esMulta`).
+- **Alertas de vencimiento:** la tarea periódica `alertasVencimientos` avisa de pólizas a la administración y al consejo a los 60, 30 y 7 días y el día del vencimiento; de contratos a la administración cuando entran en su ventana de alerta; y de mantenimientos a la administración al entrar en la ventana y también al consejo cuando ya están vencidos. Cada alerta se envía una sola vez por umbral o fecha. Una ejecución de mantenimiento de un activo que exige certificación no se registra sin el certificado y su vencimiento; la próxima fecha es la menor entre la frecuencia del plan y el vencimiento del certificado.
+- **Rutas del frontend:** `/zonas-comunes`, `/comunicados`, `/pqrs`, `/pqrs/:id`, `/convivencia`, `/convivencia/:id` y `/mantenimientos`; cada pantalla adapta sus acciones al rol del conjunto activo (en lugar de repartirlas en `/admin/**` y `/residente/**` como sugiere la sección 7.3).
+- **E2E:** `npm run e2e` levanta `ng serve` y ejecuta Playwright (`frontend/e2e`). La sesión de Cognito y las respuestas del API se reemplazan dentro de cada prueba con dobles tipados con el contrato generado del OpenAPI; esos datos viven solo en `e2e/`. Las reglas de negocio (horarios, cruces, mora, tope de la multa, mayorías, firmeza) se prueban contra PostgreSQL en `backend/tests/api/test_comunidad.py` y `test_gestion.py`.
 
 ### Fase 7 — Transparencia, auditoría e informes
 

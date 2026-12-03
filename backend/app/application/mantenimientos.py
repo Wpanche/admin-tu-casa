@@ -530,7 +530,7 @@ async def alertar_vencimientos(
                 tipo="POLIZA_POR_VENCER",
                 titulo="Póliza vencida" if dias <= 0 else "Póliza por vencer",
                 cuerpo=cuerpo,
-                ruta="/mantenimientos/polizas",
+                ruta="/mantenimientos",
                 etiqueta=f"poliza-{poliza.id}",
             ),
         )
@@ -553,7 +553,7 @@ async def alertar_vencimientos(
                         else ". Decide si se renueva."
                     )
                 ),
-                ruta="/mantenimientos/contratos",
+                ruta="/mantenimientos",
                 etiqueta=f"contrato-{contrato.id}",
             ),
         )
