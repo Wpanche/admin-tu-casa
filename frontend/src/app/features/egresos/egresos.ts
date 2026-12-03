@@ -148,7 +148,7 @@ import { VALIDACION } from '../../shared/validacion';
             <th scope="col">Fecha</th>
             <th scope="col">Proveedor y concepto</th>
             <th scope="col">Categoría</th>
-            <th scope="col" class="text-right">Valor</th>
+            <th scope="col" class="text-right tc-num">Valor</th>
             <th scope="col">Estado</th>
           </tr>
         </thead>
@@ -165,7 +165,7 @@ import { VALIDACION } from '../../shared/validacion';
                 {{ e.proveedorNombre }}<br /><span class="text-sm">{{ e.descripcion }}</span>
               </td>
               <td>{{ e.categoriaNombre }}</td>
-              <td class="text-right">{{ pesos(e.valor) }}</td>
+              <td class="tc-num">{{ pesos(e.valor) }}</td>
               <td>
                 {{ nombreEstado[e.estado] }}
                 @if (e.urgente) {

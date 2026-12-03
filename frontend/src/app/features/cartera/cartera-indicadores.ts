@@ -53,7 +53,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
               @for (t of d.carteraPorEdad; track t.tramo) {
                 <tr>
                   <th scope="row">{{ t.tramo }}</th>
-                  <td>{{ pesos(t.valor) }}</td>
+                  <td class="tc-num">{{ pesos(t.valor) }}</td>
                 </tr>
               }
             </tbody>
@@ -72,7 +72,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
                 <thead>
                   <tr>
                     <th scope="col">Unidad</th>
-                    <th scope="col">Saldo vencido</th>
+                    <th scope="col" class="tc-num">Saldo vencido</th>
                     <th scope="col">Cuentas vencidas</th>
                     <th scope="col">Vencimiento más antiguo</th>
                   </tr>
@@ -81,7 +81,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
                   @for (m of d.morosos; track m.unidadId) {
                     <tr>
                       <td>{{ m.unidadEtiqueta }}</td>
-                      <td>{{ pesos(m.saldoVencido) }}</td>
+                      <td class="tc-num">{{ pesos(m.saldoVencido) }}</td>
                       <td>{{ m.cuentasVencidas }}</td>
                       <td>{{ m.vencimientoMasAntiguo | date: 'dd/MM/yyyy' }}</td>
                     </tr>

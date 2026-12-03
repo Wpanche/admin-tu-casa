@@ -1,13 +1,16 @@
+import { ClipboardModule } from '@angular/cdk/clipboard';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import type {
   EstadoFactura,
   Exportacion,
@@ -47,13 +50,16 @@ function mesAnterior(): string {
 @Component({
   selector: 'tc-contabilidad',
   imports: [
+    ClipboardModule,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     MatTabsModule,
+    MatTooltipModule,
     VALIDACION,
   ],
   template: `
@@ -159,7 +165,7 @@ function mesAnterior(): string {
                 <th scope="col">Fecha</th>
                 <th scope="col">Concepto</th>
                 <th scope="col">Adquiriente</th>
-                <th scope="col" class="text-right">Total</th>
+                <th scope="col" class="text-right tc-num">Total</th>
                 <th scope="col">Factura</th>
                 @if (esAdmin()) {
                   <th scope="col"></th>
@@ -183,7 +189,7 @@ function mesAnterior(): string {
                       >
                     }
                   </td>
-                  <td class="text-right">
+                  <td class="tc-num">
                     {{ pesos(f.total) }}<br /><span class="text-sm"
                       >IVA {{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</span
                     >
@@ -202,9 +208,19 @@ function mesAnterior(): string {
                       }
                     }
                     @if (f.cufe) {
-                      <br /><span class="font-mono text-xs break-all" title="CUFE">{{
-                        f.cufe
-                      }}</span>
+                      <br /><span class="tc-secundario font-mono" [matTooltip]="f.cufe"
+                        >CUFE {{ f.cufe.slice(0, 12) }}…</span
+                      ><button
+                        mat-icon-button
+                        type="button"
+                        class="align-middle"
+                        aria-label="Copiar CUFE"
+                        matTooltip="Copiar CUFE"
+                        [cdkCopyToClipboard]="f.cufe"
+                        (cdkCopyToClipboardCopied)="copiado($event)"
+                      >
+                        <mat-icon>content_copy</mat-icon>
+                      </button>
                     }
                     @if (f.detalleRechazo) {
                       <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
@@ -403,5 +419,11 @@ export class Contabilidad {
       () => this.api.anularFactura(f.id, motivo),
       aceptada ? 'La nota crédito quedó en cola para la DIAN.' : 'Factura anulada.',
     );
+  }
+
+  protected copiado(ok: boolean): void {
+    this.avisos.open(ok ? 'CUFE copiado.' : 'No se pudo copiar el CUFE.', 'Cerrar', {
+      duration: 3000,
+    });
   }
 }

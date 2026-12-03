@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { periodo, pesos, porcentaje } from './formato';
+import { contar, periodo, pesos, porcentaje } from './formato';
 
 describe('formato', () => {
   it('formatea pesos con punto de miles y signo antes del símbolo', () => {
@@ -21,5 +21,11 @@ describe('formato', () => {
     expect(periodo('2026-12')).toBe('diciembre de 2026');
     expect(periodo('2026-13')).toBe('2026-13');
     expect(periodo('marzo')).toBe('marzo');
+  });
+
+  it('concuerda el sustantivo con la cantidad', () => {
+    expect(contar(1, 'póliza vencida', 'pólizas vencidas')).toBe('1 póliza vencida');
+    expect(contar(0, 'póliza vencida', 'pólizas vencidas')).toBe('0 pólizas vencidas');
+    expect(contar(3, 'contrato', 'contratos')).toBe('3 contratos');
   });
 });

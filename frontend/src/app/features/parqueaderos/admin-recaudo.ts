@@ -80,7 +80,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
                     <th scope="col">Unidad visitada</th>
                     <th scope="col">Placa</th>
                     <th scope="col">Tiempo cobrado</th>
-                    <th scope="col">Valor</th>
+                    <th scope="col" class="tc-num">Valor</th>
                     <th scope="col">Estado</th>
                     <th scope="col">Pago</th>
                     <th scope="col">Guarda</th>
@@ -95,7 +95,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
                       <td>{{ l.cobro.unidadEtiqueta }}</td>
                       <td>{{ l.cobro.placa ?? '—' }}</td>
                       <td>{{ minutos(l.cobro.minutosCobrados) }}</td>
-                      <td>{{ pesos(l.cobro.valorFinal) }}</td>
+                      <td class="tc-num">{{ pesos(l.cobro.valorFinal) }}</td>
                       <td>
                         {{ estadosCobro[l.cobro.estado] }}
                         @if (l.cobro.motivoExoneracion) {

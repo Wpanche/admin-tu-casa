@@ -27,6 +27,7 @@ import {
   NOMBRE_ESTADO_PAGO,
   NOMBRE_TIPO_CERTIFICADO,
 } from './formato-cartera';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 /**
  * Residente: estado de cuenta de su unidad, cuentas de cobro en PDF, pago de la administración,
@@ -41,6 +42,7 @@ import {
     MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
+    MatTooltipModule,
   ],
   template: `
     <h1 class="text-2xl">Mi estado de cuenta</h1>
@@ -133,9 +135,9 @@ import {
                   <th scope="col">Periodo</th>
                   <th scope="col">Número</th>
                   <th scope="col">Vence</th>
-                  <th scope="col">Capital</th>
-                  <th scope="col">Intereses</th>
-                  <th scope="col">Saldo</th>
+                  <th scope="col" class="tc-num">Capital</th>
+                  <th scope="col" class="tc-num">Intereses</th>
+                  <th scope="col" class="tc-num">Saldo</th>
                   <th scope="col">Estado</th>
                   <th scope="col"><span class="sr-only">PDF</span></th>
                 </tr>
@@ -146,9 +148,9 @@ import {
                     <td>{{ c.periodo }}</td>
                     <td>{{ c.numero }}</td>
                     <td>{{ c.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
-                    <td>{{ pesos(c.valorCapital) }}</td>
-                    <td>{{ pesos(c.valorInteresMora) }}</td>
-                    <td>{{ pesos(c.saldoPendiente) }}</td>
+                    <td class="tc-num">{{ pesos(c.valorCapital) }}</td>
+                    <td class="tc-num">{{ pesos(c.valorInteresMora) }}</td>
+                    <td class="tc-num">{{ pesos(c.saldoPendiente) }}</td>
                     <td>
                       <span
                         class="tc-pastilla"
@@ -162,7 +164,7 @@ import {
                       <button
                         mat-icon-button
                         type="button"
-                        [attr.aria-label]="'PDF de la cuenta ' + c.numero"
+                        [attr.aria-label]="'PDF de la cuenta ' + c.numero" [matTooltip]="'PDF de la cuenta ' + c.numero"
                         (click)="pdfCuenta(c.id)"
                       >
                         <mat-icon>picture_as_pdf</mat-icon>
@@ -186,7 +188,7 @@ import {
               <thead>
                 <tr>
                   <th scope="col">Fecha</th>
-                  <th scope="col">Valor</th>
+                  <th scope="col" class="tc-num">Valor</th>
                   <th scope="col">Canal</th>
                   <th scope="col">Estado</th>
                   <th scope="col">Recibo</th>
@@ -196,7 +198,7 @@ import {
                 @for (p of pagos(); track p.id) {
                   <tr>
                     <td>{{ p.fechaPago | date: 'dd/MM/yyyy' }}</td>
-                    <td>{{ pesos(p.monto) }}</td>
+                    <td class="tc-num">{{ pesos(p.monto) }}</td>
                     <td>{{ canales[p.canal] }}</td>
                     <td>
                       <span

@@ -30,6 +30,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
 import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 /** Una unidad: quién vive en ella, sus vehículos y sus mascotas. */
 @Component({
@@ -46,6 +47,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
     MatProgressBarModule,
     MatSelectModule,
     MatSlideToggleModule,
+    MatTooltipModule,
   ],
   template: `
     <a mat-button routerLink="/unidades"><mat-icon>arrow_back</mat-icon> Unidades</a>
@@ -130,7 +132,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
                 · {{ v.marcaColor }}
               }
               @if (puedeEditar()) {
-                <button mat-icon-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa">
+                <button mat-icon-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa" [matTooltip]="'Retirar ' + v.placa">
                   <mat-icon>delete</mat-icon>
                 </button>
               }

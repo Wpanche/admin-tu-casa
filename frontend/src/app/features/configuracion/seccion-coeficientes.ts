@@ -20,6 +20,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { DialogoUnidad } from './dialogo-unidad';
 import { ImportacionCsv } from './importacion-csv';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 interface CambioUnidad {
   coeficiente?: string;
@@ -53,6 +54,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     MatProgressBarModule,
     MatSelectModule,
     ImportacionCsv,
+    MatTooltipModule,
   ],
   template: `
     <section class="pt-4" aria-labelledby="suma-titulo">
@@ -105,6 +107,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
                   [ngModel]="coeficienteDe(u)"
                   (ngModelChange)="cambiarCoeficiente(u, $event)"
                   [class.tc-invalido]="aDiezmilesimas(coeficienteDe(u)) === null"
+                  [attr.aria-invalid]="aDiezmilesimas(coeficienteDe(u)) === null"
                 />
                 @if (pendiente(u.id, 'coeficiente')) {
                   <span class="text-sm">En aprobación</span>
@@ -120,7 +123,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
               </td>
               @if (!soloLectura()) {
                 <td>
-                  <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo">
+                  <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo" matTooltip="Editar torre, número o tipo">
                     <mat-icon>edit</mat-icon>
                   </button>
                 </td>
@@ -134,7 +137,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
               <td>{{ n.coeficiente }}</td>
               <td>Sí</td>
               <td>
-                <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador">
+                <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador" matTooltip="Quitar del borrador">
                   <mat-icon>close</mat-icon>
                 </button>
               </td>

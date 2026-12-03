@@ -43,6 +43,7 @@ import { AccionesPorteria } from './acciones-porteria';
 import { AvisoPrivacidad } from './aviso-privacidad';
 import { DialogoEscaner } from './dialogo-escaner';
 import { FichaUnidad } from './ficha-unidad';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 type Modo = 'UNIDAD' | 'CODIGO' | 'DOCUMENTO';
 
@@ -66,6 +67,7 @@ const REFRESCO_MS = 30_000;
     MatProgressBarModule,
     AvisoPrivacidad,
     FichaUnidad,
+    MatTooltipModule,
   ],
   providers: [AccionesPorteria],
   template: `
@@ -162,7 +164,7 @@ const REFRESCO_MS = 30_000;
           mat-icon-button
           type="button"
           class="!absolute right-2 top-2"
-          aria-label="Cerrar ficha"
+          aria-label="Cerrar ficha" matTooltip="Cerrar ficha"
           (click)="cerrarFicha()"
         >
           <mat-icon>close</mat-icon>
@@ -173,7 +175,7 @@ const REFRESCO_MS = 30_000;
 
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
       <section aria-labelledby="dentro">
-        <h2 id="dentro" class="tc-titulo-seccion mb-2">
+        <h2 id="dentro" class="tc-titulo-seccion">
           Dentro del conjunto <span class="tc-secundario">({{ abiertos().length }})</span>
         </h2>
         @if (errorListas()) {
@@ -218,7 +220,7 @@ const REFRESCO_MS = 30_000;
         </ul>
       </section>
       <section aria-labelledby="trasteos-hoy">
-        <h2 id="trasteos-hoy" class="tc-titulo-seccion mb-2">
+        <h2 id="trasteos-hoy" class="tc-titulo-seccion">
           Trasteos de hoy <span class="tc-secundario">({{ trasteos().length }})</span>
         </h2>
         <ul class="m-0 list-none p-0">

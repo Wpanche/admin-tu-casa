@@ -17,6 +17,7 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const PREFIJO = 'recaudo.';
 const SECRETOS = 'recaudo.wompi_secretos';
@@ -108,6 +109,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
     MatInputModule,
     MatSelectModule,
     VALIDACION,
+    MatTooltipModule,
   ],
   template: `
     <form
@@ -230,7 +232,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
             mat-icon-button
             type="button"
             (click)="copiarWebhook()"
-            aria-label="Copiar la URL de eventos"
+            aria-label="Copiar la URL de eventos" matTooltip="Copiar la URL de eventos"
           >
             <mat-icon>content_copy</mat-icon>
           </button>

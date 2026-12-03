@@ -31,7 +31,7 @@ import { VALIDACION } from '../../shared/validacion';
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (formulario.hasError('noCoinciden') && formulario.controls.confirmacion.dirty) {
-          <p class="tc-error">Las contraseñas no coinciden.</p>
+          <p class="tc-error" role="alert">Las contraseñas no coinciden.</p>
         }
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>

@@ -188,8 +188,8 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                 <th scope="col">N.º</th>
                 <th scope="col">Periodo</th>
                 <th scope="col">Viviendas</th>
-                <th scope="col">Total</th>
-                <th scope="col">Saldo</th>
+                <th scope="col" class="tc-num">Total</th>
+                <th scope="col" class="tc-num">Saldo</th>
                 <th scope="col">Vence</th>
                 <th scope="col">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
@@ -204,8 +204,8 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                     {{ f.periodoHasta | date: 'dd/MM/yyyy' }}
                   </td>
                   <td>{{ f.cantidadViviendas }}</td>
-                  <td>{{ pesos(f.valorTotal) }}</td>
-                  <td>{{ pesos(f.saldo) }}</td>
+                  <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
+                  <td class="tc-num">{{ pesos(f.saldo) }}</td>
                   <td>{{ f.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
                   <td>{{ nombresEstadoFactura[f.estado] }}</td>
                   <td class="whitespace-nowrap">
@@ -239,12 +239,12 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                         <span class="tc-pastilla">negociado</span>
                       }
                     </td>
-                    <td class="text-right">{{ pesos(p.valor) }}</td>
+                    <td class="tc-num">{{ pesos(p.valor) }}</td>
                   </tr>
                 }
                 <tr>
                   <th scope="row">Total</th>
-                  <td class="text-right">{{ pesos(f.valorTotal) }}</td>
+                  <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
                 </tr>
               </tbody>
             </table>

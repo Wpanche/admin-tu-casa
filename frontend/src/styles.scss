@@ -55,14 +55,16 @@ body {
 }
 
 // Jerarquía tipográfica común.
+// Llevan su margen inferior; el margen superior lo da el contenedor (las utilidades de
+// Tailwind van en una capa y no sobrescriben estas clases).
 .tc-titulo-pagina {
   font: var(--mat-sys-headline-small);
-  margin: 0;
+  margin: 0 0 1rem;
 }
 
 .tc-titulo-seccion {
   font: var(--mat-sys-title-medium);
-  margin: 0;
+  margin: 0 0 0.5rem;
 }
 
 .tc-secundario {
@@ -79,7 +81,6 @@ body {
 
 // Contenedor de tablas anchas: se desplaza la tabla, no la página (WCAG 1.4.10).
 .tc-tabla-contenedor {
-  max-width: 100%;
   overflow-x: auto;
 }
 

@@ -1457,6 +1457,38 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - E2E en `frontend/e2e/facturacion-electronica.spec.ts`.
 - **Pendiente de validar con credenciales reales de Factus:** el número de identificación de consumidor final (se usa el del ejemplo de la documentación de Factus) y los códigos de producto. Factus entrega las credenciales del sandbox por solicitud, y esta fase no tuvo acceso a ellas.
 
+### Fase 12 — Pulido visual y accesibilidad (WCAG 2.2 AA)
+
+- [x] Foco de teclado visible en todos los controles, con un anillo de 3 px en el color primario.
+- [x] Cada campo con error dice qué corregir, y los formularios se validan al enviar en vez de deshabilitar el botón.
+- [x] Menú agrupado por tareas, superpuesto bajo 1024 px, con enlace «Saltar al contenido». «Mi cuenta» es alcanzable a 320 px.
+- [x] Portería, el diálogo de visita y el mapa de parqueaderos anuncian sus cambios al lector de pantalla.
+- [x] Tablas con desplazamiento propio, cifras alineadas a la derecha y formatos de pesos únicos.
+
+**Notas de implementación de la Fase 12:**
+
+- **Base global (`styles.scss`, `tailwind.css`, `app.config.ts`):**
+  - `mat.strong-focus-indicators` y locale `es-CO`.
+  - Clases `tc-titulo-pagina`, `tc-titulo-seccion`, `tc-secundario`, `tc-num`, `tc-tabla-contenedor`, `tc-filtros`, `tc-inactivo` y tonos de pastilla `tc-espera`/`tc-info`.
+  - El borde por defecto de Tailwind usa `outline-variant` del tema, no `currentColor`.
+- **Formularios (`shared/validacion.ts`):**
+  - `<mat-error tcErrorCampo>` toma el mensaje del validador que falla (`mensajeDeValidacion`): obligatorio, correo, longitud, mínimo, máximo, formato o el texto de un validador propio.
+  - `ValidarAlEnviar` se aplica a todo `form[formGroup]`: si el formulario es inválido no emite `ngSubmit`, marca los campos y enfoca el primero con error.
+- **Avisos:** los errores en snackbar (`AVISO_ERROR`) no se cierran solos y tienen su propio color. Los indicadores de carga tienen nombre accesible.
+- **Menú (`layout/navegacion.ts`, `layout/shell.ts`):**
+  - Cada entrada declara su `grupo`; `agruparMenu` arma las secciones.
+  - Una entrada con subrutas en el menú (`/control`, `/porteria`) se marca activa solo con su ruta exacta.
+  - Al navegar, el foco pasa al `h1` de la página, salvo que la pantalla ya haya enfocado un control propio.
+- **Tiempo real:**
+  - Portería resume la búsqueda en una región `status`, la ficha se cierra y recibe el foco, y la salida bloquea solo su fila.
+  - El mapa anuncia las celdas que cambiaron (`resumirCambios`), completa el nombre de cada celda y deja montada la región de alerta.
+  - El diálogo de visita anuncia la fase, no la cuenta regresiva.
+- **Inicio:** indicadores de igual alto, con la cifra de vencimientos y textos en singular o plural (`contar`). Los accesos rápidos salen del mismo menú según los roles del usuario.
+- **Mapa de parqueaderos:** se mantiene la paleta categórica de 8 estados porque los roles de color de M3 no alcanzan para distinguirlos. «En camino» se oscureció a `#b85300` (4,7:1) y «Fuera de servicio» lleva borde punteado.
+- **Pruebas:**
+  - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
+  - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)

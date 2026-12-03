@@ -53,8 +53,8 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
               <th scope="col">N.º</th>
               <th scope="col">Periodo</th>
               <th scope="col">Viviendas</th>
-              <th scope="col">Total</th>
-              <th scope="col">Saldo</th>
+              <th scope="col" class="tc-num">Total</th>
+              <th scope="col" class="tc-num">Saldo</th>
               <th scope="col">Vence</th>
               <th scope="col">Estado</th>
               <th scope="col"><span class="sr-only">Descargar</span></th>
@@ -69,8 +69,8 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
                   {{ f.periodoHasta | date: 'dd/MM/yyyy' }}
                 </td>
                 <td>{{ f.cantidadViviendas }}</td>
-                <td>{{ pesos(f.valorTotal) }}</td>
-                <td>{{ pesos(f.saldo) }}</td>
+                <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
+                <td class="tc-num">{{ pesos(f.saldo) }}</td>
                 <td>{{ f.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
                 <td>{{ nombresEstadoFactura[f.estado] }}</td>
                 <td><button mat-button type="button" (click)="descargar(f)">PDF</button></td>

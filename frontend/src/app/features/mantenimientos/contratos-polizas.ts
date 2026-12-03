@@ -312,7 +312,7 @@ export class Contratos {
         <tr>
           <th scope="col">Tipo</th>
           <th scope="col">Aseguradora</th>
-          <th scope="col">Valor asegurado</th>
+          <th scope="col" class="tc-num">Valor asegurado</th>
           <th scope="col">Vigencia</th>
           <th scope="col">Estado</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
@@ -325,7 +325,7 @@ export class Contratos {
             <td>
               {{ p.aseguradora }}<br /><span class="font-mono text-sm">{{ p.numero }}</span>
             </td>
-            <td>{{ pesos(p.valorAsegurado) }}</td>
+            <td class="tc-num">{{ pesos(p.valorAsegurado) }}</td>
             <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
             <td>
               @if (dias(p.vence) < 0) {

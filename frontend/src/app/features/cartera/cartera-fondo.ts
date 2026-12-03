@@ -124,7 +124,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                   <tr>
                     <th scope="col">Fecha</th>
                     <th scope="col">Tipo</th>
-                    <th scope="col">Valor</th>
+                    <th scope="col" class="tc-num">Valor</th>
                     <th scope="col">Descripción</th>
                     <th scope="col">Soporte</th>
                   </tr>
@@ -134,7 +134,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                     <tr>
                       <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
                       <td>{{ nombres[m.tipo] }}</td>
-                      <td>{{ pesos(m.valor) }}</td>
+                      <td class="tc-num">{{ pesos(m.valor) }}</td>
                       <td>{{ m.descripcion }}</td>
                       <td>{{ m.tieneSoporte ? 'Sí' : 'No' }}</td>
                     </tr>

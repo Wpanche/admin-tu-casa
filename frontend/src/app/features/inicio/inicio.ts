@@ -1,6 +1,8 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
@@ -10,79 +12,133 @@ import type { CoberturaPush, Conjunto, Tablero } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { contar } from '../../shared/formato';
+import { MENU_CONJUNTO } from '../../layout/navegacion';
+
+/** Grupos del menú que se ofrecen como accesos rápidos en el inicio. */
+const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
 
 @Component({
   selector: 'tc-inicio',
-  imports: [DecimalPipe, RouterLink, MatCardModule, MatProgressBarModule],
+  imports: [DecimalPipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
+  styles: `
+    .tc-indicador {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 0.75rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 12px;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    a.tc-indicador:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+
+    .tc-atajo {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .tc-cifra {
+      font: var(--mat-sys-headline-medium);
+      font-variant-numeric: tabular-nums;
+    }
+  `,
   template: `
     @if (cargando()) {
-      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando el inicio" mode="indeterminate" />
     }
     @if (error()) {
-      <p class="tc-error" role="alert">{{ error() }}</p>
+      <p class="tc-error" role="alert">
+        {{ error() }}
+        <button mat-button type="button" (click)="cargar()">Reintentar</button>
+      </p>
     }
     @if (conjunto(); as conjunto) {
-      <h1 class="text-2xl">{{ conjunto.nombre }}</h1>
+      <h1 class="tc-titulo-pagina">{{ conjunto.nombre }}</h1>
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
-          <ul class="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-5">
+          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[400px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
             <li>
-              <a
-                routerLink="/pqrs"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">PQRS abiertas</span>
-                <span class="block text-2xl font-medium">{{ t.pqrsAbiertas }}</span>
+              <a routerLink="/pqrs" class="tc-indicador">
+                <span class="tc-secundario">PQRS abiertas</span>
+                <span class="tc-cifra">{{ t.pqrsAbiertas }}</span>
                 @if (t.pqrsHorasPromedioRespuesta !== null) {
-                  <span class="block text-sm"
+                  <span class="tc-secundario"
                     >Primera respuesta: {{ t.pqrsHorasPromedioRespuesta | number: '1.0-1' }} h</span
                   >
                 }
               </a>
             </li>
-            <li class="rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3">
-              <span class="block text-sm">Accesos de hoy</span>
-              <span class="block text-2xl font-medium">{{ t.accesosHoy }}</span>
+            <li class="tc-indicador">
+              <span class="tc-secundario">Accesos de hoy</span>
+              <span class="tc-cifra">{{ t.accesosHoy }}</span>
             </li>
             <li>
-              <a
-                routerLink="/zonas-comunes"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Reservas por aprobar</span>
-                <span class="block text-2xl font-medium">{{ t.reservasPendientes }}</span>
+              <a routerLink="/zonas-comunes" class="tc-indicador">
+                <span class="tc-secundario">Reservas por aprobar</span>
+                <span class="tc-cifra">{{ t.reservasPendientes }}</span>
               </a>
             </li>
             <li>
-              <a
-                routerLink="/convivencia"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Procesos de convivencia activos</span>
-                <span class="block text-2xl font-medium">{{ t.procesosConvivenciaActivos }}</span>
+              <a routerLink="/convivencia" class="tc-indicador">
+                <span class="tc-secundario">Procesos de convivencia activos</span>
+                <span class="tc-cifra">{{ t.procesosConvivenciaActivos }}</span>
               </a>
             </li>
             <li>
-              <a
-                routerLink="/mantenimientos"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Vencimientos</span>
-                <span class="block text-sm" [class.tc-error]="t.polizasVencidas > 0"
-                  >{{ t.polizasVencidas }} pólizas vencidas</span
-                >
-                <span class="block text-sm"
-                  >{{ t.polizasPorVencer }} pólizas vencen en 30 días</span
-                >
-                <span class="block text-sm">{{ t.contratosPorVencer }} contratos por vencer</span>
-                <span class="block text-sm" [class.tc-error]="t.mantenimientosVencidos > 0"
-                  >{{ t.mantenimientosVencidos }} mantenimientos vencidos</span
-                >
+              <a routerLink="/mantenimientos" class="tc-indicador">
+                <span class="tc-secundario">Vencimientos</span>
+                <span class="tc-cifra" [class.tc-error]="urgentes(t) > 0">{{ vencimientos(t) }}</span>
+                @if (t.polizasVencidas > 0) {
+                  <span class="tc-error text-sm">{{
+                    contar(t.polizasVencidas, 'póliza vencida', 'pólizas vencidas')
+                  }}</span>
+                }
+                @if (t.mantenimientosVencidos > 0) {
+                  <span class="tc-error text-sm">{{
+                    contar(t.mantenimientosVencidos, 'mantenimiento vencido', 'mantenimientos vencidos')
+                  }}</span>
+                }
+                @if (t.polizasPorVencer > 0) {
+                  <span class="tc-secundario">{{
+                    contar(t.polizasPorVencer, 'póliza vence en 30 días', 'pólizas vencen en 30 días')
+                  }}</span>
+                }
+                @if (t.contratosPorVencer > 0) {
+                  <span class="tc-secundario">{{
+                    contar(t.contratosPorVencer, 'contrato por vencer', 'contratos por vencer')
+                  }}</span>
+                }
+                @if (vencimientos(t) === 0) {
+                  <span class="tc-secundario">Todo al día</span>
+                }
               </a>
             </li>
           </ul>
         </section>
+      }
+      @if (accesos().length > 0) {
+        <nav aria-labelledby="accesos-rapidos" class="mb-6 max-w-5xl">
+          <h2 id="accesos-rapidos" class="tc-titulo-seccion">Accesos rápidos</h2>
+          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[400px]:grid-cols-2 sm:grid-cols-3">
+            @for (a of accesos(); track a.ruta) {
+              <li>
+                <a [routerLink]="a.ruta" class="tc-indicador tc-atajo">
+                  <mat-icon aria-hidden="true">{{ a.icono }}</mat-icon>
+                  <span class="font-medium">{{ a.texto }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </nav>
       }
       <mat-card appearance="outlined" class="max-w-xl">
         <mat-card-content>
@@ -121,7 +177,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
           </mat-card-content>
         </mat-card>
       }
-      <h2 class="mt-6 text-lg">Tus roles en este conjunto</h2>
+      <h2 class="tc-titulo-seccion pt-6">Tus roles en este conjunto</h2>
       <ul>
         @for (m of sesion.membresiasActivas(); track m.id) {
           <li>
@@ -142,6 +198,18 @@ export class Inicio {
   private readonly gestion = inject(GestionApi);
 
   protected readonly nombreRol = NOMBRE_ROL;
+  protected readonly contar = contar;
+  /** Atajos a las pantallas diarias que el usuario tiene permitidas (las mismas del menú). */
+  protected readonly accesos = computed(() => {
+    const roles = this.sesion.roles();
+    return MENU_CONJUNTO.filter(
+      (e) =>
+        e.grupo !== undefined &&
+        GRUPOS_RAPIDOS.has(e.grupo) &&
+        e.roles.some((r) => roles.has(r)) &&
+        !e.excluir?.some((r) => roles.has(r)),
+    );
+  });
   protected readonly conjunto = signal<Conjunto | null>(null);
   protected readonly cobertura = signal<CoberturaPush | null>(null);
   protected readonly tablero = signal<Tablero | null>(null);
@@ -155,7 +223,15 @@ export class Inicio {
     });
   }
 
-  private async cargar(): Promise<void> {
+  protected vencimientos(t: Tablero): number {
+    return t.polizasVencidas + t.mantenimientosVencidos + t.polizasPorVencer + t.contratosPorVencer;
+  }
+
+  protected urgentes(t: Tablero): number {
+    return t.polizasVencidas + t.mantenimientosVencidos;
+  }
+
+  protected async cargar(): Promise<void> {
     this.cargando.set(true);
     this.error.set('');
     try {

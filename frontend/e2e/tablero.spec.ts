@@ -20,6 +20,6 @@ test('el tablero de inicio muestra PQRS abiertas, accesos del día y vencimiento
   await expect(page.getByRole('link', { name: /PQRS abiertas\s*3/ })).toBeVisible();
   await expect(page.getByText('Accesos de hoy')).toBeVisible();
   await expect(page.getByText('27', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 pólizas vencidas')).toBeVisible();
+  await expect(page.getByText('1 póliza vencida')).toBeVisible();
   await expect(page.getByText('2 contratos por vencer')).toBeVisible();
 });

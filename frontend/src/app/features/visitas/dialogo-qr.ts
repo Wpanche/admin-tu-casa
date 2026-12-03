@@ -30,6 +30,8 @@ export function mensajeParaVisitante(visita: Visita, conjunto: string): string {
     <mat-dialog-content class="flex flex-col items-center gap-2">
       <div #qr>
         <qrcode
+          role="img"
+          aria-label="Código QR de la visita"
           [qrdata]="visita.codigoQr"
           [width]="240"
           [margin]="2"

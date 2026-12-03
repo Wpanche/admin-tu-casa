@@ -13,6 +13,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL, NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { firstValueFrom } from 'rxjs';
 import { DialogoGuarda } from './dialogo-guarda';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
@@ -33,7 +34,7 @@ const ESTADO_CUENTA: Record<string, string> = {
 /** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
 @Component({
   selector: 'tc-usuarios',
-  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule],
+  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Usuarios del conjunto</h1>
@@ -67,7 +68,7 @@ const ESTADO_CUENTA: Record<string, string> = {
         <ng-container matColumnDef="acciones">
           <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
           <td mat-cell *matCellDef="let m">
-            <button mat-icon-button type="button" [matMenuTriggerFor]="menu" aria-label="Acciones">
+            <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Acciones de ' + m.nombreCompleto" matTooltip="Acciones">
               <mat-icon>more_vert</mat-icon>
             </button>
             <mat-menu #menu="matMenu">

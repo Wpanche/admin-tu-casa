@@ -131,7 +131,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
               <thead>
                 <tr>
                   <th scope="col">Fecha</th>
-                  <th scope="col">Valor</th>
+                  <th scope="col" class="tc-num">Valor</th>
                   <th scope="col">Banco</th>
                   <th scope="col">Descripción</th>
                   <th scope="col">Referencia</th>
@@ -141,7 +141,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
                 @for (m of pendientes(); track m.id) {
                   <tr>
                     <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
-                    <td>{{ pesos(m.valor) }}</td>
+                    <td class="tc-num">{{ pesos(m.valor) }}</td>
                     <td>{{ m.banco }}</td>
                     <td>{{ m.descripcion }}</td>
                     <td>{{ m.referenciaUnidad ?? m.referencia ?? '' }}</td>

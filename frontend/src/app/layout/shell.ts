@@ -26,6 +26,7 @@ import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
 import { agruparMenu, MENU_CONJUNTO, MENU_PLATAFORMA, requiereRutaExacta } from './navegacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 /** Por debajo de este ancho el menú se superpone al contenido en vez de empujarlo. */
 const ANCHO_MENU_FIJO = '(min-width: 1024px)';
@@ -48,6 +49,7 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
     AvisoNotificaciones,
     AvisoSuscripcion,
     AlertasResidente,
+    MatTooltipModule,
   ],
   template: `
     <a class="tc-saltar" href="#contenido" (click)="saltarAlContenido($event)"
@@ -105,7 +107,7 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
         <header>
           <mat-toolbar class="gap-2">
             @if (angosta()) {
-              <button mat-icon-button type="button" (click)="menu.toggle()" aria-label="Abrir menú">
+              <button mat-icon-button type="button" (click)="menu.toggle()" aria-label="Abrir menú" matTooltip="Abrir menú">
                 <mat-icon>menu</mat-icon>
               </button>
             }
@@ -133,7 +135,7 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
               type="button"
               class="shrink-0"
               [matMenuTriggerFor]="cuenta"
-              aria-label="Mi cuenta"
+              aria-label="Mi cuenta" matTooltip="Mi cuenta"
             >
               <mat-icon>account_circle</mat-icon>
             </button>
@@ -159,8 +161,13 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
     </mat-sidenav-container>
   `,
   styles: `
+    mat-nav-list {
+      padding-inline: 0.5rem;
+    }
+
     .tc-grupo-menu {
       margin: 0;
+      padding-inline: 0.5rem;
       font: var(--mat-sys-label-medium);
       color: var(--mat-sys-on-surface-variant);
     }

@@ -28,7 +28,7 @@ import { VALIDACION } from '../../shared/validacion';
     >
       @if (totp(); as totp) {
         <div class="flex flex-col items-center gap-2">
-          <qrcode [qrdata]="totp.uri" [width]="200" errorCorrectionLevel="M" [alt]="'Código QR para la app autenticadora'" />
+          <qrcode role="img" aria-label="Código QR para la app autenticadora" [qrdata]="totp.uri" [width]="200" errorCorrectionLevel="M" />
           <p class="text-center text-sm">
             ¿No puedes escanearlo? Ingresa esta clave:<br />
             <code class="break-all">{{ totp.secreto }}</code>

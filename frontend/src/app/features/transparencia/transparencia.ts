@@ -171,16 +171,16 @@ function mesAnterior(): string {
                 <thead>
                   <tr>
                     <th scope="col">Mes</th>
-                    <th scope="col" class="text-right">Facturado</th>
-                    <th scope="col" class="text-right">Recaudado</th>
+                    <th scope="col" class="text-right tc-num">Facturado</th>
+                    <th scope="col" class="text-right tc-num">Recaudado</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (m of d.recaudo.meses; track m.periodo) {
                     <tr>
                       <td>{{ m.periodo }}</td>
-                      <td class="text-right">{{ pesos(m.facturado) }}</td>
-                      <td class="text-right">{{ pesos(m.recaudado) }}</td>
+                      <td class="tc-num">{{ pesos(m.facturado) }}</td>
+                      <td class="tc-num">{{ pesos(m.recaudado) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -207,7 +207,7 @@ function mesAnterior(): string {
                 <tr>
                   <th scope="col">Categoría</th>
                   <th scope="col" class="text-right">Egresos</th>
-                  <th scope="col" class="text-right">Pagado</th>
+                  <th scope="col" class="text-right tc-num">Pagado</th>
                   <th scope="col" class="text-right">Presupuesto anual</th>
                   <th scope="col" class="text-right">Ejecución</th>
                 </tr>
@@ -217,7 +217,7 @@ function mesAnterior(): string {
                   <tr>
                     <td>{{ c.categoria }}</td>
                     <td class="text-right">{{ c.egresos }}</td>
-                    <td class="text-right">{{ pesos(c.pagado) }}</td>
+                    <td class="tc-num">{{ pesos(c.pagado) }}</td>
                     <td class="text-right">
                       {{ c.presupuestoAnual === null ? '—' : pesos(c.presupuestoAnual) }}
                     </td>

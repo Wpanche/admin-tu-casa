@@ -22,6 +22,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { DialogoTrasteoPorteria } from './dialogo-trasteo-porteria';
 import { VALIDACION } from '../../shared/validacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 
@@ -42,6 +43,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    MatTooltipModule,
   ],
   template: `
     <h1 class="text-2xl">Trasteos</h1>
@@ -141,7 +143,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
                   <input matInput formControlName="documento" />
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
-                <button mat-icon-button type="button" (click)="quitarPersona(i)" [disabled]="personal.length === 1" aria-label="Quitar persona">
+                <button mat-icon-button type="button" (click)="quitarPersona(i)" [disabled]="personal.length === 1" aria-label="Quitar persona" matTooltip="Quitar persona">
                   <mat-icon>remove_circle_outline</mat-icon>
                 </button>
               </div>

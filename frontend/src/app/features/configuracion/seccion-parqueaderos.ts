@@ -39,6 +39,7 @@ import {
   validarCelda,
 } from './celdas-csv';
 import { VALIDACION } from '../../shared/validacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const PREFIJO = 'parqueaderos.';
 const TARIFA = 'parqueaderos.tarifa.';
@@ -177,6 +178,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    MatTooltipModule,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
@@ -380,7 +382,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             type="button"
                             [disabled]="f.pendiente"
                             (click)="editar(f)"
-                            [attr.aria-label]="'Editar celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Editar celda ' + f.valor.codigo" [matTooltip]="'Editar celda ' + f.valor.codigo"
                           >
                             <mat-icon>edit</mat-icon>
                           </button>
@@ -390,6 +392,9 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             [disabled]="f.pendiente"
                             (click)="cambiarActivo(f)"
                             [attr.aria-label]="
+                              (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
+                              f.valor.codigo
+                            " [matTooltip]="
                               (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
                               f.valor.codigo
                             "
@@ -403,7 +408,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                               mat-icon-button
                               type="button"
                               (click)="deshacer(f)"
-                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo"
+                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo" [matTooltip]="'Deshacer cambios de la celda ' + f.valor.codigo"
                             >
                               <mat-icon>undo</mat-icon>
                             </button>
@@ -413,7 +418,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             mat-icon-button
                             type="button"
                             (click)="quitarNueva(f)"
-                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo" [matTooltip]="'Quitar del borrador la celda ' + f.valor.codigo"
                           >
                             <mat-icon>close</mat-icon>
                           </button>

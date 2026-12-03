@@ -39,3 +39,8 @@ export function periodo(valor: string): string {
   if (!coincide || mes < 1 || mes > 12) return valor;
   return `${MESES[mes - 1]} de ${coincide[1]}`;
 }
+
+/** Cantidad con el sustantivo concordado: `contar(1, 'póliza vencida', 'pólizas vencidas')`. */
+export function contar(cantidad: number, singular: string, plural: string): string {
+  return `${cantidad} ${cantidad === 1 ? singular : plural}`;
+}

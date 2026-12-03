@@ -65,25 +65,25 @@ const HORAS_SUGERIDAS = 4;
             <mat-hint>Portería lo compara con el documento físico.</mat-hint>
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <div class="flex flex-wrap gap-3">
-            <mat-form-field class="flex-1">
+          <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+            <mat-form-field>
               <mat-label>Celular (opcional)</mat-label>
               <input matInput formControlName="telefonoVisitante" type="tel" autocomplete="off" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <mat-form-field class="flex-1">
+            <mat-form-field>
               <mat-label>Placa del vehículo (opcional)</mat-label>
               <input matInput formControlName="placaVehiculo" autocomplete="off" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
-          <div class="flex flex-wrap gap-3">
-            <mat-form-field class="flex-1">
+          <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+            <mat-form-field>
               <mat-label>Desde</mat-label>
               <input matInput type="datetime-local" formControlName="fechaInicio" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <mat-form-field class="flex-1">
+            <mat-form-field>
               <mat-label>Hasta</mat-label>
               <input matInput type="datetime-local" formControlName="fechaFin" />
               <mat-error tcErrorCampo></mat-error>
