@@ -1,0 +1,395 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ConjuntoApi } from '../../core/api/conjunto-api';
+import { RegistrosApi } from '../../core/api/registros-api';
+import type {
+  Mascota,
+  Ocupante,
+  TipoAdjuntoMascota,
+  TipoResidente,
+  TipoVehiculo,
+  Unidad,
+  Vehiculo,
+} from '../../core/api/tipos';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { abrirDescarga } from '../../shared/descargas';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
+import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
+import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
+
+/** Una unidad: quién vive en ella, sus vehículos y sus mascotas. */
+@Component({
+  selector: 'tc-unidad-detalle',
+  imports: [
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+  ],
+  template: `
+    <a mat-button routerLink="/unidades"><mat-icon>arrow_back</mat-icon> Unidades</a>
+    @if (cargando()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    @if (unidad(); as u) {
+      <h1 class="text-2xl">{{ u.torreBloque }} {{ u.numero }}</h1>
+      <p>{{ tiposUnidad[u.tipo] }} · coeficiente {{ u.coeficiente }} %</p>
+
+      <section class="mt-4" aria-labelledby="ocupantes">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="ocupantes" class="text-lg">Ocupantes</h2>
+          @if (tiposInvitables().length > 0) {
+            <button mat-stroked-button type="button" (click)="invitar()">Invitar ocupante</button>
+          }
+        </div>
+        <div class="overflow-x-auto">
+          <table class="tc-tabla w-full">
+            <thead>
+              <tr>
+                <th scope="col">Nombre</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Periodo</th>
+                <th scope="col">Ve finanzas</th>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of ocupantes(); track o.membresiaId) {
+                <tr>
+                  <td>{{ o.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ o.email }}</span></td>
+                  <td>
+                    {{ tiposResidente[o.tipoResidente!] }}
+                    @if (o.tipoResidente === 'PROPIETARIO' && !o.resideEnUnidad) {
+                      (no reside)
+                    }
+                    @if (o.hogarDeId) {
+                      <br /><span class="text-sm opacity-70">Hogar de {{ nombreTitular(o.hogarDeId) }}</span>
+                    }
+                  </td>
+                  <td>
+                    {{ o.fechaInicio | date: 'dd/MM/yyyy' }}
+                    @if (o.fechaFin) {
+                      – {{ o.fechaFin | date: 'dd/MM/yyyy' }}
+                    }
+                  </td>
+                  <td>
+                    @if (o.tipoResidente === 'FAMILIAR') {
+                      <mat-slide-toggle
+                        [checked]="o.veFinanzas"
+                        [disabled]="!esTitularDe(o)"
+                        (change)="cambiarVeFinanzas(o, $event.checked)"
+                        [aria-label]="'Ver información financiera: ' + o.nombreCompleto"
+                      />
+                    }
+                  </td>
+                  <td>
+                    @if (puedeTerminar(o)) {
+                      <button mat-button type="button" (click)="terminar(o)">
+                        {{ o.tipoResidente === 'ARRENDATARIO' ? 'Terminar arriendo' : 'Retirar' }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="mt-6" aria-labelledby="vehiculos">
+        <h2 id="vehiculos" class="text-lg">Vehículos</h2>
+        <ul class="m-0 list-none p-0">
+          @for (v of vehiculos(); track v.id) {
+            <li class="flex items-center gap-2">
+              <strong>{{ v.placa }}</strong> · {{ tiposVehiculo[v.tipo] }}
+              @if (v.marcaColor) {
+                · {{ v.marcaColor }}
+              }
+              @if (puedeEditar()) {
+                <button mat-icon-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              }
+            </li>
+          } @empty {
+            <li>Sin vehículos registrados.</li>
+          }
+        </ul>
+        @if (puedeEditar()) {
+          <form class="mt-2 flex flex-wrap items-start gap-2" (ngSubmit)="registrarVehiculo()" aria-label="Registrar vehículo">
+            <mat-form-field class="w-36">
+              <mat-label>Placa</mat-label>
+              <input matInput name="placa" [(ngModel)]="nuevoVehiculo.placa" required maxlength="10" />
+            </mat-form-field>
+            <mat-form-field class="w-36">
+              <mat-label>Tipo</mat-label>
+              <mat-select name="tipo" [(ngModel)]="nuevoVehiculo.tipo">
+                @for (t of listaTiposVehiculo; track t[0]) {
+                  <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field class="w-56">
+              <mat-label>Marca y color</mat-label>
+              <input matInput name="marcaColor" [(ngModel)]="nuevoVehiculo.marcaColor" maxlength="200" />
+            </mat-form-field>
+            <button mat-stroked-button type="submit" class="mt-2">Registrar</button>
+          </form>
+        }
+      </section>
+
+      <section class="mt-6" aria-labelledby="mascotas">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="mascotas" class="text-lg">Mascotas</h2>
+          @if (puedeEditar()) {
+            <button mat-stroked-button type="button" (click)="editarMascota(null)">Registrar mascota</button>
+          }
+        </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          @for (m of mascotas(); track m.id) {
+            <mat-card appearance="outlined">
+              <mat-card-header>
+                <mat-card-title>{{ m.nombre }}</mat-card-title>
+                <mat-card-subtitle>
+                  {{ m.especie }}{{ m.raza ? ' · ' + m.raza : '' }}
+                  @if (m.potencialmentePeligrosa) {
+                    · potencialmente peligrosa
+                  }
+                </mat-card-subtitle>
+              </mat-card-header>
+              <mat-card-content>
+                <p class="m-0">Vacunas vigentes hasta: {{ (m.vacunasVigentesHasta | date: 'dd/MM/yyyy') ?? '—' }}</p>
+                @if (m.potencialmentePeligrosa) {
+                  <p class="m-0">Póliza vence: {{ (m.polizaVence | date: 'dd/MM/yyyy') ?? '—' }}</p>
+                }
+                <div class="mt-2 flex flex-wrap gap-2">
+                  @for (adj of adjuntos(m); track adj.tipo) {
+                    @if (adj.archivo) {
+                      <button mat-button type="button" (click)="descargar(m, adj.tipo)">Ver {{ adj.nombre }}</button>
+                    }
+                    @if (puedeEditar()) {
+                      <label class="inline-flex cursor-pointer items-center gap-1 text-sm">
+                        <mat-icon>upload</mat-icon> {{ adj.archivo ? 'Reemplazar' : 'Subir' }} {{ adj.nombre }}
+                        <input type="file" class="sr-only" accept="application/pdf,image/jpeg,image/png" (change)="adjuntar(m, adj.tipo, $event)" />
+                      </label>
+                    }
+                  }
+                </div>
+              </mat-card-content>
+              @if (puedeEditar()) {
+                <mat-card-actions align="end">
+                  <button mat-button type="button" (click)="editarMascota(m)">Editar</button>
+                  <button mat-button type="button" (click)="retirarMascota(m)">Retirar</button>
+                </mat-card-actions>
+              }
+            </mat-card>
+          } @empty {
+            <p>Sin mascotas registradas.</p>
+          }
+        </div>
+      </section>
+    }
+  `,
+})
+export class UnidadDetalle {
+  readonly unidadId = input.required<string>();
+
+  private readonly conjuntoApi = inject(ConjuntoApi);
+  private readonly registrosApi = inject(RegistrosApi);
+  private readonly sesion = inject(SesionService);
+  private readonly dialogo = inject(MatDialog);
+  private readonly avisos = inject(MatSnackBar);
+
+  protected readonly tiposUnidad = NOMBRE_TIPO_UNIDAD;
+  protected readonly tiposResidente = NOMBRE_TIPO_RESIDENTE;
+  protected readonly tiposVehiculo = NOMBRE_TIPO_VEHICULO;
+  protected readonly listaTiposVehiculo = Object.entries(NOMBRE_TIPO_VEHICULO) as [TipoVehiculo, string][];
+  protected readonly unidad = signal<Unidad | null>(null);
+  protected readonly ocupantes = signal<Ocupante[]>([]);
+  protected readonly vehiculos = signal<Vehiculo[]>([]);
+  protected readonly mascotas = signal<Mascota[]>([]);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal('');
+  protected nuevoVehiculo: { placa: string; tipo: TipoVehiculo; marcaColor: string } = {
+    placa: '',
+    tipo: 'CARRO',
+    marcaColor: '',
+  };
+
+  private readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  private readonly usuarioId = computed(() => this.sesion.perfil()?.usuario.id ?? null);
+  /** Mis membresías de residente en esta unidad. */
+  private readonly propias = computed(() => this.ocupantes().filter((o) => o.usuarioId === this.usuarioId()));
+  private readonly titularPropio = computed(() =>
+    this.propias().find(
+      (o) => o.tipoResidente === 'ARRENDATARIO' || (o.tipoResidente === 'PROPIETARIO' && o.resideEnUnidad),
+    ),
+  );
+  private readonly esPropietario = computed(() => this.propias().some((o) => o.tipoResidente === 'PROPIETARIO'));
+  protected readonly puedeEditar = computed(() => this.esAdmin() || this.propias().length > 0);
+
+  protected readonly tiposInvitables = computed<TipoResidente[]>(() => {
+    if (this.esAdmin()) return ['PROPIETARIO', 'ARRENDATARIO', 'FAMILIAR'];
+    const tipos: TipoResidente[] = [];
+    if (this.esPropietario()) tipos.push('ARRENDATARIO');
+    if (this.titularPropio()) tipos.push('FAMILIAR');
+    return tipos;
+  });
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) void this.cargar(this.unidadId());
+    });
+  }
+
+  private async cargar(unidadId: string): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      const [unidad, ocupantes, vehiculos, mascotas] = await Promise.all([
+        this.conjuntoApi.unidad(unidadId),
+        this.conjuntoApi.ocupantes(unidadId),
+        this.registrosApi.vehiculos(unidadId),
+        this.registrosApi.mascotas(unidadId),
+      ]);
+      this.unidad.set(unidad);
+      this.ocupantes.set(ocupantes);
+      this.vehiculos.set(vehiculos);
+      this.mascotas.set(mascotas);
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  private recargar(): Promise<void> {
+    return this.cargar(this.unidadId());
+  }
+
+  protected nombreTitular(membresiaId: string): string {
+    return this.ocupantes().find((o) => o.membresiaId === membresiaId)?.nombreCompleto ?? '—';
+  }
+
+  protected esTitularDe(o: Ocupante): boolean {
+    const titular = this.titularPropio();
+    return !!titular && titular.tipoResidente === 'PROPIETARIO' && o.hogarDeId === titular.membresiaId;
+  }
+
+  protected puedeTerminar(o: Ocupante): boolean {
+    if (this.esAdmin()) return true;
+    const propios = new Set(this.propias().map((p) => p.membresiaId));
+    return (
+      (propios.has(o.membresiaId) && o.tipoResidente !== 'PROPIETARIO') ||
+      (o.tipoResidente === 'ARRENDATARIO' && this.esPropietario()) ||
+      (o.tipoResidente === 'FAMILIAR' && !!o.hogarDeId && propios.has(o.hogarDeId))
+    );
+  }
+
+  protected async invitar(): Promise<void> {
+    const hogares = this.ocupantes().filter(
+      (o) => o.tipoResidente === 'ARRENDATARIO' || (o.tipoResidente === 'PROPIETARIO' && o.resideEnUnidad),
+    );
+    const ref = this.dialogo.open<DialogoOcupante, DatosDialogoOcupante, Ocupante>(DialogoOcupante, {
+      data: { unidadId: this.unidadId(), tipos: this.tiposInvitables(), hogares, esAdmin: this.esAdmin() },
+      width: '30rem',
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open('Invitación enviada.', 'Cerrar', { duration: 4000 });
+      await this.recargar();
+    }
+  }
+
+  protected async terminar(o: Ocupante): Promise<void> {
+    await this.accion(() => this.conjuntoApi.terminarOcupante(o.membresiaId), 'Ocupante retirado.');
+  }
+
+  protected async cambiarVeFinanzas(o: Ocupante, valor: boolean): Promise<void> {
+    await this.accion(() => this.conjuntoApi.cambiarVeFinanzas(o.membresiaId, valor), 'Permiso actualizado.');
+  }
+
+  protected async registrarVehiculo(): Promise<void> {
+    const { placa, tipo, marcaColor } = this.nuevoVehiculo;
+    if (!placa.trim()) return;
+    await this.accion(async () => {
+      await this.registrosApi.registrarVehiculo(this.unidadId(), {
+        placa: placa.trim(),
+        tipo,
+        marcaColor: marcaColor.trim() || null,
+      });
+      this.nuevoVehiculo = { placa: '', tipo, marcaColor: '' };
+    }, 'Vehículo registrado.');
+  }
+
+  protected async retirarVehiculo(v: Vehiculo): Promise<void> {
+    await this.accion(() => this.registrosApi.retirarVehiculo(v.id), 'Vehículo retirado.');
+  }
+
+  protected adjuntos(m: Mascota): { tipo: TipoAdjuntoMascota; nombre: string; archivo: unknown }[] {
+    const lista: { tipo: TipoAdjuntoMascota; nombre: string; archivo: unknown }[] = [
+      { tipo: 'VACUNAS', nombre: 'carné de vacunas', archivo: m.carneVacunas },
+    ];
+    if (m.potencialmentePeligrosa) lista.push({ tipo: 'POLIZA', nombre: 'póliza', archivo: m.poliza });
+    return lista;
+  }
+
+  protected async editarMascota(mascota: Mascota | null): Promise<void> {
+    const ref = this.dialogo.open<DialogoMascota, DatosDialogoMascota, Mascota>(DialogoMascota, {
+      data: { unidadId: this.unidadId(), mascota },
+      width: '30rem',
+    });
+    if (await firstValueFrom(ref.afterClosed())) await this.recargar();
+  }
+
+  protected async retirarMascota(m: Mascota): Promise<void> {
+    await this.accion(() => this.registrosApi.retirarMascota(m.id), 'Mascota retirada.');
+  }
+
+  protected async adjuntar(m: Mascota, tipo: TipoAdjuntoMascota, evento: Event): Promise<void> {
+    const archivo = (evento.target as HTMLInputElement).files?.[0];
+    if (!archivo) return;
+    await this.accion(() => this.registrosApi.adjuntarAMascota(m.id, tipo, archivo), 'Soporte cargado.');
+  }
+
+  protected async descargar(m: Mascota, tipo: TipoAdjuntoMascota): Promise<void> {
+    try {
+      abrirDescarga((await this.registrosApi.descargaAdjuntoMascota(m.id, tipo)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+    }
+  }
+
+  private async accion(ejecutar: () => Promise<unknown>, mensaje: string): Promise<void> {
+    try {
+      await ejecutar();
+      this.avisos.open(mensaje, 'Cerrar', { duration: 4000 });
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+    }
+    await this.recargar();
+  }
+}

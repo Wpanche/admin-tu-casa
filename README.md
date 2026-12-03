@@ -1211,19 +1211,19 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 2 — Censo y administración de unidades
 
-- [ ] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
-- [ ] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
-- [ ] Importación de unidades por CSV con vista previa y validación fila a fila.
-- [ ] Pantalla de usuarios del conjunto: invitar propietarios, arrendatarios, familiares y guardas (`AdminCreateUser`), ver el estado de cada cuenta, reenviar invitación, forzar restablecimiento de contraseña, restablecer MFA y desactivar o reactivar con revocación de sesiones.
-- [ ] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos, invitar a sus administradores y registrar a los consejeros con su acta.
-- [ ] Rol CONSEJO y motor de configuración: ventana de configuración por pestañas (datos generales, coeficientes, usuarios y roles, historial), borradores, solicitudes de cambio con aprobación unánime del consejo, recordatorios, vencimiento y aplicación atómica.
-- [ ] Etapas del conjunto: configuración inicial sin aprobaciones y paso a operación con aprobación unánime de la configuración inicial.
-- [ ] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
-- [ ] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
-- [ ] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
-- [ ] Gestión de vehículos y mascotas por unidad, con carné de vacunas, póliza de razas potencialmente peligrosas y recordatorios de vencimiento.
-- [ ] Rol REVISOR_FISCAL registrado por el SUPER_ADMIN con acta.
-- [ ] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
+- [x] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
+- [x] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
+- [x] Importación de unidades por CSV con vista previa y validación fila a fila.
+- [x] Pantalla de usuarios del conjunto: invitar propietarios, arrendatarios, familiares y guardas (`AdminCreateUser`), ver el estado de cada cuenta, reenviar invitación, forzar restablecimiento de contraseña, restablecer MFA y desactivar o reactivar con revocación de sesiones.
+- [x] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos, invitar a sus administradores y registrar a los consejeros con su acta.
+- [x] Rol CONSEJO y motor de configuración: ventana de configuración por pestañas (datos generales, coeficientes, usuarios y roles, historial), borradores, solicitudes de cambio con aprobación unánime del consejo, recordatorios, vencimiento y aplicación atómica.
+- [x] Etapas del conjunto: configuración inicial sin aprobaciones y paso a operación con aprobación unánime de la configuración inicial.
+- [x] Vista del consejo: solicitudes por aprobar con el antes y el después, y configuración en modo lectura.
+- [x] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
+- [x] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
+- [x] Gestión de vehículos y mascotas por unidad, con carné de vacunas, póliza de razas potencialmente peligrosas y recordatorios de vencimiento.
+- [x] Rol REVISOR_FISCAL registrado por el SUPER_ADMIN con acta.
+- [x] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 
 ### Fase 3 — Portería y control de acceso (prioridad operativa)
 

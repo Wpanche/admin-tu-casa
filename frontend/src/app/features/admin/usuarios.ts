@@ -1,5 +1,6 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -9,7 +10,9 @@ import { ConjuntoApi, type AccionMembresia } from '../../core/api/conjunto-api';
 import type { Miembro } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
-import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { NOMBRE_ROL, NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
+import { firstValueFrom } from 'rxjs';
+import { DialogoGuarda } from './dialogo-guarda';
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
@@ -19,12 +22,24 @@ const CONFIRMACION: Record<AccionMembresia, string> = {
   reactivar: 'Acceso reactivado.',
 };
 
+/** Estados de cuenta de Cognito en palabras del usuario. */
+const ESTADO_CUENTA: Record<string, string> = {
+  FORCE_CHANGE_PASSWORD: 'invitación sin aceptar',
+  CONFIRMED: 'cuenta activa',
+  RESET_REQUIRED: 'debe restablecer la contraseña',
+  UNCONFIRMED: 'sin confirmar',
+};
+
 /** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
 @Component({
   selector: 'tc-usuarios',
   imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule],
   template: `
-    <h1 class="text-2xl">Usuarios del conjunto</h1>
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-2xl">Usuarios del conjunto</h1>
+      <button mat-stroked-button type="button" (click)="invitarGuarda()">Invitar guarda</button>
+    </div>
+    <p class="text-sm">Los residentes se invitan desde la ficha de cada unidad.</p>
     @if (cargando()) {
       <mat-progress-bar mode="indeterminate" />
     }
@@ -55,6 +70,7 @@ const CONFIRMACION: Record<AccionMembresia, string> = {
               <mat-icon>more_vert</mat-icon>
             </button>
             <mat-menu #menu="matMenu">
+              <button mat-menu-item type="button" (click)="verCuenta(m)">Estado de la cuenta</button>
               @if (m.activo) {
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'reenviar-invitacion')">Reenviar invitación</button>
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-contrasena')">Restablecer contraseña</button>
@@ -76,6 +92,7 @@ export class Usuarios {
   private readonly api = inject(ConjuntoApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
 
   protected readonly columnas = ['nombre', 'rol', 'estado', 'acciones'];
   protected readonly miembros = signal<Miembro[]>([]);
@@ -89,8 +106,27 @@ export class Usuarios {
   }
 
   protected etiquetaRol(miembro: Miembro): string {
-    const rol = NOMBRE_ROL[miembro.rol];
+    const rol = miembro.tipoResidente ? NOMBRE_TIPO_RESIDENTE[miembro.tipoResidente] : NOMBRE_ROL[miembro.rol];
     return miembro.unidad ? `${rol} · ${miembro.unidad}` : rol;
+  }
+
+  protected async invitarGuarda(): Promise<void> {
+    const ref = this.dialogo.open<DialogoGuarda, void, Miembro>(DialogoGuarda, { width: '28rem' });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open('Invitación enviada.', 'Cerrar', { duration: 4000 });
+      await this.cargar();
+    }
+  }
+
+  protected async verCuenta(miembro: Miembro): Promise<void> {
+    try {
+      const cuenta = await this.api.estadoCuenta(miembro.membresiaId);
+      const estado = ESTADO_CUENTA[cuenta.estado] ?? cuenta.estado;
+      const texto = `${miembro.nombreCompleto}: ${estado}${cuenta.habilitada ? '' : ', deshabilitada'}, verificación en dos pasos ${cuenta.mfa ? 'activa' : 'inactiva'}.`;
+      this.avisos.open(texto, 'Cerrar', { duration: 8000 });
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+    }
   }
 
   private async cargar(): Promise<void> {

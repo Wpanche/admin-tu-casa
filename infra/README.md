@@ -9,7 +9,7 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 | `tucasa-<amb>-data` | `data.yaml` | RDS PostgreSQL 16 (contraseña administrada en Secrets Manager, TLS obligatorio), bucket de archivos |
 | `tucasa-<amb>-identity` | `identity.yaml` | User Pool de Cognito (solo invitación, MFA TOTP, correos por SES en español), cliente SPA, grupo `super-admin` |
 | `tucasa-<amb>-ci` | `ci.yaml` | Repositorio ECR y rol de GitHub Actions por OIDC |
-| `tucasa-<amb>-compute` | `compute.yaml` | ECS Fargate, ALB HTTPS, WAF regional |
+| `tucasa-<amb>-compute` | `compute.yaml` | ECS Fargate, ALB HTTPS, WAF regional, tarea periódica programada con EventBridge Scheduler |
 | `tucasa-<amb>-edge` | `edge.yaml` | S3 + CloudFront del frontend, WAF global, registros DNS |
 
 ## Primer despliegue
@@ -38,6 +38,19 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 4. Ejecuta las migraciones y crea el primer SUPER_ADMIN con una tarea puntual de ECS
    (`python -m app.cli migrar` y `python -m app.cli crear-super-admin --email … --nombre …`).
    No hay datos semilla.
+
+5. Saca la cuenta de SES del modo *sandbox* (solicitud a AWS) antes de invitar usuarios reales:
+   en *sandbox* solo se entregan correos a direcciones verificadas. La API envía los avisos
+   (solicitudes de cambio, ocupantes, vencimientos de mascotas) desde la identidad de SES que
+   exporta el stack de identidad.
+
+## Tareas periódicas
+
+`compute.yaml` crea la definición de tarea `tucasa-<amb>-tareas`, que ejecuta
+`python -m app.cli tareas-periodicas` con la frecuencia del parámetro `FrecuenciaTareas`:
+vence las solicitudes de cambio sin resolver, recuerda a los consejeros las que siguen
+pendientes, cierra los arriendos terminados, avisa los vencimientos de vacunas y pólizas de
+mascotas y despacha la cola de correos. Cada ejecución es idempotente.
 
 Después, cada cambio en la rama principal lo despliega GitHub Actions: imagen → migraciones →
 servicio ECS → frontend (con `config.json` generado por `escribir-config.sh`).

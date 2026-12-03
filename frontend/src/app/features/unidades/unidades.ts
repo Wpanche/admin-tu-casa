@@ -1,15 +1,17 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 
 /** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
 @Component({
   selector: 'tc-unidades',
-  imports: [MatTableModule, MatProgressBarModule],
+  imports: [MatTableModule, MatProgressBarModule, RouterLink],
   template: `
     <h1 class="text-2xl">Unidades</h1>
     @if (cargando()) {
@@ -29,11 +31,13 @@ import { mensajeDeError } from '../../shared/errores';
         </ng-container>
         <ng-container matColumnDef="numero">
           <th mat-header-cell *matHeaderCellDef>Número</th>
-          <td mat-cell *matCellDef="let u">{{ u.numero }}</td>
+          <td mat-cell *matCellDef="let u">
+            <a [routerLink]="['/unidades', u.id]" class="underline">{{ u.numero }}</a>
+          </td>
         </ng-container>
         <ng-container matColumnDef="tipo">
           <th mat-header-cell *matHeaderCellDef>Tipo</th>
-          <td mat-cell *matCellDef="let u">{{ u.tipo }}</td>
+          <td mat-cell *matCellDef="let u">{{ tipo(u) }}{{ u.activa ? '' : ' (dada de baja)' }}</td>
         </ng-container>
         <ng-container matColumnDef="coeficiente">
           <th mat-header-cell *matHeaderCellDef>Coeficiente</th>
@@ -50,6 +54,9 @@ export class Unidades {
   private readonly sesion = inject(SesionService);
 
   protected readonly columnas = ['torre', 'numero', 'tipo', 'coeficiente'];
+  protected tipo(unidad: Unidad): string {
+    return NOMBRE_TIPO_UNIDAD[unidad.tipo];
+  }
   protected readonly unidades = signal<Unidad[]>([]);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');

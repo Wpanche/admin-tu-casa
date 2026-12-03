@@ -5,6 +5,10 @@ import { CONFIGURACION } from '../config/configuracion';
 import type {
   Conjunto,
   ConjuntoEntrada,
+  ConsejeroEntrada,
+  Documento,
+  Miembro,
+  RevisorEntrada,
   InvitacionAdministrador,
   MembresiaCreada,
   Politica,
@@ -39,5 +43,54 @@ export class PlataformaApi {
         entrada,
       ),
     );
+  }
+
+  conjunto(conjuntoId: string): Promise<Conjunto> {
+    return firstValueFrom(this.http.get<Conjunto>(this.rutaConjunto(conjuntoId)));
+  }
+
+  actas(conjuntoId: string): Promise<Documento[]> {
+    return firstValueFrom(this.http.get<Documento[]>(`${this.rutaConjunto(conjuntoId)}/actas`));
+  }
+
+  subirActa(conjuntoId: string, archivo: File, titulo: string, visible: boolean): Promise<Documento> {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    datos.append('titulo', titulo);
+    datos.append('visibleParaResidentes', String(visible));
+    return firstValueFrom(this.http.post<Documento>(`${this.rutaConjunto(conjuntoId)}/actas`, datos));
+  }
+
+  propietarios(conjuntoId: string): Promise<Miembro[]> {
+    return firstValueFrom(this.http.get<Miembro[]>(`${this.rutaConjunto(conjuntoId)}/propietarios`));
+  }
+
+  organos(conjuntoId: string): Promise<Miembro[]> {
+    return firstValueFrom(this.http.get<Miembro[]>(`${this.rutaConjunto(conjuntoId)}/organos`));
+  }
+
+  registrarConsejero(conjuntoId: string, entrada: ConsejeroEntrada): Promise<Miembro> {
+    return firstValueFrom(
+      this.http.post<Miembro>(`${this.rutaConjunto(conjuntoId)}/consejeros`, entrada),
+    );
+  }
+
+  registrarRevisor(conjuntoId: string, entrada: RevisorEntrada): Promise<Miembro> {
+    return firstValueFrom(
+      this.http.post<Miembro>(`${this.rutaConjunto(conjuntoId)}/revisor-fiscal`, entrada),
+    );
+  }
+
+  retirarOrgano(conjuntoId: string, membresiaId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(
+        `${this.rutaConjunto(conjuntoId)}/organos/${encodeURIComponent(membresiaId)}/retirar`,
+        null,
+      ),
+    );
+  }
+
+  private rutaConjunto(conjuntoId: string): string {
+    return `${this.base}/conjuntos/${encodeURIComponent(conjuntoId)}`;
   }
 }
