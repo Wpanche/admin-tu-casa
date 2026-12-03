@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -13,10 +13,21 @@ from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
 from app.api.deps import Dependencias, ParametrosCorreo
-from app.api.v1 import censo, configuracion, conjunto, cuenta, plataforma
+from app.api.v1 import (
+    censo,
+    configuracion,
+    conjunto,
+    cuenta,
+    plataforma,
+    registros,
+    residentes,
+)
 from app.application.avisos import Avisos, despachar_correos
+from app.application.registros import recordar_vencimientos
+from app.application.residentes import cerrar_arriendos_vencidos
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
+from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
 from app.infrastructure.aws.correo_ses import EnviadorSes
 from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
@@ -69,6 +80,32 @@ async def despachar_cola(dependencias: Dependencias) -> int:
         )
 
 
+async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, int]:
+    """Cada tarea corre en su propia transacción: si una falla, las demás siguen."""
+    ahora = dependencias.reloj.ahora()
+    motor = dependencias.motor
+    tareas: dict[str, Callable[[UnidadDeTrabajo], Awaitable[int]]] = {
+        "solicitudesVencidas": lambda uow: motor.vencer(uow, ahora),
+        "recordatoriosSolicitudes": lambda uow: motor.recordar(uow, ahora),
+        "arriendosCerrados": lambda uow: cerrar_arriendos_vencidos(
+            uow, dependencias.proveedor_identidad, dependencias.avisos, ahora.date(), ahora
+        ),
+        "recordatoriosMascotas": lambda uow: recordar_vencimientos(
+            uow, dependencias.avisos, ahora.date()
+        ),
+    }
+    resultado: dict[str, int] = {}
+    for nombre, tarea in tareas.items():
+        try:
+            async with dependencias.pool.connection() as conexion, conexion.transaction():
+                resultado[nombre] = await tarea(UnidadDeTrabajoPostgres(conexion))
+        except Exception:
+            _log.exception("Falló la tarea periódica %s", nombre)
+            resultado[nombre] = -1
+    resultado["correosEnviados"] = await despachar_cola(dependencias)
+    return resultado
+
+
 async def _despachador(dependencias: Dependencias) -> None:
     while True:
         try:
@@ -108,6 +145,8 @@ def _construir(app: FastAPI) -> FastAPI:
         conjunto.router,
         censo.router,
         configuracion.router,
+        residentes.router,
+        registros.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

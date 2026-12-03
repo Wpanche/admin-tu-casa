@@ -18,7 +18,7 @@ from app.application.configuracion.secciones import (
     texto,
     uuid_de,
 )
-from app.application.usuarios import invitar_administrador
+from app.application.usuarios import deshabilitar_si_sin_membresias, invitar_administrador
 from app.core.errores import Conflicto, NoEncontrado
 from app.domain.entidades import Cambio, Conjunto, EventoAuditoria
 from app.domain.enums import Rol, SeccionConfiguracion
@@ -118,12 +118,8 @@ class SeccionAdministradores:
                 continue
             await uow.membresias.cambiar_estado(conjunto_id, membresia_id, False)
             usuario = await uow.usuarios.por_id(membresia.usuario_id)
-            if (
-                usuario is not None
-                and await uow.membresias.contar_activas_de_usuario(usuario.id) == 0
-            ):
-                await self._identidad.deshabilitar(usuario.cognito_sub)
-                await self._identidad.cerrar_sesiones(usuario.cognito_sub)
+            if usuario is not None:
+                await deshabilitar_si_sin_membresias(uow, self._identidad, usuario)
             await uow.auditoria.registrar(
                 EventoAuditoria(
                     accion="RETIRAR_ADMINISTRADOR",

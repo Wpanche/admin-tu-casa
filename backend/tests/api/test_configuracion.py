@@ -5,7 +5,7 @@ import httpx
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
-from app.main import despachar_cola
+from app.main import despachar_cola, ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
 from tests.dobles import EnviadorEnMemoria
 
@@ -297,3 +297,39 @@ async def test_agregar_y_retirar_administradores(
     assert usuarios == 1
     sin_acceso = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
     assert sin_acceso.status_code == 404
+
+
+async def test_tarea_periodica_recuerda_y_vence_solicitudes(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    enviador: EnviadorEnMemoria,
+) -> None:
+    sa, admin, conjunto, politica = _base(escenario)
+    c1 = _consejero(escenario, conjunto, politica, sa)
+    escenario.en_operacion(conjunto)
+    solicitud = await _proponer(
+        cliente, admin, conjunto, [{"parametro": "general.ciudad", "valor": "Manizales"}]
+    )
+    solicitud_id = solicitud.json()["id"]
+
+    escenario.consultar(
+        "UPDATE solicitudes_cambio SET creada_en = now() - interval '3 days' WHERE id = %s "
+        "RETURNING id",
+        (solicitud_id,),
+    )
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["recordatoriosSolicitudes"] == 1
+    assert any(d == c1.email and "Recordatorio" in a for d, a, _ in enviador.enviados)
+    assert (await ejecutar_tareas_periodicas(dependencias))["recordatoriosSolicitudes"] == 0
+
+    escenario.consultar(
+        "UPDATE solicitudes_cambio SET expira_en = now() - interval '1 minute' WHERE id = %s "
+        "RETURNING id",
+        (solicitud_id,),
+    )
+    assert (await ejecutar_tareas_periodicas(dependencias))["solicitudesVencidas"] == 1
+    vencida = await cliente.get(
+        f"/api/v1/configuracion/solicitudes/{solicitud_id}", headers=admin.encabezados(conjunto)
+    )
+    assert vencida.json()["estado"] == "VENCIDA"

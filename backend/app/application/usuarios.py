@@ -18,7 +18,7 @@ from app.domain.enums import GRUPO_SUPER_ADMIN, ROLES_OPERATIVOS, Rol
 from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
 
 
-async def _registrar_cuenta(
+async def registrar_cuenta(
     uow: UnidadDeTrabajo, identidad: ProveedorIdentidad, email: str, nombre_completo: str
 ) -> tuple[Usuario, bool]:
     """Devuelve el usuario (existente o nuevo) y si se creó una cuenta nueva."""
@@ -36,11 +36,20 @@ async def _registrar_cuenta(
     return usuario, True
 
 
+async def deshabilitar_si_sin_membresias(
+    uow: UnidadDeTrabajo, identidad: ProveedorIdentidad, usuario: Usuario
+) -> None:
+    """Sin otras membresías activas, la cuenta se deshabilita y se cierran sus sesiones."""
+    if await uow.membresias.contar_activas_de_usuario(usuario.id) == 0:
+        await identidad.deshabilitar(usuario.cognito_sub)
+        await identidad.cerrar_sesiones(usuario.cognito_sub)
+
+
 async def crear_super_admin(
     uow: UnidadDeTrabajo, identidad: ProveedorIdentidad, email: str, nombre_completo: str
 ) -> Usuario:
     """Comando de operación: registra una persona real como SUPER_ADMIN."""
-    usuario, _ = await _registrar_cuenta(uow, identidad, email, nombre_completo.strip())
+    usuario, _ = await registrar_cuenta(uow, identidad, email, nombre_completo.strip())
     await identidad.agregar_a_grupo(usuario.cognito_sub, GRUPO_SUPER_ADMIN)
     await uow.auditoria.registrar(
         EventoAuditoria(
@@ -64,7 +73,7 @@ async def invitar_administrador(
 ) -> Membresia:
     if await uow.conjuntos.por_id(conjunto_id) is None:
         raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
-    usuario, _ = await _registrar_cuenta(uow, identidad, email, nombre_completo.strip())
+    usuario, _ = await registrar_cuenta(uow, identidad, email, nombre_completo.strip())
     if not usuario.activo:
         raise Conflicto("USUARIO_INACTIVO", "La cuenta está desactivada")
     if await uow.membresias.existe_activa(usuario.id, conjunto_id, Rol.ADMIN):
@@ -183,10 +192,7 @@ async def desactivar_membresia(
     if not membresia.activo:
         return membresia
     actualizada = await uow.membresias.cambiar_estado(contexto.conjunto_id, membresia.id, False)
-    # Sin otras membresías activas, la cuenta se deshabilita y se cierran sus sesiones.
-    if await uow.membresias.contar_activas_de_usuario(usuario.id) == 0:
-        await identidad.deshabilitar(usuario.cognito_sub)
-        await identidad.cerrar_sesiones(usuario.cognito_sub)
+    await deshabilitar_si_sin_membresias(uow, identidad, usuario)
     await _auditar(uow, contexto, "DESACTIVAR_MEMBRESIA", actualizada)
     return actualizada
 
