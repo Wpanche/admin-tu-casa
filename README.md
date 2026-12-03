@@ -293,7 +293,7 @@ Un usuario puede tener roles distintos en conjuntos distintos. El rol se resuelv
 | Configuración del conjunto | Proponer cambios | **Aprobar (unanimidad)** | Lectura | — | Ver canales de pago aprobados | Ver canales de pago aprobados |
 | Historial de configuración y auditoría | Lectura | Lectura | Lectura | — | — | — |
 | Hallazgos de auditoría | Responder | Lectura y responder | Crear y hacer seguimiento | — | Ver los publicados | — |
-| Informes de transparencia | Publicación automática | Lectura | Lectura | — | Lectura | Según configuración (por defecto no) |
+| Informes de transparencia | Publicación automática | Lectura | Lectura | — | Lectura | **Nunca** |
 | Comunicados | CRUD | Lectura | Lectura | Lectura | Lectura | Lectura |
 | PQRS | Gestionar y responder | Lectura | Estadísticas | — | Crear y responder las propias | Crear y responder las propias |
 | Zonas comunes y reservas | Configurar y aprobar reservas | Lectura | — | Lectura del día | Reservar si reside | Reservar |
@@ -320,7 +320,7 @@ Se implementa con modelos de **SQLAlchemy 2.x** en `backend/app/models/` y migra
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `informes_visibles_arrendatarios` (por defecto no), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
+| **Conjunto** | `nombre`, `etapa` (CONFIGURACION_INICIAL, EN_OPERACION), `nit`, `direccion`, `ciudad`, `telefono`, `email_administracion`, `dia_limite_pago`, `minutos_espera_aprobacion` (por defecto 3), `meses_retencion_visitantes` (por defecto 12), `modalidad_parqueadero` (PRIVADO, COMUNAL, MIXTO, SIN_PARQUEADERO), `horas_max_visitante` (por defecto 4), `permite_prestamo_parqueadero`, `minutos_vigencia_aviso_llegada` (por defecto 30), `logo_url`, `activo` |
 | **TasaMora** | `conjunto_id`, `tasa_mensual`, `vigente_desde`, `registrada_por_id`. Historial de la tasa de mora de cada conjunto; el cálculo usa la tasa vigente en cada mes |
 | **Unidad** | `conjunto_id`, `torre_bloque`, `numero`, `tipo` (APARTAMENTO, CASA, LOCAL, PARQUEADERO), `coeficiente`, `referencia_pago` (numérica, fija y única en el conjunto; identifica la unidad en el recaudo bancario), `estado_cartera` (AL_DIA, EN_MORA), `activa`. Única por `(conjunto_id, torre_bloque, numero)` |
 | **User** | `cognito_sub` (único, vínculo con Cognito), `email` (único, copia sincronizada), `telefono`, `nombre_completo`, `documento_identidad`, `acepto_habeas_data`, `fecha_habeas_data`, `version_politica_datos`, `activo`. **Sin contraseña:** la gestiona Cognito |
@@ -603,7 +603,7 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
 | Documento | Cuándo se genera | Destinatarios |
 |---|---|---|
 | **Cuenta de cobro** | Al generar la facturación del mes | Propietarios y arrendatarios activos de la unidad (Ley 675, Art. 29: son solidarios en el pago de expensas) |
-| **Informe de transparencia** | Cada mes y antes de la asamblea ordinaria | Todos los propietarios activos, el consejo y los auditores (y arrendatarios si el conjunto lo habilita) |
+| **Informe de transparencia** | Cada mes y antes de la asamblea ordinaria | Todos los propietarios activos, el consejo y los auditores. Nunca a arrendatarios ni familiares |
 | **Recibo de pago** | Cuando el ADMIN aprueba un pago (o llega aprobado por webhook) | Quien registró el pago, más propietarios y arrendatarios de la unidad |
 | **Factura de suscripción** | Al generar la factura mensual de la suscripción | `email_administracion` del conjunto |
 
@@ -916,7 +916,7 @@ Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en 
 |---|---|---|
 | **Propietario residente** | Dueño que vive en la unidad (`reside_en_unidad = true`) | Todo lo de su unidad: estado de cuenta completo, pagos, visitas, parqueadero, reservas, PQRS, informes de transparencia. Puede ser consejero o auditor |
 | **Propietario no residente** | Dueño que arrienda o no habita la unidad | Estado de cuenta completo, pagos, PQRS, informes de transparencia, ver quién ocupa su unidad, invitar o retirar al arrendatario. **No** autoriza visitas, no usa el parqueadero ni reserva zonas comunes de una unidad que no ocupa. Puede ser consejero o auditor |
-| **Arrendatario** | Quien habita la unidad por contrato de arriendo, con `fecha_inicio` y `fecha_fin` | Estado de cuenta y pagos **desde el inicio de su arriendo**, visitas, correspondencia, parqueadero, reservas, PQRS. No ve informes de transparencia salvo que el conjunto lo habilite. No puede ser consejero ni auditor |
+| **Arrendatario** | Quien habita la unidad por contrato de arriendo, con `fecha_inicio` y `fecha_fin` | Estado de cuenta y pagos **desde el inicio de su arriendo**, visitas, correspondencia, parqueadero, reservas, PQRS. **Nunca** ve los informes de transparencia (no es una opción configurable). No puede ser consejero ni auditor |
 | **Familiar** | Integrante del hogar del propietario residente o del arrendatario | Visitas, correspondencia, parqueadero, reservas y PQRS. No ve información financiera, salvo que el titular del hogar se lo permita |
 
 **Reglas:**
@@ -1353,7 +1353,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [ ] Exportación contable con mapeo PUC (Siigo, World Office, Helisa, CSV genérico).
 - [ ] Facturación electrónica de ingresos gravados por API con el proveedor elegido, activable por conjunto solo con el concepto tributario adjunto.
 - [ ] `informes_service.py`: informe mensual y anual con cifras agregadas, PDF con hash, publicación en "Transparencia" y envío por correo a propietarios.
-- [ ] Pruebas que garanticen que ningún informe a la comunidad contiene datos personales ni unidades identificables.
+- [ ] Pruebas que garanticen que ningún informe a la comunidad contiene datos personales ni unidades identificables, y que ni arrendatarios ni familiares pueden consultarlos por la app ni por el API.
 
 ### Fase 8 — Plataforma SaaS y suscripciones
 
@@ -1496,7 +1496,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Entran al MVP: **paz y salvo y certificado de deuda**, **fondo de imprevistos**, **tope automático de la tasa de mora**, **trasteos**, **exportación contable**, **recaudo referenciado**, **sanciones con debido proceso**, **mascotas con vacunas y pólizas**, **revisor fiscal**, **mantenimientos, contratos y pólizas**, **llamada de portería por la app** y **facturación electrónica de ingresos gravados** (sujeta al concepto tributario).
 - **Aprobación de egresos por el consejo** antes de pagarse: mayoría hasta el umbral y unanimidad por encima. El umbral es de **$5.000.000 por defecto**, configurable por conjunto con aprobación del consejo.
-- Los **arrendatarios no ven los informes de transparencia** (valor por defecto del conjunto).
+- Los **arrendatarios nunca ven los informes de transparencia**; no es configurable por conjunto.
 - Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
 
