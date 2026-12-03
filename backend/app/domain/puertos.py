@@ -133,6 +133,17 @@ from app.domain.porteria import (
     SuscripcionPush,
     Trasteo,
 )
+from app.domain.puertos_comunidad import (
+    RepositorioComunicados,
+    RepositorioContratos,
+    RepositorioConvivencia,
+    RepositorioMantenimiento,
+    RepositorioPolizas,
+    RepositorioPqrs,
+    RepositorioProveedores,
+    RepositorioReservas,
+    RepositorioZonas,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1808,6 +1819,33 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def documentos_generados(self) -> RepositorioDocumentosGenerados: ...
+
+    @property
+    def zonas(self) -> RepositorioZonas: ...
+
+    @property
+    def reservas(self) -> RepositorioReservas: ...
+
+    @property
+    def comunicados(self) -> RepositorioComunicados: ...
+
+    @property
+    def pqrs(self) -> RepositorioPqrs: ...
+
+    @property
+    def convivencia(self) -> RepositorioConvivencia: ...
+
+    @property
+    def proveedores(self) -> RepositorioProveedores: ...
+
+    @property
+    def contratos(self) -> RepositorioContratos: ...
+
+    @property
+    def polizas(self) -> RepositorioPolizas: ...
+
+    @property
+    def mantenimiento(self) -> RepositorioMantenimiento: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...

@@ -17,6 +17,7 @@ from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, Parame
 from app.api.v1 import (
     cartera,
     censo,
+    comunidad,
     configuracion,
     conjunto,
     cuenta,
@@ -292,6 +293,14 @@ def _construir(app: FastAPI) -> FastAPI:
             content={"codigo": "DATO_DUPLICADO", "mensaje": "El registro ya existe"},
         )
 
+    @app.exception_handler(pg_errors.ExclusionViolation)
+    async def manejar_cruce(_: Request, __: pg_errors.ExclusionViolation) -> JSONResponse:
+        # Respaldo de la base cuando dos peticiones reservan la misma franja a la vez.
+        return JSONResponse(
+            status_code=409,
+            content={"codigo": "FRANJA_OCUPADA", "mensaje": "La franja ya está reservada"},
+        )
+
     @app.get("/health", tags=["operacion"])
     async def salud(request: Request) -> dict[str, str]:
         dependencias: Dependencias = request.app.state.dependencias
@@ -315,6 +324,7 @@ def _construir(app: FastAPI) -> FastAPI:
         parqueaderos.router,
         cartera.router,
         cartera.publico,
+        comunidad.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

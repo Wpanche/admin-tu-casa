@@ -62,6 +62,8 @@ class SeccionConfiguracion(StrEnum):
     PARQUEADEROS = "PARQUEADEROS"
     RECAUDO = "RECAUDO"
     CARTERA = "CARTERA"
+    ZONAS_COMUNES = "ZONAS_COMUNES"
+    CONVIVENCIA = "CONVIVENCIA"
 
 
 class TipoSolicitud(StrEnum):
@@ -387,3 +389,81 @@ class TipoDocumentoGenerado(StrEnum):
     PAZ_Y_SALVO = "PAZ_Y_SALVO"
     CERTIFICADO_DEUDA = "CERTIFICADO_DEUDA"
     INFORME_RECAUDO = "INFORME_RECAUDO"
+    CITACION_DESCARGOS = "CITACION_DESCARGOS"
+    DECISION_SANCION = "DECISION_SANCION"
+
+
+# -- Fase 6: zonas comunes, comunicados, PQRS, convivencia y mantenimientos ----------------
+
+
+class EstadoReserva(StrEnum):
+    PENDIENTE_PAGO = "PENDIENTE_PAGO"
+    CONFIRMADA = "CONFIRMADA"
+    RECHAZADA = "RECHAZADA"
+    CANCELADA = "CANCELADA"
+
+
+class CategoriaComunicado(StrEnum):
+    GENERAL = "GENERAL"
+    MANTENIMIENTO = "MANTENIMIENTO"
+    SEGURIDAD = "SEGURIDAD"
+    ASAMBLEA = "ASAMBLEA"
+
+
+class TipoPqrs(StrEnum):
+    PETICION = "PETICION"
+    QUEJA = "QUEJA"
+    RECLAMO = "RECLAMO"
+    SUGERENCIA = "SUGERENCIA"
+
+
+class EstadoPqrs(StrEnum):
+    ABIERTO = "ABIERTO"
+    EN_PROCESO = "EN_PROCESO"
+    RESUELTO = "RESUELTO"
+    CERRADO = "CERRADO"
+
+
+class OrganoDecisor(StrEnum):
+    CONSEJO = "CONSEJO"
+    ASAMBLEA = "ASAMBLEA"
+
+
+class OrigenSancion(StrEnum):
+    PQRS = "PQRS"
+    MINUTA = "MINUTA"
+    ADMIN = "ADMIN"
+
+
+class EstadoSancion(StrEnum):
+    ABIERTO = "ABIERTO"
+    CITADO_A_DESCARGOS = "CITADO_A_DESCARGOS"
+    EN_DECISION = "EN_DECISION"
+    SANCIONADO = "SANCIONADO"
+    ARCHIVADO = "ARCHIVADO"
+    EN_RECURSO = "EN_RECURSO"
+    EN_FIRME = "EN_FIRME"
+
+
+class RondaSancion(StrEnum):
+    DECISION = "DECISION"
+    RECURSO = "RECURSO"
+
+
+class TipoActuacion(StrEnum):
+    APERTURA = "APERTURA"
+    CITACION = "CITACION"
+    DESCARGOS = "DESCARGOS"
+    PRUEBA = "PRUEBA"
+    DECISION = "DECISION"
+    RECURSO = "RECURSO"
+    DECISION_RECURSO = "DECISION_RECURSO"
+    ARCHIVO = "ARCHIVO"
+    FIRMEZA = "FIRMEZA"
+
+
+class TipoPoliza(StrEnum):
+    AREAS_COMUNES = "AREAS_COMUNES"
+    RESPONSABILIDAD_CIVIL = "RESPONSABILIDAD_CIVIL"
+    MANEJO = "MANEJO"
+    OTRA = "OTRA"
