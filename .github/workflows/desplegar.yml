@@ -51,6 +51,8 @@ jobs:
             echo "cluster=$(salida compute Cluster "$AWS_REGION")"
             echo "servicio=$(salida compute Servicio "$AWS_REGION")"
             echo "familia=$(salida compute FamiliaTarea "$AWS_REGION")"
+            echo "worker=$(salida compute ServicioWorker "$AWS_REGION")"
+            echo "familiaworker=$(salida compute FamiliaTareaWorker "$AWS_REGION")"
             echo "sg=$(salida compute GrupoSeguridadServicio "$AWS_REGION")"
             echo "subredes=$(salida network SubredesPrivadas "$AWS_REGION")"
             echo "bucket=$(salida edge BucketFrontend us-east-1)"
@@ -109,6 +111,28 @@ jobs:
             --service "${{ steps.stacks.outputs.servicio }}" --task-definition "$TAREA" >/dev/null
           aws ecs wait services-stable --cluster "${{ steps.stacks.outputs.cluster }}" \
             --services "${{ steps.stacks.outputs.servicio }}"
+
+      - name: Actualizar el worker de cartera
+        run: |
+          aws ecs describe-task-definition --task-definition "${{ steps.stacks.outputs.familiaworker }}" \
+            --query taskDefinition > worker.json
+          python3 - "$IMAGEN" <<'PY'
+          import json, sys
+          tarea = json.load(open("worker.json"))
+          for contenedor in tarea["containerDefinitions"]:
+              if contenedor["name"] == "backend":
+                  contenedor["image"] = sys.argv[1]
+          permitidas = {"family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions",
+                        "volumes", "placementConstraints", "requiresCompatibilities", "cpu", "memory",
+                        "runtimePlatform"}
+          json.dump({k: v for k, v in tarea.items() if k in permitidas}, open("worker-nueva.json", "w"))
+          PY
+          ARN=$(aws ecs register-task-definition --cli-input-json file://worker-nueva.json \
+            --query taskDefinition.taskDefinitionArn --output text)
+          aws ecs update-service --cluster "${{ steps.stacks.outputs.cluster }}" \
+            --service "${{ steps.stacks.outputs.worker }}" --task-definition "$ARN" >/dev/null
+          aws ecs wait services-stable --cluster "${{ steps.stacks.outputs.cluster }}" \
+            --services "${{ steps.stacks.outputs.worker }}"
 
       - uses: actions/setup-node@v4
         with:

@@ -3,14 +3,14 @@
 #
 #   infra/desplegar.sh <ambiente> <stack>
 #
-# Stacks, en orden: network, data, identity, ci, compute, edge.
+# Stacks, en orden: network, data, identity, ci, messaging, compute, edge.
 # Los parámetros se leen de infra/parametros/<ambiente>.json (no versionado; ver
 # ambiente.example.json). El stack compute requiere ETIQUETA_IMAGEN con la etiqueta
 # de una imagen ya publicada en ECR.
 set -euo pipefail
 
 AMBIENTE="${1:?Indica el ambiente (dev | prod)}"
-STACK="${2:?Indica el stack (network | data | identity | ci | compute | edge)}"
+STACK="${2:?Indica el stack (network | data | identity | ci | messaging | compute | edge)}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PARAMETROS="$DIR/parametros/$AMBIENTE.json"
 REGION="${AWS_REGION:?Define AWS_REGION}"
