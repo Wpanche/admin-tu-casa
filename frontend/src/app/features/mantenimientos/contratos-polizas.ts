@@ -110,6 +110,9 @@ export function diasHasta(fecha: string, hoy: string): number {
             <td>
               @if (c.terminadoEn) {
                 Terminado
+              } @else if (dias(c.fin) < 0 && c.renovacionAutomatica) {
+                <!-- Se renueva solo: pasada la fecha de fin sigue vigente hasta que se termine. -->
+                Renovado automáticamente
               } @else if (dias(c.fin) < 0) {
                 <span class="tc-error">Vencido</span>
               } @else if (dias(c.fin) <= c.diasAlerta) {
@@ -117,7 +120,7 @@ export function diasHasta(fecha: string, hoy: string): number {
               } @else {
                 Vigente
               }
-              @if (c.renovacionAutomatica && !c.terminadoEn) {
+              @if (c.renovacionAutomatica && !c.terminadoEn && dias(c.fin) >= 0) {
                 <br /><span class="text-sm">Renovación automática</span>
               }
             </td>

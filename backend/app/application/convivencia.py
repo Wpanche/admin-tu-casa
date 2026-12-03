@@ -67,6 +67,8 @@ class Expediente:
     actuaciones: Sequence[Actuacion]
     # Votos de la ronda en curso o de la última (solo para la administración y el consejo).
     votos: Sequence[VotoSancion] | None
+    # Si quien consulta puede votar ahora: consejero convocado a la ronda en curso que no ha votado.
+    puedo_votar: bool
 
 
 def sumar_dias_habiles(desde: date, dias: int) -> date:
@@ -723,10 +725,19 @@ async def expediente(
                 RondaSancion.RECURSO if TipoActuacion.RECURSO in tipos else RondaSancion.DECISION
             )
         votos = await uow.convivencia.votos(proceso.id, ronda)
+    usuario_id = contexto.usuario.id
+    puedo_votar = (
+        proceso.ronda is not None
+        and proceso.organo_decisor == OrganoDecisor.CONSEJO
+        and contexto.tiene_rol(Rol.CONSEJO)
+        and usuario_id in proceso.consejeros_requeridos
+        and not any(v.consejero_id == usuario_id for v in votos or ())
+    )
     return Expediente(
         proceso=proceso,
         actuaciones=await uow.convivencia.actuaciones(proceso.id),
         votos=votos,
+        puedo_votar=puedo_votar,
     )
 
 

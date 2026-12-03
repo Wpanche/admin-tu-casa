@@ -65,4 +65,21 @@ test.describe('PQRS', () => {
     await expect(page.getByText('Cerrada', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Enviar' })).toHaveCount(0);
   });
+
+  test('el residente cierra su PQRS resuelta', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    let actual = detallePqrs(pqrs({ estado: 'RESUELTO' }));
+    e.en('GET', `/pqrs/${actual.pqrs.id}`, () => actual).en(
+      'POST',
+      `/pqrs/${actual.pqrs.id}/cerrar`,
+      () => {
+        actual = detallePqrs({ ...actual.pqrs, estado: 'CERRADO' });
+        return actual;
+      },
+    );
+    await e.iniciar(`/pqrs/${actual.pqrs.id}`);
+    await page.getByRole('button', { name: 'Cerrar PQRS' }).click();
+    await expect(page.getByRole('button', { name: 'Cerrar PQRS' })).toHaveCount(0);
+    expect(e.enviadas('POST', `/pqrs/${actual.pqrs.id}/cerrar`)).toHaveLength(1);
+  });
 });

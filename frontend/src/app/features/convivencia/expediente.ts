@@ -332,13 +332,8 @@ export class Expediente {
   protected readonly archivable = computed(() =>
     ['ABIERTO', 'CITADO_A_DESCARGOS', 'EN_DECISION'].includes(this.estado() ?? ''),
   );
-  protected readonly puedeVotar = computed(() => {
-    const e = this.expediente();
-    const usuarioId = this.sesion.perfil()?.usuario.id;
-    if (!e || !this.esConsejo() || e.proceso.organoDecisor !== 'CONSEJO' || !e.proceso.ronda)
-      return false;
-    return !(e.votos ?? []).some((v) => v.consejeroId === usuarioId);
-  });
+  /** Lo decide el backend: consejero convocado a la ronda en curso que aún no ha votado. */
+  protected readonly puedeVotar = computed(() => this.expediente()?.puedoVotar ?? false);
   protected readonly decideAsamblea = computed(() => {
     const e = this.expediente();
     return (

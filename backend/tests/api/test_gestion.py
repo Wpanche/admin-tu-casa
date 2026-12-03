@@ -187,10 +187,15 @@ async def test_proceso_con_votos_del_consejo_firmeza_y_multa(  # noqa: PLR0915
             json={"sancionar": sancionar, "comentario": "Hay pruebas suficientes"},
         )
 
+    assert descargos.json()["puedoVotar"] is False
+    convocado = await cliente.get(url, headers=c.consejeros[0].encabezados(c.id))
+    assert convocado.json()["puedoVotar"] is True
+    assert (await cliente.get(url, headers=c.admin.encabezados(c.id))).json()["puedoVotar"] is False
     assert (await votar(c.admin, True)).status_code == 403
     primero = await votar(c.consejeros[0], True)
     assert primero.status_code == 200, primero.text
     assert primero.json()["proceso"]["estado"] == "EN_DECISION"
+    assert primero.json()["puedoVotar"] is False
     assert (await votar(c.consejeros[0], True)).status_code == 409
     sancion = await votar(c.consejeros[1], True)
     proceso = sancion.json()["proceso"]
