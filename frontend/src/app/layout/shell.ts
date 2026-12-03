@@ -40,8 +40,12 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
           @if (sesion.conjuntos().length > 0) {
             <mat-nav-list>
               @for (e of menuConjunto(); track e.ruta) {
-                <a mat-list-item [routerLink]="e.ruta" routerLinkActive="!bg-[var(--mat-sys-secondary-container)]"
-                   (click)="movil() && menu.close()">
+                <a
+                  mat-list-item
+                  [routerLink]="e.ruta"
+                  routerLinkActive="!bg-[var(--mat-sys-secondary-container)]"
+                  (click)="movil() && menu.close()"
+                >
                   <mat-icon matListItemIcon>{{ e.icono }}</mat-icon>
                   <span matListItemTitle>{{ e.texto }}</span>
                 </a>
@@ -52,8 +56,12 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
             <h2 class="px-4 pt-4 text-sm font-medium opacity-70">Plataforma</h2>
             <mat-nav-list>
               @for (e of menuPlataforma; track e.ruta) {
-                <a mat-list-item [routerLink]="e.ruta" routerLinkActive="!bg-[var(--mat-sys-secondary-container)]"
-                   (click)="movil() && menu.close()">
+                <a
+                  mat-list-item
+                  [routerLink]="e.ruta"
+                  routerLinkActive="!bg-[var(--mat-sys-secondary-container)]"
+                  (click)="movil() && menu.close()"
+                >
                   <mat-icon matListItemIcon>{{ e.icono }}</mat-icon>
                   <span matListItemTitle>{{ e.texto }}</span>
                 </a>
@@ -74,7 +82,10 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
           @if (sesion.conjuntos().length > 1) {
             <mat-form-field subscriptSizing="dynamic" class="w-56">
               <mat-label>Conjunto</mat-label>
-              <mat-select [value]="sesion.conjuntoActivoId()" (selectionChange)="sesion.elegirConjunto($event.value)">
+              <mat-select
+                [value]="sesion.conjuntoActivoId()"
+                (selectionChange)="sesion.elegirConjunto($event.value)"
+              >
                 @for (c of sesion.conjuntos(); track c.id) {
                   <mat-option [value]="c.id">{{ c.nombre }}</mat-option>
                 }
@@ -107,11 +118,19 @@ export class Shell {
   protected readonly sesion = inject(SesionService);
   protected readonly menuPlataforma = MENU_PLATAFORMA;
   protected readonly movil = toSignal(
-    inject(BreakpointObserver).observe(Breakpoints.Handset).pipe(map((r) => r.matches)),
+    inject(BreakpointObserver)
+      .observe(Breakpoints.Handset)
+      .pipe(map((r) => r.matches)),
     { initialValue: false },
   );
   protected readonly menuConjunto = computed(() => {
     const roles = this.sesion.roles();
-    return MENU_CONJUNTO.filter((e) => e.roles.length === 0 || e.roles.some((r) => roles.has(r)));
+    const propietario = this.sesion.esPropietario();
+    return MENU_CONJUNTO.filter(
+      (e) =>
+        e.roles.length === 0 ||
+        e.roles.some((r) => roles.has(r)) ||
+        (e.propietarios && propietario),
+    );
   });
 }
