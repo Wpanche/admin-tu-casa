@@ -9,7 +9,7 @@ import { MAT_FORM_FIELD } from '@angular/material/form-field';
 export function mensajeDeValidacion(errores: ValidationErrors | null): string {
   if (!errores) return '';
   if (errores['required']) return 'Este campo es obligatorio.';
-  if (errores['email']) return 'Escribe un correo válido, por ejemplo nombre@dominio.com.';
+  if (errores['email']) return 'Escribe un correo válido, con @ y un dominio.';
   if (errores['minlength']) {
     return `Escribe al menos ${errores['minlength'].requiredLength} caracteres.`;
   }
