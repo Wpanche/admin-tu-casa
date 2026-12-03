@@ -26,7 +26,7 @@ DIRECTORIO_MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
 
 
 def _migrar() -> int:
-    aplicadas = migrar(str(obtener_settings().database_url), DIRECTORIO_MIGRACIONES)
+    aplicadas = migrar(obtener_settings().dsn, DIRECTORIO_MIGRACIONES)
     print("Migraciones aplicadas:", ", ".join(aplicadas) if aplicadas else "ninguna pendiente")
     return 0
 
@@ -34,7 +34,7 @@ def _migrar() -> int:
 async def _crear_super_admin(email: str, nombre: str) -> int:
     settings = obtener_settings()
     proveedor = ProveedorIdentidadCognito(settings.aws_region, settings.cognito_user_pool_id)
-    pool = crear_pool(str(settings.database_url), 1, 1)
+    pool = crear_pool(settings.dsn, 1, 1)
     await pool.open(wait=True)
     try:
         async with pool.connection() as conexion, conexion.transaction():

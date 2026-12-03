@@ -24,7 +24,7 @@ from app.infrastructure.reloj import RelojSistema
 
 def dependencias_de_produccion(settings: Settings) -> Dependencias:
     return Dependencias(
-        pool=crear_pool(str(settings.database_url), settings.db_pool_min, settings.db_pool_max),
+        pool=crear_pool(settings.dsn, settings.db_pool_min, settings.db_pool_max),
         verificador_tokens=VerificadorAccessTokenCognito(
             ProveedorLlavesJwks(settings.cognito_jwks_url),
             issuer=settings.cognito_issuer,
