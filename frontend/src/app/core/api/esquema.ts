@@ -882,10 +882,703 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/push/llave-publica': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Llave Publica */
+    get: operations['llave_publica_api_v1_push_llave_publica_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/push/suscripciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Suscribir */
+    post: operations['suscribir_api_v1_push_suscripciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/push/suscripciones/baja': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Dar De Baja */
+    post: operations['dar_de_baja_api_v1_push_suscripciones_baja_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/push/cobertura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cobertura */
+    get: operations['cobertura_api_v1_push_cobertura_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/visitas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Historial */
+    get: operations['historial_api_v1_visitas_get'];
+    put?: never;
+    /** Registrar */
+    post: operations['registrar_api_v1_visitas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/visitas/en-porteria': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** En Porteria */
+    get: operations['en_porteria_api_v1_visitas_en_porteria_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/visitas/{visita_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener */
+    get: operations['obtener_api_v1_visitas__visita_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/visitas/{visita_id}/cancelar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_visitas__visita_id__cancelar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/visitas/{visita_id}/respuesta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Responder */
+    post: operations['responder_api_v1_visitas__visita_id__respuesta_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/buscar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Buscar */
+    get: operations['buscar_api_v1_porteria_buscar_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/unidades/{unidad_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ficha */
+    get: operations['ficha_api_v1_porteria_unidades__unidad_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/visitas/codigo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Buscar Por Codigo */
+    post: operations['buscar_por_codigo_api_v1_porteria_visitas_codigo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/visitas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Buscar Visitas */
+    get: operations['buscar_visitas_api_v1_porteria_visitas_get'];
+    put?: never;
+    /** Solicitar Aprobacion */
+    post: operations['solicitar_aprobacion_api_v1_porteria_visitas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/visitas/{visita_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Visita */
+    get: operations['visita_api_v1_porteria_visitas__visita_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/visitas/{visita_id}/ingreso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Ingreso */
+    post: operations['registrar_ingreso_api_v1_porteria_visitas__visita_id__ingreso_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/visitas/{visita_id}/protocolo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aplicar Protocolo */
+    post: operations['aplicar_protocolo_api_v1_porteria_visitas__visita_id__protocolo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/accesos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Accesos */
+    get: operations['listar_accesos_api_v1_porteria_accesos_get'];
+    put?: never;
+    /** Registrar Manual */
+    post: operations['registrar_manual_api_v1_porteria_accesos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/accesos/{registro_id}/salida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Salida */
+    post: operations['registrar_salida_api_v1_porteria_accesos__registro_id__salida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/correspondencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Correspondencia */
+    get: operations['listar_correspondencia_api_v1_correspondencia_get'];
+    put?: never;
+    /** Registrar Correspondencia */
+    post: operations['registrar_correspondencia_api_v1_correspondencia_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/correspondencia/{correspondencia_id}/entrega': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Entregar */
+    post: operations['entregar_api_v1_correspondencia__correspondencia_id__entrega_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/correspondencia/{correspondencia_id}/foto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto Correspondencia */
+    get: operations['foto_correspondencia_api_v1_correspondencia__correspondencia_id__foto_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/minuta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Minuta */
+    get: operations['listar_minuta_api_v1_porteria_minuta_get'];
+    put?: never;
+    /** Anotar */
+    post: operations['anotar_api_v1_porteria_minuta_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/minuta/{entrada_id}/foto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto Minuta */
+    get: operations['foto_minuta_api_v1_porteria_minuta__entrada_id__foto_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar */
+    get: operations['listar_api_v1_trasteos_get'];
+    put?: never;
+    /** Solicitar */
+    post: operations['solicitar_api_v1_trasteos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/porteria/trasteos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Del Dia */
+    get: operations['del_dia_api_v1_porteria_trasteos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener */
+    get: operations['obtener_api_v1_trasteos__trasteo_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}/resolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolver */
+    post: operations['resolver_api_v1_trasteos__trasteo_id__resolucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}/cancelar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_trasteos__trasteo_id__cancelar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}/inicio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Iniciar */
+    post: operations['iniciar_api_v1_trasteos__trasteo_id__inicio_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}/fin': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Terminar */
+    post: operations['terminar_api_v1_trasteos__trasteo_id__fin_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/trasteos/{trasteo_id}/foto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto */
+    get: operations['foto_api_v1_trasteos__trasteo_id__foto_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Historial */
+    get: operations['historial_api_v1_llamadas_get'];
+    put?: never;
+    /** Llamar */
+    post: operations['llamar_api_v1_llamadas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas/entrantes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Entrantes */
+    get: operations['entrantes_api_v1_llamadas_entrantes_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas/{llamada_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener */
+    get: operations['obtener_api_v1_llamadas__llamada_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas/{llamada_id}/contestar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Contestar */
+    post: operations['contestar_api_v1_llamadas__llamada_id__contestar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas/{llamada_id}/rechazar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar */
+    post: operations['rechazar_api_v1_llamadas__llamada_id__rechazar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/llamadas/{llamada_id}/colgar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Colgar */
+    post: operations['colgar_api_v1_llamadas__llamada_id__colgar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AccesoManualEntrada */
+    AccesoManualEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      tipo: components['schemas']['TipoAcceso'];
+      /** Nombrepersona */
+      nombrePersona: string;
+      /** Documento */
+      documento?: string | null;
+      /** Placa */
+      placa?: string | null;
+      /** Documentoverificado */
+      documentoVerificado: boolean;
+      /** Observaciones */
+      observaciones?: string | null;
+    };
+    /** AccesoSalida */
+    AccesoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Guardanombre */
+      guardaNombre: string;
+      /** Autorizacionid */
+      autorizacionId: string | null;
+      tipo: components['schemas']['TipoAcceso'];
+      /** Nombrepersona */
+      nombrePersona: string | null;
+      /** Documento */
+      documento: string | null;
+      /** Placa */
+      placa: string | null;
+      metodoValidacion: components['schemas']['MetodoValidacion'];
+      /** Documentoverificado */
+      documentoVerificado: boolean;
+      /** Observaciones */
+      observaciones: string | null;
+      /**
+       * Horaentrada
+       * Format: date-time
+       */
+      horaEntrada: string;
+      /** Horasalida */
+      horaSalida: string | null;
+    };
     /**
      * AccionFila
      * @enum {string}
@@ -898,6 +1591,22 @@ export interface components {
        * Format: uuid
        */
       politicaId: string;
+    };
+    /** AprobacionEnPorteriaEntrada */
+    AprobacionEnPorteriaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Nombrevisitante */
+      nombreVisitante: string;
+      /** Documentovisitante */
+      documentoVisitante: string;
+      /** Telefonovisitante */
+      telefonoVisitante?: string | null;
+      /** Placavehiculo */
+      placaVehiculo?: string | null;
     };
     /** AprobadorSalida */
     AprobadorSalida: {
@@ -933,10 +1642,23 @@ export interface components {
        */
       subidoEn: string;
     };
+    /** BajaPushEntrada */
+    BajaPushEntrada: {
+      /** Endpoint */
+      endpoint: string;
+    };
     /** Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post */
     Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
       /** Archivo */
       archivo: string;
+    };
+    /** Body_anotar_api_v1_porteria_minuta_post */
+    Body_anotar_api_v1_porteria_minuta_post: {
+      categoria: components['schemas']['CategoriaMinuta'];
+      /** Descripcion */
+      descripcion: string;
+      /** Foto */
+      foto?: string | null;
     };
     /** Body_confirmar_importacion_api_v1_unidades_importacion_post */
     Body_confirmar_importacion_api_v1_unidades_importacion_post: {
@@ -958,6 +1680,19 @@ export interface components {
        */
       visibleParaResidentes: boolean;
     };
+    /** Body_registrar_correspondencia_api_v1_correspondencia_post */
+    Body_registrar_correspondencia_api_v1_correspondencia_post: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      tipo: components['schemas']['TipoCorrespondencia'];
+      /** Remitente */
+      remitente?: string | null;
+      /** Foto */
+      foto?: string | null;
+    };
     /** Body_subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post */
     Body_subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post: {
       /** Archivo */
@@ -970,10 +1705,24 @@ export interface components {
        */
       visibleParaResidentes: boolean;
     };
+    /** Body_terminar_api_v1_trasteos__trasteo_id__fin_post */
+    Body_terminar_api_v1_trasteos__trasteo_id__fin_post: {
+      /** Observaciones */
+      observaciones?: string | null;
+      /** Novedadesdanos */
+      novedadesDanos?: string | null;
+      /** Foto */
+      foto?: string | null;
+    };
     /** Body_vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post */
     Body_vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post: {
       /** Archivo */
       archivo: string;
+    };
+    /** BusquedaCodigoEntrada */
+    BusquedaCodigoEntrada: {
+      /** Valor */
+      valor: string;
     };
     /** CambioEntrada */
     CambioEntrada: {
@@ -997,6 +1746,32 @@ export interface components {
      */
     CategoriaDocumento:
       'REGLAMENTO_PH' | 'MANUAL_CONVIVENCIA' | 'ACTA_ASAMBLEA' | 'ESTADOS_FINANCIEROS';
+    /**
+     * CategoriaMinuta
+     * @enum {string}
+     */
+    CategoriaMinuta: 'NOVEDAD' | 'RONDA' | 'INCIDENTE' | 'ENTREGA_TURNO';
+    /** CoberturaPushSalida */
+    CoberturaPushSalida: {
+      /** Conpush */
+      conPush: number;
+      /** Total */
+      total: number;
+    };
+    /** ConexionLlamadaSalida */
+    ConexionLlamadaSalida: {
+      llamada: components['schemas']['LlamadaSalida'];
+      /** Sala */
+      sala: {
+        [key: string]: unknown;
+      };
+      /** Participante */
+      participante: {
+        [key: string]: unknown;
+      };
+      /** Timbresegundos */
+      timbreSegundos: number;
+    };
     /** ConfiguracionSalida */
     ConfiguracionSalida: {
       etapa: components['schemas']['EtapaConjunto'];
@@ -1059,6 +1834,38 @@ export interface components {
        */
       actaId: string;
     };
+    /** CorrespondenciaSalida */
+    CorrespondenciaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Guardanombre */
+      guardaNombre: string;
+      tipo: components['schemas']['TipoCorrespondencia'];
+      /** Remitente */
+      remitente: string | null;
+      /** Tienefoto */
+      tieneFoto: boolean;
+      estado: components['schemas']['EstadoCorrespondencia'];
+      /**
+       * Fecharecepcion
+       * Format: date-time
+       */
+      fechaRecepcion: string;
+      /** Fechaentrega */
+      fechaEntrega: string | null;
+      /** Recibidopornombre */
+      recibidoPorNombre: string | null;
+    };
     /** DescargaSalida */
     DescargaSalida: {
       /** Url */
@@ -1090,6 +1897,16 @@ export interface components {
       creadoEn: string;
       archivo: components['schemas']['ArchivoSalida'];
     };
+    /** EntregaEntrada */
+    EntregaEntrada: {
+      /** Recibidopor */
+      recibidoPor: string;
+    };
+    /**
+     * EstadoCorrespondencia
+     * @enum {string}
+     */
+    EstadoCorrespondencia: 'EN_PORTERIA' | 'ENTREGADO';
     /** EstadoCuentaSalida */
     EstadoCuentaSalida: {
       /** Estado */
@@ -1100,15 +1917,45 @@ export interface components {
       mfa: boolean;
     };
     /**
+     * EstadoLlamada
+     * @enum {string}
+     */
+    EstadoLlamada: 'TIMBRANDO' | 'CONTESTADA' | 'NO_CONTESTADA' | 'RECHAZADA' | 'TERMINADA';
+    /**
      * EstadoSolicitud
      * @enum {string}
      */
     EstadoSolicitud: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA' | 'VENCIDA';
     /**
+     * EstadoTrasteo
+     * @enum {string}
+     */
+    EstadoTrasteo: 'SOLICITADO' | 'APROBADO' | 'RECHAZADO' | 'EN_CURSO' | 'TERMINADO' | 'CANCELADO';
+    /**
+     * EstadoVisita
+     * @enum {string}
+     */
+    EstadoVisita:
+      'ESPERANDO_RESIDENTE' | 'PENDIENTE' | 'USADO' | 'RECHAZADO' | 'EXPIRADO' | 'CANCELADO';
+    /**
      * EtapaConjunto
      * @enum {string}
      */
     EtapaConjunto: 'CONFIGURACION_INICIAL' | 'EN_OPERACION';
+    /** FichaUnidadSalida */
+    FichaUnidadSalida: {
+      unidad: components['schemas']['UnidadPorteriaSalida'];
+      /** Residentes */
+      residentes: components['schemas']['ResidenteVisibleSalida'][];
+      /** Vehiculos */
+      vehiculos: components['schemas']['VehiculoSalida'][];
+      /** Visitas */
+      visitas: components['schemas']['VisitaPorteriaSalida'][];
+      /** Correspondencia */
+      correspondencia: components['schemas']['CorrespondenciaSalida'][];
+      /** Trasteos */
+      trasteos: components['schemas']['TrasteoSalida'][];
+    };
     /** FilaImportacionSalida */
     FilaImportacionSalida: {
       /** Linea */
@@ -1150,6 +1997,21 @@ export interface components {
       sumaProyectada: string;
       /** Filas */
       filas: components['schemas']['FilaImportacionSalida'][];
+    };
+    /** IngresoEntrada */
+    IngresoEntrada: {
+      metodo: components['schemas']['MetodoValidacion'];
+      /** Documentoverificado */
+      documentoVerificado: boolean;
+      /** Observaciones */
+      observaciones?: string | null;
+    };
+    /** InicioTrasteoEntrada */
+    InicioTrasteoEntrada: {
+      /** Personalverificado */
+      personalVerificado: boolean;
+      /** Observaciones */
+      observaciones?: string | null;
     };
     /** InvitacionAdministradorEntrada */
     InvitacionAdministradorEntrada: {
@@ -1194,6 +2056,57 @@ export interface components {
       hogarDeId?: string | null;
     };
     JsonValue: unknown;
+    /** LlamadaEntrada */
+    LlamadaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Autorizacionid */
+      autorizacionId?: string | null;
+    };
+    /** LlamadaSalida */
+    LlamadaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Guardanombre */
+      guardaNombre: string;
+      /** Autorizacionid */
+      autorizacionId: string | null;
+      estado: components['schemas']['EstadoLlamada'];
+      /**
+       * Inicio
+       * Format: date-time
+       */
+      inicio: string;
+      /** Contestadaen */
+      contestadaEn: string | null;
+      /** Fin */
+      fin: string | null;
+    };
+    /** LlavePublicaSalida */
+    LlavePublicaSalida: {
+      /** Llave */
+      llave: string;
+    };
+    /** LlavesPush */
+    LlavesPush: {
+      /** P256Dh */
+      p256dh: string;
+      /** Auth */
+      auth: string;
+    };
     /** MascotaEntrada */
     MascotaEntrada: {
       /** Nombre */
@@ -1284,6 +2197,17 @@ export interface components {
       /** Fechafin */
       fechaFin: string | null;
     };
+    /**
+     * MetodoValidacion
+     * @enum {string}
+     */
+    MetodoValidacion:
+      | 'QR'
+      | 'CODIGO_CORTO'
+      | 'DOCUMENTO'
+      | 'BUSQUEDA_UNIDAD'
+      | 'APROBACION_RESIDENTE'
+      | 'PROTOCOLO_CONJUNTO';
     /** MiembroSalida */
     MiembroSalida: {
       /**
@@ -1308,6 +2232,26 @@ export interface components {
       activo: boolean;
       /** Cuentaactiva */
       cuentaActiva: boolean;
+    };
+    /** MinutaSalida */
+    MinutaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Guardanombre */
+      guardaNombre: string;
+      categoria: components['schemas']['CategoriaMinuta'];
+      /** Descripcion */
+      descripcion: string;
+      /** Tienefoto */
+      tieneFoto: boolean;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
     };
     /** MotivoEntrada */
     MotivoEntrada: {
@@ -1352,6 +2296,11 @@ export interface components {
       /** Vefinanzas */
       veFinanzas: boolean;
     };
+    /**
+     * OrigenVisita
+     * @enum {string}
+     */
+    OrigenVisita: 'PREVIA' | 'EN_PORTERIA';
     /** ParametroSalida */
     ParametroSalida: {
       /** Parametro */
@@ -1384,6 +2333,13 @@ export interface components {
       politicaDatosPublicada: boolean;
       /** Mfarequerido */
       mfaRequerido: boolean;
+    };
+    /** PersonaTrasteoEsquema */
+    PersonaTrasteoEsquema: {
+      /** Nombre */
+      nombre: string;
+      /** Documento */
+      documento: string;
     };
     /** PoliticaEntrada */
     PoliticaEntrada: {
@@ -1429,6 +2385,13 @@ export interface components {
       /** Cambios */
       cambios: components['schemas']['CambioEntrada'][];
     };
+    /** ProtocoloEntrada */
+    ProtocoloEntrada: {
+      /** Documentoverificado */
+      documentoVerificado: boolean;
+      /** Observaciones */
+      observaciones: string;
+    };
     /** RenombradoSalida */
     RenombradoSalida: {
       /** Unidades */
@@ -1440,6 +2403,35 @@ export interface components {
       actual: string;
       /** Nueva */
       nueva: string;
+    };
+    /** ResidenteVisibleSalida */
+    ResidenteVisibleSalida: {
+      /** Nombre */
+      nombre: string;
+      tipo: components['schemas']['TipoResidente'] | null;
+    };
+    /** ResolucionTrasteoEntrada */
+    ResolucionTrasteoEntrada: {
+      /** Aprobar */
+      aprobar: boolean;
+      /** Motivo */
+      motivo?: string | null;
+    };
+    /** RespuestaVisitaEntrada */
+    RespuestaVisitaEntrada: {
+      /** Aprobar */
+      aprobar: boolean;
+    };
+    /** ResultadoBusquedaSalida */
+    ResultadoBusquedaSalida: {
+      unidad: components['schemas']['UnidadPorteriaSalida'];
+      /** Placas */
+      placas: string[];
+    };
+    /** ResultadoCodigoSalida */
+    ResultadoCodigoSalida: {
+      visita: components['schemas']['VisitaPorteriaSalida'];
+      metodo: components['schemas']['MetodoValidacion'];
     };
     /** RevisorEntrada */
     RevisorEntrada: {
@@ -1465,7 +2457,7 @@ export interface components {
      * SeccionConfiguracion
      * @enum {string}
      */
-    SeccionConfiguracion: 'GENERAL' | 'COEFICIENTES' | 'ADMINISTRADORES';
+    SeccionConfiguracion: 'GENERAL' | 'COEFICIENTES' | 'ADMINISTRADORES' | 'PORTERIA';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -1507,6 +2499,25 @@ export interface components {
       aprobadores: components['schemas']['AprobadorSalida'][];
     };
     /**
+     * SuscripcionPushEntrada
+     * @description El objeto ``PushSubscription.toJSON()`` del navegador.
+     */
+    SuscripcionPushEntrada: {
+      /** Endpoint */
+      endpoint: string;
+      keys: components['schemas']['LlavesPush'];
+    };
+    /**
+     * TipoAcceso
+     * @enum {string}
+     */
+    TipoAcceso: 'VISITANTE' | 'DOMICILIO' | 'PROVEEDOR';
+    /**
+     * TipoCorrespondencia
+     * @enum {string}
+     */
+    TipoCorrespondencia: 'PAQUETE' | 'SOBRE' | 'DOMICILIO' | 'RECIBO_PUBLICO';
+    /**
      * TipoResidente
      * @enum {string}
      */
@@ -1516,6 +2527,11 @@ export interface components {
      * @enum {string}
      */
     TipoSolicitud: 'DIRECTO' | 'APROBACION' | 'CONFIGURACION_INICIAL';
+    /**
+     * TipoTrasteo
+     * @enum {string}
+     */
+    TipoTrasteo: 'ENTRADA' | 'SALIDA';
     /**
      * TipoUnidad
      * @enum {string}
@@ -1533,12 +2549,112 @@ export interface components {
       /** Unidades */
       unidades: number;
     };
+    /** TrasteoEntrada */
+    TrasteoEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      tipo: components['schemas']['TipoTrasteo'];
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /**
+       * Horainicio
+       * Format: time
+       */
+      horaInicio: string;
+      /**
+       * Horafin
+       * Format: time
+       */
+      horaFin: string;
+      /** Placavehiculo */
+      placaVehiculo: string;
+      /** Empresa */
+      empresa?: string | null;
+      /** Personal */
+      personal: components['schemas']['PersonaTrasteoEsquema'][];
+    };
+    /** TrasteoSalida */
+    TrasteoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Solicitadopornombre */
+      solicitadoPorNombre: string;
+      tipo: components['schemas']['TipoTrasteo'];
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /**
+       * Horainicio
+       * Format: time
+       */
+      horaInicio: string;
+      /**
+       * Horafin
+       * Format: time
+       */
+      horaFin: string;
+      /** Placavehiculo */
+      placaVehiculo: string;
+      /** Empresa */
+      empresa: string | null;
+      /** Personal */
+      personal: components['schemas']['PersonaTrasteoEsquema'][];
+      estado: components['schemas']['EstadoTrasteo'];
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /** Iniciadoen */
+      iniciadoEn: string | null;
+      /** Terminadoen */
+      terminadoEn: string | null;
+      /** Observacionesporteria */
+      observacionesPorteria: string | null;
+      /** Novedadesdanos */
+      novedadesDanos: string | null;
+      /** Tienefotonovedad */
+      tieneFotoNovedad: boolean;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+    };
     /** UnidadEdicionEntrada */
     UnidadEdicionEntrada: {
       /**
        * Torrebloque
        * @default
        */
+      torreBloque: string;
+      /** Numero */
+      numero: string;
+      tipo: components['schemas']['TipoUnidad'];
+    };
+    /** UnidadPorteriaSalida */
+    UnidadPorteriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Torrebloque */
       torreBloque: string;
       /** Numero */
       numero: string;
@@ -1645,6 +2761,133 @@ export interface components {
        * Format: date
        */
       vence: string;
+    };
+    /** VisitaEntrada */
+    VisitaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Nombrevisitante */
+      nombreVisitante: string;
+      /** Documentovisitante */
+      documentoVisitante: string;
+      /** Telefonovisitante */
+      telefonoVisitante?: string | null;
+      /** Placavehiculo */
+      placaVehiculo?: string | null;
+      /**
+       * Fechainicio
+       * Format: date-time
+       */
+      fechaInicio: string;
+      /**
+       * Fechafin
+       * Format: date-time
+       */
+      fechaFin: string;
+      /**
+       * Avisoprivacidadinformado
+       * @constant
+       */
+      avisoPrivacidadInformado: true;
+    };
+    /**
+     * VisitaPorteriaSalida
+     * @description Vista del guarda: sin códigos y con el teléfono enmascarado.
+     */
+    VisitaPorteriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Autorizadapor */
+      autorizadaPor: string;
+      /** Nombrevisitante */
+      nombreVisitante: string | null;
+      /** Documentovisitante */
+      documentoVisitante: string | null;
+      /** Telefonovisitante */
+      telefonoVisitante: string | null;
+      /** Placavehiculo */
+      placaVehiculo: string | null;
+      /**
+       * Fechainicio
+       * Format: date-time
+       */
+      fechaInicio: string;
+      /**
+       * Fechafin
+       * Format: date-time
+       */
+      fechaFin: string;
+      origen: components['schemas']['OrigenVisita'];
+      estado: components['schemas']['EstadoVisita'];
+      /** Vigente */
+      vigente: boolean;
+    };
+    /**
+     * VisitaSalida
+     * @description Vista del residente: incluye el QR y el código corto para compartirlos.
+     */
+    VisitaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Creadopornombre */
+      creadoPorNombre: string;
+      /** Nombrevisitante */
+      nombreVisitante: string | null;
+      /** Documentovisitante */
+      documentoVisitante: string | null;
+      /** Telefonovisitante */
+      telefonoVisitante: string | null;
+      /** Placavehiculo */
+      placaVehiculo: string | null;
+      /**
+       * Codigoqr
+       * Format: uuid
+       */
+      codigoQr: string;
+      /** Codigocorto */
+      codigoCorto: string;
+      /**
+       * Fechainicio
+       * Format: date-time
+       */
+      fechaInicio: string;
+      /**
+       * Fechafin
+       * Format: date-time
+       */
+      fechaFin: string;
+      origen: components['schemas']['OrigenVisita'];
+      estado: components['schemas']['EstadoVisita'];
+      /** Respondidaen */
+      respondidaEn: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
     };
     /**
      * Voto
@@ -3642,6 +4885,1489 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  llave_publica_api_v1_push_llave_publica_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlavePublicaSalida'];
+        };
+      };
+    };
+  };
+  suscribir_api_v1_push_suscripciones_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'user-agent'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SuscripcionPushEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  dar_de_baja_api_v1_push_suscripciones_baja_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BajaPushEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cobertura_api_v1_push_cobertura_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CoberturaPushSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  historial_api_v1_visitas_get: {
+    parameters: {
+      query: {
+        unidad_id: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_api_v1_visitas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VisitaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  en_porteria_api_v1_visitas_en_porteria_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_api_v1_visitas__visita_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_visitas__visita_id__cancelar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  responder_api_v1_visitas__visita_id__respuesta_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RespuestaVisitaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  buscar_api_v1_porteria_buscar_get: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultadoBusquedaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ficha_api_v1_porteria_unidades__unidad_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FichaUnidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  buscar_por_codigo_api_v1_porteria_visitas_codigo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BusquedaCodigoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultadoCodigoSalida'];
+        };
+      };
+      /** @description Código inexistente (cuenta como intento fallido) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  buscar_visitas_api_v1_porteria_visitas_get: {
+    parameters: {
+      query?: {
+        documento?: string | null;
+        unidad_id?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaPorteriaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_aprobacion_api_v1_porteria_visitas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AprobacionEnPorteriaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaPorteriaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  visita_api_v1_porteria_visitas__visita_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitaPorteriaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_ingreso_api_v1_porteria_visitas__visita_id__ingreso_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IngresoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccesoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aplicar_protocolo_api_v1_porteria_visitas__visita_id__protocolo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        visita_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProtocoloEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccesoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_accesos_api_v1_porteria_accesos_get: {
+    parameters: {
+      query?: {
+        desde?: string | null;
+        hasta?: string | null;
+        unidad_id?: string | null;
+        abiertos?: boolean;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccesoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_manual_api_v1_porteria_accesos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccesoManualEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccesoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_salida_api_v1_porteria_accesos__registro_id__salida_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        registro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccesoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_correspondencia_api_v1_correspondencia_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoCorrespondencia'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CorrespondenciaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_correspondencia_api_v1_correspondencia_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_registrar_correspondencia_api_v1_correspondencia_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CorrespondenciaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  entregar_api_v1_correspondencia__correspondencia_id__entrega_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        correspondencia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EntregaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CorrespondenciaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_correspondencia_api_v1_correspondencia__correspondencia_id__foto_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        correspondencia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_minuta_api_v1_porteria_minuta_get: {
+    parameters: {
+      query?: {
+        desde?: string | null;
+        hasta?: string | null;
+        categoria?: components['schemas']['CategoriaMinuta'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MinutaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anotar_api_v1_porteria_minuta_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_anotar_api_v1_porteria_minuta_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MinutaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_minuta_api_v1_porteria_minuta__entrada_id__foto_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        entrada_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_api_v1_trasteos_get: {
+    parameters: {
+      query?: {
+        fecha?: string | null;
+        estado?: components['schemas']['EstadoTrasteo'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_api_v1_trasteos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TrasteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  del_dia_api_v1_porteria_trasteos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_api_v1_trasteos__trasteo_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  resolver_api_v1_trasteos__trasteo_id__resolucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResolucionTrasteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_trasteos__trasteo_id__cancelar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  iniciar_api_v1_trasteos__trasteo_id__inicio_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InicioTrasteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  terminar_api_v1_trasteos__trasteo_id__fin_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_terminar_api_v1_trasteos__trasteo_id__fin_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TrasteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_api_v1_trasteos__trasteo_id__foto_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        trasteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  historial_api_v1_llamadas_get: {
+    parameters: {
+      query?: {
+        unidad_id?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlamadaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  llamar_api_v1_llamadas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LlamadaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConexionLlamadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  entrantes_api_v1_llamadas_entrantes_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlamadaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_api_v1_llamadas__llamada_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        llamada_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlamadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  contestar_api_v1_llamadas__llamada_id__contestar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        llamada_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConexionLlamadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_api_v1_llamadas__llamada_id__rechazar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        llamada_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlamadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  colgar_api_v1_llamadas__llamada_id__colgar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        llamada_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlamadaSalida'];
         };
       };
       /** @description Validation Error */

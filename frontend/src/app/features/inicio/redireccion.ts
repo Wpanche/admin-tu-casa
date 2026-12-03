@@ -7,6 +7,10 @@ export const redireccionInicialGuard: CanActivateFn = async () => {
   const sesion = inject(SesionService);
   const router = inject(Router);
   const perfil = await sesion.asegurar();
+  // La tableta de portería abre directo en la pantalla de trabajo.
+  if (perfil.membresias.length > 0 && perfil.membresias.every((m) => m.rol === 'GUARD')) {
+    return router.createUrlTree(['/porteria']);
+  }
   if (perfil.membresias.length > 0) return router.createUrlTree(['/inicio']);
   if (perfil.superAdmin) return router.createUrlTree(['/plataforma/conjuntos']);
   return router.createUrlTree(['/sin-acceso']);

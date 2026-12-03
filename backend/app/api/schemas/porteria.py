@@ -8,7 +8,7 @@ from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, StringConstraints
+from pydantic import AwareDatetime, Field, StringConstraints
 
 from app.api.schemas.base import Esquema
 from app.api.schemas.registros import VehiculoSalida
@@ -447,7 +447,8 @@ class LlavePublicaSalida(Esquema):
 
 
 class LlavesPush(Esquema):
-    p256dh: Annotated[str, StringConstraints(min_length=20, max_length=200)]
+    # El navegador envía ``p256dh`` en minúscula; el alias camelCase sería ``p256Dh``.
+    p256dh: Annotated[str, Field(alias="p256dh"), StringConstraints(min_length=20, max_length=200)]
     auth: Annotated[str, StringConstraints(min_length=8, max_length=100)]
 
 

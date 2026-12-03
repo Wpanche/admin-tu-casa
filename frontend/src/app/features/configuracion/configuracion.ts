@@ -14,6 +14,7 @@ import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
 import { SeccionCoeficientes } from './seccion-coeficientes';
 import { SeccionGeneral } from './seccion-general';
+import { SeccionPorteria } from './seccion-porteria';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -28,6 +29,7 @@ import { SeccionGeneral } from './seccion-general';
     SeccionGeneral,
     SeccionCoeficientes,
     SeccionAdministradores,
+    SeccionPorteria,
     Historial,
     DetalleSolicitud,
   ],
@@ -77,6 +79,9 @@ import { SeccionGeneral } from './seccion-general';
         </mat-tab>
         <mat-tab label="Administradores">
           <tc-seccion-administradores [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
+        </mat-tab>
+        <mat-tab label="Portería">
+          <tc-seccion-porteria [configuracion]="c" [soloLectura]="soloLectura()" (propuesta)="propuesta($event)" />
         </mat-tab>
         @if (!soloLectura()) {
           <mat-tab label="Historial">

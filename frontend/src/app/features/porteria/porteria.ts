@@ -1,0 +1,331 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { PorteriaApi } from '../../core/api/porteria-api';
+import type { Acceso, FichaUnidad as Ficha, ResultadoBusqueda, Trasteo, VisitaPorteria } from '../../core/api/tipos';
+import { ErrorApi } from '../../core/api/tipos';
+import { TrasteosApi } from '../../core/api/trasteos-api';
+import { SesionService } from '../../core/sesion/sesion.service';
+import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_ESTADO_TRASTEO, NOMBRE_TIPO_ACCESO, NOMBRE_TIPO_TRASTEO } from '../../shared/etiquetas';
+import { AccionesPorteria } from './acciones-porteria';
+import { AvisoPrivacidad } from './aviso-privacidad';
+import { DialogoEscaner } from './dialogo-escaner';
+import { FichaUnidad } from './ficha-unidad';
+
+type Modo = 'UNIDAD' | 'CODIGO' | 'DOCUMENTO';
+
+/** Un lector físico de QR "teclea" el UUID de la autorización y luego Enter. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ESPERA_BUSQUEDA_MS = 250;
+const REFRESCO_MS = 30_000;
+
+/** Pantalla de portería (pensada para tableta): búsqueda, validación de visitas y accesos abiertos. */
+@Component({
+  selector: 'tc-porteria',
+  imports: [
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressBarModule,
+    AvisoPrivacidad,
+    FichaUnidad,
+  ],
+  providers: [AccionesPorteria],
+  template: `
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 class="m-0 flex-1 text-2xl">Portería</h1>
+      <a mat-button routerLink="/correspondencia"><mat-icon>inventory_2</mat-icon> Correspondencia</a>
+      <a mat-button routerLink="/porteria/minuta"><mat-icon>menu_book</mat-icon> Minuta</a>
+    </div>
+    <tc-aviso-privacidad class="my-3 block" />
+
+    <section aria-label="Buscar" class="flex flex-col gap-2">
+      <mat-button-toggle-group [value]="modo()" (change)="cambiarModo($event.value)" aria-label="Buscar por">
+        <mat-button-toggle value="UNIDAD">Unidad o placa</mat-button-toggle>
+        <mat-button-toggle value="CODIGO">Código</mat-button-toggle>
+        <mat-button-toggle value="DOCUMENTO">Documento</mat-button-toggle>
+      </mat-button-toggle-group>
+      <div class="flex flex-wrap items-center gap-2">
+        <mat-form-field class="min-w-64 flex-1" subscriptSizing="dynamic">
+          <mat-label>{{ etiquetas[modo()] }}</mat-label>
+          <input
+            #entrada
+            matInput
+            class="!text-2xl"
+            autocomplete="off"
+            autocapitalize="characters"
+            [ngModel]="texto()"
+            (ngModelChange)="escribir($event)"
+            (keydown.enter)="confirmar()"
+          />
+          <mat-hint>El lector de QR también escribe aquí.</mat-hint>
+        </mat-form-field>
+        <button mat-flat-button type="button" class="!h-14" (click)="escanear()">
+          <mat-icon>qr_code_scanner</mat-icon> Escanear QR
+        </button>
+      </div>
+    </section>
+    @if (buscando()) {
+      <mat-progress-bar mode="indeterminate" class="mt-2" />
+    }
+    @if (error()) {
+      <p class="tc-error text-lg" role="alert">{{ error() }}</p>
+    }
+
+    @if (resultados().length > 0) {
+      <ul class="mt-3 flex list-none flex-wrap gap-2 p-0" aria-label="Unidades encontradas">
+        @for (r of resultados(); track r.unidad.id) {
+          <li>
+            <button mat-stroked-button type="button" class="!h-14 !text-lg" (click)="abrirFicha(r.unidad.id)">
+              {{ r.unidad.torreBloque }} {{ r.unidad.numero }}
+              @if (r.placas.length > 0) {
+                <span class="font-mono text-sm">· {{ r.placas.join(', ') }}</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (visitasDocumento().length > 0) {
+      <ul class="mt-3 list-none p-0" aria-label="Visitas con ese documento">
+        @for (v of visitasDocumento(); track v.id) {
+          <li class="flex items-center gap-2 py-1">
+            <span class="flex-1">{{ v.nombreVisitante }} → {{ v.unidadEtiqueta }}</span>
+            <button mat-flat-button type="button" (click)="validar(v)">Validar</button>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (ficha(); as f) {
+      <section class="mt-4 rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-4">
+        <tc-ficha-unidad [ficha]="f" (cambio)="recargarFicha()" />
+      </section>
+    }
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      <section aria-labelledby="dentro">
+        <h2 id="dentro" class="text-lg">Dentro del conjunto</h2>
+        <ul class="m-0 list-none p-0">
+          @for (a of abiertos(); track a.id) {
+            <li class="flex items-center gap-2 border-0 border-b border-solid border-[var(--mat-sys-outline-variant)] py-2">
+              <span class="flex-1">
+                <strong>{{ a.nombrePersona ?? 'Sin nombre' }}</strong> · {{ tiposAcceso[a.tipo] }} → {{ a.unidadEtiqueta }}
+                @if (a.placa) {
+                  <span class="font-mono">· {{ a.placa }}</span>
+                }
+                <span class="text-sm opacity-70">desde {{ a.horaEntrada | date: 'HH:mm' }}</span>
+              </span>
+              <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="salida(a)">Salida</button>
+            </li>
+          } @empty {
+            <li>No hay ingresos abiertos.</li>
+          }
+        </ul>
+      </section>
+      <section aria-labelledby="trasteos-hoy">
+        <h2 id="trasteos-hoy" class="text-lg">Trasteos de hoy</h2>
+        <ul class="m-0 list-none p-0">
+          @for (t of trasteos(); track t.id) {
+            <li class="py-1">
+              <a [routerLink]="['/trasteos']" class="underline">{{ t.unidadEtiqueta }}</a>
+              · {{ tiposTrasteo[t.tipo] }} {{ t.horaInicio.slice(0, 5) }}–{{ t.horaFin.slice(0, 5) }}
+              · <span class="font-mono">{{ t.placaVehiculo }}</span> · {{ estadosTrasteo[t.estado] }}
+            </li>
+          } @empty {
+            <li>No hay trasteos programados.</li>
+          }
+        </ul>
+      </section>
+    </div>
+  `,
+})
+export class Porteria {
+  private readonly api = inject(PorteriaApi);
+  private readonly trasteosApi = inject(TrasteosApi);
+  private readonly dialogo = inject(MatDialog);
+  private readonly sesion = inject(SesionService);
+  private readonly acciones = inject(AccionesPorteria);
+  private readonly entrada = viewChild.required<ElementRef<HTMLInputElement>>('entrada');
+
+  protected readonly etiquetas: Record<Modo, string> = {
+    UNIDAD: 'Torre y apartamento, o placa',
+    CODIGO: 'Código corto de la visita',
+    DOCUMENTO: 'Documento del visitante',
+  };
+  protected readonly tiposAcceso = NOMBRE_TIPO_ACCESO;
+  protected readonly tiposTrasteo = NOMBRE_TIPO_TRASTEO;
+  protected readonly estadosTrasteo = NOMBRE_ESTADO_TRASTEO;
+  protected readonly modo = signal<Modo>('UNIDAD');
+  protected readonly texto = signal('');
+  protected readonly resultados = signal<ResultadoBusqueda[]>([]);
+  protected readonly visitasDocumento = signal<VisitaPorteria[]>([]);
+  protected readonly ficha = signal<Ficha | null>(null);
+  protected readonly abiertos = signal<Acceso[]>([]);
+  protected readonly trasteos = signal<Trasteo[]>([]);
+  protected readonly buscando = signal(false);
+  protected readonly ocupado = signal(false);
+  protected readonly error = signal('');
+  private espera: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    effect(() => {
+      if (this.sesion.conjuntoActivoId()) untracked(() => void this.refrescar());
+    });
+    const refresco = setInterval(() => void this.refrescar(), REFRESCO_MS);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(refresco);
+      if (this.espera !== null) clearTimeout(this.espera);
+    });
+  }
+
+  private enfocar(): void {
+    queueMicrotask(() => this.entrada().nativeElement.focus());
+  }
+
+  protected cambiarModo(modo: Modo): void {
+    this.modo.set(modo);
+    this.limpiar();
+    this.enfocar();
+  }
+
+  private limpiar(): void {
+    this.texto.set('');
+    this.resultados.set([]);
+    this.visitasDocumento.set([]);
+    this.error.set('');
+  }
+
+  /** Búsqueda instantánea de unidad o placa mientras se escribe. */
+  protected escribir(valor: string): void {
+    this.texto.set(valor);
+    if (this.espera !== null) clearTimeout(this.espera);
+    const limpio = valor.trim();
+    if (this.modo() !== 'UNIDAD' || UUID.test(limpio) || limpio.length === 0) {
+      if (limpio.length === 0) this.resultados.set([]);
+      return;
+    }
+    this.espera = setTimeout(() => void this.buscarUnidad(limpio), ESPERA_BUSQUEDA_MS);
+  }
+
+  protected async confirmar(): Promise<void> {
+    const valor = this.texto().trim();
+    if (!valor) return;
+    if (this.espera !== null) clearTimeout(this.espera);
+    if (UUID.test(valor) || this.modo() === 'CODIGO') await this.porCodigo(valor);
+    else if (this.modo() === 'DOCUMENTO') await this.porDocumento(valor);
+    else await this.buscarUnidad(valor, true);
+  }
+
+  protected async escanear(): Promise<void> {
+    const valor = await firstValueFrom(
+      this.dialogo.open<DialogoEscaner, unknown, string>(DialogoEscaner, { width: '100%', maxWidth: '520px' }).afterClosed(),
+    );
+    if (valor) await this.porCodigo(valor);
+    this.enfocar();
+  }
+
+  private async buscarUnidad(q: string, abrirUnica = false): Promise<void> {
+    await this.ejecutarBusqueda(async () => {
+      const resultados = await this.api.buscar(q);
+      if (this.texto().trim() !== q) return;
+      this.resultados.set(resultados);
+      if (resultados.length === 0) this.error.set('No se encontró ninguna unidad ni placa.');
+      if (abrirUnica && resultados.length === 1) await this.abrirFicha(resultados[0].unidad.id);
+    });
+  }
+
+  private async porCodigo(valor: string): Promise<void> {
+    await this.ejecutarBusqueda(async () => {
+      try {
+        const { visita, metodo } = await this.api.porCodigo(valor);
+        this.texto.set('');
+        if (await this.acciones.abrirVisita(visita, metodo)) await this.refrescar();
+      } catch (error) {
+        if (error instanceof ErrorApi && error.estado === 404) {
+          this.error.set('Código no válido. Verifica con el visitante o busca por documento o unidad.');
+        } else throw error;
+      }
+    });
+    this.enfocar();
+  }
+
+  private async porDocumento(documento: string): Promise<void> {
+    await this.ejecutarBusqueda(async () => {
+      const visitas = await this.api.visitasPorDocumento(documento.replace(/[.\-\s]/g, '').toUpperCase());
+      this.visitasDocumento.set(visitas);
+      if (visitas.length === 0) this.error.set('No hay visitas vigentes con ese documento.');
+    });
+  }
+
+  protected async validar(visita: VisitaPorteria): Promise<void> {
+    if (await this.acciones.abrirVisita(visita, 'DOCUMENTO')) {
+      this.limpiar();
+      await this.refrescar();
+    }
+  }
+
+  protected async abrirFicha(unidadId: string): Promise<void> {
+    await this.ejecutarBusqueda(async () => this.ficha.set(await this.api.ficha(unidadId)));
+  }
+
+  protected async recargarFicha(): Promise<void> {
+    const actual = this.ficha();
+    if (actual) await this.abrirFicha(actual.unidad.id);
+    await this.refrescar();
+  }
+
+  protected async salida(acceso: Acceso): Promise<void> {
+    this.ocupado.set(true);
+    try {
+      await this.api.registrarSalida(acceso.id);
+      this.acciones.aviso('Salida registrada.');
+      await this.refrescar();
+    } catch (error) {
+      this.acciones.error(error);
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  private async refrescar(): Promise<void> {
+    try {
+      const [abiertos, trasteos] = await Promise.all([
+        this.api.accesos({ abiertos: true }),
+        this.trasteosApi.delDia(),
+      ]);
+      this.abiertos.set(abiertos);
+      this.trasteos.set(trasteos);
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    }
+  }
+
+  private async ejecutarBusqueda(accion: () => Promise<void>): Promise<void> {
+    this.buscando.set(true);
+    this.error.set('');
+    try {
+      await accion();
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.buscando.set(false);
+    }
+  }
+}

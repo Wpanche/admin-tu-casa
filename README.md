@@ -1227,21 +1227,21 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 3 — Portería y control de acceso (prioridad operativa)
 
-- [ ] Residente: registrar la visita (nombre, documento, placa opcional, fecha y franja horaria), ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
-- [ ] Portería (optimizada para tablet, PWA):
-  - [ ] Buscador instantáneo por torre y apartamento o por placa.
-  - [ ] Validación de visitas con QR (cámara con `@zxing/ngx-scanner` y lector físico tipo teclado), código corto, número de documento o búsqueda por unidad, con verificación obligatoria de la cédula física.
-  - [ ] Aprobación en el momento: notificación al residente con Aprobar/Rechazar, tiempo de espera configurable y registro por protocolo del conjunto.
-  - [ ] Registro manual de visita, domicilio o proveedor, y marcación de salida.
-  - [ ] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
-  - [ ] Inventario de correspondencia pendiente y entrega.
-  - [ ] Minuta digital con filtros por fecha y categoría.
-- [ ] `NotificationService` con correo (SES) y **Web Push** desde esta fase (es el canal principal de avisos), con respaldo por correo si el usuario no tiene push activo e interfaz de WhatsApp sin proveedor.
-- [ ] Guía de instalación de la PWA y activación de push en el primer ingreso (Android y iPhone).
-- [ ] Llamada de audio de portería al residente por la app (Chime SDK), con registro de la llamada.
-- [ ] Trasteos: solicitud del residente, aprobación según la configuración, lista del día en portería, registro del personal y novedades.
-- [ ] Esquemas de salida para GUARD con datos sensibles enmascarados.
-- [ ] Límite de intentos de códigos cortos, aviso de privacidad en portería y cron de anonimización de visitantes.
+- [x] Residente: registrar la visita (nombre, documento, placa opcional, fecha y franja horaria), ver el QR (`angularx-qrcode`), compartirlo por WhatsApp y consultar el historial.
+- [x] Portería (optimizada para tablet, PWA):
+  - [x] Buscador instantáneo por torre y apartamento o por placa.
+  - [x] Validación de visitas con QR (cámara con `@zxing/ngx-scanner` y lector físico tipo teclado), código corto, número de documento o búsqueda por unidad, con verificación obligatoria de la cédula física.
+  - [x] Aprobación en el momento: notificación al residente con Aprobar/Rechazar, tiempo de espera configurable y registro por protocolo del conjunto.
+  - [x] Registro manual de visita, domicilio o proveedor, y marcación de salida.
+  - [x] Registro rápido de paquetes y domicilios (3 clics o menos) con foto opcional y notificación.
+  - [x] Inventario de correspondencia pendiente y entrega.
+  - [x] Minuta digital con filtros por fecha y categoría.
+- [x] `NotificationService` con correo (SES) y **Web Push** desde esta fase (es el canal principal de avisos), con respaldo por correo si el usuario no tiene push activo e interfaz de WhatsApp sin proveedor.
+- [x] Guía de instalación de la PWA y activación de push en el primer ingreso (Android y iPhone).
+- [x] Llamada de audio de portería al residente por la app (Chime SDK), con registro de la llamada.
+- [x] Trasteos: solicitud del residente, aprobación según la configuración, lista del día en portería, registro del personal y novedades.
+- [x] Esquemas de salida para GUARD con datos sensibles enmascarados.
+- [x] Límite de intentos de códigos cortos, aviso de privacidad en portería y cron de anonimización de visitantes.
 
 ### Fase 4 — Parqueaderos
 

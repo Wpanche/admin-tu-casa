@@ -11,6 +11,11 @@ export interface EntradaMenu {
 /** Menú del conjunto activo. Cada fase agrega aquí sus pantallas. */
 export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/inicio', texto: 'Inicio', icono: 'home', roles: [] },
+  { ruta: '/porteria', texto: 'Portería', icono: 'shield_person', roles: ['GUARD'] },
+  { ruta: '/visitas', texto: 'Mis visitas', icono: 'qr_code_2', roles: ['RESIDENT'] },
+  { ruta: '/correspondencia', texto: 'Correspondencia', icono: 'inventory_2', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
+  { ruta: '/trasteos', texto: 'Trasteos', icono: 'local_shipping', roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
+  { ruta: '/porteria/minuta', texto: 'Minuta y accesos', icono: 'menu_book', roles: ['GUARD', 'ADMIN'] },
   { ruta: '/unidades', texto: 'Unidades', icono: 'apartment', roles: [] },
   { ruta: '/documentos', texto: 'Documentos', icono: 'description', roles: ['ADMIN', 'CONSEJO', 'REVISOR_FISCAL', 'AUDITOR', 'RESIDENT'] },
   { ruta: '/vehiculos-mascotas', texto: 'Vehículos y mascotas', icono: 'directions_car', roles: ['ADMIN', 'GUARD'] },
