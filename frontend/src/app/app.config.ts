@@ -1,10 +1,14 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   type ApplicationConfig,
+  inject,
+  isDevMode,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { ClienteCognito } from './core/auth/cliente-cognito';
 import { CLIENTE_IDENTIDAD } from './core/auth/identidad';
@@ -14,6 +18,7 @@ import {
   erroresInterceptor,
   tokenInterceptor,
 } from './core/interceptors/interceptores';
+import { NotificacionesPushService } from './core/push/notificaciones-push.service';
 
 /** Raíz de composición: aquí se eligen las implementaciones concretas. */
 export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConfig {
@@ -25,6 +30,15 @@ export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConf
       provideHttpClient(withInterceptors([tokenInterceptor, conjuntoInterceptor, erroresInterceptor])),
       { provide: CONFIGURACION, useValue: config },
       { provide: CLIENTE_IDENTIDAD, useClass: ClienteCognito },
+      // PWA: caché de la app y notificaciones push (solo en compilaciones de producción).
+      provideServiceWorker('ngsw-worker.js', {
+        enabled: !isDevMode(),
+        registrationStrategy: 'registerWhenStable:30000',
+      }),
+      // Se crea al inicio para no perder el evento de instalación del navegador.
+      provideAppInitializer(() => {
+        inject(NotificacionesPushService);
+      }),
     ],
   };
 }

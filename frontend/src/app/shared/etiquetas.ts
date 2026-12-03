@@ -1,5 +1,14 @@
 import type {
   CategoriaDocumento,
+  CategoriaMinuta,
+  EstadoCorrespondencia,
+  EstadoLlamada,
+  EstadoTrasteo,
+  EstadoVisita,
+  MetodoValidacion,
+  TipoAcceso,
+  TipoCorrespondencia,
+  TipoTrasteo,
   EstadoSolicitud,
   Rol,
   SeccionConfiguracion,
@@ -56,6 +65,7 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   GENERAL: 'Datos generales',
   COEFICIENTES: 'Unidades y coeficientes',
   ADMINISTRADORES: 'Administradores',
+  PORTERIA: 'Portería',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
@@ -64,10 +74,83 @@ export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
   BICICLETA: 'Bicicleta',
 };
 
+export const NOMBRE_ESTADO_VISITA: Record<EstadoVisita, string> = {
+  ESPERANDO_RESIDENTE: 'Esperando respuesta',
+  PENDIENTE: 'Autorizada',
+  USADO: 'Ingresó',
+  RECHAZADO: 'Rechazada',
+  EXPIRADO: 'Vencida',
+  CANCELADO: 'Cancelada',
+};
+
+export const NOMBRE_METODO: Record<MetodoValidacion, string> = {
+  QR: 'Código QR',
+  CODIGO_CORTO: 'Código corto',
+  DOCUMENTO: 'Documento',
+  BUSQUEDA_UNIDAD: 'Búsqueda por unidad',
+  APROBACION_RESIDENTE: 'Aprobación del residente',
+  PROTOCOLO_CONJUNTO: 'Protocolo del conjunto',
+};
+
+export const NOMBRE_TIPO_ACCESO: Record<TipoAcceso, string> = {
+  VISITANTE: 'Visitante',
+  DOMICILIO: 'Domicilio',
+  PROVEEDOR: 'Proveedor',
+};
+
+export const NOMBRE_TIPO_CORRESPONDENCIA: Record<TipoCorrespondencia, string> = {
+  PAQUETE: 'Paquete',
+  SOBRE: 'Sobre',
+  DOMICILIO: 'Domicilio',
+  RECIBO_PUBLICO: 'Recibo público',
+};
+
+export const ICONO_CORRESPONDENCIA: Record<TipoCorrespondencia, string> = {
+  PAQUETE: 'package_2',
+  SOBRE: 'mail',
+  DOMICILIO: 'delivery_dining',
+  RECIBO_PUBLICO: 'receipt_long',
+};
+
+export const NOMBRE_ESTADO_CORRESPONDENCIA: Record<EstadoCorrespondencia, string> = {
+  EN_PORTERIA: 'En portería',
+  ENTREGADO: 'Entregado',
+};
+
+export const NOMBRE_CATEGORIA_MINUTA: Record<CategoriaMinuta, string> = {
+  NOVEDAD: 'Novedad',
+  RONDA: 'Ronda',
+  INCIDENTE: 'Incidente',
+  ENTREGA_TURNO: 'Entrega de turno',
+};
+
+export const NOMBRE_TIPO_TRASTEO: Record<TipoTrasteo, string> = {
+  ENTRADA: 'Entrada (llegada)',
+  SALIDA: 'Salida (mudanza)',
+};
+
+export const NOMBRE_ESTADO_TRASTEO: Record<EstadoTrasteo, string> = {
+  SOLICITADO: 'Por aprobar',
+  APROBADO: 'Aprobado',
+  RECHAZADO: 'Rechazado',
+  EN_CURSO: 'En curso',
+  TERMINADO: 'Terminado',
+  CANCELADO: 'Cancelado',
+};
+
+export const NOMBRE_ESTADO_LLAMADA: Record<EstadoLlamada, string> = {
+  TIMBRANDO: 'Timbrando',
+  CONTESTADA: 'En curso',
+  NO_CONTESTADA: 'No contestada',
+  RECHAZADA: 'Rechazada',
+  TERMINADA: 'Terminada',
+};
+
 /** Texto legible para un valor de configuración (antes o después de un cambio). */
 export function valorLegible(valor: unknown): string {
   if (valor === null || valor === undefined || valor === '') return '—';
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
+  if (Array.isArray(valor)) return valor.length === 0 ? '—' : valor.map((v) => valorLegible(v)).join(', ');
   if (typeof valor === 'object') {
     const v = valor as Record<string, unknown>;
     if ('tipo' in v && 'coeficiente' in v) {

@@ -8,8 +8,10 @@ roles) y nunca crean conexiones ni clientes por su cuenta.
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -20,14 +22,18 @@ from app.application.configuracion.administradores import SeccionAdministradores
 from app.application.configuracion.coeficientes import SeccionCoeficientes
 from app.application.configuracion.general import SeccionGeneral
 from app.application.configuracion.motor import MotorConfiguracion
+from app.application.configuracion.porteria import SeccionPorteria
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
+from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, NoAutenticado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
 from app.domain.enums import ROLES_CON_MFA, Rol
 from app.domain.puertos import (
     AlmacenArchivos,
+    CanalPush,
     EnviadorCorreo,
     ProveedorIdentidad,
+    ProveedorLlamadas,
     Reloj,
     UnidadDeTrabajo,
     VerificadorTokens,
@@ -63,6 +69,14 @@ class ParametrosCorreo:
     despachar_en_segundo_plano: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ParametrosPorteria:
+    # Intentos fallidos de búsqueda por código que admite cada guarda por minuto.
+    intentos_por_minuto: int
+    # Segundos que timbra una llamada antes de darse por no contestada.
+    timbre_segundos: int
+
+
 @dataclass
 class Dependencias:
     pool: Pool
@@ -74,8 +88,13 @@ class Dependencias:
     avisos: Avisos
     correo: ParametrosCorreo
     archivo_max_bytes: int
+    push: CanalPush
+    llamadas: ProveedorLlamadas
+    porteria: ParametrosPorteria
+    zona_horaria: ZoneInfo
     verificador_mfa: VerificadorMfa = field(init=False)
     motor: MotorConfiguracion = field(init=False)
+    notificaciones: ServicioNotificaciones = field(init=False)
     mfa_cache_segundos: int = 60
 
     def __post_init__(self) -> None:
@@ -85,10 +104,16 @@ class Dependencias:
                 SeccionGeneral(),
                 SeccionCoeficientes(),
                 SeccionAdministradores(self.proveedor_identidad),
+                SeccionPorteria(),
             ],
             self.avisos,
             self.reloj,
         )
+        self.notificaciones = ServicioNotificaciones(self.push, self.reloj, self.avisos.url_app)
+
+    def hoy(self) -> date:
+        """Fecha de hoy en la zona horaria de operación."""
+        return self.reloj.ahora().astimezone(self.zona_horaria).date()
 
 
 def obtener_dependencias(request: Request) -> Dependencias:

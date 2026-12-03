@@ -3,16 +3,20 @@
     python -m app.cli migrar
     python -m app.cli crear-super-admin --email persona@dominio --nombre "Nombre Apellido"
     python -m app.cli tareas-periodicas
+    python -m app.cli llaves-vapid
 
 Los datos los da quien opera; el código no contiene datos de ningún usuario.
 """
 
 import argparse
 import asyncio
+import base64
 import json
 import sys
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from email_validator import EmailNotValidError, validate_email
 
 from app.application.usuarios import crear_super_admin
@@ -63,6 +67,21 @@ async def _tareas_periodicas() -> int:
     return 1 if any(valor < 0 for valor in resultado.values()) else 0
 
 
+def _base64url(datos: bytes) -> str:
+    return base64.urlsafe_b64encode(datos).rstrip(b"=").decode("ascii")
+
+
+def _llaves_vapid() -> int:
+    """Genera un par de llaves P-256 para Web Push. La privada va a Secrets Manager."""
+    privada = ec.generate_private_key(ec.SECP256R1())
+    publica = privada.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    numero = privada.private_numbers().private_value.to_bytes(32, "big")
+    print(json.dumps({"llavePublica": _base64url(publica), "llavePrivada": _base64url(numero)}))
+    return 0
+
+
 def main(argumentos: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     comandos = parser.add_subparsers(dest="comando", required=True)
@@ -74,12 +93,16 @@ def main(argumentos: list[str]) -> int:
     super_admin.add_argument("--nombre", required=True)
     comandos.add_parser(
         "tareas-periodicas",
-        help="Vence solicitudes, envía recordatorios, cierra arriendos y despacha correos",
+        help="Vence solicitudes y visitas, envía recordatorios, cierra arriendos, anonimiza "
+        "visitantes y despacha correos",
     )
+    comandos.add_parser("llaves-vapid", help="Genera las llaves VAPID para notificaciones push")
     args = parser.parse_args(argumentos)
 
     if args.comando == "migrar":
         return _migrar()
+    if args.comando == "llaves-vapid":
+        return _llaves_vapid()
     if args.comando == "tareas-periodicas":
         return asyncio.run(_tareas_periodicas())
     if args.comando == "openapi":

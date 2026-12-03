@@ -58,6 +58,7 @@ class SeccionConfiguracion(StrEnum):
     GENERAL = "GENERAL"
     COEFICIENTES = "COEFICIENTES"
     ADMINISTRADORES = "ADMINISTRADORES"
+    PORTERIA = "PORTERIA"
 
 
 class TipoSolicitud(StrEnum):
@@ -86,3 +87,73 @@ class EstadoCorreo(StrEnum):
     EN_COLA = "EN_COLA"
     ENVIADO = "ENVIADO"
     FALLIDO = "FALLIDO"
+
+
+class OrigenVisita(StrEnum):
+    PREVIA = "PREVIA"
+    EN_PORTERIA = "EN_PORTERIA"
+
+
+class EstadoVisita(StrEnum):
+    ESPERANDO_RESIDENTE = "ESPERANDO_RESIDENTE"
+    PENDIENTE = "PENDIENTE"
+    USADO = "USADO"
+    RECHAZADO = "RECHAZADO"
+    EXPIRADO = "EXPIRADO"
+    CANCELADO = "CANCELADO"
+
+
+class TipoAcceso(StrEnum):
+    VISITANTE = "VISITANTE"
+    DOMICILIO = "DOMICILIO"
+    PROVEEDOR = "PROVEEDOR"
+
+
+class MetodoValidacion(StrEnum):
+    QR = "QR"
+    CODIGO_CORTO = "CODIGO_CORTO"
+    DOCUMENTO = "DOCUMENTO"
+    BUSQUEDA_UNIDAD = "BUSQUEDA_UNIDAD"
+    APROBACION_RESIDENTE = "APROBACION_RESIDENTE"
+    PROTOCOLO_CONJUNTO = "PROTOCOLO_CONJUNTO"
+
+
+class TipoCorrespondencia(StrEnum):
+    PAQUETE = "PAQUETE"
+    SOBRE = "SOBRE"
+    DOMICILIO = "DOMICILIO"
+    RECIBO_PUBLICO = "RECIBO_PUBLICO"
+
+
+class EstadoCorrespondencia(StrEnum):
+    EN_PORTERIA = "EN_PORTERIA"
+    ENTREGADO = "ENTREGADO"
+
+
+class CategoriaMinuta(StrEnum):
+    NOVEDAD = "NOVEDAD"
+    RONDA = "RONDA"
+    INCIDENTE = "INCIDENTE"
+    ENTREGA_TURNO = "ENTREGA_TURNO"
+
+
+class TipoTrasteo(StrEnum):
+    ENTRADA = "ENTRADA"
+    SALIDA = "SALIDA"
+
+
+class EstadoTrasteo(StrEnum):
+    SOLICITADO = "SOLICITADO"
+    APROBADO = "APROBADO"
+    RECHAZADO = "RECHAZADO"
+    EN_CURSO = "EN_CURSO"
+    TERMINADO = "TERMINADO"
+    CANCELADO = "CANCELADO"
+
+
+class EstadoLlamada(StrEnum):
+    TIMBRANDO = "TIMBRANDO"
+    CONTESTADA = "CONTESTADA"
+    NO_CONTESTADA = "NO_CONTESTADA"
+    RECHAZADA = "RECHAZADA"
+    TERMINADA = "TERMINADA"

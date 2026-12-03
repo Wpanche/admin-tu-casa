@@ -76,7 +76,11 @@ Resources:
           ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
           ContentSecurityPolicy:
             Override: true
-            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://${DominioApi} https://${DominioCognito}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://${DominioApi} https://${DominioCognito} https://*.chime.aws wss://*.chime.aws https://*.amazonaws.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        # Cámara (lector de QR en portería) y micrófono (llamadas) solo para la propia app.
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: "camera=(self), microphone=(self), geolocation=()", Override: true }
 
   # config.json no debe quedar en cache: lo genera el despliegue desde las salidas de los stacks.
   CacheSinAlmacenar:
@@ -145,6 +149,17 @@ Resources:
           ResponseHeadersPolicyId: !Ref CabecerasSeguridad
         CacheBehaviors:
           - PathPattern: /config.json
+            TargetOriginId: frontend
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: !Ref CacheSinAlmacenar
+            ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+          # El service worker y su manifiesto deciden cuándo hay versión nueva: nunca en cache.
+          - PathPattern: /ngsw*
+            TargetOriginId: frontend
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: !Ref CacheSinAlmacenar
+            ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+          - PathPattern: /manifest.webmanifest
             TargetOriginId: frontend
             ViewerProtocolPolicy: redirect-to-https
             CachePolicyId: !Ref CacheSinAlmacenar

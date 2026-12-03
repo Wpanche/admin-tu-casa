@@ -12,6 +12,8 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
 import { SesionService } from '../core/sesion/sesion.service';
+import { AlertasResidente } from './alertas-residente';
+import { AvisoNotificaciones } from './aviso-notificaciones';
 import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
 
 @Component({
@@ -28,6 +30,8 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
     MatMenuModule,
     MatSelectModule,
     MatFormFieldModule,
+    AvisoNotificaciones,
+    AlertasResidente,
   ],
   template: `
     <mat-sidenav-container class="h-full">
@@ -86,10 +90,13 @@ import { MENU_CONJUNTO, MENU_PLATAFORMA } from './navegacion';
             <p class="px-4 py-2 text-sm">{{ sesion.perfil()?.usuario?.nombreCompleto }}</p>
             <a mat-menu-item routerLink="/cuenta/perfil">Mi perfil</a>
             <a mat-menu-item routerLink="/cuenta/seguridad">Seguridad</a>
+            <a mat-menu-item routerLink="/cuenta/notificaciones">Notificaciones e instalación</a>
             <a mat-menu-item routerLink="/auth/salir">Cerrar sesión</a>
           </mat-menu>
         </mat-toolbar>
         <main class="flex-1 p-4">
+          <tc-aviso-notificaciones />
+          <tc-alertas-residente />
           <router-outlet />
         </main>
       </mat-sidenav-content>

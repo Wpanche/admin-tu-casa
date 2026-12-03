@@ -9,7 +9,8 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.errores import Conflicto, NoEncontrado
-from app.domain.puertos import EstadoCuenta
+from app.domain.porteria import SuscripcionPush
+from app.domain.puertos import EstadoCuenta, ResultadoPush, Sala
 
 
 class LlavesLocales:
@@ -163,3 +164,39 @@ class EnviadorEnMemoria:
     async def enviar(self, destinatario: str, asunto: str, cuerpo: str) -> str:
         self.enviados.append((destinatario, asunto, cuerpo))
         return uuid.uuid4().hex
+
+
+class CanalPushEnMemoria:
+    """Registra los avisos push. Los endpoints listados en ``caducados`` responden 410."""
+
+    llave_publica = "llave-publica-de-pruebas"
+
+    def __init__(self) -> None:
+        self.enviados: list[tuple[str, str]] = []
+        self.caducados: set[str] = set()
+
+    async def enviar(self, suscripcion: SuscripcionPush, contenido: str) -> ResultadoPush:
+        if suscripcion.endpoint in self.caducados:
+            return ResultadoPush.CADUCADA
+        self.enviados.append((suscripcion.endpoint, contenido))
+        return ResultadoPush.ENTREGADO
+
+
+class ProveedorLlamadasEnMemoria:
+    """Simula las salas de audio: registra salas, participantes y cierres."""
+
+    def __init__(self) -> None:
+        self.salas: dict[str, list[str]] = {}
+        self.cerradas: list[str] = []
+
+    async def crear_sala(self, referencia: str) -> Sala:
+        sala_id = uuid.uuid4().hex
+        self.salas[sala_id] = []
+        return Sala(id=sala_id, datos={"MeetingId": sala_id, "ExternalMeetingId": referencia})
+
+    async def agregar_participante(self, sala_id: str, referencia: str) -> dict[str, object]:
+        self.salas[sala_id].append(referencia)
+        return {"AttendeeId": uuid.uuid4().hex, "ExternalUserId": referencia}
+
+    async def cerrar_sala(self, sala_id: str) -> None:
+        self.cerradas.append(sala_id)

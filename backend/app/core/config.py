@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     # Remitente verificado en SES y URL pública del frontend (para los enlaces de los correos).
     ses_remitente: str = Field(min_length=3)
     app_url: str = Field(pattern=r"^https?://")
+    # Llaves VAPID de Web Push (la privada llega desde Secrets Manager) y el contacto que
+    # exigen los servicios de push (mailto: o URL).
+    vapid_llave_publica: str = Field(min_length=20)
+    vapid_llave_privada: SecretStr
+    vapid_contacto: str = Field(pattern=r"^(mailto:|https://)")
 
     # Parámetros técnicos de operación (no son datos del negocio).
     db_pool_min: int = 1
@@ -46,6 +51,13 @@ class Settings(BaseSettings):
     correo_max_intentos: int = Field(default=5, gt=0)
     # La API despacha la cola de correos en segundo plano; la tarea programada también lo hace.
     despachar_correos: bool = True
+    # Zona horaria en la que se calculan "hoy" y los horarios de portería.
+    zona_horaria: str = "America/Bogota"
+    push_timeout_segundos: float = Field(default=5, gt=0)
+    # Intentos fallidos de búsqueda por código que admite cada guarda por minuto.
+    porteria_intentos_por_minuto: int = Field(default=5, gt=0)
+    # Segundos que una llamada de portería timbra antes de darse por no contestada.
+    llamada_timbre_segundos: int = Field(default=60, gt=0)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

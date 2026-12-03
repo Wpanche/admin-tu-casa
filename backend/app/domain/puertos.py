@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -41,14 +42,35 @@ from app.domain.entidades import (
 )
 from app.domain.enums import (
     CategoriaDocumento,
+    CategoriaMinuta,
+    EstadoCorrespondencia,
+    EstadoLlamada,
     EstadoSolicitud,
+    EstadoTrasteo,
+    EstadoVisita,
     EtapaConjunto,
     Rol,
+    TipoCorrespondencia,
     TipoResidente,
     TipoSolicitud,
     TipoUnidad,
     TipoVehiculo,
     Voto,
+)
+from app.domain.porteria import (
+    AutorizacionVisita,
+    ConfiguracionPorteria,
+    Correspondencia,
+    DatosTrasteo,
+    EntradaMinuta,
+    FiltroAccesos,
+    FiltroMinuta,
+    LlamadaPorteria,
+    NuevaAutorizacion,
+    NuevoRegistroAcceso,
+    RegistroAcceso,
+    SuscripcionPush,
+    Trasteo,
 )
 
 
@@ -113,6 +135,65 @@ class EnviadorCorreo(Protocol):
     async def enviar(self, destinatario: str, asunto: str, cuerpo: str) -> str:
         """Envía el correo y devuelve el identificador del mensaje."""
         ...
+
+
+class ResultadoPush(StrEnum):
+    ENTREGADO = "ENTREGADO"
+    # El servicio de push indica que la suscripción ya no existe: se elimina.
+    CADUCADA = "CADUCADA"
+    FALLO = "FALLO"
+
+
+class CanalPush(Protocol):
+    """Envío de notificaciones Web Push (protocolo estándar con llaves VAPID)."""
+
+    @property
+    def llave_publica(self) -> str: ...
+
+    async def enviar(self, suscripcion: SuscripcionPush, contenido: str) -> ResultadoPush: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoInmediato:
+    """Aviso para una persona: va por push y, si no lo tiene activo, por correo."""
+
+    tipo: str
+    titulo: str
+    cuerpo: str
+    # Ruta del frontend que abre el aviso (por ejemplo ``/visitas/<id>``).
+    ruta: str
+    # Agrupa avisos del mismo asunto en el dispositivo.
+    etiqueta: str
+    # Acciones de la notificación: (identificador, texto). Cada una abre ``ruta?accion=<id>``.
+    acciones: tuple[tuple[str, str], ...] = ()
+    # Si es falso, no se envía por correo cuando falta el push (avisos que caducan en minutos).
+    respaldo_correo: bool = True
+
+
+class CanalAdicional(Protocol):
+    """Canal adicional de avisos (por ejemplo WhatsApp). Devuelve si lo entregó."""
+
+    async def notificar(self, usuario: Usuario, aviso: AvisoInmediato) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Sala:
+    """Sala de audio creada en el proveedor de llamadas; ``datos`` va tal cual al cliente."""
+
+    id: str
+    datos: dict[str, object]
+
+
+class ProveedorLlamadas(Protocol):
+    """Llamadas de audio entre la portería y la unidad (Amazon Chime SDK)."""
+
+    async def crear_sala(self, referencia: str) -> Sala: ...
+
+    async def agregar_participante(self, sala_id: str, referencia: str) -> dict[str, object]:
+        """Registra a un participante y devuelve sus credenciales para unirse."""
+        ...
+
+    async def cerrar_sala(self, sala_id: str) -> None: ...
 
 
 class RepositorioUsuarios(Protocol):
@@ -424,6 +505,245 @@ class RepositorioCorreos(Protocol):
     async def marcar_fallo(self, correo_id: UUID, error: str, definitivo: bool) -> None: ...
 
 
+class RepositorioConfiguracionPorteria(Protocol):
+    async def obtener(self, conjunto_id: UUID) -> ConfiguracionPorteria: ...
+
+    async def guardar(self, configuracion: ConfiguracionPorteria) -> None: ...
+
+    async def todas(self) -> Sequence[ConfiguracionPorteria]: ...
+
+
+class RepositorioVisitas(Protocol):
+    async def crear(self, nueva: NuevaAutorizacion, codigo_corto: str) -> AutorizacionVisita | None:
+        """Crea la autorización; devuelve ``None`` si el código corto ya está en uso."""
+        ...
+
+    async def por_id(
+        self, conjunto_id: UUID, autorizacion_id: UUID, *, bloquear: bool = False
+    ) -> AutorizacionVisita | None: ...
+
+    async def por_codigo_qr(self, conjunto_id: UUID, codigo: UUID) -> AutorizacionVisita | None: ...
+
+    async def por_codigo_corto(
+        self, conjunto_id: UUID, codigo: str
+    ) -> AutorizacionVisita | None: ...
+
+    async def vigentes_por_documento(
+        self, conjunto_id: UUID, documento: str, ahora: datetime
+    ) -> Sequence[AutorizacionVisita]: ...
+
+    async def de_unidades(
+        self,
+        conjunto_id: UUID,
+        unidad_ids: frozenset[UUID],
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        estados: frozenset[EstadoVisita] | None = None,
+    ) -> Sequence[AutorizacionVisita]:
+        """Autorizaciones de las unidades cuya franja se cruza con [desde, hasta]."""
+        ...
+
+    async def cambiar_estado(
+        self,
+        conjunto_id: UUID,
+        autorizacion_id: UUID,
+        estado: EstadoVisita,
+        *,
+        respondida_por_id: UUID | None = None,
+        cuando: datetime | None = None,
+        fecha_fin: datetime | None = None,
+    ) -> None: ...
+
+    async def vencer(self, ahora: datetime) -> int:
+        """Marca como expiradas las autorizaciones cuya franja ya terminó."""
+        ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
+
+
+class RepositorioAccesos(Protocol):
+    async def crear(self, nuevo: NuevoRegistroAcceso) -> RegistroAcceso: ...
+
+    async def por_id(self, conjunto_id: UUID, registro_id: UUID) -> RegistroAcceso | None: ...
+
+    async def listar(
+        self, conjunto_id: UUID, filtro: FiltroAccesos
+    ) -> Sequence[RegistroAcceso]: ...
+
+    async def registrar_salida(
+        self, conjunto_id: UUID, registro_id: UUID, guarda_id: UUID, cuando: datetime
+    ) -> bool:
+        """Marca la salida si aún no estaba marcada."""
+        ...
+
+    async def registrar_intento_fallido(
+        self, conjunto_id: UUID, guarda_id: UUID, cuando: datetime
+    ) -> None: ...
+
+    async def intentos_fallidos(self, guarda_id: UUID, desde: datetime) -> int: ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
+
+
+class RepositorioCorrespondencia(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        guarda_id: UUID,
+        tipo: TipoCorrespondencia,
+        remitente: str | None,
+        foto_archivo_id: UUID | None,
+        cuando: datetime,
+    ) -> Correspondencia: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, correspondencia_id: UUID
+    ) -> Correspondencia | None: ...
+
+    async def listar(
+        self,
+        conjunto_id: UUID,
+        unidad_ids: frozenset[UUID] | None = None,
+        estado: EstadoCorrespondencia | None = None,
+    ) -> Sequence[Correspondencia]: ...
+
+    async def entregar(
+        self,
+        conjunto_id: UUID,
+        correspondencia_id: UUID,
+        entregado_por_id: UUID,
+        recibido_por_nombre: str,
+        cuando: datetime,
+    ) -> bool: ...
+
+
+class RepositorioMinuta(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        guarda_id: UUID,
+        categoria: CategoriaMinuta,
+        descripcion: str,
+        foto_archivo_id: UUID | None,
+        cuando: datetime,
+    ) -> EntradaMinuta: ...
+
+    async def por_id(self, conjunto_id: UUID, entrada_id: UUID) -> EntradaMinuta | None: ...
+
+    async def listar(self, conjunto_id: UUID, filtro: FiltroMinuta) -> Sequence[EntradaMinuta]: ...
+
+
+class RepositorioTrasteos(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        solicitado_por_id: UUID,
+        datos: DatosTrasteo,
+        estado: EstadoTrasteo,
+        aprobado_por_id: UUID | None,
+    ) -> Trasteo: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, trasteo_id: UUID, *, bloquear: bool = False
+    ) -> Trasteo | None: ...
+
+    async def listar(
+        self,
+        conjunto_id: UUID,
+        unidad_ids: frozenset[UUID] | None = None,
+        fecha: date | None = None,
+        estados: frozenset[EstadoTrasteo] | None = None,
+    ) -> Sequence[Trasteo]: ...
+
+    async def resolver(
+        self,
+        conjunto_id: UUID,
+        trasteo_id: UUID,
+        estado: EstadoTrasteo,
+        aprobado_por_id: UUID | None,
+        motivo_rechazo: str | None,
+    ) -> None: ...
+
+    async def iniciar(
+        self,
+        conjunto_id: UUID,
+        trasteo_id: UUID,
+        guarda_id: UUID,
+        observaciones: str | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def terminar(
+        self,
+        conjunto_id: UUID,
+        trasteo_id: UUID,
+        guarda_id: UUID,
+        observaciones: str | None,
+        novedades_danos: str | None,
+        foto_archivo_id: UUID | None,
+        cuando: datetime,
+    ) -> None: ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: date, cuando: datetime) -> int: ...
+
+
+class RepositorioLlamadas(Protocol):
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        guarda_id: UUID,
+        autorizacion_id: UUID | None,
+        sala: Sala,
+        cuando: datetime,
+    ) -> LlamadaPorteria: ...
+
+    async def por_id(
+        self, conjunto_id: UUID, llamada_id: UUID, *, bloquear: bool = False
+    ) -> LlamadaPorteria | None: ...
+
+    async def timbrando(
+        self, conjunto_id: UUID, unidad_ids: frozenset[UUID], desde: datetime
+    ) -> Sequence[LlamadaPorteria]:
+        """Llamadas que siguen timbrando y empezaron después de ``desde``."""
+        ...
+
+    async def listar(
+        self, conjunto_id: UUID, unidad_id: UUID | None = None, limite: int = 50
+    ) -> Sequence[LlamadaPorteria]: ...
+
+    async def cambiar_estado(
+        self,
+        conjunto_id: UUID,
+        llamada_id: UUID,
+        estado: EstadoLlamada,
+        cuando: datetime,
+        contestada_por_id: UUID | None = None,
+    ) -> None: ...
+
+
+class RepositorioSuscripcionesPush(Protocol):
+    async def guardar(
+        self, usuario_id: UUID, endpoint: str, p256dh: str, auth: str, user_agent: str | None
+    ) -> None:
+        """Registra la suscripción; si el endpoint ya existía, lo asigna a este usuario."""
+        ...
+
+    async def eliminar(self, usuario_id: UUID, endpoint: str) -> None: ...
+
+    async def eliminar_por_id(self, suscripcion_id: UUID) -> None: ...
+
+    async def de_usuario(self, usuario_id: UUID) -> Sequence[SuscripcionPush]: ...
+
+    async def marcar_usada(self, suscripcion_id: UUID, cuando: datetime) -> None: ...
+
+    async def cobertura(self, conjunto_id: UUID, rol: Rol) -> tuple[int, int]:
+        """(miembros activos del rol con al menos una suscripción, miembros activos del rol)."""
+        ...
+
+
 class RepositorioAuditoria(Protocol):
     async def registrar(self, evento: EventoAuditoria) -> None: ...
 
@@ -466,6 +786,30 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def correos(self) -> RepositorioCorreos: ...
+
+    @property
+    def configuracion_porteria(self) -> RepositorioConfiguracionPorteria: ...
+
+    @property
+    def visitas(self) -> RepositorioVisitas: ...
+
+    @property
+    def accesos(self) -> RepositorioAccesos: ...
+
+    @property
+    def correspondencia(self) -> RepositorioCorrespondencia: ...
+
+    @property
+    def minuta(self) -> RepositorioMinuta: ...
+
+    @property
+    def trasteos(self) -> RepositorioTrasteos: ...
+
+    @property
+    def llamadas(self) -> RepositorioLlamadas: ...
+
+    @property
+    def suscripciones_push(self) -> RepositorioSuscripcionesPush: ...
 
 
 class Reloj(Protocol):

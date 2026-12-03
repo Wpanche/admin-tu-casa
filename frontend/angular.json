@@ -37,7 +37,12 @@
               "src/styles.scss"
             ],
             "allowedCommonJsDependencies": [
-              "qrcode"
+              "qrcode",
+              "amazon-chime-sdk-js",
+              "@aws-crypto/sha256-js",
+              "ua-parser-js",
+              "pako",
+              "protobufjs/minimal"
             ]
           },
           "configurations": {
@@ -54,7 +59,8 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "serviceWorker": "ngsw-config.json"
             },
             "development": {
               "optimization": false,

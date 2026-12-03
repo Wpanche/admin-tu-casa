@@ -40,6 +40,18 @@ Parameters:
     MinValue: 1000000
     MaxValue: 50000000
     Description: Tamano maximo de los archivos que se suben a la API.
+  LlavePublicaVapid:
+    Type: String
+    Description: Llave pública VAPID de Web Push (python -m app.cli llaves-vapid).
+    AllowedPattern: "^[A-Za-z0-9_-]{80,100}$"
+  SecretoVapid:
+    Type: String
+    Description: ARN del secreto de Secrets Manager con la llave privada VAPID en el campo llavePrivada.
+    AllowedPattern: "^arn:aws[a-z-]*:secretsmanager:.+"
+  ContactoPush:
+    Type: String
+    Description: Contacto que exigen los servicios de push (mailto:correo o URL https).
+    AllowedPattern: "^(mailto:|https://).+"
 
 Resources:
   Cluster:
@@ -98,6 +110,13 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+        - PolicyName: leer-secreto-vapid
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SecretoVapid
 
   RolTarea:
     Type: AWS::IAM::Role
@@ -141,6 +160,18 @@ Resources:
               - Effect: Allow
                 Action: ses:SendEmail
                 Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-identidad-ses" }
+        # Salas de audio de las llamadas de portería. CreateMeeting no admite permisos por
+        # recurso; el resto se limita a las reuniones de esta cuenta y región.
+        - PolicyName: llamadas-porteria
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: chime:CreateMeeting
+                Resource: "*"
+              - Effect: Allow
+                Action: [chime:CreateAttendee, chime:DeleteMeeting]
+                Resource: !Sub "arn:${AWS::Partition}:chime:${AWS::Region}:${AWS::AccountId}:meeting/*"
 
   DefinicionTarea:
     Type: AWS::ECS::TaskDefinition
@@ -173,7 +204,11 @@ Resources:
             - { Name: SES_REMITENTE, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-correo-remitente" } }
             - { Name: APP_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-url-app" } }
             - { Name: ARCHIVO_MAX_BYTES, Value: !Ref TamanoMaximoArchivoBytes }
+            - { Name: VAPID_LLAVE_PUBLICA, Value: !Ref LlavePublicaVapid }
+            - { Name: VAPID_CONTACTO, Value: !Ref ContactoPush }
           Secrets:
+            - Name: VAPID_LLAVE_PRIVADA
+              ValueFrom: !Sub "${SecretoVapid}:llavePrivada::"
             - Name: DB_USER
               ValueFrom: !Sub
                 - "${Secreto}:username::"
@@ -220,7 +255,11 @@ Resources:
             - { Name: SES_REMITENTE, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-correo-remitente" } }
             - { Name: APP_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-url-app" } }
             - { Name: ARCHIVO_MAX_BYTES, Value: !Ref TamanoMaximoArchivoBytes }
+            - { Name: VAPID_LLAVE_PUBLICA, Value: !Ref LlavePublicaVapid }
+            - { Name: VAPID_CONTACTO, Value: !Ref ContactoPush }
           Secrets:
+            - Name: VAPID_LLAVE_PRIVADA
+              ValueFrom: !Sub "${SecretoVapid}:llavePrivada::"
             - Name: DB_USER
               ValueFrom: !Sub
                 - "${Secreto}:username::"
@@ -260,8 +299,8 @@ Resources:
                 Resource: [!GetAtt RolEjecucion.Arn, !GetAtt RolTarea.Arn]
                 Condition: { StringEquals: { "iam:PassedToService": ecs-tasks.amazonaws.com } }
 
-  # Vence y recuerda solicitudes del consejo, cierra arriendos vencidos, recuerda
-  # vencimientos de mascotas y despacha la cola de correos.
+  # Vence y recuerda solicitudes del consejo, vence visitas, cierra arriendos vencidos,
+  # recuerda vencimientos de mascotas, anonimiza visitantes y despacha la cola de correos.
   ProgramaTareas:
     Type: AWS::Scheduler::Schedule
     Properties:

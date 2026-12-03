@@ -1,0 +1,603 @@
+"""Visitas: registro previo por el residente y validación en portería (sección 6.6).
+
+Los visitantes no tienen cuenta. El residente registra la visita y comparte el QR o el código
+corto; el guarda la encuentra por QR, código, documento o unidad, verifica la cédula física y
+registra el ingreso. Si no hay autorización, el guarda pide la aprobación del residente en el
+momento y, si nadie responde a tiempo, sigue el protocolo del conjunto.
+"""
+
+import re
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from app.application.notificaciones import ServicioNotificaciones
+from app.application.registros import normalizar_placa
+from app.core.errores import (
+    AccesoDenegado,
+    Conflicto,
+    DatosInvalidos,
+    DemasiadosIntentos,
+    NoEncontrado,
+)
+from app.domain.entidades import ContextoConjunto, Unidad, Usuario
+from app.domain.enums import (
+    EstadoVisita,
+    MetodoValidacion,
+    OrigenVisita,
+    Rol,
+    TipoAcceso,
+)
+from app.domain.porteria import (
+    AutorizacionVisita,
+    FiltroAccesos,
+    NuevaAutorizacion,
+    NuevoRegistroAcceso,
+    RegistroAcceso,
+)
+from app.domain.puertos import AvisoInmediato, Reloj, UnidadDeTrabajo
+
+# Sin letras ni números que se confundan (0/O, 1/I).
+ALFABETO_CODIGO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+LARGO_CODIGO = 6
+_CODIGO = re.compile(rf"^[{ALFABETO_CODIGO}]{{{LARGO_CODIGO}}}$")
+_DOCUMENTO = re.compile(r"^[A-Z0-9]{3,20}$")
+_TELEFONO = re.compile(r"^\+?[0-9]{7,15}$")
+_INTENTOS_CREACION = 20
+_VENTANA_INTENTOS = timedelta(minutes=1)
+# Horizonte de las visitas "del día" que ve la portería al buscar por unidad.
+_HORIZONTE_DIA = timedelta(hours=12)
+_MAX_NOMBRE = 120
+_MIN_NOMBRE = 2
+_VIGENTES = frozenset({EstadoVisita.PENDIENTE, EstadoVisita.ESPERANDO_RESIDENTE})
+_METODOS_CON_AUTORIZACION = frozenset(
+    {
+        MetodoValidacion.QR,
+        MetodoValidacion.CODIGO_CORTO,
+        MetodoValidacion.DOCUMENTO,
+        MetodoValidacion.BUSQUEDA_UNIDAD,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DatosVisitante:
+    nombre: str
+    documento: str
+    telefono: str | None = None
+    placa: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoCodigo:
+    """Resultado de buscar un QR o código corto. ``None`` si no existe en el conjunto."""
+
+    autorizacion: AutorizacionVisita | None
+    metodo: MetodoValidacion | None
+
+
+def normalizar_documento(documento: str) -> str:
+    limpio = re.sub(r"[\s.\-]", "", documento).upper()
+    if not _DOCUMENTO.match(limpio):
+        raise DatosInvalidos(
+            "DOCUMENTO_INVALIDO", "El documento debe tener entre 3 y 20 letras o números"
+        )
+    return limpio
+
+
+def _nombre(nombre: str) -> str:
+    limpio = " ".join(nombre.split())
+    if not _MIN_NOMBRE <= len(limpio) <= _MAX_NOMBRE:
+        raise DatosInvalidos("NOMBRE_INVALIDO", "Escribe el nombre completo del visitante")
+    return limpio
+
+
+def _telefono(telefono: str | None) -> str | None:
+    if telefono is None or not telefono.strip():
+        return None
+    limpio = re.sub(r"[\s\-()]", "", telefono)
+    if not _TELEFONO.match(limpio):
+        raise DatosInvalidos("TELEFONO_INVALIDO", "El celular no es válido")
+    return limpio
+
+
+def _limpiar(datos: DatosVisitante) -> DatosVisitante:
+    return DatosVisitante(
+        nombre=_nombre(datos.nombre),
+        documento=normalizar_documento(datos.documento),
+        telefono=_telefono(datos.telefono),
+        placa=normalizar_placa(datos.placa) if datos.placa and datos.placa.strip() else None,
+    )
+
+
+def enmascarar_telefono(telefono: str | None) -> str | None:
+    """El guarda nunca ve teléfonos completos: ``300 *** **45``."""
+    if telefono is None:
+        return None
+    digitos = re.sub(r"\D", "", telefono)[-10:]
+    if len(digitos) < 5:  # noqa: PLR2004 - un teléfono más corto no se muestra
+        return "***"
+    return f"{digitos[:3]} *** **{digitos[-2:]}"
+
+
+def _codigo_corto() -> str:
+    return "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LARGO_CODIGO))
+
+
+async def _crear(uow: UnidadDeTrabajo, nueva: NuevaAutorizacion) -> AutorizacionVisita:
+    for _ in range(_INTENTOS_CREACION):
+        creada = await uow.visitas.crear(nueva, _codigo_corto())
+        if creada is not None:
+            return creada
+    raise Conflicto("CODIGO_NO_DISPONIBLE", "No se pudo generar un código; intenta de nuevo")
+
+
+async def _unidad_activa(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> Unidad:
+    unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+    if unidad is None or not unidad.activa:
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    return unidad
+
+
+async def residentes_que_habitan(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID
+) -> list[Usuario]:
+    """Personas que viven en la unidad (los propietarios no residentes no reciben visitas)."""
+    miembros = await uow.membresias.buscar(conjunto_id, rol=Rol.RESIDENT, unidad_id=unidad_id)
+    return [m.usuario for m in miembros if m.membresia.reside_en_unidad]
+
+
+def _exigir_residente(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    if not contexto.residencias(unidad_id):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+
+
+async def _visita_de_residente(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
+) -> AutorizacionVisita:
+    visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id, bloquear=True)
+    if visita is None or not contexto.residencias(visita.unidad_id):
+        raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    return visita
+
+
+# -- residente ---------------------------------------------------------------------------
+
+
+async def registrar_visita(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    visitante: DatosVisitante,
+    fecha_inicio: datetime,
+    fecha_fin: datetime,
+) -> AutorizacionVisita:
+    _exigir_residente(contexto, unidad_id)
+    await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
+    if fecha_fin <= fecha_inicio:
+        raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
+    if fecha_fin <= reloj.ahora():
+        raise DatosInvalidos("FRANJA_VENCIDA", "La franja de la visita ya pasó")
+    datos = _limpiar(visitante)
+    return await _crear(
+        uow,
+        NuevaAutorizacion(
+            conjunto_id=contexto.conjunto_id,
+            unidad_id=unidad_id,
+            creado_por_id=contexto.usuario.id,
+            nombre_visitante=datos.nombre,
+            documento_visitante=datos.documento,
+            telefono_visitante=datos.telefono,
+            placa_vehiculo=datos.placa,
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_fin,
+            origen=OrigenVisita.PREVIA,
+            estado=EstadoVisita.PENDIENTE,
+        ),
+    )
+
+
+async def historial(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> Sequence[AutorizacionVisita]:
+    _exigir_residente(contexto, unidad_id)
+    return await uow.visitas.de_unidades(contexto.conjunto_id, frozenset({unidad_id}))
+
+
+async def visita_de_residente(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
+) -> AutorizacionVisita:
+    visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id)
+    if visita is None or not contexto.residencias(visita.unidad_id):
+        raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    return visita
+
+
+async def en_porteria(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto
+) -> Sequence[AutorizacionVisita]:
+    """Visitantes que esperan en portería la respuesta del residente."""
+    unidades = frozenset(m.unidad_id for m in contexto.membresias if m.rol == Rol.RESIDENT)
+    unidades_ids = frozenset(u for u in unidades if u is not None)
+    if not unidades_ids:
+        return []
+    ahora = reloj.ahora()
+    return await uow.visitas.de_unidades(
+        contexto.conjunto_id,
+        unidades_ids,
+        desde=ahora,
+        hasta=ahora,
+        estados=frozenset({EstadoVisita.ESPERANDO_RESIDENTE}),
+    )
+
+
+async def cancelar_visita(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
+) -> None:
+    visita = await _visita_de_residente(uow, contexto, autorizacion_id)
+    if visita.estado not in _VIGENTES:
+        raise Conflicto("VISITA_NO_CANCELABLE", "La visita ya no se puede cancelar")
+    await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.CANCELADO)
+
+
+async def responder_visita(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    autorizacion_id: UUID,
+    aprobar: bool,
+) -> AutorizacionVisita:
+    """El residente aprueba o rechaza al visitante que espera en portería."""
+    visita = await _visita_de_residente(uow, contexto, autorizacion_id)
+    ahora = reloj.ahora()
+    if visita.estado != EstadoVisita.ESPERANDO_RESIDENTE:
+        raise Conflicto("VISITA_YA_RESPONDIDA", "Esta visita ya fue respondida")
+    if ahora > visita.fecha_fin:
+        raise Conflicto(
+            "VISITA_VENCIDA", "Se agotó el tiempo de respuesta; la portería sigue el protocolo"
+        )
+    configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
+    await uow.visitas.cambiar_estado(
+        contexto.conjunto_id,
+        visita.id,
+        EstadoVisita.PENDIENTE if aprobar else EstadoVisita.RECHAZADO,
+        respondida_por_id=contexto.usuario.id,
+        cuando=ahora,
+        # Al aprobar, la portería tiene el mismo tiempo de espera para registrar el ingreso.
+        fecha_fin=ahora + timedelta(minutes=configuracion.minutos_espera_aprobacion)
+        if aprobar
+        else None,
+    )
+    return await visita_de_residente(uow, contexto, visita.id)
+
+
+# -- portería ----------------------------------------------------------------------------
+
+
+def _exigir_guarda(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(Rol.GUARD):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la portería")
+
+
+async def buscar_por_codigo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    valor: str,
+    intentos_por_minuto: int,
+) -> ResultadoCodigo:
+    """Busca por QR (lo escribe la cámara o el lector físico) o por código corto.
+
+    Los intentos fallidos se registran y se limitan por guarda y por minuto. El resultado
+    vacío se devuelve en lugar de un error para que el intento quede guardado.
+    """
+    _exigir_guarda(contexto)
+    ahora = reloj.ahora()
+    if await uow.accesos.intentos_fallidos(contexto.usuario.id, ahora - _VENTANA_INTENTOS) >= (
+        intentos_por_minuto
+    ):
+        raise DemasiadosIntentos(
+            "DEMASIADOS_INTENTOS", "Demasiados códigos no válidos; espera un minuto"
+        )
+    texto = valor.strip()
+    autorizacion: AutorizacionVisita | None = None
+    metodo: MetodoValidacion | None = None
+    try:
+        codigo_qr = UUID(texto)
+    except ValueError:
+        codigo = texto.upper().replace(" ", "").replace("-", "")
+        if _CODIGO.match(codigo):
+            autorizacion = await uow.visitas.por_codigo_corto(contexto.conjunto_id, codigo)
+            metodo = MetodoValidacion.CODIGO_CORTO
+    else:
+        autorizacion = await uow.visitas.por_codigo_qr(contexto.conjunto_id, codigo_qr)
+        metodo = MetodoValidacion.QR
+    if autorizacion is None:
+        await uow.accesos.registrar_intento_fallido(
+            contexto.conjunto_id, contexto.usuario.id, ahora
+        )
+        return ResultadoCodigo(None, None)
+    return ResultadoCodigo(autorizacion, metodo)
+
+
+async def buscar_por_documento(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, documento: str
+) -> Sequence[AutorizacionVisita]:
+    _exigir_guarda(contexto)
+    return await uow.visitas.vigentes_por_documento(
+        contexto.conjunto_id, normalizar_documento(documento), reloj.ahora()
+    )
+
+
+async def visitas_del_dia(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, unidad_id: UUID
+) -> Sequence[AutorizacionVisita]:
+    _exigir_guarda(contexto)
+    ahora = reloj.ahora()
+    return await uow.visitas.de_unidades(
+        contexto.conjunto_id,
+        frozenset({unidad_id}),
+        desde=ahora,
+        hasta=ahora + _HORIZONTE_DIA,
+        estados=_VIGENTES,
+    )
+
+
+async def visita_en_porteria(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
+) -> AutorizacionVisita:
+    _exigir_guarda(contexto)
+    visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id)
+    if visita is None:
+        raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    return visita
+
+
+def _exigir_documento(documento_verificado: bool) -> None:
+    if not documento_verificado:
+        raise DatosInvalidos(
+            "DOCUMENTO_NO_VERIFICADO",
+            "Confirma que la cédula física coincide con los datos autorizados",
+        )
+
+
+def _observaciones(texto: str | None) -> str | None:
+    return " ".join(texto.split()) if texto and texto.strip() else None
+
+
+async def registrar_ingreso(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    autorizacion_id: UUID,
+    metodo: MetodoValidacion,
+    documento_verificado: bool,
+    observaciones: str | None,
+) -> RegistroAcceso:
+    """Valida la autorización y registra el ingreso en la misma transacción."""
+    _exigir_guarda(contexto)
+    _exigir_documento(documento_verificado)
+    visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id, bloquear=True)
+    if visita is None:
+        raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    ahora = reloj.ahora()
+    if visita.estado == EstadoVisita.USADO:
+        raise Conflicto("VISITA_USADA", "Esta autorización ya se usó")
+    if not visita.vigente(ahora):
+        raise Conflicto("VISITA_NO_VIGENTE", "La autorización no está vigente en este momento")
+    if visita.origen == OrigenVisita.EN_PORTERIA:
+        metodo = MetodoValidacion.APROBACION_RESIDENTE
+    elif metodo not in _METODOS_CON_AUTORIZACION:
+        raise DatosInvalidos("METODO_INVALIDO", "Método de validación no válido")
+    await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
+    return await uow.accesos.crear(
+        NuevoRegistroAcceso(
+            conjunto_id=contexto.conjunto_id,
+            unidad_id=visita.unidad_id,
+            guarda_id=contexto.usuario.id,
+            autorizacion_id=visita.id,
+            tipo=TipoAcceso.VISITANTE,
+            nombre_persona=visita.nombre_visitante or "",
+            documento=visita.documento_visitante,
+            placa=visita.placa_vehiculo,
+            metodo_validacion=metodo,
+            documento_verificado=True,
+            observaciones=_observaciones(observaciones),
+            hora_entrada=ahora,
+        )
+    )
+
+
+async def solicitar_aprobacion(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    visitante: DatosVisitante,
+) -> AutorizacionVisita:
+    """El visitante llegó sin autorización: se pide al residente que apruebe o rechace."""
+    _exigir_guarda(contexto)
+    await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
+    residentes = await residentes_que_habitan(uow, contexto.conjunto_id, unidad_id)
+    if not residentes:
+        raise Conflicto(
+            "UNIDAD_SIN_RESIDENTES",
+            "Nadie de la unidad usa tuCasa; sigue el protocolo del conjunto",
+        )
+    datos = _limpiar(visitante)
+    configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
+    ahora = reloj.ahora()
+    visita = await _crear(
+        uow,
+        NuevaAutorizacion(
+            conjunto_id=contexto.conjunto_id,
+            unidad_id=unidad_id,
+            creado_por_id=contexto.usuario.id,
+            nombre_visitante=datos.nombre,
+            documento_visitante=datos.documento,
+            telefono_visitante=datos.telefono,
+            placa_vehiculo=datos.placa,
+            fecha_inicio=ahora,
+            fecha_fin=ahora + timedelta(minutes=configuracion.minutos_espera_aprobacion),
+            origen=OrigenVisita.EN_PORTERIA,
+            estado=EstadoVisita.ESPERANDO_RESIDENTE,
+        ),
+    )
+    await notificaciones.notificar(
+        uow,
+        contexto.conjunto_id,
+        residentes,
+        AvisoInmediato(
+            tipo="VISITA_EN_PORTERIA",
+            titulo=f"{datos.nombre} está en portería",
+            cuerpo="¿Autorizas su ingreso?",
+            ruta=f"/visitas/{visita.id}",
+            etiqueta=f"visita-{visita.id}",
+            acciones=(("aprobar", "Aprobar"), ("rechazar", "Rechazar")),
+            respaldo_correo=False,
+        ),
+    )
+    return visita
+
+
+async def aplicar_protocolo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    autorizacion_id: UUID,
+    documento_verificado: bool,
+    observaciones: str,
+) -> RegistroAcceso:
+    """Nadie respondió a tiempo: el guarda siguió el protocolo del conjunto y deja constancia."""
+    _exigir_guarda(contexto)
+    _exigir_documento(documento_verificado)
+    detalle = _observaciones(observaciones)
+    if detalle is None:
+        raise DatosInvalidos(
+            "OBSERVACIONES_REQUERIDAS", "Describe cómo se autorizó el ingreso según el protocolo"
+        )
+    visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id, bloquear=True)
+    if visita is None or visita.origen != OrigenVisita.EN_PORTERIA:
+        raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    ahora = reloj.ahora()
+    if visita.estado not in {EstadoVisita.ESPERANDO_RESIDENTE, EstadoVisita.EXPIRADO}:
+        raise Conflicto("VISITA_YA_RESPONDIDA", "El residente ya respondió esta visita")
+    if ahora < visita.fecha_fin:
+        raise Conflicto(
+            "ESPERA_EN_CURSO", "Aún corre el tiempo de espera de la respuesta del residente"
+        )
+    await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
+    return await uow.accesos.crear(
+        NuevoRegistroAcceso(
+            conjunto_id=contexto.conjunto_id,
+            unidad_id=visita.unidad_id,
+            guarda_id=contexto.usuario.id,
+            autorizacion_id=visita.id,
+            tipo=TipoAcceso.VISITANTE,
+            nombre_persona=visita.nombre_visitante or "",
+            documento=visita.documento_visitante,
+            placa=visita.placa_vehiculo,
+            metodo_validacion=MetodoValidacion.PROTOCOLO_CONJUNTO,
+            documento_verificado=True,
+            observaciones=detalle,
+            hora_entrada=ahora,
+        )
+    )
+
+
+async def registrar_manual(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    tipo: TipoAcceso,
+    nombre: str,
+    documento: str | None,
+    placa: str | None,
+    documento_verificado: bool,
+    observaciones: str | None,
+) -> RegistroAcceso:
+    """Domicilios y proveedores sin autorización previa, según el protocolo del conjunto."""
+    _exigir_guarda(contexto)
+    if tipo == TipoAcceso.VISITANTE:
+        raise DatosInvalidos(
+            "VISITANTE_REQUIERE_AUTORIZACION",
+            "Los visitantes entran con autorización o con la aprobación del residente",
+        )
+    await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
+    return await uow.accesos.crear(
+        NuevoRegistroAcceso(
+            conjunto_id=contexto.conjunto_id,
+            unidad_id=unidad_id,
+            guarda_id=contexto.usuario.id,
+            autorizacion_id=None,
+            tipo=tipo,
+            nombre_persona=_nombre(nombre),
+            documento=normalizar_documento(documento) if documento and documento.strip() else None,
+            placa=normalizar_placa(placa) if placa and placa.strip() else None,
+            metodo_validacion=MetodoValidacion.PROTOCOLO_CONJUNTO,
+            documento_verificado=documento_verificado,
+            observaciones=_observaciones(observaciones),
+            hora_entrada=reloj.ahora(),
+        )
+    )
+
+
+async def registrar_salida(
+    uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, registro_id: UUID
+) -> RegistroAcceso:
+    _exigir_guarda(contexto)
+    registro = await uow.accesos.por_id(contexto.conjunto_id, registro_id)
+    if registro is None:
+        raise NoEncontrado("REGISTRO_NO_ENCONTRADO", "El registro no existe")
+    if not await uow.accesos.registrar_salida(
+        contexto.conjunto_id, registro_id, contexto.usuario.id, reloj.ahora()
+    ):
+        raise Conflicto("SALIDA_YA_REGISTRADA", "La salida ya estaba registrada")
+    actualizado = await uow.accesos.por_id(contexto.conjunto_id, registro_id)
+    if actualizado is None:
+        raise NoEncontrado("REGISTRO_NO_ENCONTRADO", "El registro no existe")
+    return actualizado
+
+
+async def accesos(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, filtro: FiltroAccesos
+) -> Sequence[RegistroAcceso]:
+    if not contexto.tiene_rol(Rol.GUARD, Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.accesos.listar(contexto.conjunto_id, filtro)
+
+
+# -- tareas periódicas -------------------------------------------------------------------
+
+
+def restar_meses(fecha: datetime, meses: int) -> datetime:
+    """Misma fecha ``meses`` atrás; si ese día no existe en el mes, el último del mes."""
+    total = fecha.year * 12 + fecha.month - 1 - meses
+    anio, mes = divmod(total, 12)
+    for dia in range(fecha.day, 0, -1):
+        try:
+            return fecha.replace(year=anio, month=mes + 1, day=dia)
+        except ValueError:
+            continue
+    raise ValueError("Fecha inválida")
+
+
+async def vencer_visitas(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    return await uow.visitas.vencer(ahora)
+
+
+async def anonimizar_visitantes(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    """Borra los datos personales de visitantes y personal de trasteos fuera de la retención."""
+    total = 0
+    for configuracion in await uow.configuracion_porteria.todas():
+        limite = restar_meses(ahora, configuracion.meses_retencion_visitantes)
+        conjunto = configuracion.conjunto_id
+        total += await uow.visitas.anonimizar(conjunto, limite, ahora)
+        total += await uow.accesos.anonimizar(conjunto, limite, ahora)
+        total += await uow.trasteos.anonimizar(conjunto, limite.date(), ahora)
+    return total

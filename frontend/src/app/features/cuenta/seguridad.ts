@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { AutenticacionService } from '../../core/auth/autenticacion.service';
 import { CLIENTE_IDENTIDAD } from '../../core/auth/identidad';
+import { NotificacionesPushService } from '../../core/push/notificaciones-push.service';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { contrasenaSegura, contrasenasIguales } from '../../shared/contrasena';
 import { mensajeDeError } from '../../shared/errores';
@@ -79,6 +80,7 @@ export class Seguridad implements OnInit {
   private readonly cliente = inject(CLIENTE_IDENTIDAD);
   private readonly auth = inject(AutenticacionService);
   private readonly router = inject(Router);
+  private readonly push = inject(NotificacionesPushService);
   private readonly avisos = inject(MatSnackBar);
 
   protected readonly ocupado = signal(false);
@@ -128,6 +130,7 @@ export class Seguridad implements OnInit {
 
   protected cerrarTodas(): Promise<void> {
     return this.ejecutar(async () => {
+      await this.push.desactivar().catch(() => undefined);
       await this.auth.cerrarSesion(true);
       this.sesion.limpiar();
       await this.router.navigate(['/auth/login']);
