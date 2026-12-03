@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - identidad (Cognito User Pool, cliente SPA y grupo super-admin).
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  UrlAplicacion:
+    Type: String
+    AllowedPattern: '^https://[a-z0-9.-]+(:[0-9]+)?$'
+    Description: URL publica del frontend; se usa en los enlaces de los correos.
+  IdentidadSes:
+    Type: String
+    Description: ARN de la identidad verificada de SES que envia los correos.
+    AllowedPattern: '^arn:aws:ses:[a-z0-9-]+:[0-9]{12}:identity/.+$'
+  CorreoRemitente:
+    Type: String
+    Description: Remitente visible, por ejemplo "tuCasa <no-responder@dominio>".
+    MinLength: 3
+
+Resources:
+  RolMensajes:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  FuncionMensajes:
+    Type: AWS::Lambda::Function
+    Metadata:
+      cfn-lint: { config: { ignore_checks: [W3002] } }  # se empaqueta con "aws cloudformation package"
+    Properties:
+      FunctionName: !Sub "tucasa-${Ambiente}-cognito-mensajes"
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt RolMensajes.Arn
+      Timeout: 5
+      MemorySize: 128
+      Code: lambdas/custom_message/
+      Environment:
+        Variables:
+          APP_URL: !Ref UrlAplicacion
+
+  PermisoCognitoMensajes:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FuncionMensajes
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub "tucasa-${Ambiente}"
+      UserPoolTier: ESSENTIALS
+      DeletionProtection: ACTIVE
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        UnusedAccountValidityDays: 7
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 7
+      MfaConfiguration: "OPTIONAL"
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        SourceArn: !Ref IdentidadSes
+        From: !Ref CorreoRemitente
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+        - Name: name
+          AttributeDataType: String
+          Required: true
+          Mutable: true
+      LambdaConfig:
+        CustomMessage: !GetAtt FuncionMensajes.Arn
+
+  ClienteWeb:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub "tucasa-${Ambiente}-web"
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      ReadAttributes: [email, email_verified, name]
+      WriteAttributes: [email, name]
+
+  GrupoSuperAdmin:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: super-admin
+      Description: Operadores de la plataforma tuCasa (MFA obligatorio)
+
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+    Export: { Name: !Sub "tucasa-${Ambiente}-user-pool-id" }
+  UserPoolArn:
+    Value: !GetAtt UserPool.Arn
+    Export: { Name: !Sub "tucasa-${Ambiente}-user-pool-arn" }
+  ClienteWebId:
+    Value: !Ref ClienteWeb
+    Export: { Name: !Sub "tucasa-${Ambiente}-cliente-web-id" }

@@ -1,0 +1,291 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - computo (ECS Fargate, ALB con HTTPS y WAF regional).
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  EtiquetaImagen:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_.-]{1,128}$'
+    Description: Etiqueta de la imagen del backend en ECR (el commit que se despliega).
+  CertificadoApi:
+    Type: String
+    AllowedPattern: '^arn:aws:acm:[a-z0-9-]+:[0-9]{12}:certificate/.+$'
+    Description: Certificado ACM (en la region del stack) del dominio de la API.
+  OrigenesCors:
+    Type: String
+    AllowedPattern: '^https://[^,]+(,https://[^,]+)*$'
+    Description: Origenes del frontend separados por coma.
+  Cpu:
+    Type: Number
+    AllowedValues: [256, 512, 1024, 2048]
+  MemoriaMb:
+    Type: Number
+    AllowedValues: [512, 1024, 2048, 4096]
+  Tareas:
+    Type: Number
+    MinValue: 1
+  DiasLogs:
+    Type: Number
+    AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "tucasa-${Ambiente}"
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/tucasa/${Ambiente}/backend"
+      RetentionInDays: !Ref DiasLogs
+
+  GrupoSeguridadAlb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: ALB publico de la API de tuCasa
+      VpcId: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-vpc" }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+
+  GrupoSeguridadServicio:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Tareas del backend de tuCasa
+      VpcId: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-vpc" }
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8000, ToPort: 8000, SourceSecurityGroupId: !Ref GrupoSeguridadAlb }
+
+  IngresoDbDesdeServicio:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-sg-db" }
+      IpProtocol: tcp
+      FromPort: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" }
+      ToPort: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" }
+      SourceSecurityGroupId: !Ref GrupoSeguridadServicio
+
+  RolEjecucion:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: leer-secreto-db
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+
+  RolTarea:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: administrar-cuentas-cognito
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminCreateUser
+                  - cognito-idp:AdminDeleteUser
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminAddUserToGroup
+                  - cognito-idp:AdminResetUserPassword
+                  - cognito-idp:AdminSetUserMFAPreference
+                  - cognito-idp:AdminDisableUser
+                  - cognito-idp:AdminEnableUser
+                  - cognito-idp:AdminUserGlobalSignOut
+                Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-user-pool-arn" }
+        - PolicyName: archivos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:s3:::${Bucket}/*"
+                  - Bucket: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-bucket-archivos" }
+
+  DefinicionTarea:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "tucasa-${Ambiente}-backend"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref MemoriaMb
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt RolEjecucion.Arn
+      TaskRoleArn: !GetAtt RolTarea.Arn
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Sub
+            - "${Uri}:${EtiquetaImagen}"
+            - Uri: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ecr-uri" }
+          Essential: true
+          ReadonlyRootFilesystem: true
+          PortMappings: [{ ContainerPort: 8000, Protocol: tcp }]
+          Environment:
+            - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
+            - { Name: COGNITO_USER_POOL_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-user-pool-id" } }
+            - { Name: COGNITO_APP_CLIENT_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cliente-web-id" } }
+            - { Name: CORS_ORIGINS, Value: !Ref OrigenesCors }
+            - { Name: DB_HOST, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-host" } }
+            - { Name: DB_PORT, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" } }
+            - { Name: DB_NAME, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-nombre" } }
+          Secrets:
+            - Name: DB_USER
+              ValueFrom: !Sub
+                - "${Secreto}:username::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub
+                - "${Secreto}:password::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref "AWS::Region"
+              awslogs-stream-prefix: backend
+
+  Balanceador:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-publicas" }]
+      SecurityGroups: [!Ref GrupoSeguridadAlb]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: "true" }
+        - { Key: idle_timeout.timeout_seconds, Value: "60" }
+
+  Destino:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-vpc" }
+      TargetType: ip
+      Protocol: HTTP
+      Port: 8000
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+
+  EscuchaHttps:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Balanceador
+      Protocol: HTTPS
+      Port: 443
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificadoApi }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref Destino }]
+
+  Servicio:
+    Type: AWS::ECS::Service
+    DependsOn: EscuchaHttps
+    Properties:
+      ServiceName: backend
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref DefinicionTarea
+      DesiredCount: !Ref Tareas
+      HealthCheckGracePeriodSeconds: 30
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+          SecurityGroups: [!Ref GrupoSeguridadServicio]
+      LoadBalancers:
+        - { ContainerName: backend, ContainerPort: 8000, TargetGroupArn: !Ref Destino }
+
+  WafApi:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}-api"
+      Scope: REGIONAL
+      DefaultAction: { Allow: {} }
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub "tucasa-${Ambiente}-api"
+      Rules:
+        - Name: reglas-comunes
+          Priority: 0
+          OverrideAction: { None: {} }
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: comunes }
+        - Name: entradas-maliciosas
+          Priority: 1
+          OverrideAction: { None: {} }
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesKnownBadInputsRuleSet }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: maliciosas }
+        - Name: inyeccion-sql
+          Priority: 2
+          OverrideAction: { None: {} }
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesSQLiRuleSet }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: sqli }
+        - Name: limite-por-ip
+          Priority: 3
+          Action: { Block: {} }
+          Statement:
+            RateBasedStatement: { Limit: 2000, AggregateKeyType: IP }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: limite-ip }
+
+  AsociacionWaf:
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Ref Balanceador
+      WebACLArn: !GetAtt WafApi.Arn
+
+Outputs:
+  Cluster:
+    Value: !Ref Cluster
+  Servicio:
+    Value: !GetAtt Servicio.Name
+  DefinicionTarea:
+    Value: !Ref DefinicionTarea
+  FamiliaTarea:
+    Value: !Sub "tucasa-${Ambiente}-backend"
+  GrupoSeguridadServicio:
+    Value: !Ref GrupoSeguridadServicio
+  RolEjecucion:
+    Value: !GetAtt RolEjecucion.Arn
+    Export: { Name: !Sub "tucasa-${Ambiente}-rol-ejecucion" }
+  RolTarea:
+    Value: !GetAtt RolTarea.Arn
+    Export: { Name: !Sub "tucasa-${Ambiente}-rol-tarea" }
+  DnsBalanceador:
+    Value: !GetAtt Balanceador.DNSName
+    Export: { Name: !Sub "tucasa-${Ambiente}-alb-dns" }
+  ZonaBalanceador:
+    Value: !GetAtt Balanceador.CanonicalHostedZoneID
+    Export: { Name: !Sub "tucasa-${Ambiente}-alb-zona" }

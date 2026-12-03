@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - datos (PostgreSQL en RDS y bucket privado de archivos).
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  ClaseInstanciaDb:
+    Type: String
+    AllowedPattern: '^db\.[a-z0-9]+\.[a-z0-9]+$'
+  AlmacenamientoGb:
+    Type: Number
+    MinValue: 20
+  MultiAz:
+    Type: String
+    AllowedValues: ["true", "false"]
+  NombreBaseDatos:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9_]{2,30}$'
+  UsuarioMaestro:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9_]{2,15}$'
+  VersionPostgres:
+    Type: String
+    AllowedPattern: '^16\.[0-9]+$'
+    Description: Version menor de PostgreSQL 16 disponible en RDS para la region.
+  DiasRespaldo:
+    Type: Number
+    MinValue: 1
+    MaxValue: 35
+
+Resources:
+  GrupoSeguridadDb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Acceso a PostgreSQL solo desde los servicios de tuCasa
+      VpcId: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-vpc" }
+
+  SubredesDb:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subredes privadas de tuCasa
+      SubnetIds: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+
+  ParametrosDb:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: PostgreSQL de tuCasa con conexiones cifradas obligatorias
+      Family: postgres16
+      Parameters:
+        rds.force_ssl: "1"
+
+  BaseDatos:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      EngineVersion: !Ref VersionPostgres
+      DBInstanceClass: !Ref ClaseInstanciaDb
+      AllocatedStorage: !Ref AlmacenamientoGb
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: !Ref MultiAz
+      DBName: !Ref NombreBaseDatos
+      MasterUsername: !Ref UsuarioMaestro
+      # RDS genera la contraseña y la guarda (y rota) en Secrets Manager.
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref SubredesDb
+      DBParameterGroupName: !Ref ParametrosDb
+      VPCSecurityGroups: [!Ref GrupoSeguridadDb]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: !Ref DiasRespaldo
+      DeletionProtection: true
+      EnablePerformanceInsights: true
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+
+  BucketArchivos:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "tucasa-${Ambiente}-archivos-${AWS::AccountId}"
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  PoliticaBucketArchivos:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BucketArchivos
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SoloTls
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BucketArchivos.Arn
+              - !Sub "${BucketArchivos.Arn}/*"
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+Outputs:
+  GrupoSeguridadDb:
+    Value: !Ref GrupoSeguridadDb
+    Export: { Name: !Sub "tucasa-${Ambiente}-sg-db" }
+  HostDb:
+    Value: !GetAtt BaseDatos.Endpoint.Address
+    Export: { Name: !Sub "tucasa-${Ambiente}-db-host" }
+  PuertoDb:
+    Value: !GetAtt BaseDatos.Endpoint.Port
+    Export: { Name: !Sub "tucasa-${Ambiente}-db-puerto" }
+  NombreDb:
+    Value: !Ref NombreBaseDatos
+    Export: { Name: !Sub "tucasa-${Ambiente}-db-nombre" }
+  SecretoDb:
+    Value: !GetAtt BaseDatos.MasterUserSecret.SecretArn
+    Export: { Name: !Sub "tucasa-${Ambiente}-db-secreto" }
+  BucketArchivos:
+    Value: !Ref BucketArchivos
+    Export: { Name: !Sub "tucasa-${Ambiente}-bucket-archivos" }

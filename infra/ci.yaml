@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - entrega continua (registro de imagenes y rol de GitHub Actions por OIDC).
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  RepositorioGithub:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Description: owner/repositorio autorizado para desplegar.
+  EntornoGithub:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_.-]+$'
+    Description: Environment de GitHub Actions que puede asumir el rol.
+  ProveedorOidcExistente:
+    Type: String
+    Default: ""
+    Description: ARN del proveedor OIDC de GitHub si ya existe en la cuenta; vacio para crearlo.
+
+Conditions:
+  CrearProveedor: !Equals [!Ref ProveedorOidcExistente, ""]
+
+Resources:
+  ProveedorOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CrearProveedor
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  Repositorio:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub "tucasa-${Ambiente}-backend"
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EncryptionConfiguration: { EncryptionType: AES256 }
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Conservar las 30 imagenes mas recientes",
+            "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},
+            "action":{"type":"expire"}}]}
+
+  RolDespliegue:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "tucasa-${Ambiente}-github-despliegue"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CrearProveedor, !Ref ProveedorOidc, !Ref ProveedorOidcExistente]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
+      Policies:
+        - PolicyName: despliegue-aplicacion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                  - ecr:DescribeImages
+                Resource: !GetAtt Repositorio.Arn
+              - Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/tucasa-${Ambiente}-*/*"
+              - Effect: Allow
+                Action:
+                  - ecs:DescribeTaskDefinition
+                  - ecs:RegisterTaskDefinition
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecs:UpdateService
+                  - ecs:DescribeServices
+                Resource: !Sub "arn:${AWS::Partition}:ecs:*:${AWS::AccountId}:service/tucasa-${Ambiente}/*"
+              - Effect: Allow
+                Action:
+                  - ecs:RunTask
+                Resource: !Sub "arn:${AWS::Partition}:ecs:*:${AWS::AccountId}:task-definition/tucasa-${Ambiente}-backend:*"
+              - Effect: Allow
+                Action:
+                  - ecs:DescribeTasks
+                Resource: !Sub "arn:${AWS::Partition}:ecs:*:${AWS::AccountId}:task/tucasa-${Ambiente}/*"
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/tucasa-${Ambiente}-compute-*"
+                Condition:
+                  StringEquals: { iam:PassedToService: ecs-tasks.amazonaws.com }
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}"
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}/*"
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*"
+              - Effect: Allow
+                Action: logs:GetLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/tucasa/${Ambiente}/backend:*"
+
+Outputs:
+  RepositorioUri:
+    Value: !GetAtt Repositorio.RepositoryUri
+    Export: { Name: !Sub "tucasa-${Ambiente}-ecr-uri" }
+  RolDespliegue:
+    Value: !GetAtt RolDespliegue.Arn

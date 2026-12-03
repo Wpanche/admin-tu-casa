@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Genera el config.json del frontend a partir de las salidas de los stacks.
+#
+#   infra/escribir-config.sh <ambiente> <archivo-salida>
+set -euo pipefail
+
+AMBIENTE="${1:?Indica el ambiente}"
+SALIDA="${2:?Indica el archivo de salida}"
+REGION="${AWS_REGION:?Define AWS_REGION}"
+
+salida() {
+  aws cloudformation describe-stacks --region "$3" --stack-name "tucasa-$AMBIENTE-$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
+}
+
+python3 - "$SALIDA" \
+  "$(salida edge UrlApi us-east-1)" \
+  "$REGION" \
+  "$(salida identity UserPoolId "$REGION")" \
+  "$(salida identity ClienteWebId "$REGION")" <<'PY'
+import json, sys
+salida, api, region, pool, cliente = sys.argv[1:]
+for nombre, valor in {"UrlApi": api, "UserPoolId": pool, "ClienteWebId": cliente}.items():
+    if not valor or valor == "None":
+        sys.exit(f"La salida {nombre} no existe")
+config = {"apiUrl": f"{api}/api/v1", "cognito": {"region": region, "userPoolId": pool, "clientId": cliente}}
+with open(salida, "w", encoding="utf-8") as archivo:
+    json.dump(config, archivo, indent=2)
+PY

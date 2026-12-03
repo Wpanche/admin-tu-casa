@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Despliega un stack de infraestructura de tuCasa.
+#
+#   infra/desplegar.sh <ambiente> <stack>
+#
+# Stacks, en orden: network, data, identity, ci, compute, edge.
+# Los parámetros se leen de infra/parametros/<ambiente>.json (no versionado; ver
+# ambiente.example.json). El stack compute requiere ETIQUETA_IMAGEN con la etiqueta
+# de una imagen ya publicada en ECR.
+set -euo pipefail
+
+AMBIENTE="${1:?Indica el ambiente (dev | prod)}"
+STACK="${2:?Indica el stack (network | data | identity | ci | compute | edge)}"
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PARAMETROS="$DIR/parametros/$AMBIENTE.json"
+REGION="${AWS_REGION:?Define AWS_REGION}"
+NOMBRE="tucasa-$AMBIENTE-$STACK"
+
+[[ -f "$PARAMETROS" ]] || { echo "No existe $PARAMETROS" >&2; exit 1; }
+[[ -f "$DIR/$STACK.yaml" ]] || { echo "Stack desconocido: $STACK" >&2; exit 1; }
+
+mapfile -t OVERRIDES < <(python3 - "$PARAMETROS" "$STACK" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as archivo:
+    valores = json.load(archivo).get(sys.argv[2], {})
+for clave, valor in valores.items():
+    if str(valor).startswith("<"):
+        sys.exit(f"El parámetro {clave} aún tiene el valor de ejemplo")
+    print(f"{clave}={valor}")
+PY
+)
+OVERRIDES+=("Ambiente=$AMBIENTE")
+
+PLANTILLA="$DIR/$STACK.yaml"
+if [[ "$STACK" == "identity" ]]; then
+  BUCKET="${BUCKET_ARTEFACTOS:?Define BUCKET_ARTEFACTOS para empaquetar la Lambda de mensajes}"
+  PLANTILLA="$(mktemp --suffix=.yaml)"
+  aws cloudformation package --region "$REGION" --template-file "$DIR/identity.yaml" \
+    --s3-bucket "$BUCKET" --s3-prefix "$NOMBRE" --output-template-file "$PLANTILLA"
+fi
+if [[ "$STACK" == "compute" ]]; then
+  OVERRIDES+=("EtiquetaImagen=${ETIQUETA_IMAGEN:?Define ETIQUETA_IMAGEN}")
+fi
+if [[ "$STACK" == "edge" ]]; then
+  REGION="us-east-1"
+fi
+
+aws cloudformation deploy \
+  --region "$REGION" \
+  --stack-name "$NOMBRE" \
+  --template-file "$PLANTILLA" \
+  --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM \
+  --no-fail-on-empty-changeset \
+  --parameter-overrides "${OVERRIDES[@]}"
