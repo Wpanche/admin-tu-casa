@@ -8,7 +8,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from app.domain.entidades import ContextoConjunto
 from app.domain.enums import (
+    ROLES_DE_CONTROL,
     DecisionVoto,
     EstadoEgreso,
     EstadoFactura,
@@ -530,3 +532,9 @@ class ResumenControl:
     publicados: Sequence[HallazgoPublicado]
     turnos: Mapping[str, int]
     egresos_aprobacion: Mapping[str, int]
+
+
+def ve_informes(contexto: ContextoConjunto) -> bool:
+    """Los informes de transparencia son para los propietarios y los órganos de control; los
+    arrendatarios y los familiares no los ven."""
+    return contexto.tiene_rol(*ROLES_DE_CONTROL) or contexto.es_propietario

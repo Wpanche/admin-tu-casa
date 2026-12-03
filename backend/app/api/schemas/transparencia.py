@@ -278,7 +278,7 @@ class TurnoSalida(Esquema):
         )
 
 
-class AceptacionEntrada(Esquema):
+class AceptacionTurnoEntrada(Esquema):
     acepta_confidencialidad: bool
 
 

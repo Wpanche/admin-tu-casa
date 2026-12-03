@@ -24,7 +24,7 @@ from app.application.cartera import (
     exigir_finanzas_de,
     exigir_lectura,
 )
-from app.core.errores import NoEncontrado
+from app.core.errores import AccesoDenegado, NoEncontrado
 from app.domain.cartera import (
     CertificadoCartera,
     DocumentoGenerado,
@@ -53,6 +53,7 @@ from app.domain.puertos import (
     Reloj,
     UnidadDeTrabajo,
 )
+from app.domain.transparencia import ve_informes
 
 _log = logging.getLogger("tucasa.documentos")
 
@@ -62,6 +63,7 @@ _PLANTILLA = {
     TipoDocumentoGenerado.PAZ_Y_SALVO: "certificado.html",
     TipoDocumentoGenerado.CERTIFICADO_DEUDA: "certificado.html",
     TipoDocumentoGenerado.INFORME_RECAUDO: "informe_recaudo.html",
+    TipoDocumentoGenerado.INFORME_TRANSPARENCIA: "informe_transparencia.html",
     TipoDocumentoGenerado.CITACION_DESCARGOS: "citacion_descargos.html",
     TipoDocumentoGenerado.DECISION_SANCION: "decision_sancion.html",
 }
@@ -591,6 +593,10 @@ async def documento_visible(
         raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
     if documento.tipo == TipoDocumentoGenerado.INFORME_RECAUDO:
         exigir_lectura(contexto)
+        return documento
+    if documento.tipo == TipoDocumentoGenerado.INFORME_TRANSPARENCIA:
+        if not ve_informes(contexto):
+            raise AccesoDenegado("ROL_INSUFICIENTE", "Los informes son para los propietarios")
         return documento
     if documento.tipo in _DOCUMENTOS_CONVIVENCIA:
         proceso = await uow.convivencia.proceso(contexto.conjunto_id, documento.entidad_id)

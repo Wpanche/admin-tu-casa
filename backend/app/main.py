@@ -24,6 +24,7 @@ from app.api.v1 import (
     cuenta,
     eventos,
     gestion,
+    informes,
     llamadas,
     parqueaderos,
     plataforma,
@@ -48,6 +49,7 @@ from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
 from app.application.egresos import revisar_votaciones
+from app.application.informes import publicar_mensuales
 from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
@@ -272,6 +274,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "informeRecaudo": lambda uow: informe_recaudo(
             uow, dependencias.documentos, dependencias.reloj, hoy
         ),
+        "informesTransparencia": lambda uow: publicar_mensuales(
+            uow, dependencias.documentos, ahora, hoy
+        ),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
@@ -354,6 +359,7 @@ def _construir(app: FastAPI) -> FastAPI:
         comunidad.router,
         gestion.router,
         transparencia.router,
+        informes.router,
         contabilidad.router,
         eventos.router,
     ):

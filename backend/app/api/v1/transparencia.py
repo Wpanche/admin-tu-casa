@@ -13,7 +13,7 @@ from app.api.schemas.cartera import MovimientoSalida, Periodo
 from app.api.schemas.registros import DescargaSalida
 from app.api.schemas.transparencia import (
     AccesoSensibleSalida,
-    AceptacionEntrada,
+    AceptacionTurnoEntrada,
     AlertaSalida,
     CategoriaEgresoSalida,
     DetalleEgresoSalida,
@@ -263,7 +263,7 @@ async def turnos(uow: Uow, contexto: Contexto, periodo: Periodo | None = None) -
 
 @router.post("/auditoria/turnos/{turno_id}/aceptacion", response_model=TurnoSalida)
 async def aceptar_turno(
-    turno_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: AceptacionEntrada
+    turno_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: AceptacionTurnoEntrada
 ) -> TurnoSalida:
     turno = await auditores.aceptar(
         uow,

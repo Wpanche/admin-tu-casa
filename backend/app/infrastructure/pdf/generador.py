@@ -5,7 +5,7 @@ base de datos a través de la capa de aplicación.
 """
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import segno
@@ -36,6 +36,11 @@ def _fecha(valor: object) -> str:
 
 
 def _porcentaje(valor: object) -> str:
+    if isinstance(valor, str):
+        try:
+            valor = Decimal(valor)
+        except InvalidOperation:
+            return "—"
     if isinstance(valor, (Decimal, int, float)):
         return f"{Decimal(str(valor)):.4f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
     return "—"
