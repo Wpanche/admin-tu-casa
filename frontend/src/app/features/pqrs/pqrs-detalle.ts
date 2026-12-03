@@ -115,7 +115,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
           </div>
         </form>
       }
-      @if (esAdmin() && d.pqrs.estado === 'RESUELTO') {
+      @if (puedeEscribir() && d.pqrs.estado === 'RESUELTO') {
         <button
           mat-stroked-button
           type="button"

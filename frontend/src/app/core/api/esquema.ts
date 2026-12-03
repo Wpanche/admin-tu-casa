@@ -4869,6 +4869,8 @@ export interface components {
       actuaciones: components['schemas']['ActuacionSalida'][];
       /** Votos */
       votos: components['schemas']['VotoSancionSalida'][] | null;
+      /** Puedovotar */
+      puedoVotar: boolean;
     };
     /** FacturacionEntrada */
     FacturacionEntrada: {

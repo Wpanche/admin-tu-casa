@@ -67,6 +67,8 @@ class Expediente:
     actuaciones: Sequence[Actuacion]
     # Votos de la ronda en curso o de la última (solo para la administración y el consejo).
     votos: Sequence[VotoSancion] | None
+    # Si quien consulta puede votar ahora: consejero convocado a la ronda en curso que no ha votado.
+    puedo_votar: bool
 
 
 def sumar_dias_habiles(desde: date, dias: int) -> date:
@@ -457,21 +459,58 @@ async def votar(
         proceso.id, proceso.ronda, contexto.usuario.id, sancionar, detalle, ahora
     ):
         raise Conflicto("VOTO_REPETIDO", "Ya votaste en esta ronda")
+    await _evaluar_ronda(uow, notificaciones, proceso, hoy, ahora)
+    return await expediente(uow, contexto, proceso.id)
+
+
+async def _evaluar_ronda(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    hoy: date,
+    ahora: datetime,
+) -> bool:
+    """Decide la ronda del consejo si una opción ya tiene mayoría o la otra ya no la alcanza.
+
+    Votan los consejeros convocados al abrir la ronda que siguen en el consejo; los votos ya
+    emitidos cuentan aunque quien votó haya salido. Así la ronda no queda bloqueada cuando un
+    convocado deja el consejo sin votar. Devuelve si la ronda quedó decidida.
+    """
+    if proceso.ronda is None or proceso.organo_decisor != OrganoDecisor.CONSEJO:
+        return False
     votos = await uow.convivencia.votos(proceso.id, proceso.ronda)
-    requeridos = len(proceso.consejeros_requeridos)
-    mayoria = requeridos // 2 + 1
+    activos = {u.id for u in await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)}
+    votaron = {v.consejero_id for v in votos}
+    habilitados = votaron | (set(proceso.consejeros_requeridos) & activos)
+    if not habilitados:
+        return False
+    mayoria = len(habilitados) // 2 + 1
     a_favor = sum(1 for v in votos if v.a_favor)
     en_contra = len(votos) - a_favor
-    pendientes = requeridos - len(votos)
-    if a_favor >= mayoria or a_favor + pendientes < mayoria:
-        sanciona = a_favor >= mayoria
-        texto = (
-            f"Decisión del consejo de administración: {a_favor} votos por "
-            f"{'sancionar' if proceso.ronda == RondaSancion.DECISION else 'confirmar la sanción'}"
-            f" y {en_contra} en contra, de {requeridos} consejeros."
-        )
-        await _resolver(uow, notificaciones, proceso, sanciona, texto, None, None, hoy, ahora)
-    return await expediente(uow, contexto, proceso.id)
+    pendientes = len(habilitados) - len(votos)
+    if a_favor < mayoria and a_favor + pendientes >= mayoria:
+        return False
+    sanciona = a_favor >= mayoria
+    texto = (
+        f"Decisión del consejo de administración: {a_favor} votos por "
+        f"{'sancionar' if proceso.ronda == RondaSancion.DECISION else 'confirmar la sanción'}"
+        f" y {en_contra} en contra, de {len(habilitados)} consejeros habilitados para votar."
+    )
+    await _resolver(uow, notificaciones, proceso, sanciona, texto, None, None, hoy, ahora)
+    return True
+
+
+async def revisar_rondas(
+    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
+) -> int:
+    """Tarea diaria: decide las rondas del consejo que quedaron definidas porque un consejero
+    convocado salió del consejo sin votar. Devuelve cuántas decidió."""
+    decididas = 0
+    for pendiente in await uow.convivencia.rondas_del_consejo_abiertas():
+        proceso = await uow.convivencia.proceso(pendiente.conjunto_id, pendiente.id, bloquear=True)
+        if proceso is not None and await _evaluar_ronda(uow, notificaciones, proceso, hoy, ahora):
+            decididas += 1
+    return decididas
 
 
 async def registrar_decision_asamblea(
@@ -532,8 +571,14 @@ async def _resolver(
         conducta = await uow.convivencia.conducta(conjunto_id, proceso.conducta_id)
         valor = conducta.datos.valor_multa if conducta else 0
         tope = _TOPE_CUOTAS * await cuota_ordinaria_mensual(uow, conjunto_id, proceso.unidad_id)
-        if tope and valor > tope:
-            texto = f"{texto} Multa ajustada al tope legal de dos cuotas ordinarias (Art. 59)."
+        if valor > tope:
+            # Sin cuota ordinaria configurada el tope es cero: no se puede imponer multa.
+            texto = (
+                f"{texto} Multa ajustada al tope legal de dos cuotas ordinarias (Art. 59)."
+                if tope
+                else f"{texto} No se impone multa: la unidad no tiene cuota ordinaria "
+                "configurada para calcular el tope legal (Art. 59)."
+            )
             valor = tope
         configuracion = await uow.convivencia.configuracion(conjunto_id)
         cambio = _cambio(
@@ -680,10 +725,19 @@ async def expediente(
                 RondaSancion.RECURSO if TipoActuacion.RECURSO in tipos else RondaSancion.DECISION
             )
         votos = await uow.convivencia.votos(proceso.id, ronda)
+    usuario_id = contexto.usuario.id
+    puedo_votar = (
+        proceso.ronda is not None
+        and proceso.organo_decisor == OrganoDecisor.CONSEJO
+        and contexto.tiene_rol(Rol.CONSEJO)
+        and usuario_id in proceso.consejeros_requeridos
+        and not any(v.consejero_id == usuario_id for v in votos or ())
+    )
     return Expediente(
         proceso=proceso,
         actuaciones=await uow.convivencia.actuaciones(proceso.id),
         votos=votos,
+        puedo_votar=puedo_votar,
     )
 
 

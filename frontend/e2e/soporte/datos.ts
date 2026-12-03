@@ -88,6 +88,7 @@ export function detallePqrs(base: Pqrs, mensajes: DetallePqrs['mensajes'] = []):
 export function expediente(
   cambios: Partial<Expediente['proceso']> = {},
   votos: Expediente['votos'] = null,
+  puedoVotar = false,
 ): Expediente {
   const ahora = new Date().toISOString();
   return {
@@ -126,5 +127,6 @@ export function expediente(
       },
     ],
     votos,
+    puedoVotar,
   };
 }

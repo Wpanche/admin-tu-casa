@@ -218,7 +218,7 @@ class RepositorioPolizasPostgres(RepositorioBase):
                AND (p.ultima_alerta_dias IS NULL OR p.ultima_alerta_dias > 0)
                AND NOT EXISTS (SELECT 1 FROM polizas r
                                 WHERE r.conjunto_id = p.conjunto_id AND r.tipo = p.tipo
-                                  AND r.vence > p.vence)
+                                  AND r.numero = p.numero AND r.vence > p.vence)
              ORDER BY p.vence LIMIT 1000
             """,
             (hoy,),

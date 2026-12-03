@@ -71,7 +71,7 @@ interface DiaOcupacion {
       </section>
     }
 
-    @if (zonas().length > 0 && (unidades().length > 0 || esAdmin())) {
+    @if (zonas().length > 0) {
       <section aria-labelledby="ocupacion" class="mb-8 max-w-4xl">
         <h2 id="ocupacion" class="text-lg">Disponibilidad</h2>
         <mat-form-field class="w-full max-w-sm">
@@ -172,7 +172,7 @@ interface DiaOcupacion {
       </section>
     }
 
-    @if (!esGuarda() || esAdmin() || unidades().length > 0) {
+    @if (puedeListar()) {
       <section aria-labelledby="listado">
         <div class="flex flex-wrap items-center gap-3">
           <h2 id="listado" class="m-0 flex-1 text-lg">
@@ -271,6 +271,8 @@ export class Reservas {
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly esGuarda = computed(() => this.sesion.tieneRol('GUARD'));
   protected readonly veTodas = computed(() => this.sesion.tieneRol('ADMIN', 'CONSEJO'));
+  /** La administración y el consejo ven todas las reservas; los demás, solo las de sus unidades. */
+  protected readonly puedeListar = computed(() => this.veTodas() || this.unidades().length > 0);
 
   protected readonly zonas = signal<ZonaComun[]>([]);
   protected readonly zonaId = signal<string | null>(null);
@@ -355,7 +357,7 @@ export class Reservas {
   }
 
   private async cargarListado(estado: EstadoReserva | null): Promise<void> {
-    if (this.esGuarda() && !this.esAdmin() && this.unidades().length === 0) return;
+    if (!this.puedeListar()) return;
     try {
       this.listado.set(await this.api.reservas({ estado: estado ?? undefined }));
     } catch (error) {

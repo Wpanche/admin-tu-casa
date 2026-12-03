@@ -6,7 +6,7 @@ test.describe('Convivencia', () => {
   test('el consejero vota la sanción y no puede votar dos veces', async ({ page }) => {
     const usuario = perfil('Carlos Consejero', ['CONSEJO']);
     const e = new Escenario(page, usuario);
-    let actual = expediente({}, []);
+    let actual = expediente({}, [], true);
     const ruta = `/convivencia/procesos/${actual.proceso.id}`;
     e.en('GET', ruta, () => actual).en('POST', `${ruta}/votos`, () => {
       actual = expediente({}, [
@@ -30,6 +30,17 @@ test.describe('Convivencia', () => {
       sancionar: true,
       comentario: null,
     });
+  });
+
+  test('un consejero que no fue convocado a la ronda no ve los botones de voto', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Nueva Consejera', ['CONSEJO']));
+    const actual = expediente({}, [], false);
+    e.en('GET', `/convivencia/procesos/${actual.proceso.id}`, () => actual);
+    await e.iniciar(`/convivencia/${actual.proceso.id}`);
+    await expect(page.getByText('0 de 3 consejeros han votado; decide la mayoría.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sancionar' })).toHaveCount(0);
   });
 
   test('la unidad presenta descargos dentro del plazo', async ({ page }) => {

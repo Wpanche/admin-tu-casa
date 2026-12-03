@@ -343,6 +343,13 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
         )
         return [_proceso(f) for f in filas]
 
+    async def rondas_del_consejo_abiertas(self) -> Sequence[ProcesoSancion]:
+        filas = await self._todos(
+            f"{_CONSULTA_PROCESOS} WHERE p.organo_decisor = 'CONSEJO' AND p.ronda IS NOT NULL "
+            "AND p.estado IN ('EN_DECISION', 'EN_RECURSO') ORDER BY p.actualizado_en LIMIT 1000",
+        )
+        return [_proceso(f) for f in filas]
+
     async def multas_pendientes(self, conjunto_id: UUID) -> Sequence[MultaPendiente]:
         filas = await self._todos(
             """

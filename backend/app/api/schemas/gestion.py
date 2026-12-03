@@ -168,6 +168,7 @@ class ExpedienteSalida(Esquema):
     proceso: ProcesoSalida
     actuaciones: list[ActuacionSalida]
     votos: list[VotoSancionSalida] | None
+    puedo_votar: bool
 
     @classmethod
     def desde(cls, e: Expediente) -> "ExpedienteSalida":
@@ -175,6 +176,7 @@ class ExpedienteSalida(Esquema):
             proceso=ProcesoSalida.desde(e.proceso),
             actuaciones=[ActuacionSalida.desde(a) for a in e.actuaciones],
             votos=[VotoSancionSalida.desde(v) for v in e.votos] if e.votos is not None else None,
+            puedo_votar=e.puedo_votar,
         )
 
 

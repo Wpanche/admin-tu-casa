@@ -37,13 +37,18 @@ class Tablero:
     mantenimientos_vencidos: int
 
 
-def _vigentes_por_tipo(polizas: list[Poliza]) -> list[Poliza]:
-    """La póliza más reciente de cada tipo (las anteriores ya fueron renovadas)."""
-    ultimas: dict[str, Poliza] = {}
+def _vigentes(polizas: list[Poliza]) -> list[Poliza]:
+    """La vigencia más reciente de cada póliza (tipo y número); las anteriores ya se renovaron.
+
+    Un conjunto puede tener varias pólizas del mismo tipo con números distintos: cada una vence
+    por su cuenta.
+    """
+    ultimas: dict[tuple[str, str], Poliza] = {}
     for poliza in polizas:
-        actual = ultimas.get(poliza.datos.tipo)
+        clave = (poliza.datos.tipo, poliza.datos.numero)
+        actual = ultimas.get(clave)
         if actual is None or poliza.datos.vence > actual.datos.vence:
-            ultimas[poliza.datos.tipo] = poliza
+            ultimas[clave] = poliza
     return list(ultimas.values())
 
 
@@ -55,11 +60,12 @@ async def indicadores(
     hoy: date = ahora_local.date()
     inicio_dia = datetime.combine(hoy, time.min, tzinfo=ahora_local.tzinfo)
     pqrs = await uow.pqrs.resumen(conjunto_id)
-    polizas = _vigentes_por_tipo(list(await uow.polizas.listar(conjunto_id)))
+    polizas = _vigentes(list(await uow.polizas.listar(conjunto_id)))
     contratos = [
         c
         for c in await uow.contratos.listar(conjunto_id)
-        if c.terminado_en is None and c.datos.fin - timedelta(days=c.datos.dias_alerta) <= hoy
+        if c.terminado_en is None
+        and c.datos.fin - timedelta(days=c.datos.dias_alerta) <= hoy <= c.datos.fin
     ]
     planes = [
         p

@@ -93,4 +93,18 @@ test.describe('Zonas comunes y reservas', () => {
       motivo: 'El salón está en mantenimiento',
     });
   });
+
+  test('el auditor consulta las zonas sin listar reservas ni ver errores', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Auditora', ['AUDITOR']));
+    e.en('GET', '/zonas-comunes', () => [ZONA]).en(
+      'GET',
+      `/zonas-comunes/${ZONA.id}/ocupacion`,
+      () => [],
+    );
+    await e.iniciar('/zonas-comunes');
+    await expect(page.getByText(ZONA.nombre).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mis reservas' })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(e.enviadas('GET', '/reservas')).toHaveLength(0);
+  });
 });

@@ -426,6 +426,11 @@ async def registrar_ejecucion(
             "VENCIMIENTO_INVALIDO", "El certificado debe vencer después de la ejecución"
         )
     await _proveedor_activo(uow, conjunto_id, proveedor_id)
+    # Registrar una ejecución atrasada no debe reprogramar un plan que ya avanzó con otra más
+    # reciente.
+    es_la_mas_reciente = all(
+        e.fecha <= fecha for e in await uow.mantenimiento.ejecuciones(conjunto_id, plan.id)
+    )
     soporte_id = (
         await _guardar(uow, almacen, contexto, "mantenimientos", soporte, max_bytes, False)
         if soporte
@@ -453,16 +458,20 @@ async def registrar_ejecucion(
     siguiente = fecha + timedelta(days=plan.datos.frecuencia_dias)
     if certificado_vence is not None:
         siguiente = min(siguiente, certificado_vence)
-    await uow.mantenimiento.actualizar_plan(
-        conjunto_id, plan.id, replace(plan.datos, proxima_fecha=max(siguiente, hoy))
-    )
+    if es_la_mas_reciente:
+        await uow.mantenimiento.actualizar_plan(
+            conjunto_id, plan.id, replace(plan.datos, proxima_fecha=max(siguiente, hoy))
+        )
     await _auditar(
         uow,
         contexto,
         "MANTENIMIENTO_EJECUTADO",
         "plan_mantenimiento",
         plan.id,
-        {"fecha": fecha.isoformat(), "siguiente": siguiente.isoformat()},
+        {
+            "fecha": fecha.isoformat(),
+            "siguiente": siguiente.isoformat() if es_la_mas_reciente else None,
+        },
     )
     return ejecucion
 
