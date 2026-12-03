@@ -22,16 +22,22 @@ from app.application.configuracion.administradores import SeccionAdministradores
 from app.application.configuracion.coeficientes import SeccionCoeficientes
 from app.application.configuracion.general import SeccionGeneral
 from app.application.configuracion.motor import MotorConfiguracion
+from app.application.configuracion.parqueaderos import SeccionParqueaderos
 from app.application.configuracion.porteria import SeccionPorteria
+from app.application.configuracion.recaudo import SeccionRecaudo
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
+from app.application.tiempo_real import Difusion
 from app.core.errores import AccesoDenegado, NoAutenticado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
 from app.domain.enums import ROLES_CON_MFA, Rol
 from app.domain.puertos import (
     AlmacenArchivos,
+    AlmacenSecretos,
     CanalPush,
     EnviadorCorreo,
+    OyenteEventos,
+    PasarelaWompi,
     ProveedorIdentidad,
     ProveedorLlamadas,
     Reloj,
@@ -77,6 +83,16 @@ class ParametrosPorteria:
     timbre_segundos: int
 
 
+@dataclass(frozen=True, slots=True)
+class ParametrosPagos:
+    # Minutos que dura el enlace de pago de Wompi.
+    minutos_enlace: int
+    # Segundos entre mensajes de mantenimiento del flujo de eventos (SSE).
+    sse_keepalive_segundos: int
+    # Duración máxima de un flujo de eventos: el cliente se reconecta con un token vigente.
+    sse_max_segundos: int
+
+
 @dataclass
 class Dependencias:
     pool: Pool
@@ -92,6 +108,11 @@ class Dependencias:
     llamadas: ProveedorLlamadas
     porteria: ParametrosPorteria
     zona_horaria: ZoneInfo
+    secretos: AlmacenSecretos
+    wompi: PasarelaWompi
+    pagos: ParametrosPagos
+    difusion: Difusion
+    oyente: OyenteEventos
     verificador_mfa: VerificadorMfa = field(init=False)
     motor: MotorConfiguracion = field(init=False)
     notificaciones: ServicioNotificaciones = field(init=False)
@@ -105,6 +126,8 @@ class Dependencias:
                 SeccionCoeficientes(),
                 SeccionAdministradores(self.proveedor_identidad),
                 SeccionPorteria(),
+                SeccionParqueaderos(self.reloj),
+                SeccionRecaudo(self.secretos, self.reloj),
             ],
             self.avisos,
             self.reloj,

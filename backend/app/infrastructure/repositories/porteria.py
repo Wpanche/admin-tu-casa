@@ -37,27 +37,12 @@ from app.domain.porteria import (
     Trasteo,
 )
 from app.domain.puertos import Sala
+from app.infrastructure.repositories.base import ETIQUETA_UNIDAD as _ETIQUETA
 from app.infrastructure.repositories.base import Fila, RepositorioBase
+from app.infrastructure.repositories.base import Filtros as _Filtros
 from app.infrastructure.repositories.registros import _archivo_opcional, _columnas_archivo
 
 _VIGENTES = (str(EstadoVisita.ESPERANDO_RESIDENTE), str(EstadoVisita.PENDIENTE))
-_ETIQUETA = "btrim(un.torre_bloque || ' ' || un.numero) AS unidad_etiqueta"
-
-
-class _Filtros:
-    """Arma un WHERE con condiciones fijas y sus parámetros (nunca interpola valores)."""
-
-    def __init__(self, condicion: str, *parametros: object) -> None:
-        self.condiciones = [condicion]
-        self.parametros: list[object] = list(parametros)
-
-    def y(self, condicion: str, *parametros: object) -> None:
-        self.condiciones.append(condicion)
-        self.parametros.extend(parametros)
-
-    @property
-    def sql(self) -> str:
-        return " AND ".join(self.condiciones)
 
 
 # -- configuración ----------------------------------------------------------------------
@@ -72,12 +57,14 @@ def _configuracion(fila: Fila) -> ConfiguracionPorteria:
         trasteo_dias=tuple(sorted(int(d) for d in fila["trasteo_dias"])),
         trasteo_hora_inicio=fila["trasteo_hora_inicio"],
         trasteo_hora_fin=fila["trasteo_hora_fin"],
+        guarda_puede_exonerar=fila["guarda_puede_exonerar"],
     )
 
 
 _COLUMNAS_CONFIGURACION = (
     "conjunto_id, minutos_espera_aprobacion, meses_retencion_visitantes, "
-    "trasteo_requiere_aprobacion, trasteo_dias, trasteo_hora_inicio, trasteo_hora_fin"
+    "trasteo_requiere_aprobacion, trasteo_dias, trasteo_hora_inicio, trasteo_hora_fin, "
+    "guarda_puede_exonerar"
 )
 
 
@@ -95,7 +82,8 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
             UPDATE configuracion_porteria
                SET minutos_espera_aprobacion = %s, meses_retencion_visitantes = %s,
                    trasteo_requiere_aprobacion = %s, trasteo_dias = %s::smallint[],
-                   trasteo_hora_inicio = %s, trasteo_hora_fin = %s
+                   trasteo_hora_inicio = %s, trasteo_hora_fin = %s,
+                   guarda_puede_exonerar = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -105,6 +93,7 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
                 list(configuracion.trasteo_dias),
                 configuracion.trasteo_hora_inicio,
                 configuracion.trasteo_hora_fin,
+                configuracion.guarda_puede_exonerar,
                 configuracion.conjunto_id,
             ),
         )

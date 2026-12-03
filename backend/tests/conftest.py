@@ -12,20 +12,24 @@ import httpx
 import psycopg
 import pytest
 
-from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPorteria
+from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
 from app.application.avisos import Avisos
+from app.application.tiempo_real import Difusion
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
 from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
 from app.infrastructure.db.migrador import migrar
+from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import Pool, crear_pool
 from app.infrastructure.reloj import RelojSistema
 from app.main import crear_app
 from tests.dobles import (
     AlmacenEnMemoria,
+    AlmacenSecretosEnMemoria,
     CanalPushEnMemoria,
     EmisorTokens,
     EnviadorEnMemoria,
     LlavesLocales,
+    PasarelaWompiEnMemoria,
     ProveedorIdentidadEnMemoria,
     ProveedorLlamadasEnMemoria,
 )
@@ -103,6 +107,16 @@ def salas() -> ProveedorLlamadasEnMemoria:
     return ProveedorLlamadasEnMemoria()
 
 
+@pytest.fixture
+def secretos() -> AlmacenSecretosEnMemoria:
+    return AlmacenSecretosEnMemoria()
+
+
+@pytest.fixture
+def wompi() -> PasarelaWompiEnMemoria:
+    return PasarelaWompiEnMemoria()
+
+
 URL_APP_PRUEBAS = "https://app-de-pruebas.invalid"
 MAX_BYTES_PRUEBAS = 200_000
 
@@ -124,7 +138,11 @@ def dependencias(
     enviador: EnviadorEnMemoria,
     push: CanalPushEnMemoria,
     salas: ProveedorLlamadasEnMemoria,
+    secretos: AlmacenSecretosEnMemoria,
+    wompi: PasarelaWompiEnMemoria,
+    dsn: str,
 ) -> Dependencias:
+    difusion = Difusion()
     return Dependencias(
         pool=pool,
         verificador_tokens=VerificadorAccessTokenCognito(
@@ -143,6 +161,11 @@ def dependencias(
         llamadas=salas,
         porteria=ParametrosPorteria(intentos_por_minuto=3, timbre_segundos=60),
         zona_horaria=ZoneInfo("America/Bogota"),
+        secretos=secretos,
+        wompi=wompi,
+        pagos=ParametrosPagos(minutos_enlace=30, sse_keepalive_segundos=1, sse_max_segundos=3),
+        difusion=difusion,
+        oyente=OyenteEventosPostgres(dsn, difusion),
         mfa_cache_segundos=0,
     )
 
@@ -151,8 +174,13 @@ def dependencias(
 async def cliente(dependencias: Dependencias) -> AsyncIterator[httpx.AsyncClient]:
     app = crear_app(dependencias, cors_origins=[])
     transporte = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transporte, base_url="http://api") as c:
-        yield c
+    # ASGITransport no ejecuta el ciclo de vida: el oyente de eventos se inicia aquí.
+    await dependencias.oyente.iniciar()
+    try:
+        async with httpx.AsyncClient(transport=transporte, base_url="http://api") as c:
+            yield c
+    finally:
+        await dependencias.oyente.detener()
 
 
 @dataclass

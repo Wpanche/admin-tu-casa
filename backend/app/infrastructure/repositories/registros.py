@@ -226,6 +226,14 @@ class RepositorioVehiculosPostgres(RepositorioBase):
         )
         return _vehiculo(fila) if fila else None
 
+    async def por_placa(self, conjunto_id: UUID, placa: str) -> Vehiculo | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_VEHICULO} FROM vehiculos "
+            "WHERE conjunto_id = %s AND placa = %s AND activo",
+            (conjunto_id, placa),
+        )
+        return _vehiculo(fila) if fila else None
+
     async def crear(
         self,
         conjunto_id: UUID,

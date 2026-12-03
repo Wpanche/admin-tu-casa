@@ -1,0 +1,297 @@
+"""Secciones PARQUEADEROS y RECAUDO del motor de configuración."""
+
+from typing import Any
+from uuid import UUID
+
+import httpx
+
+from app.domain.enums import Rol
+from tests.conftest import Escenario, Persona
+from tests.dobles import AlmacenSecretosEnMemoria
+
+SECRETOS_PRUEBAS = {
+    "llavePrivada": "prv_test_abcdefghij1234",
+    "secretoEventos": "test_events_abcdefghij",
+    "secretoIntegridad": "test_integrity_abcdefghij",
+}
+
+
+def _base(escenario: Escenario) -> tuple[Persona, Persona, UUID, UUID]:
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    politica = escenario.politica(super_admin)
+    conjunto = escenario.conjunto(super_admin)
+    admin = escenario.persona(mfa=True)
+    escenario.acepta(admin, politica)
+    escenario.membresia(admin, conjunto, Rol.ADMIN)
+    return super_admin, admin, conjunto, politica
+
+
+async def _proponer(
+    cliente: httpx.AsyncClient, admin: Persona, conjunto: UUID, cambios: dict[str, object]
+) -> httpx.Response:
+    return await cliente.post(
+        "/api/v1/configuracion/cambios",
+        headers=admin.encabezados(conjunto),
+        json={
+            "motivo": "Parqueaderos y recaudo",
+            "cambios": [{"parametro": k, "valor": v} for k, v in cambios.items()],
+        },
+    )
+
+
+async def _valores(
+    cliente: httpx.AsyncClient, admin: Persona, conjunto: UUID, seccion: str
+) -> dict[str, Any]:
+    vigente = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
+    datos = next(s for s in vigente.json()["secciones"] if s["seccion"] == seccion)
+    return {p["parametro"]: p["valor"] for p in datos["parametros"]}
+
+
+def _celda(categoria: str, zona: str = "Sótano 1", tipo: str = "CARRO") -> dict[str, object]:
+    return {"zona": zona, "tipoVehiculo": tipo, "categoria": categoria}
+
+
+async def test_modalidad_celdas_y_tarifas(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+    _, admin, conjunto, _ = _base(escenario)
+    valores = await _valores(cliente, admin, conjunto, "PARQUEADEROS")
+    assert valores["parqueaderos.modalidad"] == "SIN_PARQUEADERO"
+    assert valores["parqueaderos.horas_max_visitante"] == 4
+    assert valores["parqueaderos.minutos_vigencia_aviso_llegada"] == 30
+    assert valores["parqueaderos.tarifa.CARRO"] is None
+
+    # Sin modalidad no se pueden crear celdas.
+    sin_modalidad = await _proponer(
+        cliente, admin, conjunto, {"parqueaderos.celda.nueva.V-01": _celda("VISITANTE")}
+    )
+    assert sin_modalidad.status_code == 422
+
+    # La modalidad PRIVADO no admite celdas comunales.
+    comunal = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.modalidad": "PRIVADO",
+            "parqueaderos.celda.nueva.C-01": _celda("COMUNAL"),
+        },
+    )
+    assert comunal.status_code == 422
+
+    creadas = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.modalidad": "MIXTO",
+            "parqueaderos.celda.nueva.v-01": _celda("VISITANTE"),
+            "parqueaderos.celda.nueva.C-01": _celda("COMUNAL"),
+            "parqueaderos.celda.nueva.M-01": _celda("MOVILIDAD_REDUCIDA"),
+            "parqueaderos.celda.nueva.P-01": _celda("PRIVADO", tipo="MOTO"),
+        },
+    )
+    assert creadas.status_code == 201, creadas.text
+    valores = await _valores(cliente, admin, conjunto, "PARQUEADEROS")
+    celdas = {
+        v["codigo"]: (k, v) for k, v in valores.items() if k.startswith("parqueaderos.celda.")
+    }
+    assert set(celdas) == {"V-01", "C-01", "M-01", "P-01"}
+
+    repetida = await _proponer(
+        cliente, admin, conjunto, {"parqueaderos.celda.nueva.V-01": _celda("VISITANTE")}
+    )
+    assert repetida.status_code == 409
+
+    # Pasar a PRIVADO exige retirar antes la celda comunal.
+    parametro_comunal, comunal_actual = celdas["C-01"]
+    a_privado = await _proponer(cliente, admin, conjunto, {"parqueaderos.modalidad": "PRIVADO"})
+    assert a_privado.status_code == 422
+    retirada = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.modalidad": "PRIVADO",
+            parametro_comunal: {**comunal_actual, "activo": False},
+        },
+    )
+    assert retirada.status_code == 201, retirada.text
+
+    # El cobro necesita al menos una tarifa activa y la fracción si se cobra por fracciones.
+    sin_tarifa = await _proponer(cliente, admin, conjunto, {"parqueaderos.cobro_activo": True})
+    assert sin_tarifa.status_code == 422
+    sin_fraccion = await _proponer(
+        cliente, admin, conjunto, {"parqueaderos.unidad_cobro": "FRACCION_MINUTOS"}
+    )
+    assert sin_fraccion.status_code == 422
+    tarifa = {"activa": True, "minutosGratis": 120, "valorHora": 3000, "topeDiario": 25000}
+    cobro = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.cobro_activo": True,
+            "parqueaderos.tarifa.CARRO": tarifa,
+            "parqueaderos.metodos_permitidos": ["WOMPI", "EFECTIVO", "EFECTIVO"],
+        },
+    )
+    assert cobro.status_code == 201, cobro.text
+    valores = await _valores(cliente, admin, conjunto, "PARQUEADEROS")
+    assert valores["parqueaderos.tarifa.CARRO"] == tarifa
+    assert valores["parqueaderos.metodos_permitidos"] == ["EFECTIVO", "WOMPI"]
+    assert valores["parqueaderos.cobro_activo"] is True
+
+    versiones = escenario.consultar(
+        "SELECT count(*) FROM tarifas_parqueadero_visitante WHERE conjunto_id = %s", (conjunto,)
+    )
+    assert versiones == 1
+
+
+async def test_celda_unidad_privada_debe_ser_parqueadero(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, admin, conjunto, _ = _base(escenario)
+    apartamento = escenario.unidad(conjunto, "101")
+    parqueadero = escenario.consultar(
+        "INSERT INTO unidades (conjunto_id, torre_bloque, numero, tipo, coeficiente) "
+        "VALUES (%s, 'P', '12', 'PARQUEADERO', 0.5) RETURNING id",
+        (conjunto,),
+    )
+    con_apartamento = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.modalidad": "PRIVADO",
+            "parqueaderos.celda.nueva.P-12": {
+                **_celda("PRIVADO"),
+                "unidadPrivadaId": str(apartamento),
+            },
+        },
+    )
+    assert con_apartamento.status_code == 422
+    correcta = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "parqueaderos.modalidad": "PRIVADO",
+            "parqueaderos.celda.nueva.P-12": {
+                **_celda("PRIVADO"),
+                "unidadPrivadaId": str(parqueadero),
+            },
+        },
+    )
+    assert correcta.status_code == 201, correcta.text
+
+
+async def test_recaudo_guarda_secretos_solo_en_el_almacen(
+    cliente: httpx.AsyncClient, escenario: Escenario, secretos: AlmacenSecretosEnMemoria
+) -> None:
+    _, admin, conjunto, _ = _base(escenario)
+
+    # La llave pública debe corresponder al modo.
+    modo_errado = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {"recaudo.wompi_llave_publica": "pub_prod_abcdefghij"},
+    )
+    assert modo_errado.status_code == 422
+    # Wompi activo exige llaves.
+    sin_llaves = await _proponer(cliente, admin, conjunto, {"recaudo.wompi_activo": True})
+    assert sin_llaves.status_code == 422
+    assert secretos.secretos == {}
+
+    activado = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "recaudo.wompi_activo": True,
+            "recaudo.wompi_llave_publica": "pub_test_abcdefghij",
+            "recaudo.wompi_secretos": SECRETOS_PRUEBAS,
+            "recaudo.canales_cuotas": ["WOMPI"],
+        },
+    )
+    assert activado.status_code == 201, activado.text
+    assert "prv_test_abcdefghij1234" not in activado.text
+    assert len(secretos.secretos) == 1
+    referencia, guardado = next(iter(secretos.secretos.items()))
+    assert guardado == SECRETOS_PRUEBAS
+    assert str(conjunto) in referencia
+
+    valores = await _valores(cliente, admin, conjunto, "RECAUDO")
+    assert valores["recaudo.wompi_secretos"] == {"pista": "prv_test_…1234"}
+    assert valores["recaudo.wompi_activo"] is True
+    vigente = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
+    assert "test_events_" not in vigente.text
+
+    # Pasar a producción sin cambiar las llaves no es válido.
+    a_produccion = await _proponer(cliente, admin, conjunto, {"recaudo.wompi_modo": "PRODUCCION"})
+    assert a_produccion.status_code == 422
+
+    breb_incompleta = await _proponer(cliente, admin, conjunto, {"recaudo.breb_activo": True})
+    assert breb_incompleta.status_code == 422
+    llave_invalida = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "recaudo.breb_activo": True,
+            "recaudo.breb_tipo_llave": "CELULAR",
+            "recaudo.breb_llave": "12345",
+            "recaudo.breb_banco": "Banco de pruebas",
+            "recaudo.breb_titular": "Conjunto de pruebas",
+        },
+    )
+    assert llave_invalida.status_code == 422
+    breb = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "recaudo.breb_activo": True,
+            "recaudo.breb_tipo_llave": "CELULAR",
+            "recaudo.breb_llave": "3001234567",
+            "recaudo.breb_banco": "Banco de pruebas",
+            "recaudo.breb_titular": "Conjunto de pruebas",
+        },
+    )
+    assert breb.status_code == 201, breb.text
+
+
+async def test_en_operacion_recaudo_espera_al_consejo(
+    cliente: httpx.AsyncClient, escenario: Escenario, secretos: AlmacenSecretosEnMemoria
+) -> None:
+    super_admin, admin, conjunto, politica = _base(escenario)
+    consejero = escenario.persona()
+    escenario.acepta(consejero, politica)
+    escenario.consejero(consejero, conjunto, super_admin)
+    escenario.en_operacion(conjunto)
+
+    solicitud = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "recaudo.wompi_activo": True,
+            "recaudo.wompi_llave_publica": "pub_test_abcdefghij",
+            "recaudo.wompi_secretos": SECRETOS_PRUEBAS,
+        },
+    )
+    assert solicitud.status_code == 201, solicitud.text
+    assert solicitud.json()["estado"] == "PENDIENTE"
+    # El secreto se guarda al proponer, pero la configuración vigente no cambia.
+    assert len(secretos.secretos) == 1
+    valores = await _valores(cliente, admin, conjunto, "RECAUDO")
+    assert valores["recaudo.wompi_activo"] is False
+    assert valores["recaudo.wompi_secretos"] is None
+
+    votos = f"/api/v1/configuracion/solicitudes/{solicitud.json()['id']}/votos"
+    aprobada = await cliente.post(
+        votos, headers=consejero.encabezados(conjunto), json={"voto": "APROBADA"}
+    )
+    assert aprobada.json()["estado"] == "APROBADA", aprobada.text
+    valores = await _valores(cliente, admin, conjunto, "RECAUDO")
+    assert valores["recaudo.wompi_activo"] is True
+    assert valores["recaudo.wompi_secretos"] == {"pista": "prv_test_…1234"}

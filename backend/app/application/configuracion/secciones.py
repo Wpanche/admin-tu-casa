@@ -8,6 +8,7 @@ agregar una nueva basta con implementar ``ManejadorSeccion`` y registrarla (abie
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
@@ -105,3 +106,37 @@ def uuid_de(parametro: str, valor: str) -> UUID:
         return UUID(valor)
     except ValueError as error:
         raise invalido(parametro, "identificador inválido") from error
+
+
+def entero(parametro: str, valor: object, minimo: int, maximo: int | None = None) -> int:
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise invalido(parametro, "debe ser un número entero")
+    if valor < minimo or (maximo is not None and valor > maximo):
+        rango = f"entre {minimo} y {maximo}" if maximo is not None else f"mínimo {minimo}"
+        raise invalido(parametro, f"debe estar {rango}")
+    return valor
+
+
+def opcion[E: StrEnum](parametro: str, valor: object, tipo: type[E]) -> E:
+    try:
+        return tipo(str(valor))
+    except ValueError as error:
+        opciones = ", ".join(tipo)
+        raise invalido(parametro, f"debe ser uno de: {opciones}") from error
+
+
+def opciones[E: StrEnum](parametro: str, valor: object, tipo: type[E]) -> list[E]:
+    """Lista sin repetidos, en el orden de la enumeración."""
+    if not isinstance(valor, list):
+        raise invalido(parametro, "debe ser una lista")
+    elegidas = {opcion(parametro, v, tipo) for v in valor}
+    return [e for e in tipo if e in elegidas]
+
+
+def objeto(parametro: str, valor: object, campos: frozenset[str]) -> dict[str, object]:
+    if not isinstance(valor, dict) or not all(isinstance(k, str) for k in valor):
+        raise invalido(parametro, "debe ser un objeto")
+    sobrantes = set(valor) - campos
+    if sobrantes:
+        raise invalido(parametro, f"campos desconocidos: {', '.join(sorted(sobrantes))}")
+    return {str(k): v for k, v in valor.items()}

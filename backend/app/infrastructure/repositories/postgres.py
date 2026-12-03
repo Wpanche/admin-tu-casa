@@ -30,9 +30,20 @@ from app.domain.entidades import (
 )
 from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
 from app.infrastructure.repositories.base import Fila, RepositorioBase
+from app.infrastructure.repositories.cobros import (
+    RepositorioCobrosPostgres,
+    RepositorioTurnosCajaPostgres,
+)
 from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
+)
+from app.infrastructure.repositories.parqueaderos import (
+    PublicadorEventosPostgres,
+    RepositorioConfiguracionParqueaderosPostgres,
+    RepositorioConfiguracionRecaudoPostgres,
+    RepositorioOcupacionesPostgres,
+    RepositorioParqueaderosPostgres,
 )
 from app.infrastructure.repositories.porteria import (
     RepositorioAccesosPostgres,
@@ -668,3 +679,10 @@ class UnidadDeTrabajoPostgres:
         self.trasteos = RepositorioTrasteosPostgres(conexion)
         self.llamadas = RepositorioLlamadasPostgres(conexion)
         self.suscripciones_push = RepositorioSuscripcionesPushPostgres(conexion)
+        self.configuracion_parqueaderos = RepositorioConfiguracionParqueaderosPostgres(conexion)
+        self.parqueaderos = RepositorioParqueaderosPostgres(conexion)
+        self.ocupaciones = RepositorioOcupacionesPostgres(conexion)
+        self.configuracion_recaudo = RepositorioConfiguracionRecaudoPostgres(conexion)
+        self.cobros = RepositorioCobrosPostgres(conexion)
+        self.turnos_caja = RepositorioTurnosCajaPostgres(conexion)
+        self.eventos = PublicadorEventosPostgres(conexion)

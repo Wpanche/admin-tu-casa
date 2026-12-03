@@ -2,7 +2,8 @@
 
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
 import jwt
@@ -10,7 +11,16 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.errores import Conflicto, NoEncontrado
 from app.domain.porteria import SuscripcionPush
-from app.domain.puertos import EstadoCuenta, ResultadoPush, Sala
+from app.domain.puertos import (
+    CuentaWompi,
+    EstadoCuenta,
+    EstadoTransaccion,
+    EventoWompi,
+    ResultadoPush,
+    Sala,
+    TransaccionWompi,
+)
+from app.infrastructure.wompi.cliente import PasarelaWompiHttp, checksum_evento
 
 
 class LlavesLocales:
@@ -200,3 +210,120 @@ class ProveedorLlamadasEnMemoria:
 
     async def cerrar_sala(self, sala_id: str) -> None:
         self.cerradas.append(sala_id)
+
+
+class AlmacenSecretosEnMemoria:
+    """Secretos en memoria en lugar de Secrets Manager."""
+
+    def __init__(self) -> None:
+        self.secretos: dict[str, dict[str, str]] = {}
+
+    async def guardar(self, nombre: str, valores: dict[str, str]) -> str:
+        referencia = f"pruebas/{nombre}"
+        if referencia in self.secretos:
+            raise Conflicto("SECRETO_EXISTENTE", "El secreto ya existe")
+        self.secretos[referencia] = dict(valores)
+        return referencia
+
+    async def leer(self, referencia: str) -> dict[str, str]:
+        if referencia not in self.secretos:
+            raise NoEncontrado("SECRETO_NO_ENCONTRADO", "El secreto no existe")
+        return dict(self.secretos[referencia])
+
+
+class PasarelaWompiEnMemoria:
+    """Simula la API de Wompi. Las transacciones quedan en ``transacciones`` y la prueba
+    decide su estado; la verificación de eventos usa la misma firma que el cliente real."""
+
+    def __init__(self) -> None:
+        self.transacciones: dict[str, TransaccionWompi] = {}
+        self.cobros_nequi: list[tuple[str, int, str, str]] = []
+
+    async def cobrar_nequi(
+        self,
+        cuenta: CuentaWompi,
+        referencia: str,
+        monto_centavos: int,
+        celular: str,
+        email_cliente: str,
+    ) -> TransaccionWompi:
+        self.cobros_nequi.append((referencia, monto_centavos, celular, email_cliente))
+        transaccion = TransaccionWompi(
+            id=f"tx-{uuid.uuid4().hex[:10]}",
+            estado=EstadoTransaccion.PENDING,
+            referencia=referencia,
+            monto_centavos=monto_centavos,
+            metodo="NEQUI",
+        )
+        self.transacciones[transaccion.id] = transaccion
+        return transaccion
+
+    def url_checkout(
+        self,
+        cuenta: CuentaWompi,
+        referencia: str,
+        monto_centavos: int,
+        url_retorno: str,
+        expira: datetime,
+    ) -> str:
+        return (
+            f"https://checkout-de-pruebas.invalid/?reference={referencia}&amount={monto_centavos}"
+        )
+
+    def resolver(self, transaccion_id: str, estado: EstadoTransaccion) -> TransaccionWompi:
+        actual = self.transacciones[transaccion_id]
+        nueva = replace(actual, estado=estado)
+        self.transacciones[transaccion_id] = nueva
+        return nueva
+
+    def pagar_en_checkout(
+        self, referencia: str, monto_centavos: int, estado: EstadoTransaccion
+    ) -> TransaccionWompi:
+        transaccion = TransaccionWompi(
+            id=f"tx-{uuid.uuid4().hex[:10]}",
+            estado=estado,
+            referencia=referencia,
+            monto_centavos=monto_centavos,
+            metodo="BANCOLOMBIA_TRANSFER",
+        )
+        self.transacciones[transaccion.id] = transaccion
+        return transaccion
+
+    async def consultar(self, cuenta: CuentaWompi, transaccion_id: str) -> TransaccionWompi:
+        return self.transacciones[transaccion_id]
+
+    async def transaccion_por_referencia(
+        self, cuenta: CuentaWompi, referencia: str
+    ) -> TransaccionWompi | None:
+        coincidencias = [t for t in self.transacciones.values() if t.referencia == referencia]
+        return coincidencias[-1] if coincidencias else None
+
+    def leer_evento(self, cuenta: CuentaWompi, cuerpo: dict[str, object]) -> EventoWompi | None:
+        real = PasarelaWompiHttp("https://a.invalid", "https://b.invalid", "https://c.invalid", 1)
+        return real.leer_evento(cuenta, cuerpo)
+
+
+def evento_wompi(transaccion: TransaccionWompi, secreto_eventos: str) -> dict[str, Any]:
+    """Cuerpo de un evento ``transaction.updated`` firmado como lo firma Wompi."""
+    datos = {
+        "transaction": {
+            "id": transaccion.id,
+            "status": transaccion.estado.value,
+            "reference": transaccion.referencia,
+            "amount_in_cents": transaccion.monto_centavos,
+        }
+    }
+    marca = int(time.time())
+    propiedades = ["transaction.id", "transaction.status", "transaction.amount_in_cents"]
+    cuerpo: dict[str, Any] = {
+        "event": "transaction.updated",
+        "data": datos,
+        "environment": "test",
+        "signature": {"properties": propiedades, "checksum": ""},
+        "timestamp": marca,
+        "sent_at": "2026-01-01T00:00:00.000Z",
+    }
+    checksum = checksum_evento(cuerpo, secreto_eventos)
+    assert checksum is not None
+    cuerpo["signature"]["checksum"] = checksum.upper()
+    return cuerpo
