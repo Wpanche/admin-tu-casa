@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings>=2.5",
     "pyjwt[crypto]>=2.9",
     "python-multipart>=0.0.34",
+    "pywebpush>=2.0",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -43,7 +44,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "botocore.*"]
+module = ["boto3", "botocore.*", "pywebpush"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

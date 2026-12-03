@@ -29,6 +29,10 @@ class Avisos:
     def __init__(self, url_app: str) -> None:
         self._url = url_app.rstrip("/")
 
+    @property
+    def url_app(self) -> str:
+        return self._url
+
     async def _encolar(
         self,
         uow: UnidadDeTrabajo,

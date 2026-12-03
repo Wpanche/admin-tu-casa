@@ -6,12 +6,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 import psycopg
 import pytest
 
-from app.api.deps import Dependencias, ParametrosCorreo
+from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPorteria
 from app.application.avisos import Avisos
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
 from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
@@ -21,10 +22,12 @@ from app.infrastructure.reloj import RelojSistema
 from app.main import crear_app
 from tests.dobles import (
     AlmacenEnMemoria,
+    CanalPushEnMemoria,
     EmisorTokens,
     EnviadorEnMemoria,
     LlavesLocales,
     ProveedorIdentidadEnMemoria,
+    ProveedorLlamadasEnMemoria,
 )
 
 MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
@@ -90,6 +93,16 @@ def enviador() -> EnviadorEnMemoria:
     return EnviadorEnMemoria()
 
 
+@pytest.fixture
+def push() -> CanalPushEnMemoria:
+    return CanalPushEnMemoria()
+
+
+@pytest.fixture
+def salas() -> ProveedorLlamadasEnMemoria:
+    return ProveedorLlamadasEnMemoria()
+
+
 URL_APP_PRUEBAS = "https://app-de-pruebas.invalid"
 MAX_BYTES_PRUEBAS = 200_000
 
@@ -109,6 +122,8 @@ def dependencias(
     identidad: ProveedorIdentidadEnMemoria,
     almacen: AlmacenEnMemoria,
     enviador: EnviadorEnMemoria,
+    push: CanalPushEnMemoria,
+    salas: ProveedorLlamadasEnMemoria,
 ) -> Dependencias:
     return Dependencias(
         pool=pool,
@@ -124,6 +139,10 @@ def dependencias(
             intervalo_segundos=1, lote=50, max_intentos=3, despachar_en_segundo_plano=False
         ),
         archivo_max_bytes=MAX_BYTES_PRUEBAS,
+        push=push,
+        llamadas=salas,
+        porteria=ParametrosPorteria(intentos_por_minuto=3, timbre_segundos=60),
+        zona_horaria=ZoneInfo("America/Bogota"),
         mfa_cache_segundos=0,
     )
 

@@ -34,6 +34,16 @@ from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
 )
+from app.infrastructure.repositories.porteria import (
+    RepositorioAccesosPostgres,
+    RepositorioConfiguracionPorteriaPostgres,
+    RepositorioCorrespondenciaPostgres,
+    RepositorioLlamadasPostgres,
+    RepositorioMinutaPostgres,
+    RepositorioSuscripcionesPushPostgres,
+    RepositorioTrasteosPostgres,
+    RepositorioVisitasPostgres,
+)
 from app.infrastructure.repositories.registros import (
     RepositorioArchivosPostgres,
     RepositorioDocumentosPostgres,
@@ -650,3 +660,11 @@ class UnidadDeTrabajoPostgres:
         self.mascotas = RepositorioMascotasPostgres(conexion)
         self.solicitudes = RepositorioSolicitudesPostgres(conexion)
         self.correos = RepositorioCorreosPostgres(conexion)
+        self.configuracion_porteria = RepositorioConfiguracionPorteriaPostgres(conexion)
+        self.visitas = RepositorioVisitasPostgres(conexion)
+        self.accesos = RepositorioAccesosPostgres(conexion)
+        self.correspondencia = RepositorioCorrespondenciaPostgres(conexion)
+        self.minuta = RepositorioMinutaPostgres(conexion)
+        self.trasteos = RepositorioTrasteosPostgres(conexion)
+        self.llamadas = RepositorioLlamadasPostgres(conexion)
+        self.suscripciones_push = RepositorioSuscripcionesPushPostgres(conexion)

@@ -6,36 +6,45 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
-from app.api.deps import Dependencias, ParametrosCorreo
+from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPorteria
 from app.api.v1 import (
     censo,
     configuracion,
     conjunto,
     cuenta,
+    llamadas,
     plataforma,
+    porteria,
+    push,
     registros,
     residentes,
+    trasteos,
+    visitas,
 )
 from app.application.avisos import Avisos, despachar_correos
 from app.application.registros import recordar_vencimientos
 from app.application.residentes import cerrar_arriendos_vencidos
+from app.application.visitas import anonimizar_visitantes, vencer_visitas
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
 from app.infrastructure.aws.correo_ses import EnviadorSes
+from app.infrastructure.aws.llamadas_chime import ProveedorLlamadasChime
 from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
 from app.infrastructure.cognito.verificador import (
     ProveedorLlavesJwks,
     VerificadorAccessTokenCognito,
 )
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.push.web_push import CanalWebPush
 from app.infrastructure.reloj import RelojSistema
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
@@ -64,6 +73,18 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             despachar_en_segundo_plano=settings.despachar_correos,
         ),
         archivo_max_bytes=settings.archivo_max_bytes,
+        push=CanalWebPush(
+            settings.vapid_llave_publica,
+            settings.vapid_llave_privada.get_secret_value(),
+            settings.vapid_contacto,
+            settings.push_timeout_segundos,
+        ),
+        llamadas=ProveedorLlamadasChime(settings.aws_region),
+        porteria=ParametrosPorteria(
+            intentos_por_minuto=settings.porteria_intentos_por_minuto,
+            timbre_segundos=settings.llamada_timbre_segundos,
+        ),
+        zona_horaria=ZoneInfo(settings.zona_horaria),
         mfa_cache_segundos=settings.mfa_cache_segundos,
     )
 
@@ -93,6 +114,8 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "recordatoriosMascotas": lambda uow: recordar_vencimientos(
             uow, dependencias.avisos, ahora.date()
         ),
+        "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
+        "datosVisitantesAnonimizados": lambda uow: anonimizar_visitantes(uow, ahora),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
@@ -147,6 +170,11 @@ def _construir(app: FastAPI) -> FastAPI:
         configuracion.router,
         residentes.router,
         registros.router,
+        push.router,
+        visitas.router,
+        porteria.router,
+        trasteos.router,
+        llamadas.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

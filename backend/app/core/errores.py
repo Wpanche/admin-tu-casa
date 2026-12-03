@@ -30,5 +30,9 @@ class DatosInvalidos(ErrorDominio):
     estado_http = 422
 
 
+class DemasiadosIntentos(ErrorDominio):
+    estado_http = 429
+
+
 class ServicioNoDisponible(ErrorDominio):
     estado_http = 503
