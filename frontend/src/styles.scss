@@ -1,5 +1,19 @@
 // Tema de tuCasa sobre Angular Material 3.
+@use 'sass:map';
 @use '@angular/material' as mat;
+
+// Paleta de acento de cada grupo del menú (y de los indicadores que lo representan). Cada grupo
+// tiene un tono distinto; el color acompaña siempre a un ícono y un texto, nunca va solo.
+$paletas-grupo: (
+  general: mat.$green-palette,
+  hogar: mat.$green-palette,
+  operacion: mat.$cyan-palette,
+  comunidad: mat.$azure-palette,
+  administracion: map.get(mat.$green-palette, neutral-variant),
+  finanzas: mat.$orange-palette,
+  control: mat.$violet-palette,
+  plataforma: mat.$violet-palette,
+);
 
 // Anillo de foco visible para teclado en todos los componentes de Material (WCAG 2.4.7).
 @include mat.strong-focus-indicators(
@@ -24,11 +38,35 @@ html {
   );
   --mat-focus-indicator-border-color: var(--mat-sys-primary);
 
+  // Fondo: el tono 40 del grupo diluido en la superficie (los tonos 90 de verde y cian son
+  // demasiado saturados). Tinta: el tono 30, oscuro para pasar AA sobre ese fondo.
+  @each $grupo, $paleta in $paletas-grupo {
+    --tc-grupo-#{$grupo}-fondo: color-mix(
+      in oklab,
+      #{map.get($paleta, 40)} 16%,
+      var(--mat-sys-surface-container-lowest)
+    );
+    --tc-grupo-#{$grupo}-tinta: #{map.get($paleta, 30)};
+  }
+
+  // El contenido va sobre un fondo tintado y las tarjetas sobre la superficie más clara: así
+  // las tarjetas se separan del fondo sin sombras.
+  @include mat.sidenav-overrides(
+    (
+      content-background-color: var(--mat-sys-surface-container-low),
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-color: var(--mat-sys-surface-container-lowest),
+    )
+  );
+
   // Menú lateral de 256 px, sobre una superficie distinta al contenido.
   @include mat.sidenav-overrides(
     (
       container-width: 256px,
-      container-background-color: var(--mat-sys-surface-container-low),
+      container-background-color: var(--mat-sys-surface),
       container-shape: 0,
     )
   );
@@ -108,8 +146,83 @@ body {
   max-width: 420px;
 }
 
+// Barra superior en el color de la marca. Todo lo que contiene usa `on-primary`, incluido el
+// anillo de foco (el primario sobre primario no se vería).
+.tc-barra {
+  --mat-focus-indicator-border-color: var(--mat-sys-on-primary);
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--mat-sys-primary),
+      container-text-color: var(--mat-sys-on-primary),
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--mat-sys-on-primary),
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      filled-container-color: color-mix(in srgb, var(--mat-sys-on-primary) 14%, transparent),
+      filled-label-text-color: var(--mat-sys-on-primary),
+      filled-focus-label-text-color: var(--mat-sys-on-primary),
+      filled-hover-label-text-color: var(--mat-sys-on-primary),
+      filled-input-text-color: var(--mat-sys-on-primary),
+      filled-active-indicator-color: var(--mat-sys-on-primary),
+      filled-focus-active-indicator-color: var(--mat-sys-on-primary),
+      filled-hover-active-indicator-color: var(--mat-sys-on-primary),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      enabled-trigger-text-color: var(--mat-sys-on-primary),
+      enabled-arrow-color: var(--mat-sys-on-primary),
+      focused-arrow-color: var(--mat-sys-on-primary),
+    )
+  );
+}
+
+// Menú lateral: espacio para el ícono en pastilla.
+.mat-drawer {
+  @include mat.list-overrides(
+    (
+      list-item-leading-icon-size: 32px,
+    )
+  );
+}
+
+// Ícono en pastilla con el tono de su grupo (menú, indicadores y accesos rápidos).
+.tc-icono-grupo,
+.mat-mdc-list-item .mat-mdc-list-item-icon.tc-icono-grupo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+  background: var(--tc-fondo, var(--mat-sys-secondary-container));
+  color: var(--tc-tinta, var(--mat-sys-on-secondary-container));
+
+  // Material colorea los íconos de las listas; aquí manda la tinta del grupo.
+  .mat-icon {
+    color: inherit;
+    font-size: 1.25rem;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+@each $grupo, $paleta in $paletas-grupo {
+  .tc-grupo-#{$grupo} {
+    --tc-fondo: var(--tc-grupo-#{$grupo}-fondo);
+    --tc-tinta: var(--tc-grupo-#{$grupo}-tinta);
+  }
+}
+
 // Tarjetas de resumen (métricas, versiones de tarifa).
 .tc-tarjeta {
+  background: var(--mat-sys-surface-container-lowest);
   padding: 0.75rem 1rem;
   border-radius: 8px;
   border: 1px solid var(--mat-sys-outline-variant);
@@ -234,7 +347,7 @@ body {
 
 // Entrada activa del menú lateral.
 .mat-mdc-list-item.tc-menu-activo {
-  background-color: var(--mat-sys-secondary-container);
+  background-color: var(--mat-sys-primary-container);
   border-radius: 999px;
 }
 

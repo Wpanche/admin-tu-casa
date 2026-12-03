@@ -1485,6 +1485,11 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - El diálogo de visita anuncia la fase, no la cuenta regresiva.
 - **Inicio:** indicadores de igual alto, con la cifra de vencimientos y textos en singular o plural (`contar`). Los accesos rápidos salen del mismo menú según los roles del usuario.
 - **Mapa de parqueaderos:** se mantiene la paleta categórica de 8 estados porque los roles de color de M3 no alcanzan para distinguirlos. «En camino» se oscureció a `#b85300` (4,7:1) y «Fuera de servicio» lleva borde punteado.
+- **Color (verde más vivo):**
+  - Barra superior en `primary` con texto, íconos, selector de conjunto y anillo de foco en `on-primary` (6,5:1).
+  - Cada grupo del menú tiene un tono propio, sacado de las paletas M3 de Material: verde para General y Mi hogar, cian para Operación, azul para Comunidad, neutro para Administración, naranja para Finanzas y violeta para Control y para Plataforma. El fondo es el tono 40 diluido al 16 % en la superficie y la tinta es el tono 30 (5,4–5,5:1 medido). `claseGrupo()` da la clase y los mismos tonos se usan en el menú, los indicadores y los accesos rápidos.
+  - El contenido va sobre `surface-container-low`, y las tarjetas y los indicadores sobre `surface-container-lowest`.
+  - El inicio abre con un saludo según la hora, el nombre del conjunto en primario y la fecha. El indicador de vencimientos cambia a `error-container` cuando hay algo vencido.
 - **Pruebas:**
   - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
   - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.

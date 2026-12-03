@@ -253,3 +253,18 @@ export function agruparMenu(entradas: readonly EntradaMenu[]): SeccionMenu[] {
 export function requiereRutaExacta(ruta: string, entradas: readonly EntradaMenu[]): boolean {
   return entradas.some((e) => e.ruta.startsWith(`${ruta}/`));
 }
+
+const CLAVE_GRUPO: Record<GrupoMenu, string> = {
+  General: 'general',
+  'Mi hogar': 'hogar',
+  Operación: 'operacion',
+  Comunidad: 'comunidad',
+  Administración: 'administracion',
+  Finanzas: 'finanzas',
+  'Control y transparencia': 'control',
+};
+
+/** Clase CSS con el tono del grupo (`tc-grupo-<clave>`, definida en `styles.scss`). */
+export function claseGrupo(grupo: GrupoMenu | undefined): string {
+  return `tc-grupo-${grupo ? CLAVE_GRUPO[grupo] : 'plataforma'}`;
+}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { agruparMenu, GRUPOS_MENU, MENU_CONJUNTO, requiereRutaExacta } from './navegacion';
+import {
+  agruparMenu,
+  claseGrupo,
+  GRUPOS_MENU,
+  MENU_CONJUNTO,
+  requiereRutaExacta,
+} from './navegacion';
 
 describe('navegación', () => {
   it('toda entrada del conjunto pertenece a un grupo conocido', () => {
@@ -21,5 +27,12 @@ describe('navegación', () => {
     expect(requiereRutaExacta('/control', MENU_CONJUNTO)).toBe(true);
     expect(requiereRutaExacta('/porteria', MENU_CONJUNTO)).toBe(true);
     expect(requiereRutaExacta('/pqrs', MENU_CONJUNTO)).toBe(false);
+  });
+
+  it('da a cada grupo una clase de color distinta', () => {
+    const clases = GRUPOS_MENU.map(claseGrupo);
+    expect(new Set(clases).size).toBe(GRUPOS_MENU.length);
+    expect(claseGrupo('Finanzas')).toBe('tc-grupo-finanzas');
+    expect(claseGrupo(undefined)).toBe('tc-grupo-plataforma');
   });
 });

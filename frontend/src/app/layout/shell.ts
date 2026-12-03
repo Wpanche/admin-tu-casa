@@ -25,7 +25,13 @@ import { SesionService } from '../core/sesion/sesion.service';
 import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
-import { agruparMenu, MENU_CONJUNTO, MENU_PLATAFORMA, requiereRutaExacta } from './navegacion';
+import {
+  agruparMenu,
+  claseGrupo,
+  MENU_CONJUNTO,
+  MENU_PLATAFORMA,
+  requiereRutaExacta,
+} from './navegacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 /** Por debajo de este ancho el menú se superpone al contenido en vez de empujarlo. */
@@ -74,7 +80,9 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
                   [activated]="activo.isActive"
                   (click)="angosta() && menu.close()"
                 >
-                  <mat-icon matListItemIcon>{{ e.icono }}</mat-icon>
+                  <span matListItemIcon class="tc-icono-grupo" [class]="claseGrupo(e.grupo)">
+                    <mat-icon>{{ e.icono }}</mat-icon>
+                  </span>
                   <span matListItemTitle>{{ e.texto }}</span>
                 </a>
               }
@@ -96,7 +104,9 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
                 [activated]="activo.isActive"
                 (click)="angosta() && menu.close()"
               >
-                <mat-icon matListItemIcon>{{ e.icono }}</mat-icon>
+                <span matListItemIcon class="tc-icono-grupo" [class]="claseGrupo(e.grupo)">
+                    <mat-icon>{{ e.icono }}</mat-icon>
+                  </span>
                 <span matListItemTitle>{{ e.texto }}</span>
               </a>
             }
@@ -105,13 +115,15 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
       </mat-sidenav>
       <mat-sidenav-content class="flex flex-col">
         <header>
-          <mat-toolbar class="gap-2">
+          <mat-toolbar class="tc-barra gap-2">
             @if (angosta()) {
               <button mat-icon-button type="button" (click)="menu.toggle()" aria-label="Abrir menú" matTooltip="Abrir menú">
                 <mat-icon>menu</mat-icon>
               </button>
             }
-            <span class="font-medium">tuCasa</span>
+            <span class="inline-flex items-center gap-1 font-medium">
+              <mat-icon aria-hidden="true">home_work</mat-icon>tuCasa
+            </span>
             <span class="min-w-0 flex-1"></span>
             @if (sesion.conjuntos().length > 1) {
               <mat-form-field subscriptSizing="dynamic" class="tc-selector-conjunto min-w-0">
@@ -215,6 +227,8 @@ export class Shell {
         afterNextRender(() => this.enfocarContenido(false), { injector: this.injector }),
       );
   }
+
+  protected readonly claseGrupo = claseGrupo;
 
   protected exacta(ruta: string): boolean {
     return requiereRutaExacta(ruta, MENU_CONJUNTO);

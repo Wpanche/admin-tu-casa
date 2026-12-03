@@ -13,7 +13,7 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { contar } from '../../shared/formato';
-import { MENU_CONJUNTO } from '../../layout/navegacion';
+import { claseGrupo, MENU_CONJUNTO } from '../../layout/navegacion';
 
 /** Grupos del menú que se ofrecen como accesos rápidos en el inicio. */
 const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
@@ -31,12 +31,30 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       padding: 0.75rem;
       border: 1px solid var(--mat-sys-outline-variant);
       border-radius: 12px;
+      background: var(--mat-sys-surface-container-lowest);
       color: inherit;
       text-decoration: none;
     }
 
     a.tc-indicador:hover {
-      background: var(--mat-sys-surface-container-low);
+      border-color: var(--mat-sys-outline);
+      background: var(--mat-sys-surface-container-high);
+    }
+
+    .tc-bienvenida {
+      padding: 1rem 1.25rem;
+      border-radius: 16px;
+      border: 1px solid color-mix(in oklab, var(--mat-sys-primary) 30%, transparent);
+      background: color-mix(in oklab, var(--mat-sys-primary) 10%, var(--mat-sys-surface-container-lowest));
+
+      h1 {
+        color: var(--mat-sys-primary);
+      }
+    }
+
+    .tc-urgente {
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
     }
 
     .tc-atajo {
@@ -61,14 +79,21 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       </p>
     }
     @if (conjunto(); as conjunto) {
-      <h1 class="tc-titulo-pagina">{{ conjunto.nombre }}</h1>
+      <header class="tc-bienvenida mb-4">
+        <p class="m-0 font-medium">{{ saludo() }}</p>
+        <h1 class="tc-titulo-pagina !m-0">{{ conjunto.nombre }}</h1>
+        <p class="tc-secundario m-0">{{ hoy }}</p>
+      </header>
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
-          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[400px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
             <li>
               <a routerLink="/pqrs" class="tc-indicador">
-                <span class="tc-secundario">PQRS abiertas</span>
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>support_agent</mat-icon></span>
+                  <span class="tc-secundario">PQRS abiertas</span>
+                </span>
                 <span class="tc-cifra">{{ t.pqrsAbiertas }}</span>
                 @if (t.pqrsHorasPromedioRespuesta !== null) {
                   <span class="tc-secundario"
@@ -78,24 +103,36 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
               </a>
             </li>
             <li class="tc-indicador">
-              <span class="tc-secundario">Accesos de hoy</span>
+              <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"><mat-icon>login</mat-icon></span>
+                  <span class="tc-secundario">Accesos de hoy</span>
+                </span>
               <span class="tc-cifra">{{ t.accesosHoy }}</span>
             </li>
             <li>
               <a routerLink="/zonas-comunes" class="tc-indicador">
-                <span class="tc-secundario">Reservas por aprobar</span>
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>event_available</mat-icon></span>
+                  <span class="tc-secundario">Reservas por aprobar</span>
+                </span>
                 <span class="tc-cifra">{{ t.reservasPendientes }}</span>
               </a>
             </li>
             <li>
               <a routerLink="/convivencia" class="tc-indicador">
-                <span class="tc-secundario">Procesos de convivencia activos</span>
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>balance</mat-icon></span>
+                  <span class="tc-secundario">Procesos de convivencia activos</span>
+                </span>
                 <span class="tc-cifra">{{ t.procesosConvivenciaActivos }}</span>
               </a>
             </li>
             <li>
               <a routerLink="/mantenimientos" class="tc-indicador">
-                <span class="tc-secundario">Vencimientos</span>
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-administracion" [class.tc-urgente]="urgentes(t) > 0" aria-hidden="true"><mat-icon>event_busy</mat-icon></span>
+                  <span class="tc-secundario">Vencimientos</span>
+                </span>
                 <span class="tc-cifra" [class.tc-error]="urgentes(t) > 0">{{ vencimientos(t) }}</span>
                 @if (t.polizasVencidas > 0) {
                   <span class="tc-error text-sm">{{
@@ -128,11 +165,13 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       @if (accesos().length > 0) {
         <nav aria-labelledby="accesos-rapidos" class="mb-6 max-w-5xl">
           <h2 id="accesos-rapidos" class="tc-titulo-seccion">Accesos rápidos</h2>
-          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[400px]:grid-cols-2 sm:grid-cols-3">
+          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[360px]:grid-cols-2 sm:grid-cols-3">
             @for (a of accesos(); track a.ruta) {
               <li>
                 <a [routerLink]="a.ruta" class="tc-indicador tc-atajo">
-                  <mat-icon aria-hidden="true">{{ a.icono }}</mat-icon>
+                  <span class="tc-icono-grupo" [class]="claseGrupo(a.grupo)" aria-hidden="true">
+                    <mat-icon>{{ a.icono }}</mat-icon>
+                  </span>
                   <span class="font-medium">{{ a.texto }}</span>
                 </a>
               </li>
@@ -199,6 +238,15 @@ export class Inicio {
 
   protected readonly nombreRol = NOMBRE_ROL;
   protected readonly contar = contar;
+  protected readonly claseGrupo = claseGrupo;
+  protected readonly hoy = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full' }).format(new Date());
+  /** Saludo según la hora local y el primer nombre del usuario. */
+  protected readonly saludo = computed(() => {
+    const hora = new Date().getHours();
+    const momento = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+    const nombre = this.sesion.perfil()?.usuario?.nombreCompleto?.split(' ')[0];
+    return nombre ? `${momento}, ${nombre}` : momento;
+  });
   /** Atajos a las pantallas diarias que el usuario tiene permitidas (las mismas del menú). */
   protected readonly accesos = computed(() => {
     const roles = this.sesion.roles();
