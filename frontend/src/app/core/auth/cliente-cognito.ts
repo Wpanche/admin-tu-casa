@@ -77,6 +77,16 @@ function motivoDe(error: unknown): MotivoErrorIdentidad {
   }
 }
 
+/**
+ * Errores de `ForgotPassword` que delatan si el correo existe (cuenta inexistente, sin correo
+ * verificado o con la invitación sin usar). El User Pool ya los oculta; la app tampoco los muestra.
+ */
+const ERRORES_QUE_REVELAN_CUENTA = new Set([
+  'UserNotFoundException',
+  'InvalidParameterException',
+  'NotAuthorizedException',
+]);
+
 async function traducir<T>(operacion: () => Promise<T>): Promise<T> {
   try {
     return await operacion();
@@ -150,7 +160,12 @@ export class ClienteCognito implements ClienteIdentidad {
 
   solicitarRecuperacion(email: string): Promise<void> {
     return traducir(async () => {
-      await resetPassword({ username: email });
+      try {
+        await resetPassword({ username: email });
+      } catch (error) {
+        // Igual exista o no la cuenta: la recuperación no revela qué correos están registrados.
+        if (!(error instanceof Error && ERRORES_QUE_REVELAN_CUENTA.has(error.name))) throw error;
+      }
     });
   }
 

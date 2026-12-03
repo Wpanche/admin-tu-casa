@@ -389,3 +389,75 @@ async def test_llamada_de_porteria(
 
     historial = await cliente.get("/api/v1/llamadas", headers=admin.encabezados(conjunto))
     assert sorted(l["estado"] for l in historial.json()) == ["NO_CONTESTADA", "TERMINADA"]  # noqa: E741
+
+
+async def test_unidad_en_mora_solicita_y_realiza_su_trasteo(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    """C44: la mora nunca bloquea un trasteo: se solicita, se aprueba y se realiza."""
+    admin, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    hoy = dependencias.hoy()
+    vencida = hoy - timedelta(days=45)
+    escenario.consultar(
+        "INSERT INTO cuentas_cobro (conjunto_id, unidad_id, periodo, anio, numero, "
+        "fecha_emision, fecha_vencimiento, valor_capital, estado, creada_en) "
+        "VALUES (%s, %s, %s, %s, 1, %s, %s, 350000, 'VENCIDA', now()) RETURNING id",
+        (conjunto, unidad, f"{vencida:%Y-%m}", vencida.year, vencida, vencida),
+    )
+    escenario.consultar(
+        "UPDATE unidades SET estado_cartera = 'EN_MORA' WHERE id = %s RETURNING id", (unidad,)
+    )
+    assert (
+        escenario.consultar(
+            "SELECT sum(saldo_pendiente) FROM cuentas_cobro WHERE unidad_id = %s", (unidad,)
+        )
+        == 350000
+    )
+    await _configurar_porteria(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "trasteo_hora_inicio": "00:00",
+            "trasteo_hora_fin": "23:30",
+            "trasteo_dias": list(range(1, 8)),
+        },
+    )
+    creado = await cliente.post(
+        "/api/v1/trasteos",
+        headers=residente.encabezados(conjunto),
+        json={
+            "unidadId": str(unidad),
+            "tipo": "ENTRADA",
+            "fecha": hoy.isoformat(),
+            "horaInicio": "00:30",
+            "horaFin": "23:00",
+            "placaVehiculo": "MOR123",
+            "personal": [{"nombre": "Operario", "documento": "123456"}],
+        },
+    )
+    assert creado.status_code == 201, creado.text
+    trasteo = creado.json()
+    assert trasteo["estado"] == "SOLICITADO"
+    aprobado = await cliente.post(
+        f"/api/v1/trasteos/{trasteo['id']}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    assert aprobado.json()["estado"] == "APROBADO"
+    iniciado = await cliente.post(
+        f"/api/v1/trasteos/{trasteo['id']}/inicio",
+        headers=guarda.encabezados(conjunto),
+        json={"personalVerificado": True},
+    )
+    assert iniciado.json()["estado"] == "EN_CURSO"
+    terminado = await cliente.post(
+        f"/api/v1/trasteos/{trasteo['id']}/fin", headers=guarda.encabezados(conjunto)
+    )
+    assert terminado.status_code == 200, terminado.text
+    assert terminado.json()["estado"] == "TERMINADO"
+    # La unidad sigue en mora: el trasteo no dependió de ponerse al día.
+    assert (
+        escenario.consultar("SELECT estado_cartera FROM unidades WHERE id = %s", (unidad,))
+        == "EN_MORA"
+    )

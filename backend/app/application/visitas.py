@@ -154,12 +154,22 @@ def _exigir_residente(contexto: ContextoConjunto, unidad_id: UUID) -> None:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
 
 
+def _exigir_habitante(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    """Solo quien vive en la unidad autoriza visitas (no el propietario no residente)."""
+    _exigir_residente(contexto, unidad_id)
+    if not any(m.reside_en_unidad for m in contexto.residencias(unidad_id)):
+        raise AccesoDenegado(
+            "NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad puede autorizar visitas"
+        )
+
+
 async def _visita_de_residente(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
 ) -> AutorizacionVisita:
     visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id, bloquear=True)
     if visita is None or not contexto.residencias(visita.unidad_id):
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    _exigir_habitante(contexto, visita.unidad_id)
     return visita
 
 
@@ -175,7 +185,7 @@ async def registrar_visita(
     fecha_inicio: datetime,
     fecha_fin: datetime,
 ) -> AutorizacionVisita:
-    _exigir_residente(contexto, unidad_id)
+    _exigir_habitante(contexto, unidad_id)
     await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
     if fecha_fin <= fecha_inicio:
         raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
@@ -458,7 +468,6 @@ async def solicitar_aprobacion(
             ruta=f"/visitas/{visita.id}",
             etiqueta=f"visita-{visita.id}",
             acciones=(("aprobar", "Aprobar"), ("rechazar", "Rechazar")),
-            respaldo_correo=False,
         ),
     )
     return visita

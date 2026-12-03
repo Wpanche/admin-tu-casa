@@ -35,7 +35,7 @@ import { AvisoPrivacidad } from './aviso-privacidad';
         </mat-button-toggle-group>
         <mat-form-field>
           <mat-label>Nombre</mat-label>
-          <input matInput formControlName="nombrePersona" autocomplete="off" />
+          <input matInput formControlName="nombrePersona" autocomplete="off" cdkFocusInitial />
         </mat-form-field>
         <div class="flex gap-3">
           <mat-form-field class="flex-1">

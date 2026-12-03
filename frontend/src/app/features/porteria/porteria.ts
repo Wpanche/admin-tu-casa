@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -190,6 +190,8 @@ export class Porteria {
   private espera: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    // El guarda (o el lector de QR) escribe de inmediato, sin tocar antes el campo de búsqueda.
+    afterNextRender(() => this.enfocar());
     effect(() => {
       if (this.sesion.conjuntoActivoId()) untracked(() => void this.refrescar());
     });
