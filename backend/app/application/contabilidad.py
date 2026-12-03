@@ -44,7 +44,10 @@ from app.domain.transparencia import (
 )
 
 ROLES_EXPORTAR = (Rol.ADMIN,)
-ROLES_LECTURA = (Rol.ADMIN, Rol.REVISOR_FISCAL)
+# El auditor consulta toda la información financiera; descargar la exportación contable es
+# exclusivo de la administración y la revisoría fiscal.
+ROLES_LECTURA = (Rol.ADMIN, Rol.REVISOR_FISCAL, Rol.AUDITOR)
+ROLES_DESCARGA = (Rol.ADMIN, Rol.REVISOR_FISCAL)
 _PERIODO = re.compile(r"^(20[0-9]{2})-(0[1-9]|1[0-2])$")
 _DESCRIPCION_ORIGEN = {
     OrigenMapeo.CONCEPTO_COBRO: "Conceptos de cobro (ingreso de cada concepto)",
@@ -238,7 +241,7 @@ async def exportaciones(
 async def url_exportacion(
     uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, exportacion_id: UUID
 ) -> str:
-    _exigir(contexto, ROLES_LECTURA)
+    _exigir(contexto, ROLES_DESCARGA)
     exportacion = await uow.contabilidad.exportacion(contexto.conjunto_id, exportacion_id)
     if exportacion is None:
         raise NoEncontrado("EXPORTACION_NO_ENCONTRADA", "La exportación no existe")

@@ -439,7 +439,7 @@ async def importar_extracto(
 
 
 @router.get("/cartera/extractos", response_model=list[ImportacionExtractoSalida])
-async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionExtractoSalida]:
+async def importaciones(uow: Uow, contexto: Contexto) -> list[ImportacionExtractoSalida]:
     return [
         ImportacionExtractoSalida.desde(i) for i in await extractos.importaciones(uow, contexto)
     ]
@@ -447,7 +447,7 @@ async def importaciones(uow: Uow, contexto: SoloAdmin) -> list[ImportacionExtrac
 
 @router.get("/cartera/movimientos", response_model=list[MovimientoSalida])
 async def movimientos(
-    uow: Uow, contexto: SoloAdmin, pendientes: bool = True
+    uow: Uow, contexto: Contexto, pendientes: bool = True
 ) -> list[MovimientoSalida]:
     return [
         MovimientoSalida.desde(m) for m in await extractos.movimientos(uow, contexto, pendientes)

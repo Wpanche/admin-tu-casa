@@ -1,6 +1,6 @@
 """Plataforma SaaS: tarifa base, suscripción, facturas, pagos y efectos del estado."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +10,8 @@ from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
 from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
+from tests.dobles import AlmacenEnMemoria
+from tests.pdf_texto import normalizado, texto_pdf
 
 _TRAMOS = [
     {"viviendasDesde": 1, "viviendasHasta": 50, "valorPorVivienda": 40_000},
@@ -71,6 +73,41 @@ class _Conjunto:
             escenario.unidad(self.id, "201"),
             TipoResidente.PROPIETARIO,
         )
+
+
+async def _residente_sigue_operando(
+    cliente: httpx.AsyncClient, escenario: Escenario, c: _Conjunto
+) -> None:
+    """Con la suscripción suspendida, el residente consulta su cuenta y autoriza visitas."""
+    unidad = escenario.consultar(
+        "SELECT unidad_id FROM membresias WHERE usuario_id = %s AND conjunto_id = %s",
+        (c.residente.id, c.id),
+    )
+    de = c.residente.encabezados(c.id)
+    cuenta = await cliente.get(f"/api/v1/cartera/unidades/{unidad}/estado-cuenta", headers=de)
+    assert cuenta.status_code == 200, cuenta.text
+    assert (await cliente.get("/api/v1/cartera/medios-pago", headers=de)).status_code == 200
+    ahora = datetime.now(UTC)
+    visita = await cliente.post(
+        "/api/v1/visitas",
+        headers=de,
+        json={
+            "unidadId": str(unidad),
+            "nombreVisitante": "Visitante de la prueba",
+            "documentoVisitante": "1020304050",
+            "fechaInicio": (ahora - timedelta(minutes=5)).isoformat(),
+            "fechaFin": (ahora + timedelta(hours=4)).isoformat(),
+            "avisoPrivacidadInformado": True,
+        },
+    )
+    assert visita.status_code == 201, visita.text
+    # Portería sigue validando el ingreso de la visita que autorizó el residente.
+    codigo = await cliente.post(
+        "/api/v1/porteria/visitas/codigo",
+        headers=c.guarda.encabezados(c.id),
+        json={"valor": visita.json()["codigoCorto"]},
+    )
+    assert codigo.status_code == 200, codigo.text
 
 
 async def _ok(respuesta: httpx.Response, estado: int = 200) -> Any:
@@ -209,6 +246,7 @@ async def test_facturacion_mora_suspension_y_pago(  # noqa: PLR0915 - recorre el
         data={"categoria": "RONDA", "descripcion": "Ronda sin novedad"},
     )
     assert minuta.status_code == 201, minuta.text
+    await _residente_sigue_operando(cliente, escenario, c)
 
     # Pagos: abono, exceso rechazado y pago del saldo.
     pago = {"metodo": "TRANSFERENCIA", "referencia": "TRF-1", "fechaPago": hoy.isoformat()}
@@ -329,3 +367,86 @@ async def test_prueba_negociada_y_pago_anual(
     assert otra_prueba.json()["codigo"] == "PRUEBA_TERMINADA"
     metricas = await _ok(await cliente.get("/api/v1/plataforma/metricas", headers=sa))
     assert metricas["ingresosRecurrentesMensuales"] == 144_000
+
+
+async def test_pdf_de_la_factura_muestra_el_detalle_del_calculo(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    almacen: AlmacenEnMemoria,
+) -> None:
+    super_admin, politica = _super_admin(escenario)
+    sa = super_admin.encabezados()
+    hoy = dependencias.hoy()
+    c = _Conjunto(escenario, super_admin, politica)
+    await _ok(
+        await cliente.post(
+            "/api/v1/plataforma/tarifas",
+            headers=sa,
+            json=_tarifa(hoy, valorMinimoMensual=200_000),
+        ),
+        201,
+    )
+    await _ok(await cliente.put("/api/v1/plataforma/datos-facturacion", headers=sa, json=_EMISOR))
+    suscripcion = await _ok(
+        await cliente.post(
+            "/api/v1/plataforma/suscripciones",
+            headers=sa,
+            json={"conjuntoId": str(c.id), "periodicidad": "ANUAL", "fechaInicio": hoy.isoformat()},
+        ),
+        201,
+    )
+    ruta = f"/api/v1/plataforma/suscripciones/{suscripcion['id']}"
+    # Un descuento negociado vigente y un precio por vivienda que solo rige desde el mes próximo.
+    condiciones: list[dict[str, str]] = [
+        {"tipo": "DESCUENTO_PCT", "valor": "10", "vigenteDesde": hoy.isoformat()},
+        {
+            "tipo": "PRECIO_POR_VIVIENDA",
+            "valor": "1000",
+            "vigenteDesde": (hoy + timedelta(days=40)).isoformat(),
+        },
+    ]
+    for condicion in condiciones:
+        await _ok(
+            await cliente.post(
+                f"{ruta}/condiciones", headers=sa, json={**condicion, "motivo": "Negociación"}
+            ),
+            201,
+        )
+    [emitida] = (await _ok(await cliente.get(ruta, headers=sa)))["facturas"]
+    factura_ruta = "/api/v1/plataforma/facturas-suscripcion"
+    await _ok(
+        await cliente.post(
+            f"{factura_ruta}/{emitida['id']}/anulacion",
+            headers=sa,
+            json={"motivo": "Aplicar las condiciones negociadas"},
+        )
+    )
+    factura = (await _ok(await cliente.get(ruta, headers=sa)))["facturas"][0]
+    # 4 × 40.000 = 160.000 → mínimo 200.000 → −10 % = 180.000 → × 12 = 2.160.000 → −10 % anual.
+    assert [p["valor"] for p in factura["pasos"]] == [
+        160_000,
+        40_000,
+        -20_000,
+        1_980_000,
+        -216_000,
+    ]
+    assert factura["valorTotal"] == 1_944_000
+
+    await ejecutar_tareas_periodicas(dependencias)
+    pdf = await _ok(await cliente.get(f"{factura_ruta}/{factura['id']}/pdf", headers=sa))
+    llave = pdf["url"].removeprefix("https://almacen-de-pruebas.invalid/").split("?", 1)[0]
+    texto = normalizado(texto_pdf(almacen.objetos[llave][0]))
+    assert f"Factura de suscripción N.º {factura['numero']}" in texto
+    assert "Viviendas activas al facturar: 4" in texto
+    for renglon in (
+        "4 viviendas × $40.000 por vivienda Tarifa base $160.000",
+        "Ajuste al valor mínimo mensual Tarifa base $40.000",
+        "Descuento negociado del 10 % Condición negociada -$20.000",
+        "Valor mensual × 12 meses Tarifa base $1.980.000",
+        "Descuento por pago anual del 10 % Tarifa base -$216.000",
+        "Total a pagar $1.944.000",
+    ):
+        assert renglon in texto, renglon
+    # La condición que aún no rige no aparece en el cálculo.
+    assert "por vivienda negociado" not in texto

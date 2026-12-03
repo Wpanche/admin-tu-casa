@@ -664,7 +664,7 @@ async def debitos_pendientes(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto
 ) -> Sequence[MovimientoBancario]:
     """Débitos del extracto que aún no están ligados a un egreso."""
-    _exigir_admin(contexto)
+    _exigir_lectura(contexto)
     return await uow.extractos.listar(
         contexto.conjunto_id, solo_pendientes=True, naturaleza=NaturalezaMovimiento.DEBITO
     )

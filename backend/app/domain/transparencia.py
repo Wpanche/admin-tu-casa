@@ -489,6 +489,22 @@ class FacturaElectronica:
     cufe: str | None
     estado: EstadoFactura
     creada_en: datetime
+    # Motivo que el proveedor tecnológico o la DIAN dieron al rechazarla (visible al ADMIN).
+    detalle_rechazo: str | None = None
+
+
+def detalle_de_respuesta(respuesta: Mapping[str, object] | None) -> str | None:
+    """Texto legible de la respuesta del proveedor: su mensaje y la lista de errores."""
+    if not respuesta:
+        return None
+    partes: list[str] = []
+    mensaje = respuesta.get("mensaje")
+    if isinstance(mensaje, str) and mensaje.strip():
+        partes.append(mensaje.strip())
+    errores = respuesta.get("errores")
+    if isinstance(errores, list):
+        partes.extend(str(e).strip() for e in errores if str(e).strip())
+    return "; ".join(partes) or None
 
 
 # -- informes --------------------------------------------------------------------------------

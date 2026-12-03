@@ -167,7 +167,12 @@ function mesAnterior(): string {
                   <td class="text-right">{{ pesos(f.base) }}</td>
                   <td class="text-right">{{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</td>
                   <td class="text-right">{{ pesos(f.total) }}</td>
-                  <td>{{ nombreEstadoFactura[f.estado] }}</td>
+                  <td>
+                    {{ nombreEstadoFactura[f.estado] }}
+                    @if (f.detalleRechazo) {
+                      <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
+                    }
+                  </td>
                 </tr>
               } @empty {
                 <tr>

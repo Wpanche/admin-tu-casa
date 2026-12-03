@@ -6431,6 +6431,8 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+      /** Detallerechazo */
+      detalleRechazo: string | null;
     };
     /** FacturaSuscripcionSalida */
     FacturaSuscripcionSalida: {

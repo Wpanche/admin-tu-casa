@@ -1398,59 +1398,134 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - **Rutas del frontend:** `/plataforma/ia` (estado del modelo, habilitación por conjunto, parámetros, revisión manual y costo de cada revisión) y `/control/senales` (bandeja del consejo y del auditor).
 - **Pruebas:** `backend/tests/unit/test_fraude.py` (periodos, validación de la respuesta, costo, seudonimización y el conjunto de casos) y `backend/tests/api/test_fraude.py` (habilitación, revisión con un analizador de pruebas, bandeja, informe, deshabilitación, límite de costo y fallo de la IA). E2E en `frontend/e2e/fraude.spec.ts`.
 
+
+### Fase 10 — Cierre del MVP
+
+- [x] Pendientes de la Fase 5: KPIs de cartera verificados, conciliación de pagos de parqueadero por llave Bre-B y pruebas unitarias de cartera.
+- [x] Cada criterio de la sección 9 verificado con al menos una prueba automática (ver la matriz de verificación).
+- [x] Corrección de los criterios que fallaban.
+
+**Notas de implementación de la Fase 10:**
+
+- **Conciliación de parqueadero:** migración `0010_conciliacion_parqueadero.sql`; el pago por llave Bre-B queda `POR_CONCILIAR` hasta que el ADMIN lo cruza con un movimiento del extracto del mismo valor y referencia (`GET/POST /cartera/conciliacion-parqueadero`). En el frontend es la pestaña "Llave Bre-B parqueadero" de Cartera.
+- **Arrendatario y familiares:** solo ven las cuentas de cobro desde el periodo en que empezó su arriendo; el propietario y los roles de lectura ven todo. Aplica también a los PDF.
+- **Propietario no residente:** no registra, cancela ni responde visitas (`403 NO_RESIDE_EN_UNIDAD`) ni usa la celda de la unidad.
+- **Correo de respaldo:** los avisos a residentes de portería y parqueaderos llegan por correo cuando no hay push; los avisos a guardas siguen solo en la tablet.
+- **AUDITOR:** consulta configuración, solicitudes, extractos, movimientos, contabilidad y débitos pendientes; las descargas contables quedan para ADMIN y REVISOR_FISCAL.
+- **Factura electrónica rechazada:** el detalle del rechazo (mensaje y errores del proveedor) se guarda y se muestra en Contabilidad.
+- **Identidad y recuperación:** la recuperación de contraseña no revela si un correo existe.
+- **Sin datos quemados:** `backend/tests/unit/test_sin_datos_quemados.py` recorre el código de producción en cada `pytest`.
+- **Limitaciones conocidas:** la integración con el proveedor tecnológico de facturación electrónica no existe todavía (la prueba fija el estado por SQL); la prueba E2E de identidad no valida SRP contra un Cognito real; los formatos de extracto de los bancos deben validarse con archivos reales.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
 
-- [ ] Un usuario `RESIDENT` de la Torre 1 Apto 101 **no puede** ver ni consultar por API datos de la Torre 1 Apto 102 ni de otro conjunto.
-- [ ] El cálculo masivo de cuentas de cobro distribuye el presupuesto **exactamente** según el coeficiente de cada unidad, sin errores de redondeo (la suma de las cuotas es igual al presupuesto).
-- [ ] Una unidad con cartera vencida es bloqueada automáticamente al intentar reservar una zona con `bloquear_si_en_mora = true`.
-- [ ] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
-- [ ] Un visitante sin celular puede ingresar con su cédula si tiene una autorización vigente, y un QR o código corto ya usado o fuera de horario es rechazado.
-- [ ] Los datos de visitantes se anonimizan al cumplirse el plazo de retención del conjunto.
-- [ ] El mapa de parqueaderos de portería refleja una asignación o liberación en menos de 3 segundos, sin recargar la página.
-- [ ] Una celda con aviso "Voy llegando" vigente no se puede asignar a un visitante, y si estaba prestada, portería recibe la alerta y el residente la confirmación al liberarse.
-- [ ] Un visitante nunca recibe una celda privada que su residente no haya ofrecido (modalidad PRIVADO).
-- [ ] El sorteo de parqueaderos comunales se puede reproducir con su semilla y da el mismo resultado.
-- [ ] El cobro de parqueadero respeta los minutos gratis, el modo de inicio del cobro, la unidad de cobro y el tope diario configurados por el conjunto (pruebas unitarias con casos límite).
-- [ ] Un pago Nequi aprobado en Wompi marca el cobro como pagado en la tablet en segundos, y un evento de Wompi repetido no duplica el pago.
-- [ ] No se puede cerrar la salida de un visitante con saldo pendiente sin pago, cargo a la unidad o exoneración con motivo.
-- [ ] El cierre de turno de caja muestra el efectivo esperado y registra cualquier diferencia.
-- [ ] Un pago de cuota por Wompi aprobado se imputa automáticamente y genera el recibo PDF sin intervención del admin.
-- [ ] El ADMIN no puede cambiar las llaves de Wompi, la llave Bre-B ni los canales de recaudo sin la aprobación del consejo; mientras tanto sigue vigente la configuración anterior.
-- [ ] Ningún parámetro de configuración cambia sin la aprobación de **todos** los consejeros activos; un solo rechazo rechaza la solicitud completa, y el ADMIN no puede crear ni asignar el rol CONSEJO.
-- [ ] Al aprobarse una solicitud, todos sus cambios se aplican juntos o ninguno, y el historial muestra el antes y el después de cada parámetro.
-- [ ] Un conjunto no pasa a operación sin consejo registrado con acta y sin la aprobación unánime de su configuración inicial.
-- [ ] Un AUDITOR puede consultar toda la información financiera pero no modificar nada, y cada consulta de datos de una unidad queda registrada.
-- [ ] Solo propietarios activos pueden tener rol CONSEJO o AUDITOR. El rol AUDITOR solo lo asigna el sorteo, nadie puede asignarlo a mano, y vence solo al terminar el turno.
-- [ ] El módulo de IA solo procesa datos de conjuntos habilitados por el SUPER_ADMIN, respeta el límite mensual de costo, envía los datos seudonimizados y el ADMIN no puede ver señales que no se hayan convertido en hallazgo.
-- [ ] El sorteo de auditores no repite a nadie hasta que todos los inscritos elegibles hayan tenido turno, y se puede reproducir con su semilla.
-- [ ] El informe mensual de transparencia se genera y envía automáticamente a los propietarios, y no contiene nombres ni unidades identificables.
-- [ ] Un arrendatario no ve deudas anteriores al inicio de su arriendo y pierde el acceso al terminar el arriendo.
-- [ ] Un propietario no residente no puede autorizar visitas ni usar el parqueadero de la unidad que no ocupa.
-- [ ] Un pago por llave Bre-B se concilia con su movimiento del extracto bancario importado.
-- [ ] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
-- [ ] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
-- [ ] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
-- [ ] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
-- [ ] Un usuario desactivado pierde el acceso de inmediato aunque su token aún no haya vencido.
-- [ ] Login, primer ingreso, MFA, recuperación y cambio de contraseña funcionan de punta a punta **solo con pantallas de tuCasa**: ningún flujo muestra pantallas ni correos con la apariencia por defecto de AWS.
-- [ ] La recuperación de contraseña no revela si un correo está registrado.
-- [ ] Al generar la facturación del mes, cada propietario y arrendatario recibe por correo el PDF de su cuenta de cobro, y el ADMIN ve el estado de entrega de cada envío.
-- [ ] Un PDF generado nunca se sobrescribe y su hash coincide con el archivo guardado.
-- [ ] Cambiar la tasa de mora de un conjunto no altera los intereses de meses anteriores.
-- [ ] Ninguna liquidación de intereses supera 1,5 veces el interés bancario corriente vigente en el mes, aunque la tasa configurada sea mayor.
-- [ ] La configuración no acepta un fondo de imprevistos menor al 1 % del presupuesto, y su saldo cuadra con la suma de sus movimientos.
-- [ ] Un paz y salvo no se emite si la unidad tiene saldo pendiente; su código de verificación muestra si está vigente o anulado sin revelar montos.
-- [ ] Un pago con referencia de unidad en un archivo de recaudo se concilia e imputa sin intervención del ADMIN.
-- [ ] Un egreso no se puede marcar como pagado sin la aprobación del consejo (o como urgente con motivo y dentro del tope); uno mayor al umbral necesita el voto favorable de todos los consejeros, y dos egresos al mismo proveedor en 30 días se suman para aplicar el umbral.
-- [ ] Una multa solo llega a la cuenta de cobro si su proceso de sanción está en firme.
-- [ ] Una unidad en mora puede solicitar y realizar su trasteo.
-- [ ] Un cobro gravado no se puede activar sin el concepto tributario adjunto, y con facturación activa cada cobro pagado tiene su factura electrónica aceptada o un error visible.
-- [ ] Un residente sin push activo recibe por correo los avisos inmediatos.
-- [ ] Con la suscripción `SUSPENDIDA`, la administración queda en solo lectura pero portería y residentes siguen operando.
-- [ ] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
-- [ ] El código no contiene datos de prueba, simulados ni quemados: la configuración viene de variables de entorno o Secrets Manager, el frontend la lee en tiempo de ejecución, y los datos solo entran por la aplicación o por los comandos de operación.
+- [x] Un usuario `RESIDENT` de la Torre 1 Apto 101 **no puede** ver ni consultar por API datos de la Torre 1 Apto 102 ni de otro conjunto.
+- [x] El cálculo masivo de cuentas de cobro distribuye el presupuesto **exactamente** según el coeficiente de cada unidad, sin errores de redondeo (la suma de las cuotas es igual al presupuesto).
+- [x] Una unidad con cartera vencida es bloqueada automáticamente al intentar reservar una zona con `bloquear_si_en_mora = true`.
+- [x] Un guarda registra la llegada de un domicilio en **3 clics o menos** desde la pantalla principal de portería.
+- [x] Un visitante sin celular puede ingresar con su cédula si tiene una autorización vigente, y un QR o código corto ya usado o fuera de horario es rechazado.
+- [x] Los datos de visitantes se anonimizan al cumplirse el plazo de retención del conjunto.
+- [x] El mapa de parqueaderos de portería refleja una asignación o liberación en menos de 3 segundos, sin recargar la página.
+- [x] Una celda con aviso "Voy llegando" vigente no se puede asignar a un visitante, y si estaba prestada, portería recibe la alerta y el residente la confirmación al liberarse.
+- [x] Un visitante nunca recibe una celda privada que su residente no haya ofrecido (modalidad PRIVADO).
+- [x] El sorteo de parqueaderos comunales se puede reproducir con su semilla y da el mismo resultado.
+- [x] El cobro de parqueadero respeta los minutos gratis, el modo de inicio del cobro, la unidad de cobro y el tope diario configurados por el conjunto (pruebas unitarias con casos límite).
+- [x] Un pago Nequi aprobado en Wompi marca el cobro como pagado en la tablet en segundos, y un evento de Wompi repetido no duplica el pago.
+- [x] No se puede cerrar la salida de un visitante con saldo pendiente sin pago, cargo a la unidad o exoneración con motivo.
+- [x] El cierre de turno de caja muestra el efectivo esperado y registra cualquier diferencia.
+- [x] Un pago de cuota por Wompi aprobado se imputa automáticamente y genera el recibo PDF sin intervención del admin.
+- [x] El ADMIN no puede cambiar las llaves de Wompi, la llave Bre-B ni los canales de recaudo sin la aprobación del consejo; mientras tanto sigue vigente la configuración anterior.
+- [x] Ningún parámetro de configuración cambia sin la aprobación de **todos** los consejeros activos; un solo rechazo rechaza la solicitud completa, y el ADMIN no puede crear ni asignar el rol CONSEJO.
+- [x] Al aprobarse una solicitud, todos sus cambios se aplican juntos o ninguno, y el historial muestra el antes y el después de cada parámetro.
+- [x] Un conjunto no pasa a operación sin consejo registrado con acta y sin la aprobación unánime de su configuración inicial.
+- [x] Un AUDITOR puede consultar toda la información financiera pero no modificar nada, y cada consulta de datos de una unidad queda registrada.
+- [x] Solo propietarios activos pueden tener rol CONSEJO o AUDITOR. El rol AUDITOR solo lo asigna el sorteo, nadie puede asignarlo a mano, y vence solo al terminar el turno.
+- [x] El módulo de IA solo procesa datos de conjuntos habilitados por el SUPER_ADMIN, respeta el límite mensual de costo, envía los datos seudonimizados y el ADMIN no puede ver señales que no se hayan convertido en hallazgo.
+- [x] El sorteo de auditores no repite a nadie hasta que todos los inscritos elegibles hayan tenido turno, y se puede reproducir con su semilla.
+- [x] El informe mensual de transparencia se genera y envía automáticamente a los propietarios, y no contiene nombres ni unidades identificables.
+- [x] Un arrendatario no ve deudas anteriores al inicio de su arriendo y pierde el acceso al terminar el arriendo.
+- [x] Un propietario no residente no puede autorizar visitas ni usar el parqueadero de la unidad que no ocupa.
+- [x] Un pago por llave Bre-B se concilia con su movimiento del extracto bancario importado.
+- [x] La factura de suscripción aplica correctamente tarifa base, condiciones negociadas vigentes, mínimo y descuento anual, y muestra el detalle en el PDF.
+- [x] Aprobar un pago actualiza `saldo_pendiente`, el estado de la cuenta y `estado_cartera` en una sola transacción.
+- [x] Ningún usuario accede a datos sin haber aceptado la política de Habeas Data.
+- [x] El backend rechaza (401) tokens vencidos, con firma inválida, de otro User Pool o de otro app client, e ID tokens usados como access token.
+- [x] Un usuario desactivado pierde el acceso de inmediato aunque su token aún no haya vencido.
+- [x] Login, primer ingreso, MFA, recuperación y cambio de contraseña funcionan de punta a punta **solo con pantallas de tuCasa**: ningún flujo muestra pantallas ni correos con la apariencia por defecto de AWS.
+- [x] La recuperación de contraseña no revela si un correo está registrado.
+- [x] Al generar la facturación del mes, cada propietario y arrendatario recibe por correo el PDF de su cuenta de cobro, y el ADMIN ve el estado de entrega de cada envío.
+- [x] Un PDF generado nunca se sobrescribe y su hash coincide con el archivo guardado.
+- [x] Cambiar la tasa de mora de un conjunto no altera los intereses de meses anteriores.
+- [x] Ninguna liquidación de intereses supera 1,5 veces el interés bancario corriente vigente en el mes, aunque la tasa configurada sea mayor.
+- [x] La configuración no acepta un fondo de imprevistos menor al 1 % del presupuesto, y su saldo cuadra con la suma de sus movimientos.
+- [x] Un paz y salvo no se emite si la unidad tiene saldo pendiente; su código de verificación muestra si está vigente o anulado sin revelar montos.
+- [x] Un pago con referencia de unidad en un archivo de recaudo se concilia e imputa sin intervención del ADMIN.
+- [x] Un egreso no se puede marcar como pagado sin la aprobación del consejo (o como urgente con motivo y dentro del tope); uno mayor al umbral necesita el voto favorable de todos los consejeros, y dos egresos al mismo proveedor en 30 días se suman para aplicar el umbral.
+- [x] Una multa solo llega a la cuenta de cobro si su proceso de sanción está en firme.
+- [x] Una unidad en mora puede solicitar y realizar su trasteo.
+- [x] Un cobro gravado no se puede activar sin el concepto tributario adjunto, y con facturación activa cada cobro pagado tiene su factura electrónica aceptada o un error visible.
+- [x] Un residente sin push activo recibe por correo los avisos inmediatos.
+- [x] Con la suscripción `SUSPENDIDA`, la administración queda en solo lectura pero portería y residentes siguen operando.
+- [x] El frontend compila sin errores (`ng build`, TypeScript strict) y el backend pasa `ruff`, `mypy` y `pytest`.
+- [x] El código no contiene datos de prueba, simulados ni quemados: la configuración viene de variables de entorno o Secrets Manager, el frontend la lee en tiempo de ejecución, y los datos solo entran por la aplicación o por los comandos de operación.
+
+### Matriz de verificación
+
+Cada criterio tiene al menos una prueba automática que corre en CI. Las rutas son relativas a la raíz del repositorio.
+
+| # | Criterio | Prueba |
+|---|---|---|
+| 1 | Aislamiento entre unidades y conjuntos | `backend/tests/api/test_aislamiento.py::test_residente_no_accede_a_otra_unidad_ni_a_otro_conjunto`, `::test_la_base_impide_ligar_una_unidad_de_otro_conjunto` |
+| 2 | Reparto exacto por coeficiente | `backend/tests/unit/test_cartera.py::test_mayor_residuo_suma_exactamente_el_presupuesto`, `::test_mayor_residuo_suma_exacta_con_coeficientes_aleatorios` |
+| 3 | Reserva bloqueada por mora | `backend/tests/api/test_comunidad.py::test_reserva_bloqueada_por_mora`; `frontend/e2e/reservas.spec.ts` |
+| 4 | Domicilio en 3 clics | `frontend/e2e/porteria-domicilio.spec.ts` (cuenta los clics reales) |
+| 5 | Ingreso por cédula; QR o código usado o fuera de horario | `backend/tests/api/test_visitas.py::test_codigo_corto_y_documento_y_limite_de_intentos`, `::test_visita_previa_por_qr_exige_cedula_y_se_usa_una_sola_vez`, `::test_codigo_corto_ya_usado_es_rechazado`, `::test_qr_o_codigo_fuera_de_horario_es_rechazado` |
+| 6 | Anonimización de visitantes | `backend/tests/api/test_visitas.py::test_vencimiento_y_anonimizacion` |
+| 7 | Mapa en tiempo real (< 3 s) | `frontend/e2e/mapa-tiempo-real.spec.ts`; `backend/tests/api/test_parqueaderos.py::test_eventos_en_tiempo_real` |
+| 8 | "Voy llegando" y celda prestada | `backend/tests/api/test_parqueaderos.py::test_mi_parqueadero_voy_llegando_y_prestamo` |
+| 9 | Celda privada no ofrecida | `backend/tests/api/test_parqueaderos.py::test_visitante_nunca_recibe_celda_privada_no_ofrecida` |
+| 10 | Sorteo de parqueaderos reproducible | `backend/tests/unit/test_parqueaderos.py::test_sorteo_reproducible_e_independiente_del_orden`; `backend/tests/api/test_parqueaderos.py::test_sorteo_reproducible` |
+| 11 | Reglas de cobro de parqueadero | `backend/tests/unit/test_parqueaderos.py` (minutos gratis, modo de inicio, unidad de cobro y tope diario con casos límite) |
+| 12 | Nequi por Wompi sin duplicados y aviso a la tablet | `backend/tests/api/test_parqueaderos.py::test_nequi_con_webhook_firmado` |
+| 13 | Salida con saldo pendiente | `backend/tests/api/test_parqueaderos.py::test_visitante_paga_en_efectivo_y_cierra_caja`, `::test_dentro_del_tiempo_gratis_sale_sin_cobro_y_exoneracion`, `::test_cargo_a_unidad_y_llave_bre_b` |
+| 14 | Cierre de turno de caja | `backend/tests/api/test_parqueaderos.py::test_visitante_paga_en_efectivo_y_cierra_caja` |
+| 15 | Pago de cuota por Wompi imputado con recibo | `backend/tests/api/test_cartera.py::test_pago_wompi_por_webhook` |
+| 16 | Canales de recaudo sujetos al consejo | `backend/tests/api/test_configuracion_parqueaderos.py::test_en_operacion_recaudo_espera_al_consejo`, `::test_en_operacion_llave_breb_y_canales_esperan_al_consejo` |
+| 17 | Unanimidad del consejo; el ADMIN no asigna CONSEJO | `backend/tests/api/test_configuracion.py::test_en_operacion_un_rechazo_rechaza_la_solicitud`; `backend/tests/api/test_usuarios_conjunto.py::test_admin_no_crea_ni_asigna_el_rol_consejo`, `::test_ningun_endpoint_recibe_el_rol_de_una_membresia` |
+| 18 | Aplicación atómica e historial | `backend/tests/api/test_configuracion.py::test_solicitud_se_aplica_completa_o_no_se_aplica`, `::test_historial_muestra_antes_y_despues_de_cada_parametro` |
+| 19 | Paso a operación con consejo y acta | `backend/tests/api/test_configuracion.py::test_paso_a_operacion_requiere_consejo_y_coeficientes_completos`; `backend/tests/api/test_organos.py::test_consejero_sin_acta_se_rechaza` |
+| 20 | AUDITOR en solo lectura y consultas registradas | `backend/tests/api/test_transparencia.py::test_auditor_consulta_todo_lo_financiero_pero_no_modifica_nada` |
+| 21 | CONSEJO y AUDITOR solo propietarios; AUDITOR por sorteo | `backend/tests/api/test_transparencia.py::test_rol_auditor_solo_por_sorteo_y_vence_al_terminar_el_turno`; `backend/tests/api/test_organos.py`; `backend/tests/api/test_usuarios_conjunto.py::test_ningun_endpoint_recibe_el_rol_de_una_membresia` |
+| 22 | Revisión de fraude con IA | `backend/tests/api/test_fraude.py`; `backend/tests/unit/test_fraude.py` |
+| 23 | Rotación del sorteo de auditores | `backend/tests/unit/test_rotacion_auditores.py`; `backend/tests/api/test_transparencia.py::test_sorteo_rota_sin_repetir_y_se_reproduce_con_la_semilla` |
+| 24 | Informe mensual automático y anónimo | `backend/tests/api/test_informes.py::test_tarea_mensual_publica_y_envia_el_informe_sin_datos_identificables` |
+| 25 | Arrendatario: deudas y acceso | `backend/tests/api/test_cartera.py::test_arrendatario_no_ve_deudas_anteriores_a_su_arriendo`; `backend/tests/api/test_residentes.py::test_tarea_periodica_cierra_arriendos_vencidos` |
+| 26 | Propietario no residente | `backend/tests/api/test_visitas.py::test_propietario_no_residente_no_autoriza_visitas`; `backend/tests/api/test_parqueaderos.py::test_mi_parqueadero_voy_llegando_y_prestamo` (ayudante `_propietario_ausente_no_usa_la_celda`); `backend/tests/api/test_porteria.py` (trasteos) |
+| 27 | Conciliación Bre-B con el extracto | `backend/tests/api/test_cartera.py::test_extracto_sugiere_movimiento_para_pago_bre_b`; `backend/tests/api/test_parqueaderos.py::test_cargo_a_unidad_y_llave_bre_b`; `frontend/e2e/cartera-parqueadero.spec.ts` |
+| 28 | Factura de suscripción y su PDF | `backend/tests/unit/test_suscripciones.py`; `backend/tests/api/test_suscripciones.py::test_pdf_de_la_factura_muestra_el_detalle_del_calculo` |
+| 29 | Aprobación de pago: saldo, estado y cartera | `backend/tests/api/test_cartera.py::test_facturacion_aprobacion_recibo_y_pdf`, `::test_mora_e_imputacion_a_intereses` (ayudante `_pago_total_deja_al_dia`) |
+| 30 | Habeas Data | `backend/tests/api/test_habeas_data.py` |
+| 31 | Validación de tokens | `backend/tests/unit/test_verificador.py`; `backend/tests/api/test_autenticacion.py` |
+| 32 | Usuario desactivado | `backend/tests/api/test_autenticacion.py::test_usuario_desactivado_pierde_acceso_de_inmediato` |
+| 33 | Identidad solo con pantallas de tuCasa | `frontend/e2e/identidad.spec.ts`; `backend/tests/unit/test_custom_message.py` |
+| 34 | Recuperación sin revelar correos | `frontend/e2e/recuperacion-privada.spec.ts` |
+| 35 | PDF por correo y estado de entrega | `backend/tests/api/test_cartera.py::test_cuenta_de_cobro_llega_a_propietario_y_arrendatario_con_estado_de_entrega` |
+| 36 | PDF inmutable con hash | `backend/tests/api/test_cartera.py::test_certificados_verificacion_publica_y_anulacion` (ayudante `_verificar_pdfs_inmutables`) |
+| 37 | Cambio de tasa de mora | `backend/tests/api/test_cartera.py::test_cambiar_la_tasa_de_mora_no_altera_meses_anteriores` |
+| 38 | Tope de 1,5 veces el bancario corriente | `backend/tests/unit/test_cartera.py::test_tope_mensual_es_uno_y_medio_del_bancario_corriente_sin_superar_la_usura`, `::test_tasa_aplicable_nunca_supera_el_tope_y_sin_referencia_no_hay_interes` |
+| 39 | Fondo de imprevistos | `backend/tests/api/test_cartera.py::test_fondo_minimo_del_uno_por_ciento_y_saldo_cuadrado` |
+| 40 | Paz y salvo y verificación pública | `backend/tests/api/test_cartera.py::test_certificados_verificacion_publica_y_anulacion` |
+| 41 | Recaudo referenciado automático | `backend/tests/api/test_cartera.py::test_recaudo_referenciado_aprueba_y_no_duplica` |
+| 42 | Egresos: aprobación, urgentes y acumulado | `backend/tests/api/test_transparencia.py` (aprobación y acumulado por proveedor), `::test_egreso_sin_aprobacion_no_se_paga_y_el_urgente_exige_motivo` |
+| 43 | Multa solo en firme | `backend/tests/api/test_gestion.py::test_proceso_con_votos_del_consejo_firmeza_y_multa`, `::test_multa_sancionada_sin_firmeza_no_llega_a_la_cuenta_de_cobro` |
+| 44 | Trasteo con la unidad en mora | `backend/tests/api/test_porteria.py::test_unidad_en_mora_solicita_y_realiza_su_trasteo` |
+| 45 | Cobro gravado y factura electrónica | `backend/tests/api/test_contabilidad.py::test_facturacion_exige_concepto_y_registra_ingresos_gravados`, `::test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible` |
+| 46 | Avisos por correo sin push | `backend/tests/api/test_visitas.py::test_sin_respuesta_se_sigue_el_protocolo`; `backend/tests/api/test_porteria.py::test_correspondencia_con_foto_y_aviso`; `backend/tests/api/test_parqueaderos.py::test_mi_parqueadero_voy_llegando_y_prestamo` |
+| 47 | Suscripción suspendida | `backend/tests/api/test_suscripciones.py::test_facturacion_mora_suspension_y_pago` (ayudante `_residente_sigue_operando`) |
+| 48 | Compilación y calidad | CI (`.github/workflows/ci.yml`): `ruff`, `mypy app`, `pytest`, `ng build` estricto, lint, pruebas y E2E del frontend |
+| 49 | Sin datos quemados | `backend/tests/unit/test_sin_datos_quemados.py` (recorre el código de producción en cada `pytest`) |
 
 ---
 

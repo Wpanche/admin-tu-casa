@@ -333,3 +333,111 @@ async def test_tarea_periodica_recuerda_y_vence_solicitudes(
         f"/api/v1/configuracion/solicitudes/{solicitud_id}", headers=admin.encabezados(conjunto)
     )
     assert vencida.json()["estado"] == "VENCIDA"
+
+
+async def _votar(
+    cliente: httpx.AsyncClient, consejero: Persona, conjunto: UUID, solicitud_id: str
+) -> httpx.Response:
+    return await cliente.post(
+        f"/api/v1/configuracion/solicitudes/{solicitud_id}/votos",
+        headers=consejero.encabezados(conjunto),
+        json={"voto": "APROBADA"},
+    )
+
+
+async def test_historial_muestra_antes_y_despues_de_cada_parametro(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    sa, admin, conjunto, politica = _base(escenario)
+    unidad = escenario.unidad(conjunto, "101", Decimal("100.0000"))
+    c1 = _consejero(escenario, conjunto, politica, sa)
+    ciudad = escenario.consultar("SELECT ciudad FROM conjuntos WHERE id = %s", (conjunto,))
+    escenario.en_operacion(conjunto)
+    solicitud = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        [
+            {"parametro": "general.ciudad", "valor": "Bucaramanga"},
+            {"parametro": "general.telefono", "valor": "6071234567"},
+            {"parametro": f"unidad.{unidad}.coeficiente", "valor": "70"},
+            {"parametro": "unidad.nueva.T1|102", "valor": {"tipo": "LOCAL", "coeficiente": "30"}},
+        ],
+    )
+    assert solicitud.status_code == 201, solicitud.text
+    assert (await _votar(cliente, c1, conjunto, solicitud.json()["id"])).json()[
+        "estado"
+    ] == "APROBADA"
+
+    historial = await cliente.get(
+        "/api/v1/configuracion/solicitudes?estado=APROBADA", headers=c1.encabezados(conjunto)
+    )
+    assert historial.status_code == 200, historial.text
+    [aplicada] = historial.json()
+    assert aplicada["aplicadaEn"] is not None
+    cambios = {c["parametro"]: (c["anterior"], c["nuevo"]) for c in aplicada["cambios"]}
+    assert cambios["general.ciudad"] == (ciudad, "Bucaramanga")
+    assert cambios["general.telefono"] == (None, "6071234567")
+    anterior, nuevo = cambios[f"unidad.{unidad}.coeficiente"]
+    assert (Decimal(str(anterior)), Decimal(str(nuevo))) == (Decimal(100), Decimal(70))
+    alta_anterior, alta_nueva = cambios["unidad.nueva.T1|102"]
+    assert alta_anterior is None
+    assert alta_nueva is not None
+    assert all(c["etiqueta"] for c in aplicada["cambios"])
+    assert len(cambios) == 4
+
+
+async def test_solicitud_se_aplica_completa_o_no_se_aplica(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    sa, admin, conjunto, politica = _base(escenario)
+    c1 = _consejero(escenario, conjunto, politica, sa)
+    breb = {
+        "recaudo.breb_activo": True,
+        "recaudo.breb_tipo_llave": "CELULAR",
+        "recaudo.breb_llave": "3001234567",
+        "recaudo.breb_banco": "Banco de pruebas",
+        "recaudo.breb_titular": "Conjunto de pruebas",
+    }
+    inicial = await _proponer(
+        cliente, admin, conjunto, [{"parametro": k, "valor": v} for k, v in breb.items()]
+    )
+    assert inicial.status_code == 201, inicial.text
+    ciudad = escenario.consultar("SELECT ciudad FROM conjuntos WHERE id = %s", (conjunto,))
+    escenario.en_operacion(conjunto)
+
+    # Cada solicitud es válida al proponerla, pero si se aprueba primero la que apaga la llave
+    # Bre-B, el canal Bre-B de la otra ya no se puede aplicar al aprobarla.
+    ciudad_y_canal = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        [
+            {"parametro": "general.ciudad", "valor": "Tunja"},
+            {"parametro": "recaudo.canales_cuotas", "valor": ["COMPROBANTE", "LLAVE_BRE_B"]},
+        ],
+    )
+    assert ciudad_y_canal.status_code == 201, ciudad_y_canal.text
+    apagar = await _proponer(
+        cliente, admin, conjunto, [{"parametro": "recaudo.breb_activo", "valor": False}]
+    )
+    assert apagar.status_code == 201, apagar.text
+    assert (await _votar(cliente, c1, conjunto, apagar.json()["id"])).json()["estado"] == "APROBADA"
+
+    fallida = await _votar(cliente, c1, conjunto, ciudad_y_canal.json()["id"])
+    assert fallida.status_code == 422, fallida.text
+    assert "canales_cuotas" in fallida.json()["mensaje"]
+
+    # Ningún cambio de la solicitud quedó aplicado, ni el voto registrado: sigue pendiente.
+    assert escenario.consultar("SELECT ciudad FROM conjuntos WHERE id = %s", (conjunto,)) == ciudad
+    config = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
+    recaudo = next(s for s in config.json()["secciones"] if s["seccion"] == "RECAUDO")
+    valores = {p["parametro"]: p["valor"] for p in recaudo["parametros"]}
+    assert "LLAVE_BRE_B" not in valores["recaudo.canales_cuotas"]
+    pendiente = await cliente.get(
+        f"/api/v1/configuracion/solicitudes/{ciudad_y_canal.json()['id']}",
+        headers=admin.encabezados(conjunto),
+    )
+    assert pendiente.json()["estado"] == "PENDIENTE"
+    assert pendiente.json()["aplicadaEn"] is None
+    assert [a["voto"] for a in pendiente.json()["aprobadores"]] == [None]

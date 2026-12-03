@@ -16,7 +16,7 @@ from uuid import UUID
 from app.application import lectores_extracto
 from app.application.archivos import TipoArchivo, guardar_archivo
 from app.application.avisos import Avisos
-from app.application.cartera import exigir_admin
+from app.application.cartera import exigir_admin, exigir_lectura
 from app.application.lectores_extracto import MapeoColumnas
 from app.application.pagos_cuota import aprobar, notificar_anulaciones
 from app.core.errores import DatosInvalidos
@@ -223,12 +223,12 @@ async def bandeja(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[Pago
 async def movimientos(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, solo_pendientes: bool
 ) -> list[MovimientoBancario]:
-    exigir_admin(contexto)
+    exigir_lectura(contexto)
     return list(await uow.extractos.listar(contexto.conjunto_id, solo_pendientes))
 
 
 async def importaciones(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto
 ) -> list[ImportacionExtracto]:
-    exigir_admin(contexto)
+    exigir_lectura(contexto)
     return list(await uow.extractos.importaciones(contexto.conjunto_id))

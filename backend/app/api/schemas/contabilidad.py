@@ -86,6 +86,7 @@ class FacturaSalida(Esquema):
     cufe: str | None
     estado: EstadoFactura
     creada_en: datetime
+    detalle_rechazo: str | None
 
     @classmethod
     def desde(cls, f: FacturaElectronica) -> "FacturaSalida":
@@ -102,4 +103,5 @@ class FacturaSalida(Esquema):
             cufe=f.cufe,
             estado=f.estado,
             creada_en=f.creada_en,
+            detalle_rechazo=f.detalle_rechazo,
         )

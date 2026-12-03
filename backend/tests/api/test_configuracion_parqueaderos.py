@@ -5,7 +5,7 @@ from uuid import UUID
 
 import httpx
 
-from app.domain.enums import Rol
+from app.domain.enums import Rol, TipoResidente
 from tests.conftest import Escenario, Persona
 from tests.dobles import AlmacenSecretosEnMemoria
 
@@ -295,3 +295,111 @@ async def test_en_operacion_recaudo_espera_al_consejo(
     valores = await _valores(cliente, admin, conjunto, "RECAUDO")
     assert valores["recaudo.wompi_activo"] is True
     assert valores["recaudo.wompi_secretos"] == {"pista": "prv_test_…1234"}
+
+
+_BREB = {
+    "recaudo.breb_activo": True,
+    "recaudo.breb_tipo_llave": "CELULAR",
+    "recaudo.breb_llave": "3001234567",
+    "recaudo.breb_banco": "Banco de pruebas",
+    "recaudo.breb_titular": "Conjunto de pruebas",
+}
+
+
+async def _medios(cliente: httpx.AsyncClient, persona: Persona, conjunto: UUID) -> dict[str, Any]:
+    respuesta = await cliente.get(
+        "/api/v1/cartera/medios-pago", headers=persona.encabezados(conjunto)
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    medios: dict[str, Any] = respuesta.json()
+    return medios
+
+
+async def test_en_operacion_llave_breb_y_canales_esperan_al_consejo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    super_admin, admin, conjunto, politica = _base(escenario)
+    unidad = escenario.unidad(conjunto, "101")
+    residente = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.membresia(residente, conjunto, Rol.RESIDENT, unidad, TipoResidente.PROPIETARIO)
+    consejero = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.consejero(consejero, conjunto, super_admin)
+    inicial = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {**_BREB, "recaudo.canales_cuotas": ["COMPROBANTE", "LLAVE_BRE_B"]},
+    )
+    assert inicial.status_code == 201, inicial.text
+    escenario.en_operacion(conjunto)
+    anterior = {"canales": ["LLAVE_BRE_B", "COMPROBANTE"], "llave": "3001234567"}
+
+    async def vigente() -> dict[str, Any]:
+        valores = await _valores(cliente, admin, conjunto, "RECAUDO")
+        medios = await _medios(cliente, residente, conjunto)
+        return {
+            "llave": valores["recaudo.breb_llave"],
+            "titular": valores["recaudo.breb_titular"],
+            "canales": sorted(valores["recaudo.canales_cuotas"]),
+            "medios": (sorted(medios["canales"]), medios["llave"], medios["titular"]),
+        }
+
+    antes = await vigente()
+    assert antes["llave"] == anterior["llave"]
+    assert antes["medios"] == (sorted(anterior["canales"]), "3001234567", "Conjunto de pruebas")
+
+    # Cambiar la llave Bre-B y quitar ese canal: queda pendiente y rige lo anterior.
+    cambio = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {
+            "recaudo.breb_llave": "3109876543",
+            "recaudo.breb_titular": "Otro titular",
+            "recaudo.canales_cuotas": ["COMPROBANTE"],
+        },
+    )
+    assert cambio.status_code == 201, cambio.text
+    assert cambio.json()["estado"] == "PENDIENTE"
+    assert await vigente() == antes
+
+    # El ADMIN no puede aprobar su propia solicitud ni proponer otra sobre los mismos parámetros.
+    votos = f"/api/v1/configuracion/solicitudes/{cambio.json()['id']}/votos"
+    propio = await cliente.post(
+        votos, headers=admin.encabezados(conjunto), json={"voto": "APROBADA"}
+    )
+    assert propio.status_code == 403
+    assert propio.json()["codigo"] == "ROL_INSUFICIENTE"
+    otra = await _proponer(cliente, admin, conjunto, {"recaudo.breb_llave": "3201112233"})
+    assert otra.json()["codigo"] == "PARAMETRO_EN_APROBACION"
+    assert await vigente() == antes
+
+    # Un rechazo del consejo deja la configuración anterior.
+    rechazo = await cliente.post(
+        votos,
+        headers=consejero.encabezados(conjunto),
+        json={"voto": "RECHAZADA", "comentario": "La llave no es del conjunto"},
+    )
+    assert rechazo.json()["estado"] == "RECHAZADA", rechazo.text
+    assert await vigente() == antes
+
+    # Solo con la aprobación del consejo cambian la llave y los canales.
+    canales = await _proponer(
+        cliente,
+        admin,
+        conjunto,
+        {"recaudo.breb_llave": "3109876543", "recaudo.canales_cuotas": ["COMPROBANTE"]},
+    )
+    assert canales.json()["estado"] == "PENDIENTE", canales.text
+    assert await vigente() == antes
+    aprobada = await cliente.post(
+        f"/api/v1/configuracion/solicitudes/{canales.json()['id']}/votos",
+        headers=consejero.encabezados(conjunto),
+        json={"voto": "APROBADA"},
+    )
+    assert aprobada.json()["estado"] == "APROBADA", aprobada.text
+    despues = await vigente()
+    assert despues["llave"] == "3109876543"
+    assert despues["canales"] == ["COMPROBANTE"]
+    # Sin el canal Bre-B, los residentes ya no ven la llave.
+    assert despues["medios"] == (["COMPROBANTE"], None, None)

@@ -4,9 +4,14 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
+import pytest
 
+from app.api.deps import Dependencias
+from app.main import ejecutar_tareas_periodicas
 from tests.api.test_contabilidad import _operaciones_del_mes
 from tests.conftest import Escenario
+from tests.dobles import AlmacenEnMemoria, EnviadorEnMemoria
+from tests.pdf_texto import normalizado, texto_pdf
 
 _ZONA = ZoneInfo("America/Bogota")
 _RUTA = "/api/v1/transparencia/informes"
@@ -131,3 +136,79 @@ async def test_informe_anual_de_asamblea_solo_con_el_anio_cerrado(
     detalle = await cliente.get(f"{_RUTA}/{anual.json()['id']}", headers=d.de(d.propietario))
     meses = detalle.json()["datos"]["recaudo"]["meses"]
     assert [m["periodo"] for m in meses] == [f"{anio - 1}-{mes:02d}" for mes in range(1, 13)]
+
+
+async def test_tarea_mensual_publica_y_envia_el_informe_sin_datos_identificables(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    enviador: EnviadorEnMemoria,
+    almacen: AlmacenEnMemoria,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    d = await _operaciones_del_mes(cliente, escenario)
+    escenario.en_operacion(d.conjunto)
+    # Nombres y unidad fáciles de reconocer si se filtraran en el informe.
+    identificables = {
+        d.propietario.id: "Zuleima Arboleda Quintana",
+        d.admin.id: "Hermenegildo Paz Restrepo",
+    }
+    for usuario, nombre in identificables.items():
+        escenario.consultar(
+            "UPDATE usuarios SET nombre_completo = %s WHERE id = %s RETURNING id",
+            (nombre, usuario),
+        )
+    escenario.consultar(
+        "UPDATE unidades SET torre_bloque = 'Guayacán', numero = '1507' WHERE conjunto_id = %s "
+        "RETURNING id",
+        (d.conjunto,),
+    )
+    # La tarea corre el día 1: el propietario ya lo era desde antes.
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = fecha_inicio - 60 WHERE conjunto_id = %s "
+        "RETURNING id",
+        (d.conjunto,),
+    )
+
+    # Fuera del primer día del mes la tarea no publica nada.
+    primero = datetime.now(_ZONA).date().replace(day=1)
+    monkeypatch.setattr(dependencias, "hoy", lambda: primero + timedelta(days=1))
+    assert (await ejecutar_tareas_periodicas(dependencias))["informesTransparencia"] == 0
+    monkeypatch.setattr(dependencias, "hoy", lambda: primero)
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["informesTransparencia"] == 1
+    assert (await ejecutar_tareas_periodicas(dependencias))["informesTransparencia"] == 0
+
+    [informe] = (await cliente.get(_RUTA, headers=d.de(d.propietario))).json()
+    assert (informe["tipo"], informe["periodo"]) == ("MENSUAL", d.periodo)
+    assert informe["enviadoAPropietarios"] is True
+    enviados = [
+        (destinatario, adjuntos)
+        for (destinatario, asunto, _), adjuntos in zip(
+            enviador.enviados, enviador.adjuntos, strict=True
+        )
+        if asunto.endswith(f"Informe de transparencia {d.periodo}")
+    ]
+    assert enviados == [(d.propietario.email, [f"informe-transparencia-{d.periodo}.pdf"])]
+
+    detalle = await cliente.get(f"{_RUTA}/{informe['id']}", headers=d.de(d.propietario))
+    assert detalle.json()["datos"]["recaudo"]["facturado"] == 300_000
+    descarga = await cliente.get(f"{_RUTA}/{informe['id']}/pdf", headers=d.de(d.propietario))
+    assert descarga.status_code == 200, descarga.text
+    llave = descarga.json()["url"].removeprefix("https://almacen-de-pruebas.invalid/")
+    texto = normalizado(texto_pdf(almacen.objetos[llave.split("?", 1)[0]][0]))
+    assert f"Informe de transparencia {d.periodo}" in texto
+    assert "Vigilancia" in texto
+
+    prohibidos = [
+        *(parte for nombre in identificables.values() for parte in nombre.split()),
+        "Guayacán",
+        "1507",
+        "1020304050",
+        "900777888",
+        "Persona de prueba",
+        d.propietario.email,
+        d.admin.email,
+    ]
+    for contenido in (texto, detalle.text):
+        assert [p for p in prohibidos if p in contenido] == []
