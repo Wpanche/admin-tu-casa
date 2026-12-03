@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
@@ -12,7 +13,7 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
 /** SUPER_ADMIN: conjuntos de la plataforma. */
 @Component({
   selector: 'tc-conjuntos',
-  imports: [MatTableModule, MatButtonModule, MatProgressBarModule],
+  imports: [MatTableModule, MatButtonModule, MatProgressBarModule, RouterLink],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Conjuntos</h1>
@@ -48,6 +49,7 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
         <ng-container matColumnDef="acciones">
           <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
           <td mat-cell *matCellDef="let c">
+            <a mat-button [routerLink]="['/plataforma/conjuntos', c.id]">Consejo y actas</a>
             <button mat-button type="button" (click)="invitar(c)">Invitar administrador</button>
           </td>
         </ng-container>

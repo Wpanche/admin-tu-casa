@@ -29,6 +29,17 @@ Parameters:
   DiasLogs:
     Type: Number
     AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+  FrecuenciaTareas:
+    Type: String
+    Default: rate(15 minutes)
+    AllowedPattern: '^rate\([0-9]+ (minute|minutes|hour|hours)\)$'
+    Description: Cada cuanto corren las tareas periodicas (vencimientos, recordatorios, correos).
+  TamanoMaximoArchivoBytes:
+    Type: Number
+    Default: 10000000
+    MinValue: 1000000
+    MaxValue: 50000000
+    Description: Tamano maximo de los archivos que se suben a la API.
 
 Resources:
   Cluster:
@@ -123,6 +134,13 @@ Resources:
                 Resource: !Sub
                   - "arn:${AWS::Partition}:s3:::${Bucket}/*"
                   - Bucket: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-bucket-archivos" }
+        - PolicyName: enviar-correos
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-identidad-ses" }
 
   DefinicionTarea:
     Type: AWS::ECS::TaskDefinition
@@ -151,6 +169,10 @@ Resources:
             - { Name: DB_HOST, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-host" } }
             - { Name: DB_PORT, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" } }
             - { Name: DB_NAME, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-nombre" } }
+            - { Name: S3_BUCKET, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-bucket-archivos" } }
+            - { Name: SES_REMITENTE, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-correo-remitente" } }
+            - { Name: APP_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-url-app" } }
+            - { Name: ARCHIVO_MAX_BYTES, Value: !Ref TamanoMaximoArchivoBytes }
           Secrets:
             - Name: DB_USER
               ValueFrom: !Sub
@@ -166,6 +188,100 @@ Resources:
               awslogs-group: !Ref Logs
               awslogs-region: !Ref "AWS::Region"
               awslogs-stream-prefix: backend
+
+  DefinicionTareaPeriodica:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "tucasa-${Ambiente}-tareas"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref MemoriaMb
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt RolEjecucion.Arn
+      TaskRoleArn: !GetAtt RolTarea.Arn
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Sub
+            - "${Uri}:${EtiquetaImagen}"
+            - Uri: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ecr-uri" }
+          Essential: true
+          ReadonlyRootFilesystem: true
+          Command: [python, -m, app.cli, tareas-periodicas]
+          Environment:
+            - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
+            - { Name: COGNITO_USER_POOL_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-user-pool-id" } }
+            - { Name: COGNITO_APP_CLIENT_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cliente-web-id" } }
+            - { Name: CORS_ORIGINS, Value: !Ref OrigenesCors }
+            - { Name: DB_HOST, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-host" } }
+            - { Name: DB_PORT, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-puerto" } }
+            - { Name: DB_NAME, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-nombre" } }
+            - { Name: S3_BUCKET, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-bucket-archivos" } }
+            - { Name: SES_REMITENTE, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-correo-remitente" } }
+            - { Name: APP_URL, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-url-app" } }
+            - { Name: ARCHIVO_MAX_BYTES, Value: !Ref TamanoMaximoArchivoBytes }
+          Secrets:
+            - Name: DB_USER
+              ValueFrom: !Sub
+                - "${Secreto}:username::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub
+                - "${Secreto}:password::"
+                - Secreto: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-db-secreto" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref "AWS::Region"
+              awslogs-stream-prefix: tareas
+
+  RolProgramador:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } }
+      Policies:
+        - PolicyName: ejecutar-tareas-periodicas
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/tucasa-${Ambiente}-tareas:*"
+                Condition: { ArnEquals: { "ecs:cluster": !GetAtt Cluster.Arn } }
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: [!GetAtt RolEjecucion.Arn, !GetAtt RolTarea.Arn]
+                Condition: { StringEquals: { "iam:PassedToService": ecs-tasks.amazonaws.com } }
+
+  # Vence y recuerda solicitudes del consejo, cierra arriendos vencidos, recuerda
+  # vencimientos de mascotas y despacha la cola de correos.
+  ProgramaTareas:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}-tareas-periodicas"
+      ScheduleExpression: !Ref FrecuenciaTareas
+      FlexibleTimeWindow: { Mode: "OFF" }
+      State: ENABLED
+      Target:
+        Arn: !GetAtt Cluster.Arn
+        RoleArn: !GetAtt RolProgramador.Arn
+        RetryPolicy: { MaximumRetryAttempts: 0 }
+        EcsParameters:
+          TaskDefinitionArn: !Ref DefinicionTareaPeriodica
+          LaunchType: FARGATE
+          TaskCount: 1
+          NetworkConfiguration:
+            AwsvpcConfiguration:
+              AssignPublicIp: DISABLED
+              Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+              SecurityGroups: [!Ref GrupoSeguridadServicio]
 
   Balanceador:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
@@ -239,7 +355,13 @@ Resources:
           Priority: 0
           OverrideAction: { None: {} }
           Statement:
-            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet }
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+              # El limite de 8 KB del cuerpo bloquearia las cargas de archivos; lo
+              # reemplaza la regla cuerpo-grande, que solo exime multipart y propuestas.
+              RuleActionOverrides:
+                - { Name: SizeRestrictions_BODY, ActionToUse: { Count: {} } }
           VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: comunes }
         - Name: entradas-maliciosas
           Priority: 1
@@ -253,8 +375,34 @@ Resources:
           Statement:
             ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesSQLiRuleSet }
           VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: sqli }
-        - Name: limite-por-ip
+        - Name: cuerpo-grande
           Priority: 3
+          Action: { Block: {} }
+          Statement:
+            AndStatement:
+              Statements:
+                - SizeConstraintStatement:
+                    FieldToMatch: { Body: { OversizeHandling: MATCH } }
+                    ComparisonOperator: GT
+                    Size: 8192
+                    TextTransformations: [{ Priority: 0, Type: NONE }]
+                - NotStatement:
+                    Statement:
+                      OrStatement:
+                        Statements:
+                          - ByteMatchStatement:
+                              FieldToMatch: { SingleHeader: { Name: content-type } }
+                              PositionalConstraint: STARTS_WITH
+                              SearchString: multipart/form-data
+                              TextTransformations: [{ Priority: 0, Type: LOWERCASE }]
+                          - ByteMatchStatement:
+                              FieldToMatch: { UriPath: {} }
+                              PositionalConstraint: EXACTLY
+                              SearchString: /api/v1/configuracion/cambios
+                              TextTransformations: [{ Priority: 0, Type: NONE }]
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: cuerpo-grande }
+        - Name: limite-por-ip
+          Priority: 4
           Action: { Block: {} }
           Statement:
             RateBasedStatement: { Limit: 2000, AggregateKeyType: IP }
@@ -275,6 +423,8 @@ Outputs:
     Value: !Ref DefinicionTarea
   FamiliaTarea:
     Value: !Sub "tucasa-${Ambiente}-backend"
+  FamiliaTareaPeriodica:
+    Value: !Sub "tucasa-${Ambiente}-tareas"
   GrupoSeguridadServicio:
     Value: !Ref GrupoSeguridadServicio
   RolEjecucion:

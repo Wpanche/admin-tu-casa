@@ -13,7 +13,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", frozen=True, env_ignore_empty=True
+    )
 
     # Conexión: una URL completa (desarrollo) o sus partes (en AWS, la contraseña
     # llega desde el secreto que RDS administra en Secrets Manager).
@@ -27,11 +29,23 @@ class Settings(BaseSettings):
     cognito_user_pool_id: str = Field(min_length=1)
     cognito_app_client_id: str = Field(min_length=1)
     cors_origins: Annotated[list[str], NoDecode]
+    # Archivos (soportes, actas, documentos). En local, S3_ENDPOINT_URL apunta a MinIO.
+    s3_bucket: str = Field(min_length=1)
+    s3_endpoint_url: str | None = Field(default=None, pattern=r"^https?://")
+    # Remitente verificado en SES y URL pública del frontend (para los enlaces de los correos).
+    ses_remitente: str = Field(min_length=3)
+    app_url: str = Field(pattern=r"^https?://")
 
     # Parámetros técnicos de operación (no son datos del negocio).
     db_pool_min: int = 1
     db_pool_max: int = 10
     mfa_cache_segundos: int = 60
+    archivo_max_bytes: int = Field(default=10_000_000, gt=0)
+    correo_intervalo_segundos: int = Field(default=30, gt=0)
+    correo_lote: int = Field(default=20, gt=0)
+    correo_max_intentos: int = Field(default=5, gt=0)
+    # La API despacha la cola de correos en segundo plano; la tarea programada también lo hace.
+    despachar_correos: bool = True
 
     @field_validator("cors_origins", mode="before")
     @classmethod

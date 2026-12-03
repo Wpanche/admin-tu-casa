@@ -1,0 +1,289 @@
+"""Repositorios de solicitudes de cambio de configuración y de la cola de correos."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from app.domain.entidades import (
+    Aprobador,
+    Cambio,
+    CorreoSaliente,
+    NuevaSolicitud,
+    NuevoCorreo,
+    SolicitudCambio,
+)
+from app.domain.enums import (
+    EstadoCorreo,
+    EstadoSolicitud,
+    SeccionConfiguracion,
+    TipoSolicitud,
+    Voto,
+)
+from app.infrastructure.repositories.base import Fila, RepositorioBase
+
+_COLUMNAS_SOLICITUD = (
+    "s.id, s.conjunto_id, s.tipo, s.propuesta_por_id, s.motivo, s.cambios, s.estado, "
+    "s.creada_en, s.expira_en, s.resuelta_en, s.aplicada_en, "
+    "u.nombre_completo AS propuesta_por_nombre"
+)
+_CONSULTA_SOLICITUDES = f"""
+    SELECT {_COLUMNAS_SOLICITUD}
+      FROM solicitudes_cambio s
+      JOIN usuarios u ON u.id = s.propuesta_por_id
+"""
+
+
+def _cambios_a_json(cambios: Sequence[Cambio]) -> list[dict[str, Any]]:
+    return [
+        {
+            "seccion": str(c.seccion),
+            "parametro": c.parametro,
+            "etiqueta": c.etiqueta,
+            "anterior": c.anterior,
+            "nuevo": c.nuevo,
+        }
+        for c in cambios
+    ]
+
+
+def _cambios_desde_json(datos: list[dict[str, Any]]) -> tuple[Cambio, ...]:
+    return tuple(
+        Cambio(
+            seccion=SeccionConfiguracion(d["seccion"]),
+            parametro=d["parametro"],
+            etiqueta=d["etiqueta"],
+            anterior=d["anterior"],
+            nuevo=d["nuevo"],
+        )
+        for d in datos
+    )
+
+
+def _solicitud(fila: Fila, aprobadores: tuple[Aprobador, ...] = ()) -> SolicitudCambio:
+    return SolicitudCambio(
+        id=fila["id"],
+        conjunto_id=fila["conjunto_id"],
+        tipo=TipoSolicitud(fila["tipo"]),
+        propuesta_por_id=fila["propuesta_por_id"],
+        motivo=fila["motivo"],
+        cambios=_cambios_desde_json(fila["cambios"]),
+        estado=EstadoSolicitud(fila["estado"]),
+        creada_en=fila["creada_en"],
+        expira_en=fila["expira_en"],
+        resuelta_en=fila["resuelta_en"],
+        aplicada_en=fila["aplicada_en"],
+        aprobadores=aprobadores,
+        propuesta_por_nombre=fila["propuesta_por_nombre"],
+    )
+
+
+class RepositorioSolicitudesPostgres(RepositorioBase):
+    async def crear(self, nueva: NuevaSolicitud) -> UUID:
+        fila = await self._uno_obligatorio(
+            """
+            INSERT INTO solicitudes_cambio (conjunto_id, tipo, propuesta_por_id, motivo,
+                                            secciones, parametros, cambios, estado, expira_en,
+                                            resuelta_en, aplicada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                str(nueva.tipo),
+                nueva.propuesta_por_id,
+                nueva.motivo,
+                sorted({str(c.seccion) for c in nueva.cambios}),
+                [c.parametro for c in nueva.cambios],
+                Jsonb(_cambios_a_json(nueva.cambios)),
+                str(nueva.estado),
+                nueva.expira_en,
+                nueva.aplicada_en,
+                nueva.aplicada_en,
+            ),
+        )
+        return UUID(str(fila["id"]))
+
+    async def agregar_aprobador(
+        self, solicitud_id: UUID, usuario_id: UUID, membresia_id: UUID
+    ) -> None:
+        await self._ejecutar(
+            "INSERT INTO solicitud_aprobadores (solicitud_id, usuario_id, membresia_id) "
+            "VALUES (%s, %s, %s)",
+            (solicitud_id, usuario_id, membresia_id),
+        )
+
+    async def _aprobadores(self, solicitud_id: UUID) -> tuple[Aprobador, ...]:
+        filas = await self._todos(
+            """
+            SELECT a.usuario_id, a.membresia_id, u.nombre_completo, a.voto, a.comentario,
+                   a.votado_en
+              FROM solicitud_aprobadores a
+              JOIN usuarios u ON u.id = a.usuario_id
+             WHERE a.solicitud_id = %s
+             ORDER BY u.nombre_completo
+            """,
+            (solicitud_id,),
+        )
+        return tuple(
+            Aprobador(
+                usuario_id=f["usuario_id"],
+                membresia_id=f["membresia_id"],
+                nombre=f["nombre_completo"],
+                voto=Voto(f["voto"]) if f["voto"] else None,
+                comentario=f["comentario"],
+                votado_en=f["votado_en"],
+            )
+            for f in filas
+        )
+
+    async def por_id(
+        self, conjunto_id: UUID, solicitud_id: UUID, *, bloquear: bool = False
+    ) -> SolicitudCambio | None:
+        bloqueo = " FOR UPDATE OF s" if bloquear else ""
+        fila = await self._uno(
+            f"{_CONSULTA_SOLICITUDES} WHERE s.conjunto_id = %s AND s.id = %s{bloqueo}",
+            (conjunto_id, solicitud_id),
+        )
+        if fila is None:
+            return None
+        return _solicitud(fila, await self._aprobadores(fila["id"]))
+
+    async def listar(
+        self, conjunto_id: UUID, estado: EstadoSolicitud | None = None
+    ) -> Sequence[SolicitudCambio]:
+        if estado is None:
+            filas = await self._todos(
+                f"{_CONSULTA_SOLICITUDES} WHERE s.conjunto_id = %s ORDER BY s.creada_en DESC",
+                (conjunto_id,),
+            )
+        else:
+            filas = await self._todos(
+                f"{_CONSULTA_SOLICITUDES} WHERE s.conjunto_id = %s AND s.estado = %s "
+                "ORDER BY s.creada_en DESC",
+                (conjunto_id, str(estado)),
+            )
+        return [_solicitud(fila, await self._aprobadores(fila["id"])) for fila in filas]
+
+    async def parametros_pendientes(self, conjunto_id: UUID) -> frozenset[str]:
+        filas = await self._todos(
+            "SELECT DISTINCT unnest(parametros) AS parametro FROM solicitudes_cambio "
+            "WHERE conjunto_id = %s AND estado = 'PENDIENTE'",
+            (conjunto_id,),
+        )
+        return frozenset(f["parametro"] for f in filas)
+
+    async def pendiente_de_tipo(
+        self, conjunto_id: UUID, tipo: TipoSolicitud
+    ) -> SolicitudCambio | None:
+        fila = await self._uno(
+            f"{_CONSULTA_SOLICITUDES} WHERE s.conjunto_id = %s AND s.tipo = %s "
+            "AND s.estado = 'PENDIENTE' ORDER BY s.creada_en DESC LIMIT 1",
+            (conjunto_id, str(tipo)),
+        )
+        return _solicitud(fila, await self._aprobadores(fila["id"])) if fila else None
+
+    async def registrar_voto(
+        self,
+        solicitud_id: UUID,
+        usuario_id: UUID,
+        voto: Voto,
+        comentario: str | None,
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE solicitud_aprobadores SET voto = %s, comentario = %s, votado_en = %s "
+            "WHERE solicitud_id = %s AND usuario_id = %s AND voto IS NULL",
+            (str(voto), comentario, cuando, solicitud_id, usuario_id),
+        )
+
+    async def resolver(
+        self, solicitud_id: UUID, estado: EstadoSolicitud, cuando: datetime, aplicada: bool
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE solicitudes_cambio SET estado = %s, resuelta_en = %s, aplicada_en = %s "
+            "WHERE id = %s AND estado = 'PENDIENTE'",
+            (str(estado), cuando, cuando if aplicada else None, solicitud_id),
+        )
+
+    async def vencidas(self, ahora: datetime) -> Sequence[SolicitudCambio]:
+        filas = await self._todos(
+            f"{_CONSULTA_SOLICITUDES} WHERE s.estado = 'PENDIENTE' AND s.expira_en <= %s "
+            "FOR UPDATE OF s SKIP LOCKED",
+            (ahora,),
+        )
+        return [_solicitud(fila, await self._aprobadores(fila["id"])) for fila in filas]
+
+    async def por_recordar(self, limite_creacion: datetime) -> Sequence[SolicitudCambio]:
+        filas = await self._todos(
+            f"{_CONSULTA_SOLICITUDES} WHERE s.estado = 'PENDIENTE' AND s.recordatorio_en IS NULL "
+            "AND s.creada_en <= %s FOR UPDATE OF s SKIP LOCKED",
+            (limite_creacion,),
+        )
+        return [_solicitud(fila, await self._aprobadores(fila["id"])) for fila in filas]
+
+    async def marcar_recordatorio(self, solicitud_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE solicitudes_cambio SET recordatorio_en = %s WHERE id = %s",
+            (cuando, solicitud_id),
+        )
+
+    async def pendientes_con_aprobador(self, conjunto_id: UUID, usuario_id: UUID) -> Sequence[UUID]:
+        filas = await self._todos(
+            """
+            SELECT s.id FROM solicitudes_cambio s
+              JOIN solicitud_aprobadores a ON a.solicitud_id = s.id
+             WHERE s.conjunto_id = %s AND s.estado = 'PENDIENTE' AND a.usuario_id = %s
+            """,
+            (conjunto_id, usuario_id),
+        )
+        return [f["id"] for f in filas]
+
+
+class RepositorioCorreosPostgres(RepositorioBase):
+    async def encolar(self, nuevo: NuevoCorreo) -> None:
+        await self._ejecutar(
+            "INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (nuevo.conjunto_id, nuevo.tipo, nuevo.destinatario, nuevo.asunto, nuevo.cuerpo),
+        )
+
+    async def tomar_pendientes(self, limite: int) -> Sequence[CorreoSaliente]:
+        filas = await self._todos(
+            """
+            SELECT id, destinatario::text AS destinatario, asunto, cuerpo, intentos
+              FROM envios_correo
+             WHERE estado = %s
+             ORDER BY creado_en
+             LIMIT %s
+               FOR UPDATE SKIP LOCKED
+            """,
+            (str(EstadoCorreo.EN_COLA), limite),
+        )
+        return [
+            CorreoSaliente(
+                id=f["id"],
+                destinatario=f["destinatario"],
+                asunto=f["asunto"],
+                cuerpo=f["cuerpo"],
+                intentos=int(f["intentos"]),
+            )
+            for f in filas
+        ]
+
+    async def marcar_enviado(self, correo_id: UUID, mensaje_id: str, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE envios_correo SET estado = %s, ses_message_id = %s, enviado_en = %s, "
+            "intentos = intentos + 1, actualizado_en = now() WHERE id = %s",
+            (str(EstadoCorreo.ENVIADO), mensaje_id, cuando, correo_id),
+        )
+
+    async def marcar_fallo(self, correo_id: UUID, error: str, definitivo: bool) -> None:
+        estado = EstadoCorreo.FALLIDO if definitivo else EstadoCorreo.EN_COLA
+        await self._ejecutar(
+            "UPDATE envios_correo SET estado = %s, ultimo_error = %s, intentos = intentos + 1, "
+            "actualizado_en = now() WHERE id = %s",
+            (str(estado), error[:500], correo_id),
+        )

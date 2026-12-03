@@ -2,7 +2,19 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
-import type { Conjunto, Miembro, Unidad } from './tipos';
+import type {
+  Conjunto,
+  EstadoCuenta,
+  Importacion,
+  ImportacionAplicada,
+  InvitacionGuarda,
+  InvitacionResidente,
+  Miembro,
+  Ocupante,
+  Torre,
+  Unidad,
+  UnidadEdicion,
+} from './tipos';
 
 /** Operaciones sobre el conjunto activo (el interceptor agrega `X-Conjunto-Id`). */
 @Injectable({ providedIn: 'root' })
@@ -18,8 +30,84 @@ export class ConjuntoApi {
     return firstValueFrom(this.http.get<Unidad[]>(`${this.base}/unidades`));
   }
 
+  unidad(unidadId: string): Promise<Unidad> {
+    return firstValueFrom(this.http.get<Unidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}`));
+  }
+
   miembros(): Promise<Miembro[]> {
     return firstValueFrom(this.http.get<Miembro[]>(`${this.base}/usuarios`));
+  }
+
+  actualizarUnidad(unidadId: string, entrada: UnidadEdicion): Promise<Unidad> {
+    return firstValueFrom(
+      this.http.put<Unidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}`, entrada),
+    );
+  }
+
+  torres(): Promise<Torre[]> {
+    return firstValueFrom(this.http.get<Torre[]>(`${this.base}/torres`));
+  }
+
+  renombrarTorre(actual: string, nueva: string): Promise<{ unidades: number }> {
+    return firstValueFrom(
+      this.http.post<{ unidades: number }>(`${this.base}/torres/renombrar`, { actual, nueva }),
+    );
+  }
+
+  vistaPreviaImportacion(archivo: File): Promise<Importacion> {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    return firstValueFrom(
+      this.http.post<Importacion>(`${this.base}/unidades/importacion/vista-previa`, datos),
+    );
+  }
+
+  confirmarImportacion(archivo: File, motivo: string): Promise<ImportacionAplicada> {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    datos.append('motivo', motivo);
+    return firstValueFrom(
+      this.http.post<ImportacionAplicada>(`${this.base}/unidades/importacion`, datos),
+    );
+  }
+
+  ocupantes(unidadId: string): Promise<Ocupante[]> {
+    return firstValueFrom(
+      this.http.get<Ocupante[]>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/ocupantes`),
+    );
+  }
+
+  invitarOcupante(unidadId: string, entrada: InvitacionResidente): Promise<Ocupante> {
+    return firstValueFrom(
+      this.http.post<Ocupante>(
+        `${this.base}/unidades/${encodeURIComponent(unidadId)}/ocupantes`,
+        entrada,
+      ),
+    );
+  }
+
+  terminarOcupante(membresiaId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/terminar`, null),
+    );
+  }
+
+  cambiarVeFinanzas(membresiaId: string, veFinanzas: boolean): Promise<void> {
+    return firstValueFrom(
+      this.http.put<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/ve-finanzas`, {
+        veFinanzas,
+      }),
+    );
+  }
+
+  invitarGuarda(entrada: InvitacionGuarda): Promise<Miembro> {
+    return firstValueFrom(this.http.post<Miembro>(`${this.base}/usuarios/guardas`, entrada));
+  }
+
+  estadoCuenta(membresiaId: string): Promise<EstadoCuenta> {
+    return firstValueFrom(
+      this.http.get<EstadoCuenta>(`${this.base}/usuarios/${encodeURIComponent(membresiaId)}/cuenta`),
+    );
   }
 
   accionSobreMembresia(membresiaId: string, accion: AccionMembresia): Promise<void> {

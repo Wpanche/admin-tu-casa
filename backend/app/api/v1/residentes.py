@@ -1,0 +1,90 @@
+"""Ocupantes de las unidades, guardas y estado de las cuentas."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+
+from app.api.deps import Contexto, Deps, Uow, requiere_roles
+from app.api.schemas.esquemas import MiembroSalida
+from app.api.schemas.registros import (
+    EstadoCuentaSalida,
+    InvitacionGuardaEntrada,
+    InvitacionResidenteEntrada,
+    OcupanteSalida,
+    VeFinanzasEntrada,
+)
+from app.application import residentes
+from app.domain.entidades import ContextoConjunto
+from app.domain.enums import Rol
+
+router = APIRouter(tags=["residentes"])
+
+SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
+
+
+@router.get("/unidades/{unidad_id}/ocupantes", response_model=list[OcupanteSalida])
+async def ocupantes(unidad_id: UUID, uow: Uow, contexto: Contexto) -> list[OcupanteSalida]:
+    return [OcupanteSalida.desde(m) for m in await residentes.ocupantes(uow, contexto, unidad_id)]
+
+
+@router.post("/unidades/{unidad_id}/ocupantes", response_model=OcupanteSalida, status_code=201)
+async def invitar_ocupante(
+    unidad_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    entrada: InvitacionResidenteEntrada,
+) -> OcupanteSalida:
+    miembro = await residentes.invitar_residente(
+        uow,
+        deps.proveedor_identidad,
+        deps.avisos,
+        contexto,
+        unidad_id,
+        residentes.Invitacion(
+            email=str(entrada.email),
+            nombre_completo=entrada.nombre_completo,
+            tipo=entrada.tipo,
+            reside_en_unidad=entrada.reside_en_unidad,
+            fecha_inicio=entrada.fecha_inicio,
+            fecha_fin=entrada.fecha_fin,
+            hogar_de_id=entrada.hogar_de_id,
+        ),
+        deps.reloj.ahora().date(),
+    )
+    return OcupanteSalida.desde(miembro)
+
+
+@router.post("/ocupantes/{membresia_id}/terminar", status_code=204)
+async def terminar_ocupante(membresia_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> None:
+    ahora = deps.reloj.ahora()
+    await residentes.terminar_ocupante(
+        uow, deps.proveedor_identidad, deps.avisos, contexto, membresia_id, ahora.date(), ahora
+    )
+
+
+@router.put("/ocupantes/{membresia_id}/ve-finanzas", status_code=204)
+async def cambiar_ve_finanzas(
+    membresia_id: UUID, uow: Uow, contexto: Contexto, entrada: VeFinanzasEntrada
+) -> None:
+    await residentes.cambiar_ve_finanzas(uow, contexto, membresia_id, entrada.ve_finanzas)
+
+
+@router.post("/usuarios/guardas", response_model=MiembroSalida, status_code=201)
+async def invitar_guarda(
+    uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: InvitacionGuardaEntrada
+) -> MiembroSalida:
+    miembro = await residentes.invitar_guarda(
+        uow, deps.proveedor_identidad, contexto, str(entrada.email), entrada.nombre_completo
+    )
+    return MiembroSalida.desde(miembro)
+
+
+@router.get("/usuarios/{membresia_id}/cuenta", response_model=EstadoCuentaSalida)
+async def estado_cuenta(
+    membresia_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin
+) -> EstadoCuentaSalida:
+    return EstadoCuentaSalida.desde(
+        await residentes.estado_cuenta(uow, deps.proveedor_identidad, contexto, membresia_id)
+    )

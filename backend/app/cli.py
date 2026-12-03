@@ -2,6 +2,7 @@
 
     python -m app.cli migrar
     python -m app.cli crear-super-admin --email persona@dominio --nombre "Nombre Apellido"
+    python -m app.cli tareas-periodicas
 
 Los datos los da quien opera; el código no contiene datos de ningún usuario.
 """
@@ -20,7 +21,11 @@ from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.pool import crear_pool
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
-from app.main import contrato_openapi
+from app.main import (
+    contrato_openapi,
+    dependencias_de_produccion,
+    ejecutar_tareas_periodicas,
+)
 
 DIRECTORIO_MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
 
@@ -47,6 +52,17 @@ async def _crear_super_admin(email: str, nombre: str) -> int:
     return 0
 
 
+async def _tareas_periodicas() -> int:
+    dependencias = dependencias_de_produccion(obtener_settings())
+    await dependencias.pool.open(wait=True)
+    try:
+        resultado = await ejecutar_tareas_periodicas(dependencias)
+    finally:
+        await dependencias.pool.close()
+    print(json.dumps(resultado, ensure_ascii=False))
+    return 1 if any(valor < 0 for valor in resultado.values()) else 0
+
+
 def main(argumentos: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     comandos = parser.add_subparsers(dest="comando", required=True)
@@ -56,10 +72,16 @@ def main(argumentos: list[str]) -> int:
     super_admin = comandos.add_parser("crear-super-admin", help="Registra un SUPER_ADMIN")
     super_admin.add_argument("--email", required=True)
     super_admin.add_argument("--nombre", required=True)
+    comandos.add_parser(
+        "tareas-periodicas",
+        help="Vence solicitudes, envía recordatorios, cierra arriendos y despacha correos",
+    )
     args = parser.parse_args(argumentos)
 
     if args.comando == "migrar":
         return _migrar()
+    if args.comando == "tareas-periodicas":
+        return asyncio.run(_tareas_periodicas())
     if args.comando == "openapi":
         args.salida.write_text(
             json.dumps(contrato_openapi(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

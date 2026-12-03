@@ -12,6 +12,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 from app.core.errores import Conflicto, NoEncontrado, ServicioNoDisponible
+from app.domain.puertos import EstadoCuenta
 
 T = TypeVar("T")
 
@@ -123,3 +124,11 @@ class ProveedorIdentidadCognito:
         if atributos.get("email_verified") != "true":
             raise Conflicto("EMAIL_NO_VERIFICADO", "El correo de la cuenta no está verificado")
         return str(atributos["email"])
+
+    async def estado_cuenta(self, sub: str) -> EstadoCuenta:
+        usuario = await self._usuario(sub)
+        return EstadoCuenta(
+            estado=str(usuario.get("UserStatus", "")),
+            habilitada=bool(usuario.get("Enabled", False)),
+            mfa="SOFTWARE_TOKEN_MFA" in (usuario.get("UserMFASettingList") or []),
+        )

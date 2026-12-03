@@ -1,6 +1,9 @@
 """Fábrica de la aplicación FastAPI."""
 
-from collections.abc import AsyncIterator
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -9,10 +12,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
-from app.api.deps import Dependencias
-from app.api.v1 import conjunto, cuenta, plataforma
+from app.api.deps import Dependencias, ParametrosCorreo
+from app.api.v1 import (
+    censo,
+    configuracion,
+    conjunto,
+    cuenta,
+    plataforma,
+    registros,
+    residentes,
+)
+from app.application.avisos import Avisos, despachar_correos
+from app.application.registros import recordar_vencimientos
+from app.application.residentes import cerrar_arriendos_vencidos
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
+from app.domain.puertos import UnidadDeTrabajo
+from app.infrastructure.aws.almacen_s3 import AlmacenS3
+from app.infrastructure.aws.correo_ses import EnviadorSes
 from app.infrastructure.cognito.proveedor import ProveedorIdentidadCognito
 from app.infrastructure.cognito.verificador import (
     ProveedorLlavesJwks,
@@ -20,6 +37,9 @@ from app.infrastructure.cognito.verificador import (
 )
 from app.infrastructure.db.pool import crear_pool
 from app.infrastructure.reloj import RelojSistema
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
+
+_log = logging.getLogger("tucasa")
 
 
 def dependencias_de_produccion(settings: Settings) -> Dependencias:
@@ -34,8 +54,65 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             settings.aws_region, settings.cognito_user_pool_id
         ),
         reloj=RelojSistema(),
+        almacen=AlmacenS3(settings.aws_region, settings.s3_bucket, settings.s3_endpoint_url),
+        enviador_correo=EnviadorSes(settings.aws_region, settings.ses_remitente),
+        avisos=Avisos(settings.app_url),
+        correo=ParametrosCorreo(
+            intervalo_segundos=settings.correo_intervalo_segundos,
+            lote=settings.correo_lote,
+            max_intentos=settings.correo_max_intentos,
+            despachar_en_segundo_plano=settings.despachar_correos,
+        ),
+        archivo_max_bytes=settings.archivo_max_bytes,
         mfa_cache_segundos=settings.mfa_cache_segundos,
     )
+
+
+async def despachar_cola(dependencias: Dependencias) -> int:
+    """Envía un lote de la cola de correos en su propia transacción."""
+    async with dependencias.pool.connection() as conexion, conexion.transaction():
+        return await despachar_correos(
+            UnidadDeTrabajoPostgres(conexion),
+            dependencias.enviador_correo,
+            dependencias.reloj,
+            dependencias.correo.lote,
+            dependencias.correo.max_intentos,
+        )
+
+
+async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, int]:
+    """Cada tarea corre en su propia transacción: si una falla, las demás siguen."""
+    ahora = dependencias.reloj.ahora()
+    motor = dependencias.motor
+    tareas: dict[str, Callable[[UnidadDeTrabajo], Awaitable[int]]] = {
+        "solicitudesVencidas": lambda uow: motor.vencer(uow, ahora),
+        "recordatoriosSolicitudes": lambda uow: motor.recordar(uow, ahora),
+        "arriendosCerrados": lambda uow: cerrar_arriendos_vencidos(
+            uow, dependencias.proveedor_identidad, dependencias.avisos, ahora.date(), ahora
+        ),
+        "recordatoriosMascotas": lambda uow: recordar_vencimientos(
+            uow, dependencias.avisos, ahora.date()
+        ),
+    }
+    resultado: dict[str, int] = {}
+    for nombre, tarea in tareas.items():
+        try:
+            async with dependencias.pool.connection() as conexion, conexion.transaction():
+                resultado[nombre] = await tarea(UnidadDeTrabajoPostgres(conexion))
+        except Exception:
+            _log.exception("Falló la tarea periódica %s", nombre)
+            resultado[nombre] = -1
+    resultado["correosEnviados"] = await despachar_cola(dependencias)
+    return resultado
+
+
+async def _despachador(dependencias: Dependencias) -> None:
+    while True:
+        try:
+            await despachar_cola(dependencias)
+        except Exception:
+            _log.exception("Falló el despacho de la cola de correos")
+        await asyncio.sleep(dependencias.correo.intervalo_segundos)
 
 
 def _construir(app: FastAPI) -> FastAPI:
@@ -62,7 +139,15 @@ def _construir(app: FastAPI) -> FastAPI:
             await conexion.execute("SELECT 1")
         return {"estado": "ok"}
 
-    for router in (cuenta.router, plataforma.router, conjunto.router):
+    for router in (
+        cuenta.router,
+        plataforma.router,
+        conjunto.router,
+        censo.router,
+        configuracion.router,
+        residentes.router,
+        registros.router,
+    ):
         app.include_router(router, prefix="/api/v1")
     return app
 
@@ -75,9 +160,18 @@ def crear_app(dependencias: Dependencias, cors_origins: list[str]) -> FastAPI:
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         await dependencias.pool.open(wait=True)
+        tarea = (
+            asyncio.create_task(_despachador(dependencias))
+            if dependencias.correo.despachar_en_segundo_plano
+            else None
+        )
         try:
             yield
         finally:
+            if tarea is not None:
+                tarea.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await tarea
             await dependencias.pool.close()
 
     app = FastAPI(title=_TITULO, version=_VERSION, lifespan=ciclo_de_vida)

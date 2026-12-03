@@ -1,19 +1,23 @@
 """Operaciones de plataforma reservadas al SUPER_ADMIN."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, Form, UploadFile
 
+from app.api.archivos import leer_limitado
 from app.api.deps import Deps, SuperAdmin, SuperAdminSinConsentimiento, Uow
 from app.api.schemas.esquemas import (
     ConjuntoEntrada,
     ConjuntoSalida,
     InvitacionAdministradorEntrada,
     MembresiaCreadaSalida,
+    MiembroSalida,
     PoliticaEntrada,
     PoliticaSalida,
 )
-from app.application import conjuntos, habeas_data, usuarios
+from app.api.schemas.registros import ConsejeroEntrada, DocumentoSalida, RevisorEntrada
+from app.application import conjuntos, habeas_data, organos, usuarios
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -80,4 +84,94 @@ async def invitar_administrador(
         usuario_id=membresia.usuario_id,
         conjunto_id=membresia.conjunto_id,
         rol=membresia.rol,
+    )
+
+
+@router.get("/conjuntos/{conjunto_id}", response_model=ConjuntoSalida)
+async def obtener_conjunto(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> ConjuntoSalida:
+    return ConjuntoSalida.desde(await conjuntos.obtener_conjunto(uow, conjunto_id))
+
+
+@router.get("/conjuntos/{conjunto_id}/actas", response_model=list[DocumentoSalida])
+async def listar_actas(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[DocumentoSalida]:
+    return [DocumentoSalida.desde(d) for d in await organos.actas(uow, conjunto_id)]
+
+
+@router.post("/conjuntos/{conjunto_id}/actas", response_model=DocumentoSalida, status_code=201)
+async def subir_acta(
+    conjunto_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    super_admin: SuperAdmin,
+    archivo: Annotated[UploadFile, File()],
+    titulo: Annotated[str, Form(min_length=1, max_length=200)],
+    visible_para_residentes: Annotated[bool, Form(alias="visibleParaResidentes")] = True,
+) -> DocumentoSalida:
+    contenido = await leer_limitado(archivo, deps.archivo_max_bytes)
+    documento = await organos.subir_acta(
+        uow,
+        deps.almacen,
+        super_admin,
+        conjunto_id,
+        titulo,
+        archivo.filename or titulo,
+        contenido,
+        visible_para_residentes,
+        deps.archivo_max_bytes,
+    )
+    return DocumentoSalida.desde(documento)
+
+
+@router.get("/conjuntos/{conjunto_id}/propietarios", response_model=list[MiembroSalida])
+async def listar_propietarios(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[MiembroSalida]:
+    return [MiembroSalida.desde(m) for m in await organos.propietarios(uow, conjunto_id)]
+
+
+@router.get("/conjuntos/{conjunto_id}/organos", response_model=list[MiembroSalida])
+async def listar_organos(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[MiembroSalida]:
+    return [MiembroSalida.desde(m) for m in await organos.organos(uow, conjunto_id)]
+
+
+@router.post("/conjuntos/{conjunto_id}/consejeros", response_model=MiembroSalida, status_code=201)
+async def registrar_consejero(
+    conjunto_id: UUID, uow: Uow, super_admin: SuperAdmin, entrada: ConsejeroEntrada
+) -> MiembroSalida:
+    miembro = await organos.registrar_consejero(
+        uow, super_admin, conjunto_id, entrada.usuario_id, entrada.acta_id
+    )
+    return MiembroSalida.desde(miembro)
+
+
+@router.post(
+    "/conjuntos/{conjunto_id}/revisor-fiscal", response_model=MiembroSalida, status_code=201
+)
+async def registrar_revisor(
+    conjunto_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: RevisorEntrada
+) -> MiembroSalida:
+    miembro = await organos.registrar_revisor(
+        uow,
+        deps.proveedor_identidad,
+        super_admin,
+        conjunto_id,
+        str(entrada.email),
+        entrada.nombre_completo,
+        entrada.acta_id,
+    )
+    return MiembroSalida.desde(miembro)
+
+
+@router.post("/conjuntos/{conjunto_id}/organos/{membresia_id}/retirar", status_code=204)
+async def retirar_organo(
+    conjunto_id: UUID, membresia_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin
+) -> None:
+    ahora = deps.reloj.ahora()
+    await organos.retirar(
+        uow,
+        deps.proveedor_identidad,
+        deps.motor,
+        super_admin,
+        conjunto_id,
+        membresia_id,
+        ahora.date(),
+        ahora,
     )

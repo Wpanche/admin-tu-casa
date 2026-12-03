@@ -34,4 +34,5 @@ async def contexto_en_conjunto(
         conjunto_id=conjunto_id,
         roles=frozenset(m.rol for m in membresias),
         unidad_ids=frozenset(m.unidad_id for m in membresias if m.unidad_id is not None),
+        membresias=tuple(membresias),
     )

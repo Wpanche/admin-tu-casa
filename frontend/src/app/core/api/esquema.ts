@@ -143,6 +143,126 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener Conjunto */
+    get: operations['obtener_conjunto_api_v1_plataforma_conjuntos__conjunto_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/actas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Actas */
+    get: operations['listar_actas_api_v1_plataforma_conjuntos__conjunto_id__actas_get'];
+    put?: never;
+    /** Subir Acta */
+    post: operations['subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/propietarios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Propietarios */
+    get: operations['listar_propietarios_api_v1_plataforma_conjuntos__conjunto_id__propietarios_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/organos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Organos */
+    get: operations['listar_organos_api_v1_plataforma_conjuntos__conjunto_id__organos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/consejeros': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Consejero */
+    post: operations['registrar_consejero_api_v1_plataforma_conjuntos__conjunto_id__consejeros_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/revisor-fiscal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Revisor */
+    post: operations['registrar_revisor_api_v1_plataforma_conjuntos__conjunto_id__revisor_fiscal_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/organos/{membresia_id}/retirar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retirar Organo */
+    post: operations['retirar_organo_api_v1_plataforma_conjuntos__conjunto_id__organos__membresia_id__retirar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/conjunto': {
     parameters: {
       query?: never;
@@ -186,7 +306,8 @@ export interface paths {
     };
     /** Obtener Unidad */
     get: operations['obtener_unidad_api_v1_unidades__unidad_id__get'];
-    put?: never;
+    /** Actualizar Unidad */
+    put: operations['actualizar_unidad_api_v1_unidades__unidad_id__put'];
     post?: never;
     delete?: never;
     options?: never;
@@ -296,10 +417,480 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/torres': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Torres */
+    get: operations['listar_torres_api_v1_torres_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/torres/renombrar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Renombrar Torre */
+    post: operations['renombrar_torre_api_v1_torres_renombrar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/importacion/vista-previa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Vista Previa Importacion */
+    post: operations['vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/importacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Confirmar Importacion */
+    post: operations['confirmar_importacion_api_v1_unidades_importacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Configuracion */
+    get: operations['configuracion_api_v1_configuracion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/cambios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Proponer */
+    post: operations['proponer_api_v1_configuracion_cambios_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/operacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Solicitar Operacion */
+    post: operations['solicitar_operacion_api_v1_configuracion_operacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/solicitudes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Solicitudes */
+    get: operations['listar_solicitudes_api_v1_configuracion_solicitudes_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/solicitudes/{solicitud_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener Solicitud */
+    get: operations['obtener_solicitud_api_v1_configuracion_solicitudes__solicitud_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/solicitudes/{solicitud_id}/votos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Votar */
+    post: operations['votar_api_v1_configuracion_solicitudes__solicitud_id__votos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/solicitudes/{solicitud_id}/cancelar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_configuracion_solicitudes__solicitud_id__cancelar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/{unidad_id}/ocupantes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ocupantes */
+    get: operations['ocupantes_api_v1_unidades__unidad_id__ocupantes_get'];
+    put?: never;
+    /** Invitar Ocupante */
+    post: operations['invitar_ocupante_api_v1_unidades__unidad_id__ocupantes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/ocupantes/{membresia_id}/terminar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Terminar Ocupante */
+    post: operations['terminar_ocupante_api_v1_ocupantes__membresia_id__terminar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/ocupantes/{membresia_id}/ve-finanzas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Cambiar Ve Finanzas */
+    put: operations['cambiar_ve_finanzas_api_v1_ocupantes__membresia_id__ve_finanzas_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/usuarios/guardas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Invitar Guarda */
+    post: operations['invitar_guarda_api_v1_usuarios_guardas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/usuarios/{membresia_id}/cuenta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Estado Cuenta */
+    get: operations['estado_cuenta_api_v1_usuarios__membresia_id__cuenta_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Vehiculos */
+    get: operations['listar_vehiculos_api_v1_vehiculos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/{unidad_id}/vehiculos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Vehiculo */
+    post: operations['registrar_vehiculo_api_v1_unidades__unidad_id__vehiculos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Vehiculo */
+    put: operations['actualizar_vehiculo_api_v1_vehiculos__vehiculo_id__put'];
+    post?: never;
+    /** Retirar Vehiculo */
+    delete: operations['retirar_vehiculo_api_v1_vehiculos__vehiculo_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/mascotas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Mascotas */
+    get: operations['listar_mascotas_api_v1_mascotas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/mascotas/vencimientos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Vencimientos */
+    get: operations['vencimientos_api_v1_mascotas_vencimientos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/{unidad_id}/mascotas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Mascota */
+    post: operations['registrar_mascota_api_v1_unidades__unidad_id__mascotas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/mascotas/{mascota_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Mascota */
+    put: operations['actualizar_mascota_api_v1_mascotas__mascota_id__put'];
+    post?: never;
+    /** Retirar Mascota */
+    delete: operations['retirar_mascota_api_v1_mascotas__mascota_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/mascotas/{mascota_id}/archivos/{tipo}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Descargar Adjunto Mascota */
+    get: operations['descargar_adjunto_mascota_api_v1_mascotas__mascota_id__archivos__tipo__get'];
+    put?: never;
+    /** Adjuntar A Mascota */
+    post: operations['adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documentos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Documentos */
+    get: operations['listar_documentos_api_v1_documentos_get'];
+    put?: never;
+    /** Publicar Documento */
+    post: operations['publicar_documento_api_v1_documentos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documentos/{documento_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Documento */
+    put: operations['actualizar_documento_api_v1_documentos__documento_id__put'];
+    post?: never;
+    /** Retirar Documento */
+    delete: operations['retirar_documento_api_v1_documentos__documento_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documentos/{documento_id}/descarga': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Descargar Documento */
+    get: operations['descargar_documento_api_v1_documentos__documento_id__descarga_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * AccionFila
+     * @enum {string}
+     */
+    AccionFila: 'CREAR' | 'ACTUALIZAR' | 'SIN_CAMBIOS' | 'ERROR';
     /** AceptacionEntrada */
     AceptacionEntrada: {
       /**
@@ -307,6 +898,115 @@ export interface components {
        * Format: uuid
        */
       politicaId: string;
+    };
+    /** AprobadorSalida */
+    AprobadorSalida: {
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombre */
+      nombre: string;
+      voto: components['schemas']['Voto'] | null;
+      /** Comentario */
+      comentario: string | null;
+      /** Votadoen */
+      votadoEn: string | null;
+    };
+    /** ArchivoSalida */
+    ArchivoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Tipocontenido */
+      tipoContenido: string;
+      /** Tamanobytes */
+      tamanoBytes: number;
+      /**
+       * Subidoen
+       * Format: date-time
+       */
+      subidoEn: string;
+    };
+    /** Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post */
+    Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
+      /** Archivo */
+      archivo: string;
+    };
+    /** Body_confirmar_importacion_api_v1_unidades_importacion_post */
+    Body_confirmar_importacion_api_v1_unidades_importacion_post: {
+      /** Archivo */
+      archivo: string;
+      /** Motivo */
+      motivo: string;
+    };
+    /** Body_publicar_documento_api_v1_documentos_post */
+    Body_publicar_documento_api_v1_documentos_post: {
+      /** Archivo */
+      archivo: string;
+      /** Titulo */
+      titulo: string;
+      categoria: components['schemas']['CategoriaDocumento'];
+      /**
+       * Visiblepararesidentes
+       * @default false
+       */
+      visibleParaResidentes: boolean;
+    };
+    /** Body_subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post */
+    Body_subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post: {
+      /** Archivo */
+      archivo: string;
+      /** Titulo */
+      titulo: string;
+      /**
+       * Visiblepararesidentes
+       * @default true
+       */
+      visibleParaResidentes: boolean;
+    };
+    /** Body_vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post */
+    Body_vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post: {
+      /** Archivo */
+      archivo: string;
+    };
+    /** CambioEntrada */
+    CambioEntrada: {
+      /** Parametro */
+      parametro: string;
+      valor: components['schemas']['JsonValue'];
+    };
+    /** CambioSalida */
+    CambioSalida: {
+      seccion: components['schemas']['SeccionConfiguracion'];
+      /** Parametro */
+      parametro: string;
+      /** Etiqueta */
+      etiqueta: string;
+      anterior: components['schemas']['JsonValue'];
+      nuevo: components['schemas']['JsonValue'];
+    };
+    /**
+     * CategoriaDocumento
+     * @enum {string}
+     */
+    CategoriaDocumento:
+      'REGLAMENTO_PH' | 'MANUAL_CONVIVENCIA' | 'ACTA_ASAMBLEA' | 'ESTADOS_FINANCIEROS';
+    /** ConfiguracionSalida */
+    ConfiguracionSalida: {
+      etapa: components['schemas']['EtapaConjunto'];
+      /** Sumacoeficientes */
+      sumaCoeficientes: string;
+      /** Coeficientescompletos */
+      coeficientesCompletos: boolean;
+      /** Secciones */
+      secciones: components['schemas']['SeccionSalida'][];
+      solicitudOperacion: components['schemas']['SolicitudSalida'] | null;
     };
     /** ConjuntoEntrada */
     ConjuntoEntrada: {
@@ -346,15 +1046,110 @@ export interface components {
       /** Activo */
       activo: boolean;
     };
+    /** ConsejeroEntrada */
+    ConsejeroEntrada: {
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /**
+       * Actaid
+       * Format: uuid
+       */
+      actaId: string;
+    };
+    /** DescargaSalida */
+    DescargaSalida: {
+      /** Url */
+      url: string;
+    };
+    /** DocumentoEdicionEntrada */
+    DocumentoEdicionEntrada: {
+      /** Titulo */
+      titulo: string;
+      /** Visiblepararesidentes */
+      visibleParaResidentes: boolean;
+    };
+    /** DocumentoSalida */
+    DocumentoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Titulo */
+      titulo: string;
+      categoria: components['schemas']['CategoriaDocumento'];
+      /** Visiblepararesidentes */
+      visibleParaResidentes: boolean;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      archivo: components['schemas']['ArchivoSalida'];
+    };
+    /** EstadoCuentaSalida */
+    EstadoCuentaSalida: {
+      /** Estado */
+      estado: string;
+      /** Habilitada */
+      habilitada: boolean;
+      /** Mfa */
+      mfa: boolean;
+    };
+    /**
+     * EstadoSolicitud
+     * @enum {string}
+     */
+    EstadoSolicitud: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA' | 'VENCIDA';
     /**
      * EtapaConjunto
      * @enum {string}
      */
     EtapaConjunto: 'CONFIGURACION_INICIAL' | 'EN_OPERACION';
+    /** FilaImportacionSalida */
+    FilaImportacionSalida: {
+      /** Linea */
+      linea: number;
+      /** Torre */
+      torre: string;
+      /** Numero */
+      numero: string;
+      /** Tipo */
+      tipo: string;
+      /** Coeficiente */
+      coeficiente: string;
+      accion: components['schemas']['AccionFila'];
+      /** Errores */
+      errores: string[];
+      /** Unidadid */
+      unidadId: string | null;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
+    };
+    /** ImportacionAplicadaSalida */
+    ImportacionAplicadaSalida: {
+      solicitud: components['schemas']['SolicitudSalida'] | null;
+      /** Tiposcorregidos */
+      tiposCorregidos: number;
+    };
+    /** ImportacionSalida */
+    ImportacionSalida: {
+      /** Valido */
+      valido: boolean;
+      /** Erroresgenerales */
+      erroresGenerales: string[];
+      /** Sumaactual */
+      sumaActual: string;
+      /** Sumaproyectada */
+      sumaProyectada: string;
+      /** Filas */
+      filas: components['schemas']['FilaImportacionSalida'][];
     };
     /** InvitacionAdministradorEntrada */
     InvitacionAdministradorEntrada: {
@@ -365,6 +1160,87 @@ export interface components {
       email: string;
       /** Nombrecompleto */
       nombreCompleto: string;
+    };
+    /** InvitacionGuardaEntrada */
+    InvitacionGuardaEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+    };
+    /** InvitacionResidenteEntrada */
+    InvitacionResidenteEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      tipo: components['schemas']['TipoResidente'];
+      /**
+       * Resideenunidad
+       * @default true
+       */
+      resideEnUnidad: boolean;
+      /** Fechainicio */
+      fechaInicio?: string | null;
+      /** Fechafin */
+      fechaFin?: string | null;
+      /** Hogardeid */
+      hogarDeId?: string | null;
+    };
+    JsonValue: unknown;
+    /** MascotaEntrada */
+    MascotaEntrada: {
+      /** Nombre */
+      nombre: string;
+      /** Especie */
+      especie: string;
+      /** Raza */
+      raza?: string | null;
+      /**
+       * Potencialmentepeligrosa
+       * @default false
+       */
+      potencialmentePeligrosa: boolean;
+      /** Vacunasvigenteshasta */
+      vacunasVigentesHasta?: string | null;
+      /** Polizavence */
+      polizaVence?: string | null;
+    };
+    /** MascotaSalida */
+    MascotaSalida: {
+      /** Nombre */
+      nombre: string;
+      /** Especie */
+      especie: string;
+      /** Raza */
+      raza?: string | null;
+      /**
+       * Potencialmentepeligrosa
+       * @default false
+       */
+      potencialmentePeligrosa: boolean;
+      /** Vacunasvigenteshasta */
+      vacunasVigentesHasta?: string | null;
+      /** Polizavence */
+      polizaVence?: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      carneVacunas: components['schemas']['ArchivoSalida'] | null;
+      poliza: components['schemas']['ArchivoSalida'] | null;
     };
     /** MembresiaCreadaSalida */
     MembresiaCreadaSalida: {
@@ -433,6 +1309,59 @@ export interface components {
       /** Cuentaactiva */
       cuentaActiva: boolean;
     };
+    /** MotivoEntrada */
+    MotivoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
+    /** OcupanteSalida */
+    OcupanteSalida: {
+      /**
+       * Membresiaid
+       * Format: uuid
+       */
+      membresiaId: string;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /** Email */
+      email: string;
+      rol: components['schemas']['Rol'];
+      tipoResidente: components['schemas']['TipoResidente'] | null;
+      /** Unidad */
+      unidad: string | null;
+      /** Activo */
+      activo: boolean;
+      /** Cuentaactiva */
+      cuentaActiva: boolean;
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
+      /** Hogardeid */
+      hogarDeId: string | null;
+      /**
+       * Fechainicio
+       * Format: date
+       */
+      fechaInicio: string;
+      /** Fechafin */
+      fechaFin: string | null;
+      /** Vefinanzas */
+      veFinanzas: boolean;
+    };
+    /** ParametroSalida */
+    ParametroSalida: {
+      /** Parametro */
+      parametro: string;
+      /** Etiqueta */
+      etiqueta: string;
+      valor: components['schemas']['JsonValue'];
+      /** Pendiente */
+      pendiente: boolean;
+    };
     /** PerfilEntrada */
     PerfilEntrada: {
       /** Nombrecompleto */
@@ -493,21 +1422,128 @@ export interface components {
       /** Aceptada */
       aceptada: boolean;
     };
+    /** PropuestaEntrada */
+    PropuestaEntrada: {
+      /** Motivo */
+      motivo: string;
+      /** Cambios */
+      cambios: components['schemas']['CambioEntrada'][];
+    };
+    /** RenombradoSalida */
+    RenombradoSalida: {
+      /** Unidades */
+      unidades: number;
+    };
+    /** RenombrarTorreEntrada */
+    RenombrarTorreEntrada: {
+      /** Actual */
+      actual: string;
+      /** Nueva */
+      nueva: string;
+    };
+    /** RevisorEntrada */
+    RevisorEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /**
+       * Actaid
+       * Format: uuid
+       */
+      actaId: string;
+    };
     /**
      * Rol
      * @enum {string}
      */
     Rol: 'ADMIN' | 'CONSEJO' | 'AUDITOR' | 'REVISOR_FISCAL' | 'GUARD' | 'RESIDENT';
     /**
+     * SeccionConfiguracion
+     * @enum {string}
+     */
+    SeccionConfiguracion: 'GENERAL' | 'COEFICIENTES' | 'ADMINISTRADORES';
+    /** SeccionSalida */
+    SeccionSalida: {
+      seccion: components['schemas']['SeccionConfiguracion'];
+      /** Parametros */
+      parametros: components['schemas']['ParametroSalida'][];
+    };
+    /** SolicitudSalida */
+    SolicitudSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipo: components['schemas']['TipoSolicitud'];
+      estado: components['schemas']['EstadoSolicitud'];
+      /** Motivo */
+      motivo: string;
+      /**
+       * Propuestaporid
+       * Format: uuid
+       */
+      propuestaPorId: string;
+      /** Propuestapornombre */
+      propuestaPorNombre: string;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Expiraen */
+      expiraEn: string | null;
+      /** Resueltaen */
+      resueltaEn: string | null;
+      /** Aplicadaen */
+      aplicadaEn: string | null;
+      /** Cambios */
+      cambios: components['schemas']['CambioSalida'][];
+      /** Aprobadores */
+      aprobadores: components['schemas']['AprobadorSalida'][];
+    };
+    /**
      * TipoResidente
      * @enum {string}
      */
     TipoResidente: 'PROPIETARIO' | 'ARRENDATARIO' | 'FAMILIAR';
     /**
+     * TipoSolicitud
+     * @enum {string}
+     */
+    TipoSolicitud: 'DIRECTO' | 'APROBACION' | 'CONFIGURACION_INICIAL';
+    /**
      * TipoUnidad
      * @enum {string}
      */
     TipoUnidad: 'APARTAMENTO' | 'CASA' | 'LOCAL' | 'PARQUEADERO';
+    /**
+     * TipoVehiculo
+     * @enum {string}
+     */
+    TipoVehiculo: 'CARRO' | 'MOTO' | 'BICICLETA';
+    /** TorreSalida */
+    TorreSalida: {
+      /** Nombre */
+      nombre: string;
+      /** Unidades */
+      unidades: number;
+    };
+    /** UnidadEdicionEntrada */
+    UnidadEdicionEntrada: {
+      /**
+       * Torrebloque
+       * @default
+       */
+      torreBloque: string;
+      /** Numero */
+      numero: string;
+      tipo: components['schemas']['TipoUnidad'];
+    };
     /** UnidadSalida */
     UnidadSalida: {
       /**
@@ -553,6 +1589,73 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /** VeFinanzasEntrada */
+    VeFinanzasEntrada: {
+      /** Vefinanzas */
+      veFinanzas: boolean;
+    };
+    /** VehiculoEntrada */
+    VehiculoEntrada: {
+      /** Placa */
+      placa: string;
+      tipo: components['schemas']['TipoVehiculo'];
+      /** Marcacolor */
+      marcaColor?: string | null;
+    };
+    /** VehiculoSalida */
+    VehiculoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Placa */
+      placa: string;
+      tipo: components['schemas']['TipoVehiculo'];
+      /** Marcacolor */
+      marcaColor: string | null;
+    };
+    /** VencimientoSalida */
+    VencimientoSalida: {
+      /**
+       * Mascotaid
+       * Format: uuid
+       */
+      mascotaId: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Nombre */
+      nombre: string;
+      /**
+       * Tipo
+       * @enum {string}
+       */
+      tipo: 'VACUNAS' | 'POLIZA';
+      /**
+       * Vence
+       * Format: date
+       */
+      vence: string;
+    };
+    /**
+     * Voto
+     * @enum {string}
+     */
+    Voto: 'APROBADA' | 'RECHAZADA';
+    /** VotoEntrada */
+    VotoEntrada: {
+      voto: components['schemas']['Voto'];
+      /** Comentario */
+      comentario?: string | null;
     };
   };
   responses: never;
@@ -850,6 +1953,265 @@ export interface operations {
       };
     };
   };
+  obtener_conjunto_api_v1_plataforma_conjuntos__conjunto_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConjuntoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_actas_api_v1_plataforma_conjuntos__conjunto_id__actas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_subir_acta_api_v1_plataforma_conjuntos__conjunto_id__actas_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_propietarios_api_v1_plataforma_conjuntos__conjunto_id__propietarios_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiembroSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_organos_api_v1_plataforma_conjuntos__conjunto_id__organos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiembroSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_consejero_api_v1_plataforma_conjuntos__conjunto_id__consejeros_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConsejeroEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiembroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_revisor_api_v1_plataforma_conjuntos__conjunto_id__revisor_fiscal_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RevisorEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiembroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_organo_api_v1_plataforma_conjuntos__conjunto_id__organos__membresia_id__retirar_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   conjunto_actual_api_v1_conjunto_get: {
     parameters: {
       query?: never;
@@ -924,6 +2286,43 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UnidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_unidad_api_v1_unidades__unidad_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UnidadEdicionEntrada'];
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -1119,6 +2518,1131 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_torres_api_v1_torres_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TorreSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  renombrar_torre_api_v1_torres_renombrar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RenombrarTorreEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RenombradoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  confirmar_importacion_api_v1_unidades_importacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_confirmar_importacion_api_v1_unidades_importacion_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportacionAplicadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  configuracion_api_v1_configuracion_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConfiguracionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  proponer_api_v1_configuracion_cambios_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PropuestaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_operacion_api_v1_configuracion_operacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_solicitudes_api_v1_configuracion_solicitudes_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoSolicitud'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_solicitud_api_v1_configuracion_solicitudes__solicitud_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  votar_api_v1_configuracion_solicitudes__solicitud_id__votos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VotoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_configuracion_solicitudes__solicitud_id__cancelar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ocupantes_api_v1_unidades__unidad_id__ocupantes_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupanteSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  invitar_ocupante_api_v1_unidades__unidad_id__ocupantes_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvitacionResidenteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupanteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  terminar_ocupante_api_v1_ocupantes__membresia_id__terminar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_ve_finanzas_api_v1_ocupantes__membresia_id__ve_finanzas_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VeFinanzasEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  invitar_guarda_api_v1_usuarios_guardas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvitacionGuardaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MiembroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  estado_cuenta_api_v1_usuarios__membresia_id__cuenta_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EstadoCuentaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_vehiculos_api_v1_vehiculos_get: {
+    parameters: {
+      query?: {
+        unidad_id?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_vehiculo_api_v1_unidades__unidad_id__vehiculos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehiculoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_vehiculo_api_v1_vehiculos__vehiculo_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VehiculoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_vehiculo_api_v1_vehiculos__vehiculo_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_mascotas_api_v1_mascotas_get: {
+    parameters: {
+      query?: {
+        unidad_id?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MascotaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  vencimientos_api_v1_mascotas_vencimientos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VencimientoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_mascota_api_v1_unidades__unidad_id__mascotas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MascotaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MascotaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_mascota_api_v1_mascotas__mascota_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        mascota_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MascotaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MascotaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_mascota_api_v1_mascotas__mascota_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        mascota_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  descargar_adjunto_mascota_api_v1_mascotas__mascota_id__archivos__tipo__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        mascota_id: string;
+        tipo: 'VACUNAS' | 'POLIZA';
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        mascota_id: string;
+        tipo: 'VACUNAS' | 'POLIZA';
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MascotaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_documentos_api_v1_documentos_get: {
+    parameters: {
+      query?: {
+        categoria?: components['schemas']['CategoriaDocumento'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  publicar_documento_api_v1_documentos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_publicar_documento_api_v1_documentos_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_documento_api_v1_documentos__documento_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DocumentoEdicionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_documento_api_v1_documentos__documento_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  descargar_documento_api_v1_documentos__documento_id__descarga_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
       };
       /** @description Validation Error */
       422: {

@@ -12,7 +12,11 @@ export interface EntradaMenu {
 export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   { ruta: '/inicio', texto: 'Inicio', icono: 'home', roles: [] },
   { ruta: '/unidades', texto: 'Unidades', icono: 'apartment', roles: [] },
+  { ruta: '/documentos', texto: 'Documentos', icono: 'description', roles: ['ADMIN', 'CONSEJO', 'REVISOR_FISCAL', 'AUDITOR', 'RESIDENT'] },
+  { ruta: '/vehiculos-mascotas', texto: 'Vehículos y mascotas', icono: 'directions_car', roles: ['ADMIN', 'GUARD'] },
   { ruta: '/admin/usuarios', texto: 'Usuarios', icono: 'group', roles: ['ADMIN'] },
+  { ruta: '/admin/configuracion', texto: 'Configuración', icono: 'tune', roles: ['ADMIN'] },
+  { ruta: '/consejo', texto: 'Consejo', icono: 'gavel', roles: ['CONSEJO'] },
 ];
 
 export const MENU_PLATAFORMA: readonly EntradaMenu[] = [

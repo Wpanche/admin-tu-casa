@@ -15,11 +15,23 @@ from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.application import habeas_data
+from app.application.avisos import Avisos
+from app.application.configuracion.administradores import SeccionAdministradores
+from app.application.configuracion.coeficientes import SeccionCoeficientes
+from app.application.configuracion.general import SeccionGeneral
+from app.application.configuracion.motor import MotorConfiguracion
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.core.errores import AccesoDenegado, NoAutenticado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
 from app.domain.enums import ROLES_CON_MFA, Rol
-from app.domain.puertos import ProveedorIdentidad, Reloj, UnidadDeTrabajo, VerificadorTokens
+from app.domain.puertos import (
+    AlmacenArchivos,
+    EnviadorCorreo,
+    ProveedorIdentidad,
+    Reloj,
+    UnidadDeTrabajo,
+    VerificadorTokens,
+)
 from app.infrastructure.db.pool import Pool
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
@@ -42,17 +54,41 @@ class VerificadorMfa:
         return activo
 
 
+@dataclass(frozen=True, slots=True)
+class ParametrosCorreo:
+    intervalo_segundos: int
+    lote: int
+    max_intentos: int
+    # Si es falso, la API no despacha la cola (lo hace solo la tarea programada).
+    despachar_en_segundo_plano: bool
+
+
 @dataclass
 class Dependencias:
     pool: Pool
     verificador_tokens: VerificadorTokens
     proveedor_identidad: ProveedorIdentidad
     reloj: Reloj
+    almacen: AlmacenArchivos
+    enviador_correo: EnviadorCorreo
+    avisos: Avisos
+    correo: ParametrosCorreo
+    archivo_max_bytes: int
     verificador_mfa: VerificadorMfa = field(init=False)
+    motor: MotorConfiguracion = field(init=False)
     mfa_cache_segundos: int = 60
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
+        self.motor = MotorConfiguracion(
+            [
+                SeccionGeneral(),
+                SeccionCoeficientes(),
+                SeccionAdministradores(self.proveedor_identidad),
+            ],
+            self.avisos,
+            self.reloj,
+        )
 
 
 def obtener_dependencias(request: Request) -> Dependencias:

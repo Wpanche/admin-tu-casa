@@ -1,0 +1,82 @@
+"""Validación y almacenamiento de archivos subidos por los usuarios."""
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from uuid import UUID
+
+from app.core.errores import DatosInvalidos, NoEncontrado
+from app.domain.entidades import Archivo, NuevoArchivo
+from app.domain.puertos import AlmacenArchivos, UnidadDeTrabajo
+
+
+@dataclass(frozen=True, slots=True)
+class TipoArchivo:
+    tipo_contenido: str
+    extension: str
+    firma: bytes
+
+
+PDF = TipoArchivo("application/pdf", "pdf", b"%PDF-")
+JPEG = TipoArchivo("image/jpeg", "jpg", b"\xff\xd8\xff")
+PNG = TipoArchivo("image/png", "png", b"\x89PNG\r\n\x1a\n")
+
+SOLO_PDF = (PDF,)
+PDF_O_IMAGEN = (PDF, JPEG, PNG)
+
+# Segundos de validez de un enlace de descarga.
+VIGENCIA_DESCARGA = 300
+
+
+def _detectar(contenido: bytes, permitidos: tuple[TipoArchivo, ...]) -> TipoArchivo:
+    """El tipo se decide por el contenido, no por la extensión ni por lo que diga el cliente."""
+    for tipo in permitidos:
+        if contenido.startswith(tipo.firma):
+            return tipo
+    nombres = ", ".join(t.extension.upper() for t in permitidos)
+    raise DatosInvalidos("TIPO_ARCHIVO_NO_PERMITIDO", f"Solo se aceptan archivos {nombres}")
+
+
+def _nombre_seguro(nombre: str, extension: str) -> str:
+    base = nombre.replace("\\", "/").rsplit("/", 1)[-1].strip() or "archivo"
+    base = "".join(c for c in base if c.isprintable())[:150]
+    return base if base.lower().endswith(f".{extension}") else f"{base}.{extension}"
+
+
+async def guardar_archivo(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    conjunto_id: UUID,
+    usuario_id: UUID,
+    carpeta: str,
+    nombre: str,
+    contenido: bytes,
+    permitidos: tuple[TipoArchivo, ...],
+    max_bytes: int,
+) -> Archivo:
+    if not contenido:
+        raise DatosInvalidos("ARCHIVO_VACIO", "El archivo está vacío")
+    if len(contenido) > max_bytes:
+        raise DatosInvalidos(
+            "ARCHIVO_MUY_GRANDE", f"El archivo supera el máximo de {max_bytes // 1_000_000} MB"
+        )
+    tipo = _detectar(contenido, permitidos)
+    llave = f"conjuntos/{conjunto_id}/{carpeta}/{uuid.uuid4()}.{tipo.extension}"
+    await almacen.guardar(llave, contenido, tipo.tipo_contenido)
+    return await uow.archivos.crear(
+        NuevoArchivo(
+            conjunto_id=conjunto_id,
+            llave=llave,
+            nombre=_nombre_seguro(nombre, tipo.extension),
+            tipo_contenido=tipo.tipo_contenido,
+            tamano_bytes=len(contenido),
+            hash_sha256=hashlib.sha256(contenido).hexdigest(),
+            subido_por_id=usuario_id,
+        )
+    )
+
+
+async def url_de(almacen: AlmacenArchivos, archivo: Archivo | None) -> str:
+    if archivo is None:
+        raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
+    return await almacen.url_descarga(archivo.llave, archivo.nombre, VIGENCIA_DESCARGA)
