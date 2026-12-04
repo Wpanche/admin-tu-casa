@@ -480,7 +480,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 | **CategoriaComercio** | `nombre`, `activa`. La administra el SUPER_ADMIN |
 | **Tienda** | Negocio de fuera del conjunto, de nivel de plataforma: `razon_social`, `nombre_comercial`, `tipo_documento` (NIT, CEDULA), `documento`, `camara_comercio_archivo_id?`, `direccion`, `latitud`, `longitud`, `categoria_id`, `descripcion`, `horario`, `canales_contacto` (JSONB: WhatsApp, teléfono, sitio web), `logo_archivo_id?`, `verificada_por_id?` (SUPER_ADMIN), `verificada_en?`, `estado` (BORRADOR, VERIFICADA, SUSPENDIDA) |
 | **PlanPublicidad** | `nombre`, `radio_km`, `valor_mensual`, `descuento_anual_pct`, `vigente_desde`, `vigente_hasta?`. Versionado como la tarifa de la suscripción: cambiarlo no altera las pautas ya pagadas |
-| **PautaTienda** | `tienda_id`, `plan_id`, `periodicidad` (MENSUAL, ANUAL), `desde`, `hasta`, `valor`, `estado` (PENDIENTE_PAGO, ACTIVA, VENCIDA, SUSPENDIDA), `pagada_en?`, `pago_registrado_por_id?`, `soporte_pago_archivo_id?` |
+| **PautaTienda** | `tienda_id`, `plan_id`, `periodicidad` (MENSUAL, ANUAL), `desde`, `hasta`, `valor`, `estado` (PENDIENTE_PAGO, ACTIVA, VENCIDA, SUSPENDIDA), `pagada_en?`, `pago_registrado_por_id?`, `soporte_pago_archivo_id?`. Es un ingreso de la plataforma: no tiene `conjunto_id` ni toca la cartera de ningún conjunto |
 | **BloqueoTienda** | `conjunto_id`, `tienda_id`, `motivo`, `solicitud_configuracion_id` (lo aprueba el consejo), `creado_en`, `levantado_en?` |
 | **EstadisticaPauta** | `pauta_id`, `conjunto_id`, `fecha`, `impresiones`, `clics_contacto`. Solo conteos agregados por día; nunca quién vio o tocó |
 | **PreferenciaPublicidad** | `usuario_id`, `oculta_tarjeta_inicio`. La tarjeta se oculta para ese usuario en todos sus dispositivos |
@@ -1111,6 +1111,7 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 **Tiendas cercanas (pagan por aparecer):**
 
 - El SUPER_ADMIN registra la tienda, la **verifica** (RUT o NIT, cámara de comercio si la tiene) y registra el pago de su pauta, como el pago de la suscripción en el MVP. La pasarela queda para después.
+- **El pago de la pauta lo recibe la plataforma (tuCasa), no el conjunto.** Ese dinero no pasa por la cuenta del conjunto, no entra a su cartera, recaudo, contabilidad ni informes de transparencia, y el ADMIN no lo ve ni lo administra. La factura de la pauta la emite tuCasa por fuera del sistema, como la de la suscripción.
 - Ficha con la información del vendedor que exige el art. 53 de la Ley 1480 (portales de contacto): razón social, documento, dirección y canales de contacto, más el botón de reporte como canal de quejas.
 - **Una tienda aparece en un conjunto solo si**, el día de la consulta: está VERIFICADA, tiene una pauta ACTIVA y vigente, la distancia entre la tienda y el conjunto es menor o igual al radio de su plan (cálculo en SQL con la fórmula de haversine sobre latitud y longitud) y el conjunto no la tiene bloqueada. Sin pago vigente o fuera del radio, no aparece.
 - **Ubicación poco invasiva:**
@@ -1728,7 +1729,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 ### Fase 17 — Comercio vecinal: tiendas cercanas y emprendimientos
 
 - [ ] Emprendimientos del conjunto y del vecindario sin costo: publicación con consentimiento y declaración de cumplimiento, aprobación del ADMIN, número de unidad oculto por defecto y contacto directo. La sección se enciende con aprobación del consejo.
-- [ ] Tiendas cercanas que pagan por aparecer: registro y verificación por el SUPER_ADMIN, planes de publicidad versionados con radio y valor, pautas con pago registrado y vencimiento automático.
+- [ ] Tiendas cercanas que pagan por aparecer: registro y verificación por el SUPER_ADMIN, planes de publicidad versionados con radio y valor, pautas pagadas a la plataforma (no al conjunto), con pago registrado por el SUPER_ADMIN y vencimiento automático.
 - [ ] Filtro por **cercanía y pago**: una tienda solo aparece en los conjuntos dentro del radio de su plan y mientras su pauta esté activa; el conjunto puede bloquearla con aprobación del consejo.
 - [ ] Ubicación poco invasiva: entrada «Tiendas cerca» y una tarjeta «Publicidad» que el residente oculta; sin push, correos ni ventanas emergentes, y nada en pagos, portería, asambleas ni las consolas.
 - [ ] Reportes con pausa automática, categorías administradas por el SUPER_ADMIN y conteos agregados de impresiones y clics por pauta.
@@ -1931,7 +1932,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Los **arrendatarios nunca ven los informes de transparencia**; no es configurable por conjunto.
 - Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
-- **Comercio vecinal:** los emprendimientos del conjunto y del vecindario no se cobran; las **tiendas cercanas pagan** una pauta para aparecer, filtradas por **cercanía y pago**, en lugares poco invasivos y nunca con push ni correos promocionales (sección 6.26).
+- **Comercio vecinal:** los emprendimientos del conjunto y del vecindario no se cobran; las **tiendas cercanas pagan** una pauta a la plataforma (no al conjunto) para aparecer, filtradas por **cercanía y pago**, en lugares poco invasivos y nunca con push ni correos promocionales (sección 6.26).
 - **Domicilios:** tuCasa no maneja pedidos ni pagos; ofrece una **integración abierta** para cualquier app de domicilios, centrada en la entrada por portería (sección 6.27).
 
 **Pendientes:**
