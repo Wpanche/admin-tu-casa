@@ -188,7 +188,7 @@ async def _cerca(cliente: httpx.AsyncClient, c: Comunidad, persona: Persona) -> 
     return [t["nombreComercial"] for t in respuesta.json()]
 
 
-async def test_tiendas_por_cercania_y_pago(
+async def test_tiendas_por_cercania_y_pago(  # noqa: PLR0915
     cliente: httpx.AsyncClient, escenario: Escenario
 ) -> None:
     c = _comunidad(escenario)
@@ -418,7 +418,9 @@ async def _emprendimiento(
     )
 
 
-async def test_emprendimientos(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+async def test_emprendimientos(  # noqa: PLR0915
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
     c = _comunidad(escenario)
     autor, vecino, otro = (c.residentes[n] for n in ("101", "102", "103"))
     categoria = await _categoria(cliente, c, "Comida casera")
