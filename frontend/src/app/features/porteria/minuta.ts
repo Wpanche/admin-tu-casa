@@ -13,7 +13,7 @@ import { PorteriaApi } from '../../core/api/porteria-api';
 import type { Acceso, CategoriaMinuta, Minuta as Entrada } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_MINUTA, NOMBRE_METODO, NOMBRE_TIPO_ACCESO } from '../../shared/etiquetas';
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
 
@@ -49,7 +49,7 @@ import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
       </mat-form-field>
     </div>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -102,7 +102,8 @@ import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
         </ul>
       </mat-tab>
       <mat-tab label="Accesos">
-        <table class="tc-tabla mt-4 w-full">
+        <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Minuta" tabindex="0">
+        <table class="tc-tabla w-full">
           <thead>
             <tr>
               <th scope="col">Entrada</th>
@@ -138,6 +139,7 @@ import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
             }
           </tbody>
         </table>
+        </div>
       </mat-tab>
     </mat-tab-group>
   `,
@@ -204,7 +206,7 @@ export class Minuta {
       this.dia.set(aFechaLocal(new Date()));
       await this.cargar(this.dia(), this.categoria());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -214,7 +216,7 @@ export class Minuta {
     try {
       abrirDescarga((await this.api.fotoMinuta(entrada.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

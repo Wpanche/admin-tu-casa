@@ -16,6 +16,8 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './formato-cartera';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { Vacio } from '../../shared/vacio';
 
 /** Cuentas de cobro por periodo: facturación del mes, detalle con intereses, PDF y pagos en efectivo. */
 @Component({
@@ -29,6 +31,8 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
     MatIconModule,
     MatInputModule,
     MatProgressBarModule,
+    MatTooltipModule,
+    Vacio,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -51,13 +55,13 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
         }
       </form>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (cuentas().length === 0 && !cargando()) {
-        <p>No hay cuentas de cobro con estos filtros.</p>
+        <tc-vacio icono="receipt_long">No hay cuentas de cobro con estos filtros.</tc-vacio>
       } @else {
         <div class="max-h-[32rem] overflow-auto">
           <table class="tc-tabla w-full">
@@ -66,8 +70,8 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                 <th scope="col">Unidad</th>
                 <th scope="col">Número</th>
                 <th scope="col">Vence</th>
-                <th scope="col">Total</th>
-                <th scope="col">Saldo</th>
+                <th scope="col" class="tc-num">Total</th>
+                <th scope="col" class="tc-num">Saldo</th>
                 <th scope="col">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
@@ -78,8 +82,8 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                   <td>{{ c.unidadEtiqueta }}</td>
                   <td>{{ c.numero }}</td>
                   <td>{{ c.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
-                  <td>{{ pesos(c.valorTotal) }}</td>
-                  <td>{{ pesos(c.saldoPendiente) }}</td>
+                  <td class="tc-num">{{ pesos(c.valorTotal) }}</td>
+                  <td class="tc-num">{{ pesos(c.saldoPendiente) }}</td>
                   <td>
                     <span
                       class="tc-pastilla"
@@ -93,7 +97,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                     <button
                       mat-icon-button
                       type="button"
-                      [attr.aria-label]="'Detalle de ' + c.numero"
+                      [attr.aria-label]="'Detalle de ' + c.numero" [matTooltip]="'Detalle de ' + c.numero"
                       (click)="verDetalle(c)"
                     >
                       <mat-icon>info</mat-icon>
@@ -101,7 +105,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                     <button
                       mat-icon-button
                       type="button"
-                      [attr.aria-label]="'PDF de ' + c.numero"
+                      [attr.aria-label]="'PDF de ' + c.numero" [matTooltip]="'PDF de ' + c.numero"
                       (click)="pdf(c)"
                     >
                       <mat-icon>picture_as_pdf</mat-icon>
@@ -110,7 +114,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                       <button
                         mat-icon-button
                         type="button"
-                        [attr.aria-label]="'Pago en efectivo de ' + c.unidadEtiqueta"
+                        [attr.aria-label]="'Pago en efectivo de ' + c.unidadEtiqueta" [matTooltip]="'Pago en efectivo de ' + c.unidadEtiqueta"
                         (click)="efectivo(c)"
                       >
                         <mat-icon>payments</mat-icon>
@@ -136,32 +140,35 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
             <button
               mat-icon-button
               type="button"
-              aria-label="Cerrar detalle"
+              aria-label="Cerrar detalle" matTooltip="Cerrar detalle"
               (click)="detalle.set(null)"
             >
               <mat-icon>close</mat-icon>
             </button>
           </div>
           <h3 class="mb-1 text-base">Conceptos</h3>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Conceptos" tabindex="0">
           <table class="tc-tabla w-full">
             <tbody>
               @for (i of d.items; track i.id) {
                 <tr>
-                  <td>{{ i.descripcion }}</td>
-                  <td class="text-right">{{ pesos(i.valor) }}</td>
+                  <th scope="row" class="font-normal">{{ i.descripcion }}</th>
+                  <td class="tc-num">{{ pesos(i.valor) }}</td>
                 </tr>
               }
             </tbody>
           </table>
+          </div>
           @if (d.intereses.length > 0) {
             <h3 class="mb-1 text-base">Intereses de mora</h3>
+            <div class="tc-tabla-contenedor" role="region" aria-label="Intereses de mora" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
                   <th scope="col">Mes</th>
                   <th scope="col">Días</th>
                   <th scope="col">Tasa aplicada</th>
-                  <th scope="col">Valor</th>
+                  <th scope="col" class="tc-num">Valor</th>
                 </tr>
               </thead>
               <tbody>
@@ -170,11 +177,12 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
                     <td>{{ i.periodo }}{{ i.cerrado ? '' : ' (en curso)' }}</td>
                     <td>{{ i.diasMora }}</td>
                     <td>{{ i.tasaAplicada }} % mensual</td>
-                    <td>{{ pesos(i.valor) }}</td>
+                    <td class="tc-num">{{ pesos(i.valor) }}</td>
                   </tr>
                 }
               </tbody>
             </table>
+            </div>
           }
           @if (d.aplicaciones.length > 0) {
             <h3 class="mb-1 text-base">Pagos aplicados</h3>

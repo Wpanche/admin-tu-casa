@@ -46,6 +46,7 @@ export const NOMBRE_ALERTA: Record<TipoAlertaControl, string> = {
   CAMBIO_CONFIGURACION: 'Cambio de configuración sensible',
   DEBITO_SIN_EGRESO: 'Débito sin egreso',
   EGRESO_NO_RATIFICADO: 'Egreso urgente no ratificado',
+  PRESUPUESTO_EXCEDIDO: 'Presupuesto excedido',
 };
 
 export const NOMBRE_ESTADO_TURNO: Record<EstadoTurnoAuditoria, string> = {

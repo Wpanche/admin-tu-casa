@@ -1,5 +1,73 @@
 // Tema de tuCasa sobre Angular Material 3.
+@use 'sass:color';
+@use 'sass:map';
 @use '@angular/material' as mat;
+
+// Paleta de acento de cada grupo del menú (y de los indicadores que lo representan). Cada grupo
+// tiene un tono distinto; el color acompaña siempre a un ícono y un texto, nunca va solo.
+$paletas-grupo: (
+  general: mat.$green-palette,
+  hogar: mat.$green-palette,
+  operacion: mat.$cyan-palette,
+  comunidad: mat.$azure-palette,
+  administracion: map.get(mat.$green-palette, neutral-variant),
+  finanzas: mat.$orange-palette,
+  control: mat.$violet-palette,
+  plataforma: mat.$violet-palette,
+);
+
+// Sistema visual de tuCasa: ajustes rápidos.
+// Radios, sombras, movimiento y escala de títulos en un solo lugar. Los colores no van aquí:
+// salen de los tokens de Material (`--mat-sys-*`), que ya cambian solos entre claro y oscuro.
+:root {
+  --tc-radio-s: 8px;
+  --tc-radio-m: 12px;
+  --tc-radio-l: 16px;
+  --tc-radio-xl: 20px;
+
+  // Selección (botón elegido de un grupo, entrada activa del menú): el primario diluido en la
+  // superficie. El contenedor primario de la paleta verde de Material es casi neón.
+  --tc-seleccion: color-mix(in oklab, var(--mat-sys-primary) 16%, var(--mat-sys-surface-container-lowest));
+  --tc-seleccion-tinta: var(--mat-sys-on-surface);
+
+  // Sombras en dos capas (contacto + ambiente), suaves para no competir con el contenido.
+  --tc-sombra-1:
+    0 1px 2px color-mix(in oklab, var(--mat-sys-shadow) 10%, transparent),
+    0 1px 3px 1px color-mix(in oklab, var(--mat-sys-shadow) 6%, transparent);
+  --tc-sombra-2:
+    0 2px 4px color-mix(in oklab, var(--mat-sys-shadow) 10%, transparent),
+    0 8px 20px -4px color-mix(in oklab, var(--mat-sys-shadow) 16%, transparent);
+
+  // Curva estándar de M3: arranca rápido y frena suave.
+  --tc-curva: cubic-bezier(0.2, 0, 0, 1);
+  --tc-duracion-corta: 150ms;
+  --tc-duracion-media: 240ms;
+  --tc-elevacion-hover: -2px;
+  --tc-desplazamiento-entrada: 8px;
+
+  // Títulos fluidos: crecen con la ventana sin saltos entre puntos de quiebre.
+  --tc-titulo-pagina: clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
+  --tc-titulo-bienvenida: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
+}
+
+// En oscuro, los tonos claros de las paletas verde y cian de Material son casi neón. Se mezclan
+// con el gris claro del tema para bajar la saturación sin perder contraste.
+$gris-claro: map.get(mat.$green-palette, neutral, 90);
+@function suavizar($tono, $peso: 60%) {
+  @return color.mix($tono, $gris-claro, $peso);
+}
+
+$fuente-titulos: 'Plus Jakarta Sans Variable', 'Figtree Variable', system-ui, sans-serif;
+$fuente-texto: 'Figtree Variable', system-ui, sans-serif;
+
+// Anillo de foco visible para teclado en todos los componentes de Material (WCAG 2.4.7).
+@include mat.strong-focus-indicators(
+  (
+    border-style: solid,
+    border-width: 3px,
+    border-radius: 6px,
+  )
+);
 
 html {
   height: 100%;
@@ -9,14 +77,95 @@ html {
         primary: mat.$green-palette,
         tertiary: mat.$cyan-palette,
       ),
-      typography: Roboto,
+      // Títulos en Plus Jakarta Sans y texto en Figtree (alojadas en el portal, con cifras
+      // tabulares): una voz propia, cercana y legible, en lugar de la Roboto de Material.
+      typography: (
+        brand-family: $fuente-titulos,
+        plain-family: $fuente-texto,
+        bold-weight: 700,
+        medium-weight: 600,
+        regular-weight: 400,
+      ),
       density: 0,
     )
   );
+  --mat-focus-indicator-border-color: var(--mat-sys-primary);
+
+  // Primario y terciario del modo oscuro, suavizados (el claro queda igual al tema).
+  --mat-sys-primary: light-dark(
+    #{map.get(mat.$green-palette, 40)},
+    #{suavizar(map.get(mat.$green-palette, 80))}
+  );
+  --mat-sys-on-primary-container: light-dark(
+    #{map.get(mat.$green-palette, 30)},
+    #{suavizar(map.get(mat.$green-palette, 90), 45%)}
+  );
+  --mat-sys-tertiary: light-dark(
+    #{map.get(mat.$cyan-palette, 40)},
+    #{suavizar(map.get(mat.$cyan-palette, 80))}
+  );
+
+  // Fondo: el tono 40 del grupo diluido en la superficie (los tonos 90 de verde y cian son
+  // demasiado saturados). Tinta: el tono 30, oscuro para pasar AA sobre ese fondo.
+  @each $grupo, $paleta in $paletas-grupo {
+    --tc-grupo-#{$grupo}-fondo: color-mix(
+      in oklab,
+      #{map.get($paleta, 40)} 16%,
+      var(--mat-sys-surface-container-lowest)
+    );
+    // En oscuro la tinta pasa al tono 80 para mantener el contraste sobre la superficie oscura.
+    --tc-grupo-#{$grupo}-tinta: light-dark(#{map.get($paleta, 30)}, #{suavizar(map.get($paleta, 80), 65%)});
+  }
+
+  // El contenido va sobre un fondo tintado y las tarjetas sobre la superficie más clara: así
+  // las tarjetas se separan del fondo sin sombras.
+  @include mat.sidenav-overrides(
+    (
+      content-background-color: var(--mat-sys-surface-container-low),
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-color: var(--mat-sys-surface-container-lowest),
+    )
+  );
+
+  // Menú lateral de 256 px, sobre una superficie distinta al contenido.
+  @include mat.sidenav-overrides(
+    (
+      container-width: 256px,
+      container-background-color: var(--mat-sys-surface),
+      container-shape: 0,
+    )
+  );
+
+  // Los errores se distinguen de las confirmaciones.
+  .tc-snack-error {
+    @include mat.snack-bar-overrides(
+      (
+        container-color: var(--mat-sys-error-container),
+        supporting-text-color: var(--mat-sys-on-error-container),
+        button-color: var(--mat-sys-on-error-container),
+      )
+    );
+  }
+}
+
+// Claro u oscuro: por defecto lo que diga el sistema; `TemaService` puede fijar uno con
+// `data-tema`. El tema de Material usa `light-dark()`, así que basta con `color-scheme`.
+html {
+  color-scheme: light dark;
+
+  &[data-tema='claro'] {
+    color-scheme: light;
+  }
+
+  &[data-tema='oscuro'] {
+    color-scheme: dark;
+  }
 }
 
 body {
-  color-scheme: light;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
@@ -24,15 +173,156 @@ body {
   height: 100%;
 }
 
+// Jerarquía tipográfica común.
+// Llevan su margen inferior; el margen superior lo da el contenedor (las utilidades de
+// Tailwind van en una capa y no sobrescriben estas clases).
+.tc-titulo-pagina {
+  font: var(--mat-sys-headline-small);
+  font-size: var(--tc-titulo-pagina);
+  line-height: 1.25;
+  text-wrap: balance;
+  margin: 0 0 1rem;
+}
+
+.tc-titulo-seccion {
+  font: var(--mat-sys-title-medium);
+  margin: 0 0 0.5rem;
+}
+
+.tc-secundario {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Cifras: alineadas a la derecha y con dígitos de ancho fijo para compararlas en columna.
+.tc-num {
+  text-align: end !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+// Contenedor de tablas anchas: se desplaza la tabla, no la página (WCAG 1.4.10).
+.tc-tabla-contenedor {
+  overflow-x: auto;
+}
+
+// Barras de filtros compactas.
+.tc-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  @include mat.form-field-density(-3);
+  @include mat.button-toggle-density(-3);
+
+  .mat-mdc-form-field-subscript-wrapper {
+    display: none;
+  }
+}
+
+// Filas o elementos inactivos: atenuados sin bajar el contraste por debajo de 4,5:1.
+.tc-inactivo {
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .tc-tarjeta-auth {
   width: 100%;
   max-width: 420px;
 }
 
+// Barra superior en el color de la marca. Todo lo que contiene usa su tinta, incluido el
+// anillo de foco (el primario sobre primario no se vería). En oscuro la barra pasa al
+// contenedor primario: un verde claro encandila sobre una pantalla oscura.
+.tc-barra {
+  --tc-barra-fondo: light-dark(var(--mat-sys-primary), var(--mat-sys-primary-container));
+  --tc-barra-tinta: light-dark(var(--mat-sys-on-primary), var(--mat-sys-on-primary-container));
+  --mat-focus-indicator-border-color: var(--tc-barra-tinta);
+  box-shadow: var(--tc-sombra-1);
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--tc-barra-fondo),
+      container-text-color: var(--tc-barra-tinta),
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--tc-barra-tinta),
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      filled-container-color: color-mix(in srgb, var(--tc-barra-tinta) 14%, transparent),
+      filled-label-text-color: var(--tc-barra-tinta),
+      filled-focus-label-text-color: var(--tc-barra-tinta),
+      filled-hover-label-text-color: var(--tc-barra-tinta),
+      filled-input-text-color: var(--tc-barra-tinta),
+      filled-active-indicator-color: var(--tc-barra-tinta),
+      filled-focus-active-indicator-color: var(--tc-barra-tinta),
+      filled-hover-active-indicator-color: var(--tc-barra-tinta),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      enabled-trigger-text-color: var(--tc-barra-tinta),
+      enabled-arrow-color: var(--tc-barra-tinta),
+      focused-arrow-color: var(--tc-barra-tinta),
+    )
+  );
+}
+
+// La barra queda fija arriba al desplazar el contenido.
+header:has(> .tc-barra) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+// Menú lateral: espacio para el ícono en pastilla y forma de la entrada activa.
+.mat-drawer {
+  @include mat.list-overrides(
+    (
+      list-item-leading-icon-size: 32px,
+      active-indicator-shape: var(--tc-radio-m),
+      active-indicator-color: var(--tc-seleccion),
+    )
+  );
+}
+
+// Ícono en pastilla con el tono de su grupo (menú, indicadores y accesos rápidos).
+.tc-icono-grupo,
+.mat-mdc-list-item .mat-mdc-list-item-icon.tc-icono-grupo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+  background: var(--tc-fondo, var(--mat-sys-secondary-container));
+  color: var(--tc-tinta, var(--mat-sys-on-secondary-container));
+
+  // Material colorea los íconos de las listas; aquí manda la tinta del grupo.
+  .mat-icon {
+    color: inherit;
+    font-size: 1.25rem;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+@each $grupo, $paleta in $paletas-grupo {
+  .tc-grupo-#{$grupo} {
+    --tc-fondo: var(--tc-grupo-#{$grupo}-fondo);
+    --tc-tinta: var(--tc-grupo-#{$grupo}-tinta);
+  }
+}
+
 // Tarjetas de resumen (métricas, versiones de tarifa).
 .tc-tarjeta {
+  background: var(--mat-sys-surface-container-lowest);
   padding: 0.75rem 1rem;
-  border-radius: 8px;
+  border-radius: var(--tc-radio-s);
+  box-shadow: var(--tc-sombra-1);
   border: 1px solid var(--mat-sys-outline-variant);
 }
 
@@ -54,6 +344,11 @@ body {
 
   th {
     font: var(--mat-sys-title-small);
+  }
+
+  th.tc-num,
+  td.tc-num {
+    text-align: end;
   }
 }
 
@@ -108,9 +403,372 @@ body {
     background: var(--mat-sys-error-container);
     color: var(--mat-sys-on-error-container);
   }
+
+  &.tc-espera {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+
+  &.tc-info {
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+}
+
+// Enlace para saltar al contenido: visible solo al recibir el foco.
+.tc-saltar {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 1000;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
+  font: var(--mat-sys-label-large);
+
+  &:focus {
+    top: 0.5rem;
+  }
+}
+
+// Foco visible en etiquetas que envuelven un input de archivo oculto.
+.tc-archivo:focus-within {
+  outline: 3px solid var(--mat-sys-primary);
+  outline-offset: 2px;
 }
 
 .mat-mdc-unelevated-button.tc-boton-peligro:not(:disabled) {
   background-color: var(--mat-sys-error);
   color: var(--mat-sys-on-error);
+}
+
+// Entrada activa del menú lateral (su forma y marca están en «Identidad de los componentes»).
+.mat-mdc-list-item.tc-menu-activo {
+  background-color: var(--tc-seleccion);
+}
+
+// Los títulos enfocados al navegar no muestran anillo (no son controles).
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+// Títulos de página con la misma escala en todas las pantallas (sin tocar sus márgenes, que
+// cada pantalla ajusta según su fila de acciones).
+main h1 {
+  font: var(--mat-sys-headline-small);
+  font-size: var(--tc-titulo-pagina);
+  text-wrap: balance;
+  color: var(--mat-sys-on-surface);
+}
+
+// Entrada de cada pantalla: aparece y sube unos píxeles al navegar, para que el cambio se note
+// sin distraer. Solo anima opacidad y transformación (GPU) y se omite con movimiento reducido.
+@media (prefers-reduced-motion: no-preference) {
+  #contenido > router-outlet + * {
+    animation: tc-entrar var(--tc-duracion-media) var(--tc-curva) backwards;
+  }
+}
+
+@keyframes tc-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tc-desplazamiento-entrada));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Identidad de los componentes de Material.
+// Esquinas de 12 px en lugar de píldoras, etiquetas en seminegrita, campos con borde visible y
+// fondo apenas teñido, pestañas con indicador grueso y superficies con sombra suave. Todo sale
+// de los tokens del tema, así que funciona igual en claro y en oscuro.
+// ---------------------------------------------------------------------------------------------
+html {
+  @include mat.button-overrides(
+    (
+      filled-container-shape: var(--tc-radio-m),
+      outlined-container-shape: var(--tc-radio-m),
+      protected-container-shape: var(--tc-radio-m),
+      text-container-shape: var(--tc-radio-m),
+      tonal-container-shape: var(--tc-radio-m),
+      filled-label-text-weight: 600,
+      outlined-label-text-weight: 600,
+      protected-label-text-weight: 600,
+      text-label-text-weight: 600,
+      tonal-label-text-weight: 600,
+      filled-label-text-tracking: 0,
+      outlined-label-text-tracking: 0,
+      protected-label-text-tracking: 0,
+      text-label-text-tracking: 0,
+      tonal-label-text-tracking: 0,
+      outlined-outline-color: var(--mat-sys-outline),
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      state-layer-size: 44px,
+    )
+  );
+  @include mat.button-toggle-overrides(
+    (
+      shape: var(--tc-radio-m),
+      selected-state-background-color: var(--tc-seleccion),
+      selected-state-text-color: var(--tc-seleccion-tinta),
+      label-text-weight: 600,
+      divider-color: var(--mat-sys-outline),
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-shape: var(--tc-radio-l),
+      elevated-container-shape: var(--tc-radio-l),
+      title-text-font: var(--mat-sys-title-large-font),
+      title-text-weight: 700,
+    )
+  );
+  @include mat.tabs-overrides(
+    (
+      active-indicator-height: 3px,
+      active-indicator-shape: 3px 3px 0 0,
+      label-text-weight: 600,
+      label-text-tracking: 0,
+      divider-color: var(--mat-sys-outline-variant),
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+      container-color: var(--mat-sys-surface-container-lowest),
+      item-label-text-weight: 500,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-shape: var(--tc-radio-xl),
+      container-color: var(--mat-sys-surface-container-lowest),
+      subhead-weight: 700,
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+    )
+  );
+  @include mat.tooltip-overrides(
+    (
+      container-shape: var(--tc-radio-s),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      container-elevation-shadow: var(--tc-sombra-2),
+    )
+  );
+  @include mat.autocomplete-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+    )
+  );
+  @include mat.expansion-overrides(
+    (
+      container-shape: var(--tc-radio-l),
+      header-text-weight: 600,
+    )
+  );
+  @include mat.progress-bar-overrides(
+    (
+      active-indicator-height: 4px,
+      track-height: 4px,
+      track-shape: 999px,
+    )
+  );
+  @include mat.slide-toggle-overrides(
+    (
+      label-text-weight: 500,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      filled-container-color:
+        color-mix(in oklab, var(--mat-sys-primary) 5%, var(--mat-sys-surface-container-lowest)),
+      hover-state-layer-opacity: 0,
+      focus-state-layer-opacity: 0,
+      filled-active-indicator-height: 0,
+      filled-focus-active-indicator-height: 0,
+      filled-label-text-weight: 500,
+      outlined-container-shape: var(--tc-radio-m),
+      outlined-outline-color: var(--mat-sys-outline),
+    )
+  );
+}
+
+// Campos rellenos con borde completo y esquinas parejas (no solo arriba), sin la línea inferior
+// de Material. El borde (`outline`) mantiene 3:1 con el fondo; al enfocar pasa a 2 px primario.
+.mat-mdc-form-field .mdc-text-field--filled:not(.mdc-text-field--disabled) {
+  border-radius: var(--tc-radio-m);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline);
+  transition: box-shadow var(--tc-duracion-corta) var(--tc-curva);
+
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--mat-sys-on-surface);
+  }
+
+  .mdc-line-ripple {
+    display: none;
+  }
+}
+
+.mat-mdc-form-field.mat-focused .mdc-text-field--filled {
+  box-shadow: inset 0 0 0 2px var(--mat-sys-primary) !important;
+}
+
+.mat-mdc-form-field.mat-form-field-invalid .mdc-text-field--filled {
+  box-shadow: inset 0 0 0 2px var(--mat-sys-error) !important;
+}
+
+.mdc-text-field--filled.mdc-text-field--disabled {
+  border-radius: var(--tc-radio-m);
+}
+
+// La barra superior en la barra: los campos de la barra conservan su propio estilo.
+.tc-barra .mat-mdc-form-field .mdc-text-field--filled:not(.mdc-text-field--disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc-barra-tinta) 45%, transparent);
+}
+
+// Superficies flotantes (menús, listas de opciones, diálogos) con sombra suave y borde fino,
+// para que se separen del fondo también en oscuro.
+.mat-mdc-menu-panel,
+.mat-mdc-select-panel,
+.mat-mdc-autocomplete-panel {
+  box-shadow: var(--tc-sombra-2) !important;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.mat-mdc-dialog-surface {
+  box-shadow: 0 24px 48px -12px color-mix(in oklab, var(--mat-sys-shadow) 35%, transparent) !important;
+}
+
+// Fondo del diálogo: un velo con desenfoque leve en lugar del gris plano.
+.cdk-overlay-dark-backdrop {
+  background: color-mix(in oklab, var(--mat-sys-scrim) 40%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+// Tarjetas: borde fino y sombra de contacto.
+.mat-mdc-card-outlined {
+  box-shadow: var(--tc-sombra-1);
+}
+
+// Barra superior: un leve degradado del verde de la marca al cian, la firma de tuCasa.
+.tc-barra.mat-toolbar {
+  background-image: linear-gradient(
+    110deg,
+    var(--tc-barra-fondo) 40%,
+    color-mix(in oklab, var(--tc-barra-fondo) 78%, var(--mat-sys-tertiary))
+  );
+}
+
+// Títulos con el ajuste óptico de la fuente de títulos.
+main h1,
+.tc-titulo-pagina,
+.tc-titulo-seccion {
+  font-family: #{$fuente-titulos};
+  letter-spacing: -0.015em;
+}
+
+main h1,
+.tc-titulo-pagina {
+  font-weight: 700;
+}
+
+main h2 {
+  font-family: #{$fuente-titulos};
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.tc-titulo-seccion {
+  font-weight: 700;
+}
+
+// Tablas simples: encabezado sobre una superficie tenue y filas que se marcan al pasar.
+.tc-tabla {
+  th {
+    font-weight: 600;
+  }
+
+  thead th {
+    background: var(--mat-sys-surface-container);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+    font-weight: 600;
+  }
+
+  thead th:first-child {
+    border-start-start-radius: var(--tc-radio-s);
+  }
+
+  thead th:last-child {
+    border-start-end-radius: var(--tc-radio-s);
+  }
+
+  tbody tr:hover > * {
+    background: color-mix(in oklab, var(--mat-sys-primary) 5%, transparent);
+  }
+}
+
+// Menú lateral: la entrada activa lleva una marca a la izquierda, además del fondo.
+.mat-mdc-list-item.tc-menu-activo {
+  border-radius: var(--tc-radio-m);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 10px;
+    inset-inline-start: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--mat-sys-primary);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alineación de filas con campos.
+// Un campo de Material deja espacio debajo para la ayuda o el error, así que centrar una fila
+// lo desalinea todo. En cualquier fila (flex) que tenga un campo como hijo directo, los demás
+// controles se alinean con la caja del campo: arriba, con su misma altura y el contenido
+// centrado. El alto sale del token del campo (`--mat-form-field-container-height`), así que
+// sigue a la densidad y a los campos más altos (portería).
+// ---------------------------------------------------------------------------------------------
+:is(.flex, .inline-flex, .tc-filtros):not(.flex-col):has(> .mat-mdc-form-field) {
+  align-items: flex-start;
+
+  > :is(
+      .mat-mdc-button-base,
+      .mat-mdc-checkbox,
+      .mat-mdc-slide-toggle,
+      .mat-button-toggle-group,
+      span,
+      p,
+      strong,
+      .tc-alinear
+    ) {
+    align-self: flex-start;
+    box-sizing: border-box;
+    min-height: var(--mat-form-field-container-height, 56px);
+  }
+
+  > :is(.mat-mdc-checkbox, .mat-mdc-slide-toggle, span, p, strong, .tc-alinear) {
+    display: inline-flex;
+    align-items: center;
+    margin-block: 0;
+  }
+
+  > .mat-mdc-button-base {
+    height: var(--mat-form-field-container-height, 56px);
+  }
+
+  > .mat-button-toggle-group {
+    height: var(--mat-form-field-container-height, 56px);
+  }
 }

@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from itertools import pairwise
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,7 @@ from app.domain.suscripciones import (
     plan_vigente,
     problema_condicion,
     problema_tramos,
+    repartir_en_tramos,
     sumar_meses,
     vigentes_en,
 )
@@ -64,11 +66,35 @@ def test_condiciones_validas() -> None:
     assert problema_condicion(TipoCondicion.MINIMO_MENSUAL, Decimal(0)) is None
 
 
-def test_todas_las_viviendas_al_valor_del_tramo() -> None:
+def test_cobro_escalonado_por_tramos() -> None:
     liquidacion = liquidar(120, _plan(), {}, Periodicidad.MENSUAL)
-    assert liquidacion.valor_base == 300_000
-    assert liquidacion.valor_total == 300_000
-    assert [p.valor for p in liquidacion.pasos] == [300_000]
+    # Las primeras 50 a 3.000 y las 70 siguientes a 2.500.
+    assert liquidacion.valor_base == 325_000
+    assert liquidacion.valor_total == 325_000
+    assert [(p.concepto, p.valor) for p in liquidacion.pasos] == [
+        ("Viviendas 1 a 50: 50 × $3.000", 150_000),
+        ("Viviendas 51 a 120: 70 × $2.500", 175_000),
+    ]
+
+
+def test_reparto_en_tramos_en_los_bordes() -> None:
+    assert repartir_en_tramos(_TRAMOS, 0) == ()
+    assert [p.viviendas for p in repartir_en_tramos(_TRAMOS, 50)] == [50]
+    assert [p.viviendas for p in repartir_en_tramos(_TRAMOS, 51)] == [50, 1]
+    assert [(p.desde, p.hasta, p.viviendas) for p in repartir_en_tramos(_TRAMOS, 450)] == [
+        (1, 50, 50),
+        (51, 200, 150),
+        (201, 450, 250),
+    ]
+
+
+def test_agregar_una_vivienda_nunca_baja_el_total() -> None:
+    totales = [liquidar(n, _plan(), {}, Periodicidad.MENSUAL).valor_base for n in range(0, 401)]
+    assert all(b >= a for a, b in pairwise(totales))
+    # Un solo tramo: un renglón con el valor por vivienda.
+    assert liquidar(30, _plan(), {}, Periodicidad.MENSUAL).pasos[0].concepto == (
+        "30 viviendas × $3.000 por vivienda"
+    )
 
 
 def test_minimo_mensual_y_descuento_negociado() -> None:
@@ -100,9 +126,9 @@ def test_precio_fijo_y_minimo_negociados_reemplazan_la_tarifa() -> None:
 
 def test_pago_anual_con_descuento_de_la_tarifa_o_negociado() -> None:
     base = liquidar(120, _plan(), {}, Periodicidad.ANUAL)
-    # 300.000 × 12 = 3.600.000 − 10 % = 3.240.000
-    assert base.valor_total == 3_240_000
-    assert [p.valor for p in base.pasos] == [300_000, 3_300_000, -360_000]
+    # 325.000 × 12 = 3.900.000 − 10 % = 3.510.000
+    assert base.valor_total == 3_510_000
+    assert [p.valor for p in base.pasos] == [150_000, 175_000, 3_575_000, -390_000]
     negociado = liquidar(
         120,
         _plan(),

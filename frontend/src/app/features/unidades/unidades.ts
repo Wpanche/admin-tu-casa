@@ -7,24 +7,26 @@ import type { Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { Vacio } from '../../shared/vacio';
 
 /** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
 @Component({
   selector: 'tc-unidades',
-  imports: [MatTableModule, MatProgressBarModule, RouterLink],
+  imports: [MatTableModule, MatProgressBarModule, RouterLink, Vacio],
   template: `
     <h1 class="text-2xl">Unidades</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (!cargando() && !error() && unidades().length === 0) {
-      <p>No hay unidades registradas.</p>
+      <tc-vacio icono="apartment">No hay unidades registradas.</tc-vacio>
     }
     @if (unidades().length > 0) {
-      <table mat-table [dataSource]="unidades()" class="max-w-3xl">
+      <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Unidades" tabindex="0">
+      <table mat-table [dataSource]="unidades()">
         <ng-container matColumnDef="torre">
           <th mat-header-cell *matHeaderCellDef>Torre / bloque</th>
           <td mat-cell *matCellDef="let u">{{ u.torreBloque }}</td>
@@ -46,6 +48,7 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
         <tr mat-header-row *matHeaderRowDef="columnas"></tr>
         <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
       </table>
+      </div>
     }
   `,
 })

@@ -9,11 +9,12 @@ import type { EstadoSolicitud, Solicitud } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_SOLICITUD, NOMBRE_TIPO_SOLICITUD } from '../../shared/etiquetas';
 import { DetalleSolicitud } from './detalle-solicitud';
+import { Vacio } from '../../shared/vacio';
 
 /** Solicitudes de cambio del conjunto, filtrables por estado, con su detalle. */
 @Component({
   selector: 'tc-historial',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, MatProgressBarModule, DetalleSolicitud],
+  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, MatProgressBarModule, DetalleSolicitud, Vacio],
   template: `
     <mat-form-field class="mt-4 w-56">
       <mat-label>Estado</mat-label>
@@ -25,13 +26,13 @@ import { DetalleSolicitud } from './detalle-solicitud';
       </mat-select>
     </mat-form-field>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (!cargando() && solicitudes().length === 0) {
-      <p>No hay solicitudes.</p>
+      <tc-vacio icono="history">No hay solicitudes.</tc-vacio>
     }
     <div class="flex flex-col gap-3 lg:flex-row">
       <ul class="m-0 list-none p-0 lg:w-96">

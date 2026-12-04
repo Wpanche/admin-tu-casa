@@ -123,6 +123,7 @@ from app.domain.porteria import (
     AutorizacionVisita,
     ConfiguracionPorteria,
     Correspondencia,
+    CorrespondenciaPorRecordar,
     DatosTrasteo,
     EntradaMinuta,
     FiltroAccesos,
@@ -146,6 +147,7 @@ from app.domain.puertos_comunidad import (
     RepositorioZonas,
 )
 from app.domain.puertos_fraude import RepositorioFraude
+from app.domain.puertos_presupuesto import RepositorioPresupuestos
 from app.domain.puertos_suscripciones import RepositorioSuscripciones
 from app.domain.puertos_transparencia import (
     RepositorioAccesosSensibles,
@@ -726,6 +728,13 @@ class RepositorioCorrespondencia(Protocol):
         recibido_por_nombre: str,
         cuando: datetime,
     ) -> bool: ...
+
+    async def por_recordar(self, ahora: datetime) -> Sequence[CorrespondenciaPorRecordar]:
+        """Pendientes que llevan en portería (o desde el último recordatorio) los días que
+        configuró su conjunto, agrupadas por unidad."""
+        ...
+
+    async def marcar_recordadas(self, ids: Sequence[UUID], cuando: datetime) -> None: ...
 
 
 class RepositorioMinuta(Protocol):
@@ -1883,6 +1892,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def egresos(self) -> RepositorioEgresos: ...
+
+    @property
+    def presupuestos(self) -> RepositorioPresupuestos: ...
 
     @property
     def alertas(self) -> RepositorioAlertas: ...

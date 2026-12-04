@@ -590,7 +590,10 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 
 #### Correspondencia
 
-- Registrar correspondencia dispara `NotificationService.notify_package_arrival()`.
+- Registrar correspondencia avisa al hogar que llegó un envío.
+- Al entregarla, portería registra quién la recibió y el hogar recibe el aviso «Portería entregó…» con ese nombre, para que reclame si no reconoce a quien la recogió.
+- Lo que sigue en portería pasados `dias_recordatorio_correspondencia` (3 por defecto, 0 = no recordar; se configura en Portería) se le recuerda al hogar en un solo aviso por unidad, y el recordatorio se repite cada tantos días mientras no la recojan.
+- El residente ve en su lista cuánto lleva cada envío en portería («llegó hoy», «hace N días»).
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
 
@@ -631,7 +634,7 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
   - **Opciones de negociación por conjunto** (`CondicionNegociada`): precio por vivienda especial, precio fijo mensual, descuento porcentual, mínimo distinto, descuento anual distinto, más días de prueba o de gracia. Cada condición tiene vigencia, motivo y quién la aprobó, y queda en `AuditLog`.
 - **Cálculo de la factura**, en este orden:
   1. Viviendas activas al momento de facturar.
-  2. **Valor base:** si hay `PRECIO_FIJO_MENSUAL` negociado vigente, se usa ese valor; si no, viviendas × valor por vivienda (el negociado o el del tramo de la tarifa base).
+  2. **Valor base:** si hay `PRECIO_FIJO_MENSUAL` negociado vigente, se usa ese valor; si hay `PRECIO_POR_VIVIENDA` negociado, viviendas × ese valor. Si no, **cobro escalonado** con los tramos de la tarifa base: las viviendas llenan los tramos en orden y cada una paga el valor del tramo en el que cae (con tramos 1–50 y 51 en adelante, un conjunto de 120 paga 50 al primer valor y 70 al segundo). Así, agregar una vivienda nunca baja la factura. La factura muestra un renglón por tramo.
   3. Se aplica el **mínimo mensual** (el negociado o el de la tarifa base).
   4. Se resta el **descuento negociado** (`DESCUENTO_PCT`), si lo hay.
   5. **Pago anual:** si la periodicidad es ANUAL, se factura una vez por año: valor mensual × 12 × (1 − descuento anual). El descuento anual es el negociado o, si no hay, el de la tarifa base.
@@ -1367,7 +1370,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 - **Módulos:** dominio puro en `domain/suscripciones.py` (validación de tramos y condiciones, liquidación, periodos y estados), puerto `RepositorioSuscripciones` en `domain/puertos_suscripciones.py` con su adaptador SQL en `infrastructure/repositories/suscripciones.py`, casos de uso en `application/suscripciones.py` (equivale al `suscripcion_service.py` del plan) y router `api/v1/suscripciones.py`. Migración `0008_suscripciones.sql`.
 - **Sin valores quemados:** la tarifa (tramos, mínimo, descuento anual, días de prueba, de gracia y de pago) y los datos de tuCasa que salen en la factura (razón social, NIT, dirección, correo e instrucciones de pago) los registra el SUPER_ADMIN en *Tarifa y facturación*. Mientras no existan no se puede crear una suscripción (`409 SIN_TARIFA_BASE`, `409 SIN_DATOS_FACTURACION`).
-- **Versiones de la tarifa:** cada versión es inmutable (lo impide un trigger) y tiene fecha de vigencia futura o de hoy (`422 VIGENCIA_PASADA`); a un periodo le aplica la versión vigente en su primer día. Los tramos empiezan en 1, son contiguos y el último queda abierto (`422 TRAMOS_INVALIDOS`). Todas las viviendas se cobran al valor del tramo donde cae el total.
+- **Versiones de la tarifa:** cada versión es inmutable (lo impide un trigger) y tiene fecha de vigencia futura o de hoy (`422 VIGENCIA_PASADA`); a un periodo le aplica la versión vigente en su primer día. Los tramos empiezan en 1, son contiguos y el último queda abierto (`422 TRAMOS_INVALIDOS`). El cobro es escalonado: cada vivienda paga el valor del tramo en el que cae al llenarlos en orden (`repartir_en_tramos`), y la factura trae un renglón por tramo.
 - **Periodos y facturación:** los periodos se anclan al primer día de cobro (el día siguiente al fin de la prueba), sin prorrateo; un periodo que empieza el 31 termina el día anterior al mismo día del mes siguiente, ajustado al último día del mes. La tarea diaria `suscripciones` termina las pruebas, emite las facturas de los periodos que ya empezaron (hasta 24 atrasados por corrida), marca vencidas las que pasaron su fecha y recalcula el estado. La factura vence `dias_pago` días después de emitida, usa un consecutivo global y encola su PDF, que se envía al correo de la administración del conjunto (o a sus ADMIN si no tiene). En una anual, las viviendas que se agregan durante el año se cobran en la renovación, que usa el conteo de ese momento. Una factura en $0 nace pagada.
 - **Corrección de errores:** una factura sin pagos se anula con motivo (`409 FACTURA_NO_ANULABLE` si tiene pagos) y el periodo se vuelve a emitir con las condiciones vigentes. Las condiciones negociadas empiezan hoy o después; para cambiar una se termina (fecha de fin) y se registra otra. `DIAS_PRUEBA` solo se negocia durante la prueba y recalcula su fin (`409 PRUEBA_TERMINADA`).
 - **Pagos y estados:** el SUPER_ADMIN registra pagos manuales parciales o totales (`422 PAGO_EXCEDE_SALDO`, `422 FECHA_FUTURA`); son inmutables. Con alguna factura vencida con saldo la suscripción pasa a `EN_MORA`; cuando la más antigua supera los días de gracia (los de la tarifa o los negociados), a `SUSPENDIDA`; al pagarse vuelve a `ACTIVA`. Cada cambio queda en la auditoría y se avisa a los ADMIN del conjunto por push (o por correo si no lo tienen activo).
@@ -1456,6 +1459,91 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - `backend/tests/api/test_facturacion_electronica.py`: cuenta, envío aceptado, rechazo y reenvío, falla temporal, anulación, nota rechazada, cancelación de reserva y aislamiento entre conjuntos.
   - E2E en `frontend/e2e/facturacion-electronica.spec.ts`.
 - **Pendiente de validar con credenciales reales de Factus:** el número de identificación de consumidor final (se usa el del ejemplo de la documentación de Factus) y los códigos de producto. Factus entrega las credenciales del sandbox por solicitud, y esta fase no tuvo acceso a ellas.
+
+### Fase 12 — Pulido visual y accesibilidad (WCAG 2.2 AA)
+
+- [x] Foco de teclado visible en todos los controles, con un anillo de 3 px en el color primario.
+- [x] Cada campo con error dice qué corregir, y los formularios se validan al enviar en vez de deshabilitar el botón.
+- [x] Menú agrupado por tareas, superpuesto bajo 1024 px, con enlace «Saltar al contenido». «Mi cuenta» es alcanzable a 320 px.
+- [x] Portería, el diálogo de visita y el mapa de parqueaderos anuncian sus cambios al lector de pantalla.
+- [x] Tablas con desplazamiento propio, cifras alineadas a la derecha y formatos de pesos únicos.
+- [x] Modo claro y oscuro según la preferencia del sistema, con microinteracciones que respetan el movimiento reducido.
+
+**Notas de implementación de la Fase 12:**
+
+- **Base global (`styles.scss`, `tailwind.css`, `app.config.ts`):**
+  - `mat.strong-focus-indicators` y locale `es-CO`.
+  - Clases `tc-titulo-pagina`, `tc-titulo-seccion`, `tc-secundario`, `tc-num`, `tc-tabla-contenedor`, `tc-filtros`, `tc-inactivo` y tonos de pastilla `tc-espera`/`tc-info`.
+  - El borde por defecto de Tailwind usa `outline-variant` del tema, no `currentColor`.
+- **Formularios (`shared/validacion.ts`):**
+  - `<mat-error tcErrorCampo>` toma el mensaje del validador que falla (`mensajeDeValidacion`): obligatorio, correo, longitud, mínimo, máximo, formato o el texto de un validador propio.
+  - `ValidarAlEnviar` se aplica a todo `form[formGroup]`: si el formulario es inválido no emite `ngSubmit`, marca los campos y enfoca el primero con error.
+- **Avisos:** los errores en snackbar (`AVISO_ERROR`) no se cierran solos y tienen su propio color. Los indicadores de carga tienen nombre accesible.
+- **Menú (`layout/navegacion.ts`, `layout/shell.ts`):**
+  - Cada entrada declara su `grupo`; `agruparMenu` arma las secciones.
+  - Una entrada con subrutas en el menú (`/control`, `/porteria`) se marca activa solo con su ruta exacta.
+  - Al navegar, el foco pasa al `h1` de la página, salvo que la pantalla ya haya enfocado un control propio.
+- **Tiempo real:**
+  - Portería resume la búsqueda en una región `status`, la ficha se cierra y recibe el foco, y la salida bloquea solo su fila.
+  - El mapa anuncia las celdas que cambiaron (`resumirCambios`), completa el nombre de cada celda y deja montada la región de alerta.
+  - El diálogo de visita anuncia la fase, no la cuenta regresiva.
+- **Inicio:** indicadores de igual alto, con la cifra de vencimientos y textos en singular o plural (`contar`). Los accesos rápidos salen del mismo menú según los roles del usuario.
+- **Mapa de parqueaderos:** se mantiene la paleta categórica de 8 estados porque los roles de color de M3 no alcanzan para distinguirlos. «En camino» se oscureció a `#b85300` (4,7:1) y «Fuera de servicio» lleva borde punteado.
+- **Color (verde más vivo):**
+  - Barra superior en `primary` con texto, íconos, selector de conjunto y anillo de foco en `on-primary` (6,5:1).
+  - Cada grupo del menú tiene un tono propio, sacado de las paletas M3 de Material: verde para General y Mi hogar, cian para Operación, azul para Comunidad, neutro para Administración, naranja para Finanzas y violeta para Control y para Plataforma. El fondo es el tono 40 diluido al 16 % en la superficie y la tinta es el tono 30 (5,4–5,5:1 medido). `claseGrupo()` da la clase y los mismos tonos se usan en el menú, los indicadores y los accesos rápidos.
+  - El contenido va sobre `surface-container-low`, y las tarjetas y los indicadores sobre `surface-container-lowest`.
+  - El inicio abre con un saludo según la hora, el nombre del conjunto en primario y la fecha. El indicador de vencimientos cambia a `error-container` cuando hay algo vencido.
+  - Sobre el título de cada pantalla, una franja muestra el grupo y el ícono en el tono de su sección. `entradaDeRuta()` busca la entrada del menú de ruta más larga que contiene la URL. Todos los `h1` usan la misma escala (`headline-small`).
+  - Los estados vacíos usan `<tc-vacio>` (`shared/vacio.ts`): un ícono y el mensaje en una caja con borde punteado.
+- **Sistema visual (`styles.scss`, skill `diseno-web-css-moderno`):**
+  - Ajustes rápidos en `:root`: radios (`--tc-radio-*`), sombras en dos capas (`--tc-sombra-1/2`), curva y duraciones de movimiento, y títulos fluidos con `clamp()`.
+  - Modo oscuro con `color-scheme: light dark`. Los tonos claros de las paletas verde y cian se mezclan con gris para no verse neón, y en oscuro la barra superior usa el contenedor primario.
+  - Cada pantalla entra con un fundido corto (solo opacidad y transformación) y las tarjetas del inicio se levantan al pasar el puntero; nada de esto se anima con `prefers-reduced-motion: reduce`.
+  - En el inicio, las grillas se ajustan al espacio real con `auto-fit`/`minmax()`, y la bienvenida usa una container query para llevar la fecha a la derecha cuando cabe.
+  - La barra superior queda fija al desplazar el contenido.
+  - Selector de tema en la barra superior (Según el sistema, Claro u Oscuro), en `core/tema/tema.service.ts`. La elección se guarda solo en ese navegador y se aplica con `data-tema` en `<html>`, que fija `color-scheme`; el color de la barra del navegador también la sigue.
+- **Identidad de los componentes (`styles.scss`, «Identidad de los componentes de Material»):**
+  - Tipografía propia alojada en el portal (sin pedirla a Google): Plus Jakarta Sans para títulos y Figtree para el texto, ambas con cifras tabulares. Se instalan con `@fontsource-variable/*` y el service worker las guarda para usarlas sin conexión.
+  - Botones, grupos de botones, menús y campos con esquinas de 12 px en lugar de píldoras; etiquetas en seminegrita. Tarjetas y paneles de 16 px, diálogos de 20 px con velo desenfocado.
+  - Campos rellenos con borde completo (3:1 o más contra el fondo) que pasa a 2 px primario al enfocar o rojo con error, sin la línea inferior de Material.
+  - Pestañas con indicador de 3 px, tablas con encabezado sobre superficie tenue y filas marcadas al pasar, y la entrada activa del menú con una marca a la izquierda.
+  - La selección (botón elegido, menú activo) usa `--tc-seleccion`, el primario diluido en la superficie, en vez del contenedor primario de Material, que en esta paleta es casi neón.
+  - La barra superior lleva un degradado leve del verde de la marca al cian.
+  - Alineación: en cualquier fila con un campo de Material como hijo directo, botones, casillas, grupos de botones y textos se alinean con la caja del campo y toman su altura (`--mat-form-field-container-height`), en vez de centrarse contra el campo más su espacio de ayuda. `alineacion.spec.ts` mide el desfase en portería, PQRS, mantenimientos y el reporte de parqueaderos, a 1280 y 375 px.
+  - E2E: `contraste.spec.ts` mide en el navegador 26 pares de colores del tema, en claro y en oscuro, y falla si alguno baja de 4,5:1 (texto) o 3:1 (bordes, barras e íconos).
+- **Reporte de ocupación de parqueaderos (`grafico-uso-hora.ts`):**
+  - El uso por hora se dibuja en Canvas, con los ajustes (alto, márgenes, ancho de barras, duración de la animación) al inicio del archivo.
+  - El búfer usa `devicePixelRatio` para verse nítido, se redibuja con `ResizeObserver` y las barras crecen con `requestAnimationFrame` (sin animación con movimiento reducido).
+  - Los colores se leen del tema en cada dibujo, así que el gráfico cambia con claro u oscuro.
+  - Al pasar el puntero o con las flechas se resalta una hora y se muestra su detalle; el lector de pantalla oye la descripción del gráfico y cada hora recorrida, y la tabla «Ver los datos en tabla» sigue disponible.
+  - E2E: `reporte-ocupacion.spec.ts` (descripción, recorrido con teclado y tema recordado).
+- **Pruebas:**
+  - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
+  - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.
+
+### Fase 13 — Presupuesto anual, ejecución presupuestal y avisos de correspondencia
+
+- [x] Borrador del presupuesto del año a partir de los rubros de las categorías de egreso, más otros ingresos (arriendos, parqueadero de visitantes) que reducen lo que se reparte en cuotas.
+- [x] Registro de la aprobación de la asamblea con fecha y acta en PDF. Cada reforma queda como una versión nueva; las anteriores siguen consultables.
+- [x] Cuota mensual por unidad según su coeficiente (mayor residuo), comparada con la que se factura hoy.
+- [x] Ejecución presupuestal por rubro: presupuesto anual y a la fecha, pagado, comprometido, en trámite, disponible, desviación y estado (en rango, por encima, excedido, sin presupuesto), más el recaudo de cada mes contra lo presupuestado.
+- [x] Alerta de control `PRESUPUESTO_EXCEDIDO` al consejo y a los auditores cuando un pago deja un rubro por encima de lo aprobado.
+- [x] Avisos de correspondencia: llegada, entrega (con quién la recibió) y recordatorio configurable de lo que sigue en portería.
+
+**Notas de implementación de la Fase 13:**
+
+- **Migración `0012_presupuesto_correspondencia.sql`:** tablas `ingresos_presupuesto` y `presupuestos_aprobados` (gastos e ingresos guardados como copia en JSON, para que la versión aprobada no cambie si después se editan las categorías), el tipo de alerta nuevo, `configuracion_porteria.dias_recordatorio_correspondencia` y `correspondencia.recordado_en`.
+- **Dominio (`domain/presupuesto.py`):** `Proyecto` calcula lo que se reparte (gastos menos otros ingresos), la cuota mensual y el aporte al fondo de imprevistos. `ejecutar()` reparte el presupuesto en 12 meses (los pesos sobrantes van a los primeros) y compara contra lo pagado hasta el mes de corte; las categorías con gasto y sin rubro salen al final como «sin presupuesto».
+- **Quién ve qué:** la administración, el consejo, los auditores y el revisor fiscal ven el borrador, las cuotas por unidad y la ejecución contra el borrador mientras no haya aprobación. Los propietarios ven las versiones aprobadas, el acta y la ejecución solo cuando la asamblea ya aprobó. Solo la administración edita los otros ingresos y registra aprobaciones.
+- **Lo que no hace la aprobación:** registrar el presupuesto aprobado **no cambia** la cuota que se factura. Ese cambio sigue pasando por Configuración › Cartera (y por el consejo si el conjunto está en operación); la pantalla avisa cuando la cuota vigente difiere de la aprobada.
+- **Ejecución:** lo pagado se toma por `fecha_pago` de los egresos; lo comprometido son los egresos aprobados sin pagar y lo que está en trámite, los que esperan la votación del consejo. El recaudo por mes sale de las cuentas de cobro.
+- **Correspondencia:** `recordar_correspondencia` corre en las tareas periódicas (`correspondenciaPendiente`), agrupa por unidad y marca `recordado_en` para no repetir el aviso antes de tiempo.
+- **Frontend:** pantalla `/presupuesto` (grupo Finanzas) con pestañas Ejecución, Borrador y aprobación, y Cuotas por unidad. La barra de cada rubro marca lo presupuestado a la fecha.
+- **Pruebas:**
+  - Unitarias: `backend/tests/unit/test_presupuesto.py` (reparto en meses, estados y rubros sin presupuesto).
+  - API: `backend/tests/api/test_presupuesto.py` (borrador, ingresos, aprobación, reforma y alerta) y la entrega y el recordatorio en `backend/tests/api/test_porteria.py`.
+  - E2E: `frontend/e2e/presupuesto.spec.ts` y la fila de otros ingresos en `alineacion.spec.ts`.
 
 ---
 

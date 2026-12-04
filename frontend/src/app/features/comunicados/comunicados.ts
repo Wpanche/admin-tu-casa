@@ -14,8 +14,10 @@ import { ComunidadApi } from '../../core/api/comunidad-api';
 import type { CategoriaComunicado, Comunicado } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
+import { VALIDACION } from '../../shared/validacion';
+import { Vacio } from '../../shared/vacio';
 
 /**
  * Muro de comunicados del conjunto. La administración publica (con fijados arriba y adjunto
@@ -35,11 +37,13 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
+    Vacio,
   ],
   template: `
     <h1 class="text-2xl">Comunicados</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -55,6 +59,7 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
             <mat-form-field class="flex-[2]">
               <mat-label>Título</mat-label>
               <input matInput formControlName="titulo" maxlength="150" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Categoría</mat-label>
@@ -63,11 +68,13 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
                   <mat-option [value]="c">{{ categorias[c] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           <mat-form-field>
             <mat-label>Contenido</mat-label>
             <textarea matInput formControlName="contenido" rows="6" maxlength="10000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
             <mat-checkbox formControlName="fijado">Fijar arriba del muro</mat-checkbox>
@@ -85,7 +92,7 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
             @if (editando()) {
               <button mat-button type="button" (click)="cancelarEdicion()">Cancelar</button>
             }
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               {{ editando() ? 'Guardar' : 'Publicar' }}
             </button>
           </div>
@@ -147,7 +154,7 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
           }
         </mat-card>
       } @empty {
-        <p>No hay comunicados publicados.</p>
+        <tc-vacio icono="campaign">No hay comunicados publicados.</tc-vacio>
       }
     </div>
   `,
@@ -238,7 +245,7 @@ export class Comunicados {
     try {
       abrirDescarga((await this.api.adjuntoComunicado(c.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -248,7 +255,7 @@ export class Comunicados {
       await accion();
       await this.cargar(this.filtro());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

@@ -90,13 +90,41 @@ def problema_tramos(tramos: Sequence[Tramo]) -> str | None:
     return next(_problemas_tramos(sorted(tramos, key=lambda t: t.viviendas_desde)), None)
 
 
-def tramo_para(tramos: Sequence[Tramo], viviendas: int) -> Tramo:
-    """Tramo en el que cae la cantidad de viviendas (un conjunto sin viviendas usa el primero)."""
-    ordenados = sorted(tramos, key=lambda t: t.viviendas_desde)
-    for tramo in ordenados:
-        if tramo.viviendas_hasta is None or viviendas <= tramo.viviendas_hasta:
-            return tramo
-    return ordenados[-1]
+@dataclass(frozen=True, slots=True)
+class PorcionTramo:
+    """Viviendas de un conjunto que caen en un tramo, cobradas al valor de ese tramo."""
+
+    desde: int
+    hasta: int
+    viviendas: int
+    valor_por_vivienda: int
+
+    @property
+    def valor(self) -> int:
+        return self.viviendas * self.valor_por_vivienda
+
+
+def repartir_en_tramos(tramos: Sequence[Tramo], viviendas: int) -> tuple[PorcionTramo, ...]:
+    """Cobro escalonado: las viviendas llenan los tramos en orden y cada una paga el valor del
+    tramo en el que cae (las primeras al valor del primer tramo, las siguientes al del segundo,
+    etc.). Así, agregar una vivienda nunca baja el total, como sí pasa cuando todas se cobran
+    al valor del último tramo alcanzado."""
+    porciones: list[PorcionTramo] = []
+    for tramo in sorted(tramos, key=lambda t: t.viviendas_desde):
+        if viviendas < tramo.viviendas_desde:
+            break
+        hasta = (
+            viviendas if tramo.viviendas_hasta is None else min(viviendas, tramo.viviendas_hasta)
+        )
+        porciones.append(
+            PorcionTramo(
+                tramo.viviendas_desde,
+                hasta,
+                hasta - tramo.viviendas_desde + 1,
+                tramo.valor_por_vivienda,
+            )
+        )
+    return tuple(porciones)
 
 
 def problema_condicion(tipo: TipoCondicion, valor: Decimal) -> str | None:
@@ -226,6 +254,10 @@ def _pesos(valor: Decimal) -> int:
     return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
+def _en_pesos(valor: int) -> str:
+    return f"${valor:,}".replace(",", ".")
+
+
 def _porcentaje(valor: Decimal) -> str:
     return f"{valor.normalize():f}".replace(".", ",")
 
@@ -238,31 +270,49 @@ def liquidar(
 ) -> Liquidacion:
     """Cálculo de la factura en el orden de la sección 6.9:
 
-    1. viviendas activas; 2. valor base (precio fijo negociado, o viviendas × valor por
-    vivienda negociado o del tramo); 3. mínimo mensual; 4. descuento negociado; 5. pago anual
-    (valor mensual × 12 × (1 − descuento anual)); 6. cada paso queda en el detalle.
+    1. viviendas activas; 2. valor base (precio fijo negociado, viviendas × valor por vivienda
+    negociado o, con la tarifa base, cobro escalonado por tramos); 3. mínimo mensual;
+    4. descuento negociado; 5. pago anual (valor mensual × 12 × (1 − descuento anual));
+    6. cada paso queda en el detalle.
     """
     pasos: list[PasoCalculo] = []
     fijo = condiciones.get(TipoCondicion.PRECIO_FIJO_MENSUAL)
     if fijo is not None:
         base = _pesos(fijo)
         pasos.append(PasoCalculo("Precio fijo mensual negociado", base, True))
-    else:
-        negociado = condiciones.get(TipoCondicion.PRECIO_POR_VIVIENDA)
-        por_vivienda = (
-            _pesos(negociado)
-            if negociado is not None
-            else tramo_para(plan.tramos, viviendas).valor_por_vivienda
-        )
+    elif (negociado := condiciones.get(TipoCondicion.PRECIO_POR_VIVIENDA)) is not None:
+        por_vivienda = _pesos(negociado)
         base = viviendas * por_vivienda
         pasos.append(
             PasoCalculo(
-                f"{viviendas} viviendas × ${por_vivienda:,}".replace(",", ".")
-                + (" por vivienda negociado" if negociado is not None else " por vivienda"),
+                f"{viviendas} viviendas × {_en_pesos(por_vivienda)} por vivienda negociado",
                 base,
-                negociado is not None,
+                True,
             )
         )
+    else:
+        porciones = repartir_en_tramos(plan.tramos, viviendas)
+        base = sum(p.valor for p in porciones)
+        if len(porciones) <= 1:
+            # Un solo tramo (o ninguna vivienda): un renglón, como el cobro por vivienda.
+            valor = (
+                porciones[0].valor_por_vivienda
+                if porciones
+                else min(plan.tramos, key=lambda t: t.viviendas_desde).valor_por_vivienda
+            )
+            pasos.append(
+                PasoCalculo(f"{viviendas} viviendas × {_en_pesos(valor)} por vivienda", base, False)
+            )
+        else:
+            pasos.extend(
+                PasoCalculo(
+                    f"Viviendas {p.desde} a {p.hasta}: {p.viviendas} × "
+                    f"{_en_pesos(p.valor_por_vivienda)}",
+                    p.valor,
+                    False,
+                )
+                for p in porciones
+            )
     minimo_negociado = condiciones.get(TipoCondicion.MINIMO_MENSUAL)
     minimo = _pesos(minimo_negociado) if minimo_negociado is not None else plan.valor_minimo_mensual
     mensual = base

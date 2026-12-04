@@ -1,6 +1,8 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
@@ -10,79 +12,270 @@ import type { CoberturaPush, Conjunto, Tablero } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { contar } from '../../shared/formato';
+import { claseGrupo, MENU_CONJUNTO } from '../../layout/navegacion';
+
+/** Grupos del menú que se ofrecen como accesos rápidos en el inicio. */
+const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
 
 @Component({
   selector: 'tc-inicio',
-  imports: [DecimalPipe, RouterLink, MatCardModule, MatProgressBarModule],
+  imports: [DecimalPipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
+  styles: `
+    /* Ajustes rápidos de esta pantalla. */
+    :host {
+      --tc-indicador-ancho-min: 9rem;
+      --tc-atajo-ancho-min: 13rem;
+    }
+
+    /* Grillas fluidas: tantas columnas como quepan en el espacio real (con o sin menú
+       lateral), sin depender del ancho de la ventana. */
+    .tc-grilla {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tc-indicador-ancho-min)), 1fr));
+    }
+
+    .tc-grilla-atajos {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tc-atajo-ancho-min)), 1fr));
+    }
+
+    .tc-indicador {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 0.875rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--tc-radio-m);
+      background: var(--mat-sys-surface-container-lowest);
+      box-shadow: var(--tc-sombra-1);
+      color: inherit;
+      text-decoration: none;
+      transition:
+        transform var(--tc-duracion-corta) var(--tc-curva),
+        box-shadow var(--tc-duracion-corta) var(--tc-curva),
+        border-color var(--tc-duracion-corta) var(--tc-curva);
+    }
+
+    /* Las tarjetas que llevan a otra pantalla se levantan al pasar el puntero. */
+    a.tc-indicador:hover {
+      border-color: var(--mat-sys-outline);
+      box-shadow: var(--tc-sombra-2);
+    }
+
+    a.tc-indicador:active {
+      box-shadow: var(--tc-sombra-1);
+    }
+
+    a.tc-indicador:focus-visible {
+      outline: 3px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      a.tc-indicador:hover {
+        transform: translateY(var(--tc-elevacion-hover));
+      }
+
+      a.tc-indicador:active {
+        transform: none;
+      }
+
+      /* El ícono del acceso rápido acompaña el gesto. */
+      .tc-atajo .tc-icono-grupo {
+        transition: transform var(--tc-duracion-corta) var(--tc-curva);
+      }
+
+      .tc-atajo:hover .tc-icono-grupo {
+        transform: scale(1.08);
+      }
+    }
+
+    /* Bienvenida: dos halos suaves con los colores de la marca, sin imágenes. */
+    .tc-bienvenida {
+      container-type: inline-size;
+      position: relative;
+      overflow: hidden;
+      padding: 1.25rem 1.5rem;
+      border-radius: var(--tc-radio-l);
+      border: 1px solid color-mix(in oklab, var(--mat-sys-primary) 28%, transparent);
+      box-shadow: var(--tc-sombra-1);
+      background:
+        radial-gradient(
+          circle at 100% 0%,
+          color-mix(in oklab, var(--mat-sys-tertiary) 22%, transparent),
+          transparent 45%
+        ),
+        radial-gradient(
+          circle at 0% 100%,
+          color-mix(in oklab, var(--mat-sys-primary) 14%, transparent),
+          transparent 55%
+        ),
+        color-mix(in oklab, var(--mat-sys-primary) 8%, var(--mat-sys-surface-container-lowest));
+
+      h1 {
+        color: var(--mat-sys-primary);
+        font-size: var(--tc-titulo-bienvenida);
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+      }
+    }
+
+    /* Con espacio suficiente, la fecha se alinea a la derecha del saludo. */
+    .tc-bienvenida-contenido {
+      display: grid;
+      gap: 0.125rem;
+    }
+
+    @container (min-width: 36rem) {
+      .tc-bienvenida-contenido {
+        grid-template-columns: 1fr auto;
+        align-items: end;
+        column-gap: 1.5rem;
+      }
+
+      .tc-bienvenida-fecha {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: end;
+        text-align: end;
+      }
+    }
+
+    .tc-urgente {
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
+    .tc-atajo {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .tc-cifra {
+      font: var(--mat-sys-headline-medium);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+  `,
   template: `
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando el inicio" mode="indeterminate" />
     }
     @if (error()) {
-      <p class="tc-error" role="alert">{{ error() }}</p>
+      <p class="tc-error" role="alert">
+        {{ error() }}
+        <button mat-button type="button" (click)="cargar()">Reintentar</button>
+      </p>
     }
     @if (conjunto(); as conjunto) {
-      <h1 class="text-2xl">{{ conjunto.nombre }}</h1>
+      <header class="tc-bienvenida mb-4">
+        <div class="tc-bienvenida-contenido">
+          <p class="m-0 font-medium">{{ saludo() }}</p>
+          <h1 class="tc-titulo-pagina !m-0">{{ conjunto.nombre }}</h1>
+          <p class="tc-secundario tc-bienvenida-fecha m-0">{{ hoy }}</p>
+        </div>
+      </header>
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
-          <ul class="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-5">
+          <ul class="tc-grilla">
             <li>
-              <a
-                routerLink="/pqrs"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">PQRS abiertas</span>
-                <span class="block text-2xl font-medium">{{ t.pqrsAbiertas }}</span>
+              <a routerLink="/pqrs" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>support_agent</mat-icon></span>
+                  <span class="tc-secundario">PQRS abiertas</span>
+                </span>
+                <span class="tc-cifra">{{ t.pqrsAbiertas }}</span>
                 @if (t.pqrsHorasPromedioRespuesta !== null) {
-                  <span class="block text-sm"
+                  <span class="tc-secundario"
                     >Primera respuesta: {{ t.pqrsHorasPromedioRespuesta | number: '1.0-1' }} h</span
                   >
                 }
               </a>
             </li>
-            <li class="rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3">
-              <span class="block text-sm">Accesos de hoy</span>
-              <span class="block text-2xl font-medium">{{ t.accesosHoy }}</span>
+            <li class="tc-indicador">
+              <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"><mat-icon>login</mat-icon></span>
+                  <span class="tc-secundario">Accesos de hoy</span>
+                </span>
+              <span class="tc-cifra">{{ t.accesosHoy }}</span>
             </li>
             <li>
-              <a
-                routerLink="/zonas-comunes"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Reservas por aprobar</span>
-                <span class="block text-2xl font-medium">{{ t.reservasPendientes }}</span>
+              <a routerLink="/zonas-comunes" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>event_available</mat-icon></span>
+                  <span class="tc-secundario">Reservas por aprobar</span>
+                </span>
+                <span class="tc-cifra">{{ t.reservasPendientes }}</span>
               </a>
             </li>
             <li>
-              <a
-                routerLink="/convivencia"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Procesos de convivencia activos</span>
-                <span class="block text-2xl font-medium">{{ t.procesosConvivenciaActivos }}</span>
+              <a routerLink="/convivencia" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>balance</mat-icon></span>
+                  <span class="tc-secundario">Procesos de convivencia activos</span>
+                </span>
+                <span class="tc-cifra">{{ t.procesosConvivenciaActivos }}</span>
               </a>
             </li>
             <li>
-              <a
-                routerLink="/mantenimientos"
-                class="block rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3 no-underline"
-              >
-                <span class="block text-sm">Vencimientos</span>
-                <span class="block text-sm" [class.tc-error]="t.polizasVencidas > 0"
-                  >{{ t.polizasVencidas }} pólizas vencidas</span
-                >
-                <span class="block text-sm"
-                  >{{ t.polizasPorVencer }} pólizas vencen en 30 días</span
-                >
-                <span class="block text-sm">{{ t.contratosPorVencer }} contratos por vencer</span>
-                <span class="block text-sm" [class.tc-error]="t.mantenimientosVencidos > 0"
-                  >{{ t.mantenimientosVencidos }} mantenimientos vencidos</span
-                >
+              <a routerLink="/mantenimientos" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-administracion" [class.tc-urgente]="urgentes(t) > 0" aria-hidden="true"><mat-icon>event_busy</mat-icon></span>
+                  <span class="tc-secundario">Vencimientos</span>
+                </span>
+                <span class="tc-cifra" [class.tc-error]="urgentes(t) > 0">{{ vencimientos(t) }}</span>
+                @if (t.polizasVencidas > 0) {
+                  <span class="tc-error text-sm">{{
+                    contar(t.polizasVencidas, 'póliza vencida', 'pólizas vencidas')
+                  }}</span>
+                }
+                @if (t.mantenimientosVencidos > 0) {
+                  <span class="tc-error text-sm">{{
+                    contar(t.mantenimientosVencidos, 'mantenimiento vencido', 'mantenimientos vencidos')
+                  }}</span>
+                }
+                @if (t.polizasPorVencer > 0) {
+                  <span class="tc-secundario">{{
+                    contar(t.polizasPorVencer, 'póliza vence en 30 días', 'pólizas vencen en 30 días')
+                  }}</span>
+                }
+                @if (t.contratosPorVencer > 0) {
+                  <span class="tc-secundario">{{
+                    contar(t.contratosPorVencer, 'contrato por vencer', 'contratos por vencer')
+                  }}</span>
+                }
+                @if (vencimientos(t) === 0) {
+                  <span class="tc-secundario">Todo al día</span>
+                }
               </a>
             </li>
           </ul>
         </section>
+      }
+      @if (accesos().length > 0) {
+        <nav aria-labelledby="accesos-rapidos" class="mb-6 max-w-5xl">
+          <h2 id="accesos-rapidos" class="tc-titulo-seccion">Accesos rápidos</h2>
+          <ul class="tc-grilla tc-grilla-atajos">
+            @for (a of accesos(); track a.ruta) {
+              <li>
+                <a [routerLink]="a.ruta" class="tc-indicador tc-atajo">
+                  <span class="tc-icono-grupo" [class]="claseGrupo(a.grupo)" aria-hidden="true">
+                    <mat-icon>{{ a.icono }}</mat-icon>
+                  </span>
+                  <span class="font-medium">{{ a.texto }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </nav>
       }
       <mat-card appearance="outlined" class="max-w-xl">
         <mat-card-content>
@@ -121,7 +314,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
           </mat-card-content>
         </mat-card>
       }
-      <h2 class="mt-6 text-lg">Tus roles en este conjunto</h2>
+      <h2 class="tc-titulo-seccion pt-6">Tus roles en este conjunto</h2>
       <ul>
         @for (m of sesion.membresiasActivas(); track m.id) {
           <li>
@@ -142,6 +335,27 @@ export class Inicio {
   private readonly gestion = inject(GestionApi);
 
   protected readonly nombreRol = NOMBRE_ROL;
+  protected readonly contar = contar;
+  protected readonly claseGrupo = claseGrupo;
+  protected readonly hoy = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full' }).format(new Date());
+  /** Saludo según la hora local y el primer nombre del usuario. */
+  protected readonly saludo = computed(() => {
+    const hora = new Date().getHours();
+    const momento = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+    const nombre = this.sesion.perfil()?.usuario?.nombreCompleto?.split(' ')[0];
+    return nombre ? `${momento}, ${nombre}` : momento;
+  });
+  /** Atajos a las pantallas diarias que el usuario tiene permitidas (las mismas del menú). */
+  protected readonly accesos = computed(() => {
+    const roles = this.sesion.roles();
+    return MENU_CONJUNTO.filter(
+      (e) =>
+        e.grupo !== undefined &&
+        GRUPOS_RAPIDOS.has(e.grupo) &&
+        e.roles.some((r) => roles.has(r)) &&
+        !e.excluir?.some((r) => roles.has(r)),
+    );
+  });
   protected readonly conjunto = signal<Conjunto | null>(null);
   protected readonly cobertura = signal<CoberturaPush | null>(null);
   protected readonly tablero = signal<Tablero | null>(null);
@@ -155,7 +369,15 @@ export class Inicio {
     });
   }
 
-  private async cargar(): Promise<void> {
+  protected vencimientos(t: Tablero): number {
+    return t.polizasVencidas + t.mantenimientosVencidos + t.polizasPorVencer + t.contratosPorVencer;
+  }
+
+  protected urgentes(t: Tablero): number {
+    return t.polizasVencidas + t.mantenimientosVencidos;
+  }
+
+  protected async cargar(): Promise<void> {
     this.cargando.set(true);
     this.error.set('');
     try {

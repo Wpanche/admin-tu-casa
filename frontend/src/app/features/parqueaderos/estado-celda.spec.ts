@@ -9,11 +9,14 @@ import {
   minutosDesde,
   normalizarPlaca,
   pesos,
+  resumirCambios,
   urlComprobante,
   visitantesSinCelda,
 } from './estado-celda';
 
-function celda(parcial: { codigo: string; zona?: string } & Partial<Omit<CeldaMapa, 'celda'>>): CeldaMapa {
+function celda(
+  parcial: { codigo: string; zona?: string } & Partial<Omit<CeldaMapa, 'celda'>>,
+): CeldaMapa {
   return {
     celda: {
       id: `id-${parcial.codigo}`,
@@ -35,7 +38,10 @@ function celda(parcial: { codigo: string; zona?: string } & Partial<Omit<CeldaMa
   };
 }
 
-function ocupacion(tipo: 'VISITANTE' | 'RESIDENTE', registroAccesoId: string | null = null): NonNullable<CeldaMapa['ocupacion']> {
+function ocupacion(
+  tipo: 'VISITANTE' | 'RESIDENTE',
+  registroAccesoId: string | null = null,
+): NonNullable<CeldaMapa['ocupacion']> {
   return {
     id: 'o1',
     parqueaderoId: 'p1',
@@ -114,10 +120,22 @@ describe('estado-celda', () => {
       estado: 'ACTIVO' as const,
       celdaOcupada: true,
     };
-    expect(debeReubicar(celda({ codigo: 'P1', aviso, ocupacion: ocupacion('VISITANTE') }))).toBe(true);
-    expect(debeReubicar(celda({ codigo: 'P1', aviso, ocupacion: ocupacion('RESIDENTE') }))).toBe(false);
+    expect(debeReubicar(celda({ codigo: 'P1', aviso, ocupacion: ocupacion('VISITANTE') }))).toBe(
+      true,
+    );
+    expect(debeReubicar(celda({ codigo: 'P1', aviso, ocupacion: ocupacion('RESIDENTE') }))).toBe(
+      false,
+    );
     expect(debeReubicar(celda({ codigo: 'P1', aviso }))).toBe(false);
-    expect(debeReubicar(celda({ codigo: 'P1', aviso: { ...aviso, estado: 'VENCIDO' }, ocupacion: ocupacion('VISITANTE') }))).toBe(false);
+    expect(
+      debeReubicar(
+        celda({
+          codigo: 'P1',
+          aviso: { ...aviso, estado: 'VENCIDO' },
+          ocupacion: ocupacion('VISITANTE'),
+        }),
+      ),
+    ).toBe(false);
   });
 
   it('lista visitantes adentro que aún no tienen celda', () => {
@@ -134,7 +152,11 @@ describe('estado-celda', () => {
   it('detecta cobros en curso y cuenta estados', () => {
     const celdas = [
       celda({ codigo: 'P1' }),
-      celda({ codigo: 'P2', estado: 'OCUPADA_VISITANTE', enCurso: { valor: 2000, minutos: 40, minutosGratisRestantes: 0 } }),
+      celda({
+        codigo: 'P2',
+        estado: 'OCUPADA_VISITANTE',
+        enCurso: { valor: 2000, minutos: 40, minutosGratisRestantes: 0 },
+      }),
     ];
     expect(hayCobrosEnCurso(celdas)).toBe(true);
     expect(hayCobrosEnCurso([celdas[0]])).toBe(false);
@@ -145,6 +167,21 @@ describe('estado-celda', () => {
   });
 
   it('arma el enlace del comprobante', () => {
-    expect(urlComprobante('https://app.tucasa.co/', 'abc')).toBe('https://app.tucasa.co/comprobante/abc');
+    expect(urlComprobante('https://app.tucasa.co/', 'abc')).toBe(
+      'https://app.tucasa.co/comprobante/abc',
+    );
+  });
+
+  it('resume para el lector de pantalla solo las celdas que cambiaron', () => {
+    const antes = [celda({ codigo: 'V-01' }), celda({ codigo: 'V-02' })];
+    expect(resumirCambios(antes, antes)).toBe('');
+    const despues = [
+      celda({ codigo: 'V-01' }),
+      celda({ codigo: 'V-02', estado: 'FUERA_DE_SERVICIO' }),
+    ];
+    expect(resumirCambios(antes, despues)).toBe('V-02: Fuera de servicio.');
+    const muchas = ['A', 'B', 'C', 'D', 'E'].map((c) => celda({ codigo: c }));
+    const cambiadas = muchas.map((c) => ({ ...c, estado: 'FUERA_DE_SERVICIO' as const }));
+    expect(resumirCambios(muchas, cambiadas)).toMatch(/^A: .*\. Y 2 cambios más\.$/);
   });
 });

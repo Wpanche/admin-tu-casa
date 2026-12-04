@@ -8,6 +8,7 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 const CAMPOS = ['nombre', 'nit', 'direccion', 'ciudad', 'telefono', 'email_administracion'] as const;
 type Campo = (typeof CAMPOS)[number];
@@ -15,7 +16,7 @@ type Campo = (typeof CAMPOS)[number];
 /** Datos generales del conjunto: nombre, NIT, dirección y contacto. */
 @Component({
   selector: 'tc-seccion-general',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule],
+  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, VALIDACION],
   template: `
     <form [formGroup]="formulario" (ngSubmit)="proponer()" class="flex max-w-xl flex-col gap-1 pt-4">
       @for (campo of campos; track campo) {
@@ -32,7 +33,7 @@ type Campo = (typeof CAMPOS)[number];
       }
       @if (!soloLectura()) {
       <div>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado() || soloLectura()">
+        <button mat-flat-button type="submit" [disabled]="ocupado() || soloLectura()">
           {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
         </button>
       </div>

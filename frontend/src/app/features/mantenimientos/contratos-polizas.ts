@@ -11,10 +11,11 @@ import { GestionApi } from '../../core/api/gestion-api';
 import type { Contrato, Poliza, Proveedor, TipoPoliza } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_POLIZA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {
@@ -32,6 +33,7 @@ export function diasHasta(fecha: string, hoy: string): number {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     @if (esAdmin()) {
@@ -48,28 +50,34 @@ export function diasHasta(fecha: string, hoy: string): number {
                 <mat-option [value]="p.id">{{ p.nombre }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-[2]">
             <mat-label>Objeto del contrato</mat-label>
             <input matInput formControlName="objeto" maxlength="500" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
             <input matInput type="date" formControlName="inicio" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Fin</mat-label>
             <input matInput type="date" formControlName="fin" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Valor mensual (opcional)</mat-label>
             <input matInput type="number" formControlName="valorMensual" min="0" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="w-40">
             <mat-label>Alertar días antes</mat-label>
             <input matInput type="number" formControlName="diasAlerta" min="1" max="365" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -82,14 +90,14 @@ export function diasHasta(fecha: string, hoy: string): number {
           <button
             mat-flat-button
             type="submit"
-            [disabled]="formulario.invalid || !documento() || ocupado()"
-          >
+            [disabled]="!documento() || ocupado()">
             Registrar contrato
           </button>
         </div>
       </form>
     }
-    <table class="tc-tabla mt-2 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Contratos" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Proveedor</th>
@@ -140,6 +148,7 @@ export function diasHasta(fecha: string, hoy: string): number {
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Contratos {
@@ -205,7 +214,7 @@ export class Contratos {
     try {
       abrirDescarga((await this.api.documentoContrato(c.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -215,7 +224,7 @@ export class Contratos {
       await accion();
       this.cambio.emit();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -248,28 +257,34 @@ export class Contratos {
                 <mat-option [value]="t">{{ tipos[t] }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Aseguradora</mat-label>
             <input matInput formControlName="aseguradora" maxlength="150" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Número de póliza</mat-label>
             <input matInput formControlName="numero" maxlength="80" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Valor asegurado</mat-label>
             <input matInput type="number" formControlName="valorAsegurado" min="1" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
             <input matInput type="date" formControlName="inicio" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Vence</mat-label>
             <input matInput type="date" formControlName="vence" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -281,8 +296,7 @@ export class Contratos {
           <button
             mat-flat-button
             type="submit"
-            [disabled]="formulario.invalid || !documento() || ocupado()"
-          >
+            [disabled]="!documento() || ocupado()">
             Registrar póliza
           </button>
         </div>
@@ -292,12 +306,13 @@ export class Contratos {
         </p>
       </form>
     }
-    <table class="tc-tabla mt-2 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Pólizas" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Tipo</th>
           <th scope="col">Aseguradora</th>
-          <th scope="col">Valor asegurado</th>
+          <th scope="col" class="tc-num">Valor asegurado</th>
           <th scope="col">Vigencia</th>
           <th scope="col">Estado</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
@@ -310,7 +325,7 @@ export class Contratos {
             <td>
               {{ p.aseguradora }}<br /><span class="font-mono text-sm">{{ p.numero }}</span>
             </td>
-            <td>{{ pesos(p.valorAsegurado) }}</td>
+            <td class="tc-num">{{ pesos(p.valorAsegurado) }}</td>
             <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
             <td>
               @if (dias(p.vence) < 0) {
@@ -330,6 +345,7 @@ export class Contratos {
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Polizas {
@@ -383,7 +399,7 @@ export class Polizas {
       this.documento.set(null);
       this.cambio.emit();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -393,7 +409,7 @@ export class Polizas {
     try {
       abrirDescarga((await this.api.documentoPoliza(p.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

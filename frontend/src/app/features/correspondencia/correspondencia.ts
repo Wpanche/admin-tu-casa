@@ -14,7 +14,7 @@ import type { Correspondencia as Registro, EstadoCorrespondencia } from '../../c
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   ICONO_CORRESPONDENCIA,
   NOMBRE_ESTADO_CORRESPONDENCIA,
@@ -41,6 +41,11 @@ import {
     <h1 class="text-2xl">Correspondencia</h1>
     @if (esGuarda()) {
       <p class="m-0 mb-3 text-sm">Para recibir un paquete, busca la unidad en la pantalla de portería.</p>
+    } @else if (!esPersonal()) {
+      <p class="m-0 mb-3 text-sm">
+        Te avisamos cuando llega algo para tu unidad, cuando portería lo entrega (con el nombre de
+        quien lo recibió) y si sigue en portería varios días.
+      </p>
     }
     <div class="flex flex-wrap items-center gap-3">
       <mat-button-toggle-group [value]="estado()" (change)="estado.set($event.value)" aria-label="Estado">
@@ -55,12 +60,13 @@ import {
       }
     </div>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <table class="tc-tabla mt-3 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-3 max-w-5xl" role="region" aria-label="Correspondencia" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Tipo</th>
@@ -82,7 +88,7 @@ import {
               @if (c.fechaEntrega) {
                 {{ c.fechaEntrega | date: 'dd/MM HH:mm' }} a {{ c.recibidoPorNombre }}
               } @else {
-                {{ estados[c.estado] }}
+                {{ estados[c.estado] }} · {{ tiempoEnPorteria(c) }}
               }
             </td>
             <td class="whitespace-nowrap">
@@ -99,6 +105,7 @@ import {
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Correspondencia {
@@ -142,11 +149,18 @@ export class Correspondencia {
     }
   }
 
+  /** Días completos desde que llegó, para ver de un vistazo lo que lleva tiempo esperando. */
+  protected tiempoEnPorteria(registro: Registro): string {
+    const dias = Math.floor((Date.now() - Date.parse(registro.fechaRecepcion)) / 86_400_000);
+    if (dias < 1) return 'llegó hoy';
+    return dias === 1 ? 'hace 1 día' : `hace ${dias} días`;
+  }
+
   protected async foto(registro: Registro): Promise<void> {
     try {
       abrirDescarga((await this.api.fotoCorrespondencia(registro.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -161,10 +175,10 @@ export class Correspondencia {
     this.ocupado.set(true);
     try {
       await this.api.entregar(registro.id, recibidoPor.trim());
-      this.avisos.open('Entrega registrada.', 'Cerrar', { duration: 4000 });
+      this.avisos.open('Entrega registrada. Le avisamos al hogar.', 'Cerrar', { duration: 4000 });
       await this.cargar(this.estado());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

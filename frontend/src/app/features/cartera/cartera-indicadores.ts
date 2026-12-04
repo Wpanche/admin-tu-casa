@@ -9,6 +9,7 @@ import { CarteraApi } from '../../core/api/cartera-api';
 import type { Indicadores } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from './formato-cartera';
+import { Vacio } from '../../shared/vacio';
 
 /** Indicadores del periodo: facturado, recaudado, cartera vencida por edades y unidades en mora. */
 @Component({
@@ -20,6 +21,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    Vacio,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -31,7 +33,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
         <button mat-stroked-button type="submit" [disabled]="cargando()">Consultar</button>
       </form>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -47,30 +49,32 @@ import { formatearPesos, periodoDe } from './formato-cartera';
         </dl>
         <section aria-labelledby="edades-titulo">
           <h2 id="edades-titulo" class="mb-1 text-lg">Cartera vencida por edad</h2>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Cartera vencida por edad" tabindex="0">
           <table class="tc-tabla">
             <tbody>
               @for (t of d.carteraPorEdad; track t.tramo) {
                 <tr>
                   <th scope="row">{{ t.tramo }}</th>
-                  <td>{{ pesos(t.valor) }}</td>
+                  <td class="tc-num">{{ pesos(t.valor) }}</td>
                 </tr>
               }
             </tbody>
           </table>
+          </div>
         </section>
         <section aria-labelledby="morosos-titulo">
           <h2 id="morosos-titulo" class="mb-1 text-lg">
             Unidades en mora ({{ d.morosos.length }})
           </h2>
           @if (d.morosos.length === 0) {
-            <p>No hay unidades en mora.</p>
+            <tc-vacio icono="verified">No hay unidades en mora.</tc-vacio>
           } @else {
             <div class="max-h-96 overflow-auto">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
                     <th scope="col">Unidad</th>
-                    <th scope="col">Saldo vencido</th>
+                    <th scope="col" class="tc-num">Saldo vencido</th>
                     <th scope="col">Cuentas vencidas</th>
                     <th scope="col">Vencimiento más antiguo</th>
                   </tr>
@@ -79,7 +83,7 @@ import { formatearPesos, periodoDe } from './formato-cartera';
                   @for (m of d.morosos; track m.unidadId) {
                     <tr>
                       <td>{{ m.unidadEtiqueta }}</td>
-                      <td>{{ pesos(m.saldoVencido) }}</td>
+                      <td class="tc-num">{{ pesos(m.saldoVencido) }}</td>
                       <td>{{ m.cuentasVencidas }}</td>
                       <td>{{ m.vencimientoMasAntiguo | date: 'dd/MM/yyyy' }}</td>
                     </tr>

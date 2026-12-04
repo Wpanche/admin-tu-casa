@@ -12,6 +12,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, NOMBRE_CANAL, NOMBRE_METODO } from './formato-cartera';
+import { Vacio } from '../../shared/vacio';
 
 /**
  * Bandeja de pagos en revisión (comprobantes y Bre-B). Para cada pago se sugieren los movimientos
@@ -19,11 +20,11 @@ import { formatearPesos, NOMBRE_CANAL, NOMBRE_METODO } from './formato-cartera';
  */
 @Component({
   selector: 'tc-cartera-bandeja',
-  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressBarModule, MatRadioModule],
+  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressBarModule, MatRadioModule, Vacio],
   template: `
     <div class="flex flex-col gap-3 pt-4">
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -94,7 +95,7 @@ import { formatearPesos, NOMBRE_CANAL, NOMBRE_METODO } from './formato-cartera';
         </mat-card>
       } @empty {
         @if (!cargando()) {
-          <p>No hay pagos por revisar.</p>
+          <tc-vacio icono="payments">No hay pagos por revisar.</tc-vacio>
         }
       }
     </div>

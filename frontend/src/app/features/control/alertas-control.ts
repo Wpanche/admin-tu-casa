@@ -15,7 +15,8 @@ import { NOMBRE_ALERTA } from '../transparencia/etiquetas-transparencia';
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <table class="tc-tabla mt-4 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Alertas" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Fecha</th>
@@ -39,6 +40,7 @@ import { NOMBRE_ALERTA } from '../transparencia/etiquetas-transparencia';
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class AlertasControl {

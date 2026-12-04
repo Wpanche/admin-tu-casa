@@ -115,7 +115,7 @@ const NOMBRE_CATEGORIA: Record<Celda['categoria'], string> = {
         <section aria-labelledby="sugeridas">
           <h3 id="sugeridas" class="m-0 mb-2 text-base">Celdas sugeridas</h3>
           @if (cargando()) {
-            <mat-progress-bar mode="indeterminate" />
+            <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
           }
           <ul class="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3">
             @for (c of sugerencias(); track c.id; let primera = $first) {

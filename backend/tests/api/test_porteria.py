@@ -6,6 +6,7 @@ import httpx
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
+from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
 from tests.dobles import AlmacenEnMemoria, CanalPushEnMemoria, ProveedorLlamadasEnMemoria
 
@@ -80,6 +81,86 @@ async def test_configuracion_de_porteria(cliente: httpx.AsyncClient, escenario: 
     assert valores["porteria.trasteo_dias"] == [1, 2, 6]
     assert valores["porteria.trasteo_hora_fin"] == "17:00"
     assert valores["porteria.minutos_espera_aprobacion"] == 5
+
+
+def _correos(escenario: Escenario, persona: Persona, tipo: str) -> int:
+    return int(
+        escenario.consultar(
+            "SELECT count(*) FROM envios_correo WHERE destinatario = %s AND tipo = %s",
+            (persona.email, tipo),
+        )
+    )
+
+
+async def test_correspondencia_avisa_la_entrega_y_recuerda_lo_pendiente(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    vigente = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
+    seccion = next(s for s in vigente.json()["secciones"] if s["seccion"] == "PORTERIA")
+    valores = {p["parametro"]: p["valor"] for p in seccion["parametros"]}
+    assert valores["porteria.dias_recordatorio_correspondencia"] == 3
+    fuera_de_rango = await _configurar_porteria(
+        cliente, admin, conjunto, {"dias_recordatorio_correspondencia": 31}
+    )
+    assert fuera_de_rango.status_code == 422
+
+    ids = []
+    for tipo in ("PAQUETE", "SOBRE"):
+        registro = await cliente.post(
+            "/api/v1/correspondencia",
+            headers=guarda.encabezados(conjunto),
+            data={"unidadId": str(unidad), "tipo": tipo},
+        )
+        assert registro.status_code == 201, registro.text
+        ids.append(registro.json()["id"])
+
+    # Recién llegados no se recuerdan.
+    await ejecutar_tareas_periodicas(dependencias)
+    assert _correos(escenario, residente, "CORRESPONDENCIA_PENDIENTE") == 0
+
+    # Cuatro días en portería: un solo recordatorio para la unidad, con los dos envíos.
+    escenario.consultar(
+        "UPDATE correspondencia SET fecha_recepcion = now() - interval '4 days' "
+        "WHERE unidad_id = %s RETURNING 1",
+        (unidad,),
+    )
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["correspondenciaPendiente"] >= 1
+    assert _correos(escenario, residente, "CORRESPONDENCIA_PENDIENTE") == 1
+    assert (
+        escenario.consultar(
+            "SELECT asunto FROM envios_correo WHERE destinatario = %s "
+            "AND tipo = 'CORRESPONDENCIA_PENDIENTE'",
+            (residente.email,),
+        )
+        == "Tienes 2 envíos en portería"
+    )
+    # No se repite hasta que pasen otra vez los días configurados.
+    await ejecutar_tareas_periodicas(dependencias)
+    assert _correos(escenario, residente, "CORRESPONDENCIA_PENDIENTE") == 1
+
+    # Al entregar, el hogar sabe quién lo recibió.
+    entrega = await cliente.post(
+        f"/api/v1/correspondencia/{ids[0]}/entrega",
+        headers=guarda.encabezados(conjunto),
+        json={"recibidoPor": "Persona que recoge"},
+    )
+    assert entrega.status_code == 200, entrega.text
+    assert _correos(escenario, residente, "CORRESPONDENCIA_ENTREGADA") == 1
+
+    # Con 0 días el conjunto no recuerda nada.
+    desactivado = await _configurar_porteria(
+        cliente, admin, conjunto, {"dias_recordatorio_correspondencia": 0}
+    )
+    assert desactivado.status_code == 201, desactivado.text
+    escenario.consultar(
+        "UPDATE correspondencia SET recordado_en = now() - interval '10 days' "
+        "WHERE unidad_id = %s RETURNING 1",
+        (unidad,),
+    )
+    await ejecutar_tareas_periodicas(dependencias)
+    assert _correos(escenario, residente, "CORRESPONDENCIA_PENDIENTE") == 1
 
 
 async def test_correspondencia_con_foto_y_aviso(

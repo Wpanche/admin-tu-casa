@@ -7,7 +7,7 @@ import { SuscripcionesApi } from '../../core/api/suscripciones-api';
 import type { FacturaSuscripcion, SuscripcionConjunto } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   NOMBRE_ESTADO_FACTURA_SUSCRIPCION,
   NOMBRE_ESTADO_SUSCRIPCION,
@@ -22,7 +22,7 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
   template: `
     <h1 class="text-2xl">Suscripción a tuCasa</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -53,8 +53,8 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
               <th scope="col">N.º</th>
               <th scope="col">Periodo</th>
               <th scope="col">Viviendas</th>
-              <th scope="col">Total</th>
-              <th scope="col">Saldo</th>
+              <th scope="col" class="tc-num">Total</th>
+              <th scope="col" class="tc-num">Saldo</th>
               <th scope="col">Vence</th>
               <th scope="col">Estado</th>
               <th scope="col"><span class="sr-only">Descargar</span></th>
@@ -69,8 +69,8 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
                   {{ f.periodoHasta | date: 'dd/MM/yyyy' }}
                 </td>
                 <td>{{ f.cantidadViviendas }}</td>
-                <td>{{ pesos(f.valorTotal) }}</td>
-                <td>{{ pesos(f.saldo) }}</td>
+                <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
+                <td class="tc-num">{{ pesos(f.saldo) }}</td>
                 <td>{{ f.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
                 <td>{{ nombresEstadoFactura[f.estado] }}</td>
                 <td><button mat-button type="button" (click)="descargar(f)">PDF</button></td>
@@ -121,7 +121,7 @@ export class SuscripcionDelConjunto {
     try {
       abrirDescarga((await this.api.pdfFacturaConjunto(factura.id)).url);
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     }
   }
 }

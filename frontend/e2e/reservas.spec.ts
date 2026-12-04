@@ -33,8 +33,12 @@ test.describe('Zonas comunes y reservas', () => {
     await page.getByLabel('Hasta').fill('12:00');
     await page.getByLabel('Asistentes').fill('8');
     const reservar = page.getByRole('button', { name: 'Reservar' });
-    await expect(reservar).toBeDisabled();
-    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    // Sin aceptar el reglamento el formulario no se envía y el foco va a la casilla pendiente.
+    await reservar.click();
+    const reglamento = page.getByLabel('Acepto el reglamento de uso de la zona');
+    await expect(reglamento).toBeFocused();
+    expect(e.enviadas('POST', '/reservas')).toHaveLength(0);
+    await reglamento.check();
     await reservar.click();
 
     await expect(

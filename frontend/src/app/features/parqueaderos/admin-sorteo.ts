@@ -44,7 +44,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
   template: `
     <div class="flex flex-col gap-2 pt-4">
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -184,7 +184,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
       }
 
       @if (cargandoDetalle()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (detalle(); as d) {
         <section class="mt-4 flex flex-col gap-1" aria-labelledby="detalle-sorteo">

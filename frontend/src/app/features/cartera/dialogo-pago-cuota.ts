@@ -22,6 +22,7 @@ import type {
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_METODO } from './formato-cartera';
+import { VALIDACION } from '../../shared/validacion';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;
@@ -59,6 +60,7 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h2 mat-dialog-title>Pagar la administración · {{ datos.estado.unidadEtiqueta }}</h2>
@@ -111,10 +113,12 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
             <mat-label>Valor pagado</mat-label>
             <input matInput formControlName="monto" inputmode="numeric" />
             <span matTextPrefix>$&nbsp;</span>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha del pago</mat-label>
             <input matInput type="date" formControlName="fechaPago" [max]="hoy" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           @if (canal() === 'COMPROBANTE') {
             <mat-form-field>
@@ -124,11 +128,13 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
                   <mat-option [value]="m">{{ nombreMetodo[m] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           }
           <mat-form-field>
             <mat-label>Número de la transacción</mat-label>
             <input matInput formControlName="referencia" maxlength="80" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </form>
         <label class="flex flex-col gap-1">

@@ -13,6 +13,7 @@ import type { Documento, Fondo, TipoMovimientoFondo } from '../../core/api/tipos
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_MOVIMIENTO_FONDO } from './formato-cartera';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. */
 const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'AJUSTE'];
@@ -28,6 +29,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -55,14 +57,17 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                   <mat-option [value]="t">{{ nombres[t] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor</mat-label>
               <input matInput formControlName="valor" inputmode="numeric" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Fecha</mat-label>
               <input matInput type="date" formControlName="fecha" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           @if (esUso()) {
@@ -77,11 +82,13 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                   >
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           }
           <mat-form-field>
             <mat-label>Descripción</mat-label>
             <input matInput formControlName="descripcion" maxlength="500" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <label class="flex flex-col gap-1">
             <span
@@ -103,7 +110,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
         </form>
       }
       @if (ocupado()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (fondo(); as f) {
         <section aria-labelledby="movimientos-titulo">
@@ -117,7 +124,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                   <tr>
                     <th scope="col">Fecha</th>
                     <th scope="col">Tipo</th>
-                    <th scope="col">Valor</th>
+                    <th scope="col" class="tc-num">Valor</th>
                     <th scope="col">Descripción</th>
                     <th scope="col">Soporte</th>
                   </tr>
@@ -127,7 +134,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
                     <tr>
                       <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
                       <td>{{ nombres[m.tipo] }}</td>
-                      <td>{{ pesos(m.valor) }}</td>
+                      <td class="tc-num">{{ pesos(m.valor) }}</td>
                       <td>{{ m.descripcion }}</td>
                       <td>{{ m.tieneSoporte ? 'Sí' : 'No' }}</td>
                     </tr>

@@ -38,6 +38,8 @@ import {
   type UnidadParqueadero,
   validarCelda,
 } from './celdas-csv';
+import { VALIDACION } from '../../shared/validacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const PREFIJO = 'parqueaderos.';
 const TARIFA = 'parqueaderos.tarifa.';
@@ -175,6 +177,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
+    MatTooltipModule,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
@@ -199,11 +203,13 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
             }
           </mat-select>
           <mat-hint>Define qué categorías de celda admite el conjunto.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="mt-2">
           <mat-label>{{ etiqueta('horas_max_visitante') }}</mat-label>
           <input matInput type="number" min="1" max="72" formControlName="horas_max_visitante" />
           <mat-hint>Entre 1 y 72 horas. Al superarlas, portería recibe una alerta.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="mt-2">
           <mat-label>{{ etiqueta('minutos_vigencia_aviso_llegada') }}</mat-label>
@@ -215,6 +221,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
             formControlName="minutos_vigencia_aviso_llegada"
           />
           <mat-hint>Entre 5 y 180 minutos.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-checkbox class="mt-2" formControlName="permite_prestamo">{{
           etiqueta('permite_prestamo')
@@ -232,6 +239,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               <mat-option [value]="m.valor">{{ m.texto }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>{{ etiqueta('unidad_cobro') }}</mat-label>
@@ -240,6 +248,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               <mat-option [value]="u.valor">{{ u.texto }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (unidadCobro() === 'FRACCION_MINUTOS') {
           <mat-form-field>
@@ -253,6 +262,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               required
             />
             <mat-hint>Entre 1 y 60 minutos.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         <p id="metodos-titulo" class="mb-1 mt-3 text-sm">{{ etiqueta('metodos_permitidos') }}</p>
@@ -294,14 +304,17 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     max="1440"
                     formControlName="minutosGratis"
                   />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
                 <mat-form-field subscriptSizing="dynamic">
                   <mat-label>Valor por hora (COP)</mat-label>
                   <input matInput type="number" min="0" step="100" formControlName="valorHora" />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
                 <mat-form-field subscriptSizing="dynamic">
                   <mat-label>Tope diario (COP, opcional)</mat-label>
                   <input matInput type="number" min="1" step="100" formControlName="topeDiario" />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
               }
             </fieldset>
@@ -312,7 +325,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
       <section aria-labelledby="celdas-titulo" class="mt-4">
         <h2 id="celdas-titulo" class="text-lg">Celdas</h2>
         @if (cargando()) {
-          <mat-progress-bar mode="indeterminate" />
+          <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
         }
         @if (errorUnidades()) {
           <p class="tc-error" role="alert">{{ errorUnidades() }}</p>
@@ -340,7 +353,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               </thead>
               <tbody>
                 @for (f of filas(); track f.clave) {
-                  <tr [class.opacity-60]="!f.valor.activo">
+                  <tr [class.tc-inactivo]="!f.valor.activo">
                     <td>{{ f.valor.codigo }}</td>
                     <td>{{ f.valor.zona }}</td>
                     <td>{{ nombresVehiculo[f.valor.tipoVehiculo] }}</td>
@@ -369,7 +382,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             type="button"
                             [disabled]="f.pendiente"
                             (click)="editar(f)"
-                            [attr.aria-label]="'Editar celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Editar celda ' + f.valor.codigo" [matTooltip]="'Editar celda ' + f.valor.codigo"
                           >
                             <mat-icon>edit</mat-icon>
                           </button>
@@ -379,6 +392,9 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             [disabled]="f.pendiente"
                             (click)="cambiarActivo(f)"
                             [attr.aria-label]="
+                              (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
+                              f.valor.codigo
+                            " [matTooltip]="
                               (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
                               f.valor.codigo
                             "
@@ -392,7 +408,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                               mat-icon-button
                               type="button"
                               (click)="deshacer(f)"
-                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo"
+                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo" [matTooltip]="'Deshacer cambios de la celda ' + f.valor.codigo"
                             >
                               <mat-icon>undo</mat-icon>
                             </button>
@@ -402,7 +418,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             mat-icon-button
                             type="button"
                             (click)="quitarNueva(f)"
-                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo" [matTooltip]="'Quitar del borrador la celda ' + f.valor.codigo"
                           >
                             <mat-icon>close</mat-icon>
                           </button>
@@ -435,10 +451,12 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                   maxlength="20"
                   autocapitalize="characters"
                 />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="w-full sm:w-44">
                 <mat-label>Zona</mat-label>
                 <input matInput formControlName="zona" maxlength="60" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="w-full sm:w-36">
                 <mat-label>Vehículo</mat-label>
@@ -447,6 +465,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     <mat-option [value]="t">{{ nombresVehiculo[t] }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="w-full sm:w-48">
                 <mat-label>Categoría</mat-label>
@@ -457,6 +476,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     </mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="w-full sm:w-48">
                 <mat-label>Unidad privada</mat-label>
@@ -467,6 +487,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                   }
                 </mat-select>
                 <mat-hint>Solo celdas privadas; unidades tipo parqueadero.</mat-hint>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             @for (e of erroresEditor(); track e) {

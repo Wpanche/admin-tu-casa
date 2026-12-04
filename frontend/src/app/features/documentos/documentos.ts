@@ -13,7 +13,7 @@ import { RegistrosApi } from '../../core/api/registros-api';
 import type { CategoriaDocumento, Documento } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA } from '../../shared/etiquetas';
 
 /** Repositorio documental: reglamento, manual de convivencia, actas y estados financieros. */
@@ -42,7 +42,7 @@ import { NOMBRE_CATEGORIA } from '../../shared/etiquetas';
       </mat-select>
     </mat-form-field>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -154,7 +154,7 @@ export class Documentos {
       this.archivo.set(null);
       await this.cargar(this.categoria());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -164,7 +164,7 @@ export class Documentos {
     try {
       abrirDescarga((await this.api.descargaDocumento(d.id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -183,7 +183,7 @@ export class Documentos {
       await ejecutar();
       await this.cargar(this.categoria());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

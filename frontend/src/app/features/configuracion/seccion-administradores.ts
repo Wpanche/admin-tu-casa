@@ -8,11 +8,12 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { CambioPropuesto, Configuracion, ParametroConfiguracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Administradores del conjunto: agregar o retirar (con aprobación del consejo en operación). */
 @Component({
   selector: 'tc-seccion-administradores',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule],
+  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, VALIDACION],
   template: `
     <ul class="m-0 list-none p-0 pt-4">
       @for (p of administradores(); track p.parametro) {
@@ -32,13 +33,15 @@ import { mensajeDeError } from '../../shared/errores';
         <mat-form-field>
           <mat-label>Nombre completo</mat-label>
           <input matInput formControlName="nombreCompleto" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
           <input matInput type="email" formControlName="email" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div>
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ enOperacion() ? 'Enviar al consejo' : 'Invitar' }}
           </button>
         </div>

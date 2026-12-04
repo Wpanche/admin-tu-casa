@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from app.application import alertas
+from app.application import alertas, presupuesto
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
@@ -417,6 +417,10 @@ async def pagar_urgente(
         f"Pago urgente {_rotulo(egreso)} por ratificar",
         f"{egreso.proveedor_nombre}: {_pesos(egreso.datos.valor)}. Motivo: {motivo_limpio}",
     )
+    await presupuesto.alertar_si_excede(
+        uow, notificaciones, egreso.conjunto_id, egreso.id, egreso.datos.categoria_id,
+        pago.fecha_pago, ahora,
+    )  # fmt: skip
     return await detalle(uow, contexto, egreso.id)
 
 
@@ -563,6 +567,7 @@ async def _registrar_pago(
 async def pagar(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     egreso_id: UUID,
     pago: DatosPago,
@@ -586,6 +591,10 @@ async def pagar(
         egreso.id,
         {"movimiento": str(pago.movimiento_bancario_id) if pago.movimiento_bancario_id else None},
     )
+    await presupuesto.alertar_si_excede(
+        uow, notificaciones, egreso.conjunto_id, egreso.id, egreso.datos.categoria_id,
+        pago.fecha_pago, ahora,
+    )  # fmt: skip
     return await detalle(uow, contexto, egreso.id)
 
 

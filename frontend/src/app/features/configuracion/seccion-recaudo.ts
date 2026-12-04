@@ -16,6 +16,8 @@ import { CONFIGURACION } from '../../core/config/configuracion';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 const PREFIJO = 'recaudo.';
 const SECRETOS = 'recaudo.wompi_secretos';
@@ -106,6 +108,8 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
+    MatTooltipModule,
   ],
   template: `
     <form
@@ -148,6 +152,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
           >Al cambiar de modo, registra también la llave pública y los secretos del nuevo
           modo.</mat-hint
         >
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field class="mt-2">
         <mat-label>{{ etiqueta('wompi_llave_publica') }}</mat-label>
@@ -158,6 +163,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
           spellcheck="false"
         />
         <mat-hint>Empieza por {{ prefijos().publica }}</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
 
       <fieldset
@@ -184,6 +190,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
             spellcheck="false"
           />
           <mat-hint>Empieza por {{ prefijos().privada }}</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="mt-2">
           <mat-label>Secreto de eventos</mat-label>
@@ -195,6 +202,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
             spellcheck="false"
           />
           <mat-hint>Empieza por {{ prefijos().eventos }}</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="mt-2">
           <mat-label>Secreto de integridad</mat-label>
@@ -206,6 +214,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
             spellcheck="false"
           />
           <mat-hint>Empieza por {{ prefijos().integridad }}</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </fieldset>
 
@@ -223,7 +232,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
             mat-icon-button
             type="button"
             (click)="copiarWebhook()"
-            aria-label="Copiar la URL de eventos"
+            aria-label="Copiar la URL de eventos" matTooltip="Copiar la URL de eventos"
           >
             <mat-icon>content_copy</mat-icon>
           </button>
@@ -241,6 +250,7 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
               <mat-option [value]="t.valor">{{ t.texto }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="min-w-0 flex-1">
           <mat-label>{{ etiqueta('breb_llave') }}</mat-label>
@@ -248,20 +258,24 @@ const VALOR_WOMPI = /^[A-Za-z0-9_]{10,200}$/;
           @if (ayudaLlave(); as a) {
             <mat-hint>{{ a }}</mat-hint>
           }
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>
       <mat-form-field>
         <mat-label>{{ etiqueta('breb_banco') }}</mat-label>
         <input matInput formControlName="breb_banco" maxlength="80" />
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field>
         <mat-label>{{ etiqueta('breb_titular') }}</mat-label>
         <input matInput formControlName="breb_titular" maxlength="120" />
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field>
         <mat-label>{{ etiqueta('breb_nit_titular') }}</mat-label>
         <input matInput formControlName="breb_nit_titular" maxlength="15" inputmode="numeric" />
         <mat-hint>Opcional. Solo números, con o sin dígito de verificación.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
 
       @if (pendientes().size > 0) {

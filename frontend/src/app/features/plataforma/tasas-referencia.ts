@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
 import type { TasaReferencia } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
 
@@ -26,6 +27,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Tasas de referencia</h1>
@@ -39,33 +41,38 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
         <mat-form-field>
           <mat-label>Vigente desde</mat-label>
           <input matInput type="date" formControlName="vigenteDesde" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Vigente hasta</mat-label>
           <input matInput type="date" formControlName="vigenteHasta" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Interés bancario corriente (% E.A.)</mat-label>
           <input matInput formControlName="interesBancarioCorrienteEa" inputmode="decimal" />
           <mat-hint>Ejemplo de formato: 16.5</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Tasa de usura (% E.A.)</mat-label>
           <input matInput formControlName="tasaUsuraEa" inputmode="decimal" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>
       <mat-form-field>
         <mat-label>Fuente (resolución de la Superintendencia)</mat-label>
         <input matInput formControlName="fuente" maxlength="200" />
+        <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <div>
-        <button mat-flat-button type="submit" [disabled]="ocupado() || formulario.invalid">
+        <button mat-flat-button type="submit" [disabled]="ocupado()">
           Registrar tasa
         </button>
       </div>
     </form>
     @if (ocupado()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

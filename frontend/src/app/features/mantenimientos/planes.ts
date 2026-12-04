@@ -16,9 +16,10 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { diasHasta } from './contratos-polizas';
+import { VALIDACION } from '../../shared/validacion';
 
 /**
  * Activos (ascensores, bombas, extintores…), planes de mantenimiento preventivo y su bitácora
@@ -34,6 +35,7 @@ import { diasHasta } from './contratos-polizas';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h3 class="mt-4 text-base">Activos</h3>
@@ -46,21 +48,24 @@ import { diasHasta } from './contratos-polizas';
         <mat-form-field class="flex-1">
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombre" maxlength="150" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="flex-1">
           <mat-label>Tipo</mat-label>
           <input matInput formControlName="tipo" maxlength="80" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="flex-1">
           <mat-label>Ubicación (opcional)</mat-label>
           <input matInput formControlName="ubicacion" maxlength="150" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-checkbox formControlName="requiereCertificacion">Exige certificación</mat-checkbox>
         @if (activoEditado()) {
           <mat-checkbox formControlName="activo">En uso</mat-checkbox>
           <button mat-button type="button" (click)="limpiarActivo()">Cancelar</button>
         }
-        <button mat-flat-button type="submit" [disabled]="activo.invalid || ocupado()">
+        <button mat-flat-button type="submit" [disabled]="ocupado()">
           {{ activoEditado() ? 'Guardar' : 'Agregar activo' }}
         </button>
       </form>
@@ -98,10 +103,12 @@ import { diasHasta } from './contratos-polizas';
                 <mat-option [value]="a.id">{{ a.nombre }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-[2]">
             <mat-label>Actividad</mat-label>
             <input matInput formControlName="actividad" maxlength="300" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Proveedor (opcional)</mat-label>
@@ -111,32 +118,37 @@ import { diasHasta } from './contratos-polizas';
                 <mat-option [value]="p.id">{{ p.nombre }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Cada cuántos días</mat-label>
             <input matInput type="number" formControlName="frecuenciaDias" min="1" max="3650" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Próxima fecha</mat-label>
             <input matInput type="date" formControlName="proximaFecha" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Alertar días antes</mat-label>
             <input matInput type="number" formControlName="diasAlerta" min="1" max="365" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           @if (planEditado()) {
             <mat-checkbox formControlName="activo">Activo</mat-checkbox>
             <button mat-button type="button" (click)="limpiarPlan()">Cancelar</button>
           }
-          <button mat-flat-button type="submit" [disabled]="plan.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ planEditado() ? 'Guardar' : 'Agregar plan' }}
           </button>
         </div>
       </form>
     }
-    <table class="tc-tabla mt-2 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Planes de mantenimiento" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Activo</th>
@@ -181,6 +193,7 @@ import { diasHasta } from './contratos-polizas';
         }
       </tbody>
     </table>
+    </div>
 
     @if (seleccionado(); as p) {
       <section class="mt-6 max-w-4xl" aria-labelledby="bitacora">
@@ -191,6 +204,7 @@ import { diasHasta } from './contratos-polizas';
               <mat-form-field class="flex-1">
                 <mat-label>Fecha de ejecución</mat-label>
                 <input matInput type="date" formControlName="fecha" [max]="hoy" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="flex-1">
                 <mat-label>Proveedor</mat-label>
@@ -200,11 +214,13 @@ import { diasHasta } from './contratos-polizas';
                     <mat-option [value]="pr.id">{{ pr.nombre }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               @if (exigeCertificado(p)) {
                 <mat-form-field class="flex-1">
                   <mat-label>Certificado vence</mat-label>
                   <input matInput type="date" formControlName="certificadoVence" />
+                  <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
               }
             </div>
@@ -216,6 +232,7 @@ import { diasHasta } from './contratos-polizas';
                 rows="2"
                 maxlength="2000"
               ></textarea>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div class="flex flex-wrap items-center gap-3">
               <label class="text-sm">
@@ -235,7 +252,7 @@ import { diasHasta } from './contratos-polizas';
                 />
               </label>
               <span class="flex-1"></span>
-              <button mat-flat-button type="submit" [disabled]="ejecucion.invalid || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Registrar ejecución
               </button>
             </div>
@@ -404,7 +421,7 @@ export class Planes {
     try {
       this.ejecuciones.set(await this.api.ejecuciones(p.id));
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -439,7 +456,7 @@ export class Planes {
     try {
       abrirDescarga((await this.api.archivoEjecucion(p.id, e.id, certificado)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -449,7 +466,7 @@ export class Planes {
       await accion();
       this.cambio.emit();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

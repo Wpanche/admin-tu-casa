@@ -12,9 +12,10 @@ import { Router, RouterLink } from '@angular/router';
 import { ComunidadApi } from '../../core/api/comunidad-api';
 import type { EstadoPqrs, Pqrs, ResumenPqrs, TipoPqrs } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { unidadesPropias } from '../visitas/unidades-propias';
+import { VALIDACION } from '../../shared/validacion';
 
 /**
  * PQRS: el residente radica peticiones, quejas, reclamos o sugerencias con evidencia opcional;
@@ -33,11 +34,12 @@ import { unidadesPropias } from '../visitas/unidades-propias';
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">PQRS</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -87,6 +89,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
                     <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             }
             <mat-button-toggle-group formControlName="tipo" aria-label="Tipo de PQRS">
@@ -98,10 +101,12 @@ import { unidadesPropias } from '../visitas/unidades-propias';
           <mat-form-field>
             <mat-label>Asunto</mat-label>
             <input matInput formControlName="asunto" maxlength="200" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Descripción</mat-label>
             <textarea matInput formControlName="descripcion" rows="4" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
             <label class="text-sm">
@@ -113,7 +118,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
               />
             </label>
             <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Radicar
             </button>
           </div>
@@ -137,7 +142,8 @@ import { unidadesPropias } from '../visitas/unidades-propias';
             </mat-select>
           </mat-form-field>
         </div>
-        <table class="tc-tabla mt-2 w-full max-w-5xl">
+        <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Solicitudes PQRS" tabindex="0">
+        <table class="tc-tabla w-full">
           <thead>
             <tr>
               <th scope="col">Radicado</th>
@@ -167,6 +173,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
             }
           </tbody>
         </table>
+        </div>
       </section>
     }
   `,
@@ -253,7 +260,7 @@ export class PqrsListado {
       });
       await this.router.navigate(['/pqrs', pqrs.id]);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

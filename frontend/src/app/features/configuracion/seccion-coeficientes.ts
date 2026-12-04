@@ -16,10 +16,11 @@ import type { CambioPropuesto, Configuracion, Solicitud, TipoUnidad, Torre, Unid
 import { SesionService } from '../../core/sesion/sesion.service';
 import { aDiezmilesimas, CIEN_POR_CIENTO, formatearCoeficiente } from '../../shared/coeficientes';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { DialogoUnidad } from './dialogo-unidad';
 import { ImportacionCsv } from './importacion-csv';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 interface CambioUnidad {
   coeficiente?: string;
@@ -53,6 +54,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     MatProgressBarModule,
     MatSelectModule,
     ImportacionCsv,
+    MatTooltipModule,
   ],
   template: `
     <section class="pt-4" aria-labelledby="suma-titulo">
@@ -63,7 +65,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
           <span class="text-base font-normal">(vigente: {{ configuracion().sumaCoeficientes }} %)</span>
         }
       </p>
-      <mat-progress-bar mode="determinate" [value]="porcentajeBarra()" aria-hidden="true" />
+      <mat-progress-bar aria-label="Cargando" mode="determinate" [value]="porcentajeBarra()" aria-hidden="true" />
       @if (!sumaCompleta()) {
         <p class="text-sm">
           La suma debe ser exactamente 100 % para pasar a operación{{ enOperacion() ? ' y para enviar cambios al consejo' : '' }}.
@@ -72,7 +74,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     </section>
 
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -93,7 +95,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
         </thead>
         <tbody>
           @for (u of unidades(); track u.id) {
-            <tr [class.opacity-60]="!activaDe(u)">
+            <tr [class.tc-inactivo]="!activaDe(u)">
               <td>{{ u.torreBloque }} {{ u.numero }}</td>
               <td>{{ tipos[u.tipo] }}</td>
               <td>
@@ -105,6 +107,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
                   [ngModel]="coeficienteDe(u)"
                   (ngModelChange)="cambiarCoeficiente(u, $event)"
                   [class.tc-invalido]="aDiezmilesimas(coeficienteDe(u)) === null"
+                  [attr.aria-invalid]="aDiezmilesimas(coeficienteDe(u)) === null"
                 />
                 @if (pendiente(u.id, 'coeficiente')) {
                   <span class="text-sm">En aprobación</span>
@@ -120,7 +123,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
               </td>
               @if (!soloLectura()) {
                 <td>
-                  <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo">
+                  <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo" matTooltip="Editar torre, número o tipo">
                     <mat-icon>edit</mat-icon>
                   </button>
                 </td>
@@ -134,7 +137,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
               <td>{{ n.coeficiente }}</td>
               <td>Sí</td>
               <td>
-                <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador">
+                <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador" matTooltip="Quitar del borrador">
                   <mat-icon>close</mat-icon>
                 </button>
               </td>
@@ -401,7 +404,7 @@ export class SeccionCoeficientes {
       this.avisos.open(`Se actualizaron ${unidades} unidades.`, 'Cerrar', { duration: 4000 });
       await this.cargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 

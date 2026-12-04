@@ -15,7 +15,7 @@ import type {
 } from '../../core/api/tipos';
 import { LlamadaEnCursoService } from '../../core/llamadas/llamada-en-curso.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { DialogoAccesoManual } from './dialogo-acceso-manual';
 import { DialogoCorrespondencia } from './dialogo-correspondencia';
 import { DialogoSinAutorizacion } from './dialogo-sin-autorizacion';
@@ -38,7 +38,7 @@ export class AccionesPorteria {
   }
 
   error(error: unknown): void {
-    this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+    this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
   }
 
   /** Valida una visita; devuelve verdadero si se registró el ingreso. */

@@ -8,7 +8,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { GestionApi } from '../../core/api/gestion-api';
 import type { Proveedor } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Directorio de proveedores del conjunto. */
 @Component({
@@ -19,6 +20,7 @@ import { mensajeDeError } from '../../shared/errores';
     MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
+    VALIDACION,
   ],
   template: `
     @if (esAdmin()) {
@@ -30,25 +32,29 @@ import { mensajeDeError } from '../../shared/errores';
         <mat-form-field class="flex-1">
           <mat-label>Nombre o razón social</mat-label>
           <input matInput formControlName="nombre" maxlength="150" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="w-40">
           <mat-label>NIT</mat-label>
           <input matInput formControlName="nit" maxlength="20" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="flex-1">
           <mat-label>Contacto (opcional)</mat-label>
           <input matInput formControlName="contacto" maxlength="300" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (editando()) {
           <mat-checkbox formControlName="activo">Activo</mat-checkbox>
           <button mat-button type="button" (click)="limpiar()">Cancelar</button>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+        <button mat-flat-button type="submit" [disabled]="ocupado()">
           {{ editando() ? 'Guardar' : 'Agregar' }}
         </button>
       </form>
     }
-    <table class="tc-tabla mt-2 w-full max-w-4xl">
+    <div class="tc-tabla-contenedor mt-2 max-w-4xl" role="region" aria-label="Proveedores" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Proveedor</th>
@@ -78,6 +84,7 @@ import { mensajeDeError } from '../../shared/errores';
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Proveedores {
@@ -129,7 +136,7 @@ export class Proveedores {
       this.limpiar();
       this.cambio.emit();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

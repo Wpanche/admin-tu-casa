@@ -9,10 +9,12 @@ import { MatTableModule } from '@angular/material/table';
 import { ConjuntoApi, type AccionMembresia } from '../../core/api/conjunto-api';
 import type { Miembro } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL, NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { firstValueFrom } from 'rxjs';
 import { DialogoGuarda } from './dialogo-guarda';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { Vacio } from '../../shared/vacio';
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
@@ -33,7 +35,7 @@ const ESTADO_CUENTA: Record<string, string> = {
 /** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
 @Component({
   selector: 'tc-usuarios',
-  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule],
+  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, Vacio],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Usuarios del conjunto</h1>
@@ -41,15 +43,16 @@ const ESTADO_CUENTA: Record<string, string> = {
     </div>
     <p class="text-sm">Los residentes se invitan desde la ficha de cada unidad.</p>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (!cargando() && !error() && miembros().length === 0) {
-      <p>No hay usuarios registrados.</p>
+      <tc-vacio icono="group">No hay usuarios registrados.</tc-vacio>
     }
     @if (miembros().length > 0) {
+      <div class="tc-tabla-contenedor" role="region" aria-label="Usuarios del conjunto" tabindex="0">
       <table mat-table [dataSource]="miembros()">
         <ng-container matColumnDef="nombre">
           <th mat-header-cell *matHeaderCellDef>Nombre</th>
@@ -66,7 +69,7 @@ const ESTADO_CUENTA: Record<string, string> = {
         <ng-container matColumnDef="acciones">
           <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
           <td mat-cell *matCellDef="let m">
-            <button mat-icon-button type="button" [matMenuTriggerFor]="menu" aria-label="Acciones">
+            <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Acciones de ' + m.nombreCompleto" matTooltip="Acciones">
               <mat-icon>more_vert</mat-icon>
             </button>
             <mat-menu #menu="matMenu">
@@ -85,6 +88,7 @@ const ESTADO_CUENTA: Record<string, string> = {
         <tr mat-header-row *matHeaderRowDef="columnas"></tr>
         <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
       </table>
+      </div>
     }
   `,
 })
@@ -125,7 +129,7 @@ export class Usuarios {
       const texto = `${miembro.nombreCompleto}: ${estado}${cuenta.habilitada ? '' : ', deshabilitada'}, verificación en dos pasos ${cuenta.mfa ? 'activa' : 'inactiva'}.`;
       this.avisos.open(texto, 'Cerrar', { duration: 8000 });
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -147,7 +151,7 @@ export class Usuarios {
       this.avisos.open(CONFIRMACION[accion], 'Cerrar', { duration: 4000 });
       await this.cargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 6000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

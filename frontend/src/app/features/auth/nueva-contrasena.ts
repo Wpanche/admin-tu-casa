@@ -10,30 +10,33 @@ import { contrasenaSegura, contrasenasIguales } from '../../shared/contrasena';
 import { mensajeDeError } from '../../shared/errores';
 import { ReglasContrasena } from '../../shared/reglas-contrasena';
 import { MarcoAuth } from './marco-auth';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Primer ingreso: reemplaza la contraseña temporal de la invitación. */
 @Component({
   selector: 'tc-nueva-contrasena',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, ReglasContrasena],
+  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, ReglasContrasena, VALIDACION],
   template: `
     <tc-marco-auth titulo="Define tu contraseña" subtitulo="Es tu primer ingreso a tuCasa." [cargando]="enviando()">
       <form [formGroup]="formulario" (ngSubmit)="guardar()" class="flex flex-col gap-2">
         <mat-form-field>
           <mat-label>Nueva contraseña</mat-label>
           <input matInput type="password" formControlName="contrasena" autocomplete="new-password" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <tc-reglas-contrasena [valor]="contrasena() ?? ''" />
         <mat-form-field class="mt-2">
           <mat-label>Confirma la contraseña</mat-label>
           <input matInput type="password" formControlName="confirmacion" autocomplete="new-password" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (formulario.hasError('noCoinciden') && formulario.controls.confirmacion.dirty) {
-          <p class="tc-error">Las contraseñas no coinciden.</p>
+          <p class="tc-error" role="alert">Las contraseñas no coinciden.</p>
         }
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || enviando()">Guardar y continuar</button>
+        <button mat-flat-button type="submit" [disabled]="enviando()">Guardar y continuar</button>
       </form>
     </tc-marco-auth>
   `,

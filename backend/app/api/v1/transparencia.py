@@ -147,6 +147,7 @@ async def pagar(
     resultado = await egresos.pagar(
         uow,
         deps.almacen,
+        deps.notificaciones,
         contexto,
         egreso_id,
         DatosPago(fecha_pago=fecha_pago, movimiento_bancario_id=movimiento_id),

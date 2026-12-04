@@ -14,6 +14,7 @@ import {
   NOMBRE_ESTADO_COBRO,
   NOMBRE_METODO_PAGO,
 } from './residente-formato';
+import { Vacio } from '../../shared/vacio';
 
 /** Descarga un archivo generado en memoria con el nombre indicado. */
 function guardarArchivo(contenido: Blob, nombre: string): void {
@@ -31,7 +32,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
 /** Recaudo de parqueaderos por periodo: totales por método, detalle, CSV y turnos de caja. */
 @Component({
   selector: 'tc-admin-recaudo',
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, AdminPeriodo],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, AdminPeriodo, Vacio],
   template: `
     <div class="flex flex-col gap-2 pt-4">
       <div class="flex flex-wrap items-center gap-3">
@@ -47,7 +48,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
         </button>
       </div>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -80,7 +81,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
                     <th scope="col">Unidad visitada</th>
                     <th scope="col">Placa</th>
                     <th scope="col">Tiempo cobrado</th>
-                    <th scope="col">Valor</th>
+                    <th scope="col" class="tc-num">Valor</th>
                     <th scope="col">Estado</th>
                     <th scope="col">Pago</th>
                     <th scope="col">Guarda</th>
@@ -95,7 +96,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
                       <td>{{ l.cobro.unidadEtiqueta }}</td>
                       <td>{{ l.cobro.placa ?? '—' }}</td>
                       <td>{{ minutos(l.cobro.minutosCobrados) }}</td>
-                      <td>{{ pesos(l.cobro.valorFinal) }}</td>
+                      <td class="tc-num">{{ pesos(l.cobro.valorFinal) }}</td>
                       <td>
                         {{ estadosCobro[l.cobro.estado] }}
                         @if (l.cobro.motivoExoneracion) {
@@ -126,7 +127,7 @@ function guardarArchivo(contenido: Blob, nombre: string): void {
         <section aria-labelledby="turnos-titulo">
           <h2 id="turnos-titulo" class="mb-1 mt-4 text-lg">Turnos de caja</h2>
           @if (ts.length === 0) {
-            <p>No hay turnos de caja desde el inicio del periodo.</p>
+            <tc-vacio icono="point_of_sale">No hay turnos de caja desde el inicio del periodo.</tc-vacio>
           } @else {
             <div class="overflow-x-auto">
               <table class="tc-tabla w-full">

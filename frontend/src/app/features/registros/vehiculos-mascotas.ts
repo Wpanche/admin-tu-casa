@@ -19,7 +19,7 @@ import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
   template: `
     <h1 class="text-2xl">Vehículos y mascotas</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -28,7 +28,8 @@ import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
       <mat-label>Buscar placa</mat-label>
       <input matInput [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" />
     </mat-form-field>
-    <table class="tc-tabla w-full max-w-3xl">
+    <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Vehículos y mascotas" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Placa</th>
@@ -50,6 +51,7 @@ import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
         }
       </tbody>
     </table>
+    </div>
 
     @if (esAdmin()) {
       <h2 class="mt-6 text-lg">Vacunas y pólizas por vencer (15 días) o vencidas</h2>

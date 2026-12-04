@@ -1,7 +1,22 @@
 import type { Rol } from '../core/api/tipos';
 
+/** Grupos del menú, en el orden en que se muestran. */
+export const GRUPOS_MENU = [
+  'General',
+  'Mi hogar',
+  'Operación',
+  'Comunidad',
+  'Administración',
+  'Finanzas',
+  'Control y transparencia',
+] as const;
+
+export type GrupoMenu = (typeof GRUPOS_MENU)[number];
+
 export interface EntradaMenu {
   readonly ruta: string;
+  /** Sección del menú del conjunto; el menú de plataforma no se agrupa. */
+  readonly grupo?: GrupoMenu;
   readonly texto: string;
   readonly icono: string;
   /** Roles del conjunto activo que ven la entrada; vacío = todos los miembros. */
@@ -14,95 +29,153 @@ export interface EntradaMenu {
 
 /** Menú del conjunto activo. Cada fase agrega aquí sus pantallas. */
 export const MENU_CONJUNTO: readonly EntradaMenu[] = [
-  { ruta: '/inicio', texto: 'Inicio', icono: 'home', roles: [] },
-  { ruta: '/porteria', texto: 'Portería', icono: 'shield_person', roles: ['GUARD'] },
-  { ruta: '/comunicados', texto: 'Comunicados', icono: 'campaign', roles: [] },
-  { ruta: '/zonas-comunes', texto: 'Zonas comunes', icono: 'event_available', roles: [] },
+  { ruta: '/inicio', grupo: 'General', texto: 'Inicio', icono: 'home', roles: [] },
+  {
+    ruta: '/porteria',
+    grupo: 'Operación',
+    texto: 'Portería',
+    icono: 'shield_person',
+    roles: ['GUARD'],
+  },
+  { ruta: '/comunicados', grupo: 'Comunidad', texto: 'Comunicados', icono: 'campaign', roles: [] },
+  {
+    ruta: '/zonas-comunes',
+    grupo: 'Comunidad',
+    texto: 'Zonas comunes',
+    icono: 'event_available',
+    roles: [],
+  },
   {
     ruta: '/pqrs',
+    grupo: 'Comunidad',
     texto: 'PQRS',
     icono: 'support_agent',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'],
   },
   {
     ruta: '/convivencia',
+    grupo: 'Comunidad',
     texto: 'Convivencia',
     icono: 'balance',
     roles: ['ADMIN', 'CONSEJO', 'RESIDENT'],
   },
   {
     ruta: '/parqueaderos/mapa',
+    grupo: 'Operación',
     texto: 'Parqueaderos',
     icono: 'local_parking',
     roles: ['GUARD', 'ADMIN'],
   },
-  { ruta: '/caja', texto: 'Caja', icono: 'point_of_sale', roles: ['GUARD', 'ADMIN'] },
-  { ruta: '/visitas', texto: 'Mis visitas', icono: 'qr_code_2', roles: ['RESIDENT'] },
-  { ruta: '/parqueadero', texto: 'Mi parqueadero', icono: 'garage', roles: ['RESIDENT'] },
+  {
+    ruta: '/caja',
+    grupo: 'Operación',
+    texto: 'Caja',
+    icono: 'point_of_sale',
+    roles: ['GUARD', 'ADMIN'],
+  },
+  {
+    ruta: '/visitas',
+    grupo: 'Mi hogar',
+    texto: 'Mis visitas',
+    icono: 'qr_code_2',
+    roles: ['RESIDENT'],
+  },
+  {
+    ruta: '/parqueadero',
+    grupo: 'Mi hogar',
+    texto: 'Mi parqueadero',
+    icono: 'garage',
+    roles: ['RESIDENT'],
+  },
   {
     ruta: '/cartera',
+    grupo: 'Mi hogar',
     texto: 'Mi estado de cuenta',
     icono: 'account_balance_wallet',
     roles: ['RESIDENT'],
   },
   {
     ruta: '/correspondencia',
+    grupo: 'Operación',
     texto: 'Correspondencia',
     icono: 'inventory_2',
     roles: ['GUARD', 'ADMIN', 'RESIDENT'],
   },
   {
     ruta: '/trasteos',
+    grupo: 'Operación',
     texto: 'Trasteos',
     icono: 'local_shipping',
     roles: ['GUARD', 'ADMIN', 'RESIDENT'],
   },
   {
     ruta: '/porteria/minuta',
+    grupo: 'Operación',
     texto: 'Minuta y accesos',
     icono: 'menu_book',
     roles: ['GUARD', 'ADMIN'],
   },
-  { ruta: '/unidades', texto: 'Unidades', icono: 'apartment', roles: [] },
+  { ruta: '/unidades', grupo: 'Administración', texto: 'Unidades', icono: 'apartment', roles: [] },
   {
     ruta: '/documentos',
+    grupo: 'Comunidad',
     texto: 'Documentos',
     icono: 'description',
     roles: ['ADMIN', 'CONSEJO', 'REVISOR_FISCAL', 'AUDITOR', 'RESIDENT'],
   },
   {
     ruta: '/vehiculos-mascotas',
+    grupo: 'Operación',
     texto: 'Vehículos y mascotas',
     icono: 'directions_car',
     roles: ['ADMIN', 'GUARD'],
   },
-  { ruta: '/admin/usuarios', texto: 'Usuarios', icono: 'group', roles: ['ADMIN'] },
+  {
+    ruta: '/admin/usuarios',
+    grupo: 'Administración',
+    texto: 'Usuarios',
+    icono: 'group',
+    roles: ['ADMIN'],
+  },
   {
     ruta: '/admin/parqueaderos',
+    grupo: 'Administración',
     texto: 'Gestión de parqueaderos',
     icono: 'garage_home',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
     ruta: '/mantenimientos',
+    grupo: 'Administración',
     texto: 'Mantenimientos y contratos',
     icono: 'handyman',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
     ruta: '/admin/cartera',
+    grupo: 'Finanzas',
     texto: 'Cartera',
     icono: 'request_quote',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
     ruta: '/egresos',
+    grupo: 'Finanzas',
     texto: 'Egresos',
     icono: 'payments',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
+    ruta: '/presupuesto',
+    grupo: 'Finanzas',
+    texto: 'Presupuesto',
+    icono: 'account_balance_wallet',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+    propietarios: true,
+  },
+  {
     ruta: '/control',
+    grupo: 'Control y transparencia',
     texto: 'Control y auditoría',
     icono: 'fact_check',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
@@ -110,6 +183,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   },
   {
     ruta: '/control/senales',
+    grupo: 'Control y transparencia',
     texto: 'Señales de riesgo',
     icono: 'troubleshoot',
     roles: ['CONSEJO', 'AUDITOR'],
@@ -117,6 +191,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   },
   {
     ruta: '/transparencia',
+    grupo: 'Control y transparencia',
     texto: 'Informes de transparencia',
     icono: 'query_stats',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
@@ -124,14 +199,28 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   },
   {
     ruta: '/contabilidad',
+    grupo: 'Finanzas',
     texto: 'Contabilidad',
     icono: 'account_balance',
     roles: ['ADMIN', 'REVISOR_FISCAL'],
   },
-  { ruta: '/admin/configuracion', texto: 'Configuración', icono: 'tune', roles: ['ADMIN'] },
-  { ruta: '/consejo', texto: 'Consejo', icono: 'gavel', roles: ['CONSEJO'] },
+  {
+    ruta: '/admin/configuracion',
+    grupo: 'Administración',
+    texto: 'Configuración',
+    icono: 'tune',
+    roles: ['ADMIN'],
+  },
+  {
+    ruta: '/consejo',
+    grupo: 'Control y transparencia',
+    texto: 'Consejo',
+    icono: 'gavel',
+    roles: ['CONSEJO'],
+  },
   {
     ruta: '/suscripcion',
+    grupo: 'Administración',
     texto: 'Suscripción',
     icono: 'receipt',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
@@ -151,3 +240,50 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
     roles: [],
   },
 ];
+
+export interface SeccionMenu {
+  readonly grupo: GrupoMenu;
+  readonly entradas: readonly EntradaMenu[];
+}
+
+/** Agrupa las entradas visibles en el orden de ``GRUPOS_MENU``, sin secciones vacías. */
+export function agruparMenu(entradas: readonly EntradaMenu[]): SeccionMenu[] {
+  return GRUPOS_MENU.map((grupo) => ({
+    grupo,
+    entradas: entradas.filter((e) => (e.grupo ?? 'General') === grupo),
+  })).filter((s) => s.entradas.length > 0);
+}
+
+/**
+ * Una entrada se marca activa solo con su ruta exacta cuando otra entrada del menú cuelga de
+ * ella (``/control`` y ``/control/senales``); así no quedan dos entradas activas a la vez.
+ */
+export function requiereRutaExacta(ruta: string, entradas: readonly EntradaMenu[]): boolean {
+  return entradas.some((e) => e.ruta.startsWith(`${ruta}/`));
+}
+
+const CLAVE_GRUPO: Record<GrupoMenu, string> = {
+  General: 'general',
+  'Mi hogar': 'hogar',
+  Operación: 'operacion',
+  Comunidad: 'comunidad',
+  Administración: 'administracion',
+  Finanzas: 'finanzas',
+  'Control y transparencia': 'control',
+};
+
+/** Clase CSS con el tono del grupo (`tc-grupo-<clave>`, definida en `styles.scss`). */
+export function claseGrupo(grupo: GrupoMenu | undefined): string {
+  return `tc-grupo-${grupo ? CLAVE_GRUPO[grupo] : 'plataforma'}`;
+}
+
+/** Entrada del menú a la que pertenece una URL: la de ruta más larga que la contiene. */
+export function entradaDeRuta(url: string, entradas: readonly EntradaMenu[]): EntradaMenu | null {
+  const ruta = url.split(/[?#]/)[0];
+  let mejor: EntradaMenu | null = null;
+  for (const e of entradas) {
+    const contiene = ruta === e.ruta || ruta.startsWith(`${e.ruta}/`);
+    if (contiene && (!mejor || e.ruta.length > mejor.ruta.length)) mejor = e;
+  }
+  return mejor;
+}

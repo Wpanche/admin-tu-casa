@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 import { formatearMinutos, leerMinutosLlegada, MAX_MINUTOS_LLEGADA, MIN_MINUTOS_LLEGADA } from './residente-formato';
+import { VALIDACION } from '../../shared/validacion';
 
 export interface DatosDialogoLlegada {
   readonly codigoCelda: string;
@@ -22,7 +23,7 @@ export interface RespuestaLlegada {
 /** «Voy llegando»: aviso a portería con la hora estimada (opcional) de llegada. */
 @Component({
   selector: 'tc-residente-dialogo-llegada',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>Voy llegando a la celda {{ datos.codigoCelda }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="aceptar()">
@@ -48,6 +49,7 @@ export interface RespuestaLlegada {
             step="1"
           />
           <mat-hint>Entre {{ minimo }} y {{ maximo }} minutos. Déjalo vacío si ya estás por entrar.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error m-0" role="alert">{{ error() }}</p>

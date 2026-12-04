@@ -11,6 +11,7 @@ import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/t
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { claveConcepto } from './seccion-cartera';
+import { VALIDACION } from '../../shared/validacion';
 
 const ZONA = 'zonas.zona.';
 const ZONA_NUEVA = 'zonas.zona.nueva.';
@@ -43,6 +44,7 @@ function esZona(valor: unknown): valor is ZonaJson {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    VALIDACION,
   ],
   template: `
     <form
@@ -62,24 +64,29 @@ function esZona(valor: unknown): valor is ZonaJson {
               <mat-form-field>
                 <mat-label>Nombre</mat-label>
                 <input matInput formControlName="nombre" maxlength="100" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Descripción y reglas de uso</mat-label>
                 <input matInput formControlName="descripcion" maxlength="1000" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <div class="grid grid-cols-2 gap-x-3 sm:grid-cols-4">
               <mat-form-field>
                 <mat-label>Abre</mat-label>
                 <input matInput type="time" formControlName="horarioApertura" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Cierra</mat-label>
                 <input matInput type="time" formControlName="horarioCierre" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Máximo de horas</mat-label>
                 <input matInput type="number" formControlName="maxHoras" min="1" max="24" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Días de anticipación</mat-label>
@@ -90,14 +97,17 @@ function esZona(valor: unknown): valor is ZonaJson {
                   min="1"
                   max="365"
                 />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Capacidad (personas)</mat-label>
                 <input matInput type="number" formControlName="capacidad" min="1" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Valor del alquiler</mat-label>
                 <input matInput type="number" formControlName="valorAlquiler" min="0" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <div class="flex flex-wrap items-center gap-x-4">
@@ -134,7 +144,7 @@ function esZona(valor: unknown): valor is ZonaJson {
       }
       @if (!soloLectura()) {
         <div>
-          <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
           </button>
         </div>

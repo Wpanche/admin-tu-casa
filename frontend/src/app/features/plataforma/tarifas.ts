@@ -11,6 +11,7 @@ import type { Tarifa } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../parqueaderos/residente-formato';
+import { VALIDACION } from '../../shared/validacion';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,2})?$/;
 const NIT = /^[0-9]{6,12}(-[0-9])?$/;
@@ -28,6 +29,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Tarifa y facturación</h1>
@@ -39,8 +41,9 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
       <h2 id="tarifa-vigente" class="text-lg">Versiones de la tarifa base</h2>
       <p class="max-w-3xl text-sm">
         Cada cambio crea una versión nueva con su fecha de vigencia. Las facturas ya emitidas no
-        cambian. Todas las viviendas de un conjunto se cobran al valor del tramo en el que cae su
-        total.
+        cambian. El cobro es escalonado: las viviendas llenan los tramos en orden y cada una paga
+        el valor del tramo en el que cae (por ejemplo, con tramos de 1 a 50 y de 51 en adelante,
+        un conjunto de 120 paga 50 al primer valor y 70 al segundo).
       </p>
       @for (t of tarifas(); track t.id) {
         <article class="tc-tarjeta mb-3">
@@ -74,30 +77,37 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           <mat-form-field>
             <mat-label>Nombre</mat-label>
             <input matInput formControlName="nombre" maxlength="100" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Vigente desde</mat-label>
             <input matInput type="date" formControlName="vigenteDesde" [min]="hoy" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Valor mínimo mensual</mat-label>
             <input matInput type="number" formControlName="valorMinimoMensual" min="0" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Descuento por pago anual (%)</mat-label>
             <input matInput formControlName="descuentoPagoAnualPct" inputmode="decimal" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Días de prueba</mat-label>
             <input matInput type="number" formControlName="diasPrueba" min="0" max="365" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Días de gracia</mat-label>
             <input matInput type="number" formControlName="diasGracia" min="0" max="365" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Días para pagar la factura</mat-label>
             <input matInput type="number" formControlName="diasPago" min="1" max="90" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <h3 class="m-0 text-base">Tramos de viviendas</h3>
@@ -110,14 +120,17 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
               <mat-form-field>
                 <mat-label>Desde (viviendas)</mat-label>
                 <input matInput type="number" formControlName="viviendasDesde" min="1" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Hasta (vacío = sin límite)</mat-label>
                 <input matInput type="number" formControlName="viviendasHasta" min="1" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Valor por vivienda</mat-label>
                 <input matInput type="number" formControlName="valorPorVivienda" min="1" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <div>
                 <button
@@ -136,7 +149,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           <button mat-stroked-button type="button" (click)="agregarTramo()">
             <mat-icon>add</mat-icon> Agregar tramo
           </button>
-          <button mat-flat-button type="submit" [disabled]="ocupado() || tarifa.invalid">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             Crear versión
           </button>
         </div>
@@ -154,26 +167,32 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           <mat-form-field>
             <mat-label>Razón social</mat-label>
             <input matInput formControlName="razonSocial" maxlength="200" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>NIT</mat-label>
             <input matInput formControlName="nit" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Dirección</mat-label>
             <input matInput formControlName="direccion" maxlength="200" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Ciudad</mat-label>
             <input matInput formControlName="ciudad" maxlength="100" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Teléfono</mat-label>
             <input matInput formControlName="telefono" maxlength="30" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Correo de facturación</mat-label>
             <input matInput type="email" formControlName="email" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
         <mat-form-field>
@@ -185,9 +204,10 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
             maxlength="1000"
           ></textarea>
           <mat-hint>Cuenta y forma de pago que verá el conjunto en la factura.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div>
-          <button mat-flat-button type="submit" [disabled]="ocupado() || emisor.invalid">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
             Guardar datos
           </button>
         </div>

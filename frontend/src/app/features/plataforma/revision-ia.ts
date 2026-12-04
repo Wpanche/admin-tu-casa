@@ -22,6 +22,7 @@ import type {
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { NOMBRE_ESTADO_REVISION, NOMBRE_FRECUENCIA } from '../control/etiquetas-fraude';
+import { VALIDACION } from '../../shared/validacion';
 
 const DOLARES = /^\d{1,8}(\.\d{1,2})?$/;
 
@@ -52,6 +53,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Revisión de fraude con IA</h1>
@@ -76,7 +78,8 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
       egresos priorizados y se detiene al llegar al límite mensual de costo.
     </p>
 
-    <table class="tc-tabla w-full max-w-5xl">
+    <div class="tc-tabla-contenedor max-w-5xl" role="region" aria-label="Revisión de fraude con IA" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Conjunto</th>
@@ -118,6 +121,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
         }
       </tbody>
     </table>
+    </div>
 
     @if (seleccionado(); as c) {
       <section aria-labelledby="gestion-ia" class="mt-6 max-w-4xl">
@@ -137,10 +141,12 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             <mat-form-field class="sm:col-span-3">
               <mat-label>Motivo</mat-label>
               <input matInput formControlName="motivo" maxlength="500" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Límite mensual (USD)</mat-label>
               <input matInput formControlName="limiteMensualUsd" inputmode="decimal" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Frecuencia</mat-label>
@@ -149,6 +155,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
                   <mat-option [value]="fr[0]">{{ fr[1] }}</mat-option>
                 }
               </mat-select>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
           @if (habilitacionSeleccionada()) {
@@ -172,8 +179,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             <button
               mat-flat-button
               type="submit"
-              [disabled]="formulario.invalid || ocupado() || !estado()?.configurada"
-            >
+              [disabled]="ocupado() || !estado()?.configurada">
               {{ habilitacionSeleccionada()?.habilitada ? 'Guardar cambios' : 'Habilitar' }}
             </button>
           </div>
@@ -189,14 +195,14 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             <mat-form-field>
               <mat-label>Motivo de la deshabilitación</mat-label>
               <input matInput formControlName="motivo" maxlength="500" />
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div>
               <button
                 mat-stroked-button
                 class="tc-boton-peligro"
                 type="submit"
-                [disabled]="deshabilitacion.invalid || ocupado()"
-              >
+                [disabled]="ocupado()">
                 Deshabilitar el módulo
               </button>
             </div>
@@ -208,14 +214,16 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
               <mat-form-field>
                 <mat-label>Desde</mat-label>
                 <input matInput type="date" formControlName="desde" [max]="ayer" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Hasta</mat-label>
                 <input matInput type="date" formControlName="hasta" [max]="ayer" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <div>
-              <button mat-stroked-button type="submit" [disabled]="manual.invalid || ocupado()">
+              <button mat-stroked-button type="submit" [disabled]="ocupado()">
                 Solicitar revisión
               </button>
             </div>
@@ -223,6 +231,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
         }
 
         <h3 class="mt-4 text-base">Revisiones</h3>
+        <div class="tc-tabla-contenedor" role="region" aria-label="Revisiones" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
@@ -273,6 +282,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             }
           </tbody>
         </table>
+        </div>
       </section>
     }
   `,

@@ -29,7 +29,7 @@ import { mensajeDeError } from '../../shared/errores';
         Movilidad reducida
       </mat-slide-toggle>
       @if (cargando()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       <ul class="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3" aria-label="Celdas libres">
         @for (c of sugerencias(); track c.id; let primera = $first) {

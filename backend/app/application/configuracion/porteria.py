@@ -1,4 +1,5 @@
-"""Sección PORTERIA: tiempos de espera, retención de datos de visitantes y reglas de trasteo."""
+"""Sección PORTERIA: tiempos de espera, retención de datos de visitantes, reglas de trasteo y
+recordatorio de la correspondencia que sigue en portería."""
 
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -19,6 +20,7 @@ from app.domain.puertos import UnidadDeTrabajo
 _HORA = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 _LIMITES_ESPERA = (1, 30)
 _LIMITES_RETENCION = (1, 120)
+_LIMITES_RECORDATORIO = (0, 30)
 _DIAS_SEMANA = frozenset(range(1, 8))
 
 
@@ -107,6 +109,12 @@ _CAMPOS: dict[
         booleano,
         lambda c: c.guarda_puede_exonerar,
         lambda c, v: replace(c, guarda_puede_exonerar=bool(v)),
+    ),
+    "dias_recordatorio_correspondencia": (
+        "Días en portería antes de recordar la correspondencia al residente (0 = no recordar)",
+        lambda p, v: _entero(p, v, _LIMITES_RECORDATORIO),
+        lambda c: c.dias_recordatorio_correspondencia,
+        lambda c, v: replace(c, dias_recordatorio_correspondencia=int(str(v))),
     ),
 }
 

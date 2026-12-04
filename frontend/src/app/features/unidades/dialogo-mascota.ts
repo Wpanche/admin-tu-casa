@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { RegistrosApi } from '../../core/api/registros-api';
 import type { Mascota, MascotaEntrada } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 export interface DatosDialogoMascota {
   readonly unidadId: string;
@@ -17,7 +18,7 @@ export interface DatosDialogoMascota {
 /** Registro o edición de una mascota. Las razas potencialmente peligrosas exigen póliza. */
 @Component({
   selector: 'tc-dialogo-mascota',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>{{ datos.mascota ? 'Editar mascota' : 'Registrar mascota' }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="guardar()">
@@ -25,24 +26,29 @@ export interface DatosDialogoMascota {
         <mat-form-field>
           <mat-label>Nombre</mat-label>
           <input matInput formControlName="nombre" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Especie</mat-label>
           <input matInput formControlName="especie" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Raza</mat-label>
           <input matInput formControlName="raza" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Vacunas vigentes hasta</mat-label>
           <input matInput type="date" formControlName="vacunasVigentesHasta" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-checkbox formControlName="potencialmentePeligrosa">Raza potencialmente peligrosa</mat-checkbox>
         @if (formulario.controls.potencialmentePeligrosa.value) {
           <mat-form-field>
             <mat-label>Vencimiento de la póliza de responsabilidad civil</mat-label>
             <input matInput type="date" formControlName="polizaVence" required />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         @if (error()) {
@@ -51,7 +57,7 @@ export interface DatosDialogoMascota {
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Guardar</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Guardar</button>
       </mat-dialog-actions>
     </form>
   `,

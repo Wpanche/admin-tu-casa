@@ -13,9 +13,10 @@ import { ComunidadApi } from '../../core/api/comunidad-api';
 import type { DetallePqrs } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { unidadesPropias } from '../visitas/unidades-propias';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Detalle de una PQRS: hilo de mensajes, respuesta oficial de la administración y cierre. */
 @Component({
@@ -30,11 +31,12 @@ import { unidadesPropias } from '../visitas/unidades-propias';
     MatIconModule,
     MatInputModule,
     MatProgressBarModule,
+    VALIDACION,
   ],
   template: `
     <a mat-button routerLink="/pqrs"><mat-icon>arrow_back</mat-icon> PQRS</a>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -93,6 +95,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
           <mat-form-field>
             <mat-label>{{ esAdmin() ? 'Respuesta' : 'Agregar un comentario' }}</mat-label>
             <textarea matInput formControlName="mensaje" rows="3" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
             @if (esAdmin()) {
@@ -109,7 +112,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
               />
             </label>
             <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               Enviar
             </button>
           </div>
@@ -211,7 +214,7 @@ export class PqrsDetalle {
     try {
       await accion();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

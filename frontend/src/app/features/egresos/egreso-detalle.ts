@@ -19,7 +19,7 @@ import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../cartera/formato-cartera';
 import {
@@ -27,6 +27,7 @@ import {
   NOMBRE_ESTADO_EGRESO,
   NOMBRE_MEDIO_PAGO_EGRESO,
 } from '../transparencia/etiquetas-transparencia';
+import { VALIDACION } from '../../shared/validacion';
 
 const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
   'BORRADOR',
@@ -47,11 +48,12 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <p><a routerLink="/egresos">← Egresos</a></p>
     @if (cargando() && !detalle()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -207,6 +209,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
               <mat-form-field>
                 <mat-label>Fecha del pago</mat-label>
                 <input matInput type="date" formControlName="fechaPago" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Débito del extracto (opcional)</mat-label>
@@ -216,12 +219,14 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
                     <mat-option [value]="m.id">{{ m.fecha }} · {{ m.descripcion }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             @if (e.estado === 'BORRADOR') {
               <mat-form-field>
                 <mat-label>Motivo de la urgencia</mat-label>
                 <textarea matInput formControlName="motivo" rows="2" maxlength="1000"></textarea>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             }
             <label class="text-sm">
@@ -236,8 +241,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
               <button
                 mat-flat-button
                 type="submit"
-                [disabled]="pago.invalid || !comprobante() || ocupado()"
-              >
+                [disabled]="!comprobante() || ocupado()">
                 Registrar pago
               </button>
             </div>
@@ -348,7 +352,7 @@ export class EgresoDetalle {
       this.ver(await accion());
       this.avisos.open(mensaje, 'Cerrar', { duration: 5000 });
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -418,7 +422,7 @@ export class EgresoDetalle {
     try {
       abrirDescarga((await this.api.archivoEgreso(this.egresoId(), cual)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 }

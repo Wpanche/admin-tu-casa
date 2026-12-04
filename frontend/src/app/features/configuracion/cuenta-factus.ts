@@ -9,6 +9,7 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { Configuracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 const PARAMETRO = 'contabilidad.factus_cuenta';
 
@@ -42,6 +43,7 @@ function esCuenta(valor: unknown): valor is CuentaRegistrada {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <fieldset class="mt-4 flex flex-col gap-1 rounded-lg border border-solid p-3">
@@ -71,10 +73,12 @@ function esCuenta(valor: unknown): valor is CuentaRegistrada {
                 <mat-option [value]="m[0]">{{ m[1] }}</mat-option>
               }
             </mat-select>
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Client ID</mat-label>
             <input matInput formControlName="clientId" autocomplete="off" spellcheck="false" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Client secret</mat-label>
@@ -85,10 +89,12 @@ function esCuenta(valor: unknown): valor is CuentaRegistrada {
               autocomplete="new-password"
               spellcheck="false"
             />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Usuario (correo de la cuenta)</mat-label>
             <input matInput formControlName="usuario" autocomplete="off" spellcheck="false" />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Contraseña</mat-label>
@@ -98,6 +104,7 @@ function esCuenta(valor: unknown): valor is CuentaRegistrada {
               formControlName="contrasena"
               autocomplete="new-password"
             />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <p class="m-0 text-sm">
             Las credenciales nunca se muestran. Al guardarlas se comprueban con Factus junto con los
@@ -107,7 +114,7 @@ function esCuenta(valor: unknown): valor is CuentaRegistrada {
             <p class="tc-error" role="alert">{{ error() }}</p>
           }
           <div class="flex flex-wrap gap-2">
-            <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="ocupado()">
               {{ registrada() ? 'Reemplazar cuenta' : 'Registrar cuenta' }}
             </button>
             @if (registrada()) {

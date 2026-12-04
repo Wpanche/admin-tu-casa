@@ -9,11 +9,12 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { TipoUnidad, Unidad } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Corrige torre, número y tipo de una unidad (cambio directo, sin aprobación). */
 @Component({
   selector: 'tc-dialogo-unidad',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>Editar unidad</h2>
     <form [formGroup]="formulario" (ngSubmit)="guardar()">
@@ -21,10 +22,12 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
         <mat-form-field>
           <mat-label>Torre o bloque</mat-label>
           <input matInput formControlName="torreBloque" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Número</mat-label>
           <input matInput formControlName="numero" />
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Tipo</mat-label>
@@ -33,6 +36,7 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
               <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
             }
           </mat-select>
+          <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <p class="text-sm">El coeficiente se cambia desde el borrador de coeficientes.</p>
         @if (error()) {
@@ -41,7 +45,7 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">Guardar</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Guardar</button>
       </mat-dialog-actions>
     </form>
   `,

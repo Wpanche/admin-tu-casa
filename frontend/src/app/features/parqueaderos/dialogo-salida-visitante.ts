@@ -72,7 +72,7 @@ const CELULAR = /^3\d{9}$/;
     <h2 mat-dialog-title>Salida · celda {{ datos.celdaCodigo }}</h2>
     <mat-dialog-content class="flex flex-col gap-3">
       @if (ocupado()) {
-        <mat-progress-bar mode="indeterminate" />
+        <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
       @if (salida(); as s) {
         <p class="m-0">
@@ -102,6 +102,8 @@ const CELULAR = /^3\d{9}$/;
             }
             <div class="flex flex-col items-center gap-1">
               <qrcode
+                role="img"
+                aria-label="Código QR del comprobante"
                 [qrdata]="comprobante()"
                 [width]="200"
                 [margin]="2"
@@ -169,6 +171,8 @@ const CELULAR = /^3\d{9}$/;
                 <div class="flex flex-col items-center gap-2" aria-live="polite">
                   @if (enlace(); as e) {
                     <qrcode
+                      role="img"
+                      aria-label="Código QR para pagar en línea"
                       [qrdata]="e.url"
                       [width]="240"
                       [margin]="2"

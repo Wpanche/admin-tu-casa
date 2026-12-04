@@ -20,7 +20,7 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
       <button mat-flat-button type="button" (click)="crear()">Nuevo conjunto</button>
     </div>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -29,6 +29,7 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
       <p>Aún no hay conjuntos registrados.</p>
     }
     @if (conjuntos().length > 0) {
+      <div class="tc-tabla-contenedor" role="region" aria-label="Conjuntos" tabindex="0">
       <table mat-table [dataSource]="conjuntos()">
         <ng-container matColumnDef="nombre">
           <th mat-header-cell *matHeaderCellDef>Nombre</th>
@@ -56,6 +57,7 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
         <tr mat-header-row *matHeaderRowDef="columnas"></tr>
         <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
       </table>
+      </div>
     }
   `,
 })

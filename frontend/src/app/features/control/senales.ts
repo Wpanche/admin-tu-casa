@@ -23,6 +23,7 @@ import {
   NOMBRE_SEVERIDAD_SENAL,
   NOMBRE_TIPO_SENAL,
 } from './etiquetas-fraude';
+import { VALIDACION } from '../../shared/validacion';
 
 type Accion = 'descartar' | 'convertir';
 
@@ -41,6 +42,7 @@ type Accion = 'descartar' | 'convertir';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Señales de riesgo</h1>
@@ -118,9 +120,10 @@ type Accion = 'descartar' | 'convertir';
             <mat-form-field>
               <mat-label>Motivo del descarte</mat-label>
               <textarea matInput formControlName="motivo" rows="2" maxlength="500"></textarea>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div>
-              <button mat-flat-button type="submit" [disabled]="descarte.invalid || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Confirmar descarte
               </button>
             </div>
@@ -132,6 +135,7 @@ type Accion = 'descartar' | 'convertir';
               <mat-form-field>
                 <mat-label>Título del hallazgo</mat-label>
                 <input matInput formControlName="titulo" maxlength="150" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Severidad</mat-label>
@@ -140,14 +144,16 @@ type Accion = 'descartar' | 'convertir';
                     <mat-option [value]="v[0]">{{ v[1] }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <mat-form-field>
               <mat-label>Descripción</mat-label>
               <textarea matInput formControlName="descripcion" rows="3" maxlength="5000"></textarea>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div>
-              <button mat-flat-button type="submit" [disabled]="conversion.invalid || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Crear hallazgo
               </button>
             </div>

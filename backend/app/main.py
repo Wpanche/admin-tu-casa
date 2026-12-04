@@ -29,6 +29,7 @@ from app.api.v1 import (
     parqueaderos,
     plataforma,
     porteria,
+    presupuesto,
     push,
     registros,
     residentes,
@@ -64,6 +65,7 @@ from app.application.parqueaderos import (
     vencer_asignaciones_sorteo,
     vencer_avisos_llegada,
 )
+from app.application.porteria import recordar_correspondencia
 from app.application.registros import recordar_vencimientos
 from app.application.residentes import cerrar_arriendos_vencidos
 from app.application.suscripciones import facturar_suscripciones
@@ -360,6 +362,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "tiemposExcedidos": lambda uow: alertar_tiempos_excedidos(
             uow, dependencias.notificaciones, ahora
         ),
+        "correspondenciaPendiente": lambda uow: recordar_correspondencia(
+            uow, dependencias.notificaciones, ahora
+        ),
         "avisosLlegadaVencidos": lambda uow: vencer_avisos_llegada(uow, ahora),
         "prestamosFinalizados": lambda uow: finalizar_prestamos(uow, ahora),
         "asignacionesSorteoVencidas": lambda uow: vencer_asignaciones_sorteo(
@@ -498,6 +503,7 @@ def _construir(app: FastAPI) -> FastAPI:
         comunidad.router,
         gestion.router,
         transparencia.router,
+        presupuesto.router,
         informes.router,
         contabilidad.router,
         suscripciones.router,

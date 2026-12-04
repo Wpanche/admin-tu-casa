@@ -253,6 +253,13 @@ export const routes: Routes = [
             title: 'Egreso · tuCasa',
           },
           {
+            path: 'presupuesto',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            loadComponent: () => import('./features/presupuesto/presupuesto').then((m) => m.Presupuesto),
+            title: 'Presupuesto · tuCasa',
+          },
+          {
             path: 'control',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },

@@ -12,13 +12,14 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { GestionApi } from '../../core/api/gestion-api';
 import type { Conducta, EstadoSancion, OrigenSancion, Proceso, Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
   NOMBRE_ESTADO_SANCION,
   NOMBRE_ORGANO,
   NOMBRE_ORIGEN_SANCION,
 } from '../../shared/etiquetas';
 import { pesos } from '../parqueaderos/estado-celda';
+import { VALIDACION } from '../../shared/validacion';
 
 /**
  * Procesos de convivencia (debido proceso, Ley 675 art. 59 y Ley 1801). La administración los
@@ -35,11 +36,12 @@ import { pesos } from '../parqueaderos/estado-celda';
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Convivencia</h1>
     @if (cargando()) {
-      <mat-progress-bar mode="indeterminate" />
+      <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
@@ -62,6 +64,7 @@ import { pesos } from '../parqueaderos/estado-celda';
                     <mat-option [value]="u.id">{{ u.torreBloque }} {{ u.numero }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="flex-[2]">
                 <mat-label>Conducta</mat-label>
@@ -76,6 +79,7 @@ import { pesos } from '../parqueaderos/estado-celda';
                     {{ pesos(c.valorMulta) }}</mat-hint
                   >
                 }
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="flex-1">
                 <mat-label>Origen</mat-label>
@@ -84,14 +88,16 @@ import { pesos } from '../parqueaderos/estado-celda';
                     <mat-option [value]="o">{{ origenes[o] }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
             <mat-form-field>
               <mat-label>Hechos</mat-label>
               <textarea matInput formControlName="hechos" rows="4" maxlength="5000"></textarea>
+              <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div>
-              <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Abrir proceso
               </button>
             </div>
@@ -112,7 +118,8 @@ import { pesos } from '../parqueaderos/estado-celda';
         </mat-select>
       </mat-form-field>
     </div>
-    <table class="tc-tabla mt-2 w-full max-w-5xl">
+    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Procesos" tabindex="0">
+    <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Radicado</th>
@@ -144,6 +151,7 @@ import { pesos } from '../parqueaderos/estado-celda';
         }
       </tbody>
     </table>
+    </div>
   `,
 })
 export class Convivencia {
@@ -223,7 +231,7 @@ export class Convivencia {
       const proceso = await this.api.abrirProceso({ ...v, hechos: v.hechos.trim(), pqrsId: null });
       await this.router.navigate(['/convivencia', proceso.id]);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }

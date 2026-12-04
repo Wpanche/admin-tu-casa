@@ -268,3 +268,14 @@ export type TipoSenal = Esquema<'TipoSenal'>;
 export type OrigenSenal = Esquema<'OrigenSenal'>;
 export type SeveridadSenal = Esquema<'SeveridadSenal'>;
 export type ConversionSenalEntrada = Esquema<'ConversionSenalEntrada'>;
+
+// Fase 13: presupuesto anual aprobado por la asamblea y su ejecución.
+export type Presupuesto = Esquema<'PresupuestoSalida'>;
+export type ProyectoPresupuesto = Esquema<'ProyectoSalida'>;
+export type VersionPresupuesto = Esquema<'VersionSalida'>;
+export type IngresoPresupuesto = Esquema<'IngresoPresupuestoEntrada'>;
+export type SimulacionCuotas = Esquema<'SimulacionSalida'>;
+export type CuotaUnidad = Esquema<'CuotaUnidadSalida'>;
+export type EjecucionPresupuestal = Esquema<'EjecucionPresupuestoSalida'>;
+export type LineaEjecucion = Esquema<'LineaEjecucionSalida'>;
+export type EstadoRubro = Esquema<'EstadoRubro'>;

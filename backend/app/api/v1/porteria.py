@@ -245,7 +245,7 @@ async def entregar(
     correspondencia_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: EntregaEntrada
 ) -> CorrespondenciaSalida:
     registro = await porteria.entregar_correspondencia(
-        uow, deps.reloj, contexto, correspondencia_id, entrada.recibido_por
+        uow, deps.reloj, deps.notificaciones, contexto, correspondencia_id, entrada.recibido_por
     )
     return CorrespondenciaSalida.desde(registro)
 

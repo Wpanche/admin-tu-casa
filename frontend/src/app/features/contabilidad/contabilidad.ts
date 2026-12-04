@@ -1,13 +1,16 @@
+import { ClipboardModule } from '@angular/cdk/clipboard';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import type {
   EstadoFactura,
   Exportacion,
@@ -18,7 +21,7 @@ import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from '../cartera/formato-cartera';
 import {
   NOMBRE_ESTADO_FACTURA,
@@ -26,6 +29,7 @@ import {
   NOMBRE_FORMATO_CONTABLE,
 } from '../transparencia/etiquetas-transparencia';
 import { corregirAdquiriente } from './dialogo-adquiriente';
+import { VALIDACION } from '../../shared/validacion';
 
 const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
   COBRO_PARQUEADERO: 'Parqueadero de visitantes',
@@ -46,13 +50,17 @@ function mesAnterior(): string {
 @Component({
   selector: 'tc-contabilidad',
   imports: [
+    ClipboardModule,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     MatTabsModule,
+    MatTooltipModule,
+    VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Contabilidad</h1>
@@ -71,6 +79,7 @@ function mesAnterior(): string {
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>Mes cerrado</mat-label>
                 <input matInput type="month" formControlName="periodo" />
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field subscriptSizing="dynamic">
                 <mat-label>Formato</mat-label>
@@ -80,8 +89,9 @@ function mesAnterior(): string {
                     <mat-option [value]="f[0]">{{ f[1] }}</mat-option>
                   }
                 </mat-select>
+                <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
-              <button mat-flat-button type="submit" [disabled]="formulario.invalid || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Exportar
               </button>
             </form>
@@ -90,6 +100,7 @@ function mesAnterior(): string {
               Contabilidad. Si falta alguno, la exportación indica cuál.
             </p>
           }
+          <div class="tc-tabla-contenedor" role="region" aria-label="Contabilidad" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
@@ -124,6 +135,7 @@ function mesAnterior(): string {
               }
             </tbody>
           </table>
+          </div>
         </div>
       </mat-tab>
       <mat-tab label="Facturación electrónica">
@@ -146,13 +158,14 @@ function mesAnterior(): string {
               }
             </mat-select>
           </mat-form-field>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Facturas electrónicas" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
                 <th scope="col">Fecha</th>
                 <th scope="col">Concepto</th>
                 <th scope="col">Adquiriente</th>
-                <th scope="col" class="text-right">Total</th>
+                <th scope="col" class="text-right tc-num">Total</th>
                 <th scope="col">Factura</th>
                 @if (esAdmin()) {
                   <th scope="col"></th>
@@ -176,7 +189,7 @@ function mesAnterior(): string {
                       >
                     }
                   </td>
-                  <td class="text-right">
+                  <td class="tc-num">
                     {{ pesos(f.total) }}<br /><span class="text-sm"
                       >IVA {{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</span
                     >
@@ -195,9 +208,19 @@ function mesAnterior(): string {
                       }
                     }
                     @if (f.cufe) {
-                      <br /><span class="font-mono text-xs break-all" title="CUFE">{{
-                        f.cufe
-                      }}</span>
+                      <br /><span class="tc-secundario font-mono" [matTooltip]="f.cufe"
+                        >CUFE {{ f.cufe.slice(0, 12) }}…</span
+                      ><button
+                        mat-icon-button
+                        type="button"
+                        class="align-middle"
+                        aria-label="Copiar CUFE"
+                        matTooltip="Copiar CUFE"
+                        [cdkCopyToClipboard]="f.cufe"
+                        (cdkCopyToClipboardCopied)="copiado($event)"
+                      >
+                        <mat-icon>content_copy</mat-icon>
+                      </button>
                     }
                     @if (f.detalleRechazo) {
                       <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
@@ -262,6 +285,7 @@ function mesAnterior(): string {
               }
             </tbody>
           </table>
+          </div>
         </div>
       </mat-tab>
     </mat-tab-group>
@@ -332,7 +356,7 @@ export class Contabilidad {
       this.avisos.open(`Exportación de ${periodo} generada.`, 'Cerrar', { duration: 5000 });
       await this.cargarExportaciones();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 10000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -342,7 +366,7 @@ export class Contabilidad {
     try {
       abrirDescarga((await this.api.archivoExportacion(id)).url);
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
   }
 
@@ -358,7 +382,7 @@ export class Contabilidad {
       this.avisos.open(mensaje, 'Cerrar', { duration: 6000 });
       await this.cargarFacturas(this.estadoFactura());
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 10000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
@@ -395,5 +419,11 @@ export class Contabilidad {
       () => this.api.anularFactura(f.id, motivo),
       aceptada ? 'La nota crédito quedó en cola para la DIAN.' : 'Factura anulada.',
     );
+  }
+
+  protected copiado(ok: boolean): void {
+    this.avisos.open(ok ? 'CUFE copiado.' : 'No se pudo copiar el CUFE.', 'Cerrar', {
+      duration: 3000,
+    });
   }
 }

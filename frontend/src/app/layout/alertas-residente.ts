@@ -7,7 +7,7 @@ import { LlamadasApi } from '../core/api/llamadas-api';
 import type { Llamada, Visita } from '../core/api/tipos';
 import { VisitasApi } from '../core/api/visitas-api';
 import { SesionService } from '../core/sesion/sesion.service';
-import { mensajeDeError } from '../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../shared/errores';
 
 /** Cada cuánto se consulta si hay visitantes o llamadas esperando, con la app abierta. */
 const INTERVALO_MS = 8000;
@@ -112,7 +112,7 @@ export class AlertasResidente {
     try {
       await accion();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
       await this.consultar();

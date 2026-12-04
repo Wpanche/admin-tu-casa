@@ -15,6 +15,7 @@ import type {
 } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
 
 /** Cómo se edita un parámetro simple de una sección. */
 export type CampoEscalar =
@@ -84,6 +85,7 @@ function aTexto(valor: unknown): string {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    VALIDACION,
   ],
   template: `
     <form [formGroup]="formulario()" (ngSubmit)="proponer()" class="flex max-w-4xl flex-col gap-2">

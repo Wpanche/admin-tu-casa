@@ -9,7 +9,7 @@ import type { Inscripcion, TurnoAuditoria } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { mensajeDeError } from '../../shared/errores';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
 
 /**
@@ -95,6 +95,7 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
       @if (esControl()) {
         <section aria-labelledby="sorteos">
           <h2 id="sorteos" class="text-lg">Turnos sorteados</h2>
+          <div class="tc-tabla-contenedor" role="region" aria-label="Turnos sorteados" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
@@ -123,8 +124,10 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
               }
             </tbody>
           </table>
+          </div>
           <h2 class="mt-4 text-lg">Propietarios inscritos</h2>
-          <table class="tc-tabla w-full max-w-3xl">
+          <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Propietarios inscritos" tabindex="0">
+          <table class="tc-tabla w-full">
             <thead>
               <tr>
                 <th scope="col">Propietario</th>
@@ -146,6 +149,7 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
               }
             </tbody>
           </table>
+          </div>
         </section>
       }
     </div>
@@ -210,7 +214,7 @@ export class AuditoresPropietarios {
       this.avisos.open(mensaje, 'Cerrar', { duration: 5000 });
       await this.cargar();
     } catch (error) {
-      this.avisos.open(mensajeDeError(error), 'Cerrar', { duration: 8000 });
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);
     }
