@@ -122,7 +122,8 @@ async def test_habilitacion_revision_y_bandeja_de_senales(  # noqa: PLR0915
         "SELECT count(*) FROM envios_correo WHERE conjunto_id = %s AND tipo = 'IA_HABILITADA'",
         (c.id,),
     )
-    assert int(avisos_consejo) == len(c.consejeros)
+    # Se avisa a quienes revisan las señales: el consejo y el auditor del mes.
+    assert int(avisos_consejo) == len(c.consejeros) + 1
 
     egresos = await _egresos_del_periodo(cliente, c)
     # Un caso por llamada: la primera señala el egreso que recibió; la segunda cita una
@@ -222,7 +223,7 @@ async def test_habilitacion_revision_y_bandeja_de_senales(  # noqa: PLR0915
     hallazgos = await cliente.get("/api/v1/auditoria/hallazgos", headers=c.de(c.admin))
     assert [h["id"] for h in hallazgos.json()] == [hallazgo["id"]]
 
-    # El informe de transparencia muestra el módulo activo y las cifras de la revisión.
+    # Con la vigilancia encendida, el informe de transparencia muestra las cifras.
     async with dependencias.pool.connection() as conexion:
         datos = await calcular_datos(
             UnidadDeTrabajoPostgres(conexion),
@@ -234,7 +235,6 @@ async def test_habilitacion_revision_y_bandeja_de_senales(  # noqa: PLR0915
     control = datos["control"]
     assert isinstance(control, dict)
     assert control["revisionFraude"] == {
-        "activa": True,
         "senalesRevisadas": 2,
         "senalesConvertidas": 1,
     }
@@ -296,4 +296,11 @@ async def test_fallo_de_la_ia_y_limite_mensual(
         "SELECT count(*) FROM envios_correo WHERE tipo = 'REVISION_IA' AND destinatario = %s",
         (c.super_admin.email,),
     )
-    assert int(avisos) == 3
+    # La pausa por tope se avisa una sola vez al mes; la falla sí se avisa.
+    assert int(avisos) == 2
+    pausas = escenario.consultar(
+        "SELECT count(*) FROM bitacora_vigilancia_ia"
+        " WHERE conjunto_id = %s AND accion = 'PAUSADA_POR_TOPE'",
+        (c.id,),
+    )
+    assert int(pausas) == 1

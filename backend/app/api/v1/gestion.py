@@ -319,6 +319,7 @@ async def crear_contrato(
     dias_alerta: Annotated[int, Form(alias="diasAlerta", ge=1, le=365)],
     documento: Annotated[UploadFile, File()],
     valor_mensual: Annotated[int | None, Form(alias="valorMensual", ge=0)] = None,
+    cotizaciones: Annotated[int | None, Form(ge=0, le=20)] = None,
 ) -> ContratoSalida:
     datos = DatosContrato(
         proveedor_id=proveedor_id,
@@ -328,6 +329,7 @@ async def crear_contrato(
         fin=fin,
         renovacion_automatica=renovacion_automatica,
         dias_alerta=dias_alerta,
+        cotizaciones=cotizaciones,
     )
     contrato = await mantenimientos.crear_contrato(
         uow,

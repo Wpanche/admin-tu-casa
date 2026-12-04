@@ -328,6 +328,8 @@ class DatosContrato:
     fin: date
     renovacion_automatica: bool
     dias_alerta: int
+    # Cotizaciones que respaldan la contratación (nulo: no se registraron).
+    cotizaciones: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

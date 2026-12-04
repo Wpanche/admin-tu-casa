@@ -9,6 +9,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from app.domain.enums import (
+    AccionVigilancia,
     EstadoRevisionIA,
     EstadoSenal,
     FrecuenciaRevision,
@@ -19,17 +20,29 @@ from app.domain.enums import (
 )
 from app.domain.fraude import (
     ArchivoRevisado,
+    AsambleaRevisada,
+    AsistenciaRevisada,
+    CambioRevisado,
     CobroRevisado,
+    ConsumoMensual,
+    ContratoRevisado,
     DatosRevision,
     EgresoRevisado,
+    EntradaBitacora,
     HabilitacionIA,
+    MovimientoRevisado,
+    NuevaEntradaBitacora,
     NuevaHabilitacion,
     PagoRevisado,
     ParametrosRevision,
+    PoderRevisado,
+    PresupuestoCategoria,
+    RadicadoRevisado,
     ResultadoRevision,
     RevisionIA,
     SenalRiesgo,
     TurnoCajaRevisado,
+    VotacionRevisada,
 )
 from app.domain.puertos_fraude import ResumenSenales
 from app.domain.transparencia import Evidencia
@@ -47,7 +60,11 @@ _PARAMETROS = (
     "pct_concentracion",
     "dias_sin_movimiento",
     "max_documentos_ia",
+    "pct_sobrecosto",
+    "min_cotizaciones",
 )
+# Roles cuyos documentos se comparan con los NIT de los proveedores y con los apoderados.
+_ROLES_ADMINISTRACION = ["ADMIN", "GUARD", "CONSEJO"]
 
 _CONSULTA_HABILITACIONES = """
     SELECT h.*, c.nombre AS conjunto_nombre
@@ -247,6 +264,90 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         )
         return await self._habilitacion_obligatoria(conjunto_id)
 
+    # -- bitácora y consumo ------------------------------------------------------------
+
+    async def registrar_bitacora(self, nueva: NuevaEntradaBitacora) -> bool:
+        f = await self._uno(
+            """
+            INSERT INTO bitacora_vigilancia_ia (conjunto_id, accion, motivo, limite_mensual_usd,
+                frecuencia, mes, costo_mes_usd, registrada_por_id, registrada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                str(nueva.accion),
+                nueva.motivo,
+                nueva.limite_mensual_usd,
+                str(nueva.frecuencia) if nueva.frecuencia else None,
+                nueva.mes,
+                nueva.costo_mes_usd,
+                nueva.registrada_por_id,
+                nueva.registrada_en,
+            ),
+        )
+        return f is not None
+
+    async def bitacora(self, conjunto_id: UUID, limite: int) -> Sequence[EntradaBitacora]:
+        filas = await self._todos(
+            """
+            SELECT b.*, u.nombre_completo AS registrada_por_nombre
+              FROM bitacora_vigilancia_ia b LEFT JOIN usuarios u ON u.id = b.registrada_por_id
+             WHERE b.conjunto_id = %s
+             ORDER BY b.registrada_en DESC, b.id DESC
+             LIMIT %s
+            """,
+            (conjunto_id, limite),
+        )
+        return [
+            EntradaBitacora(
+                id=f["id"],
+                conjunto_id=f["conjunto_id"],
+                accion=AccionVigilancia(f["accion"]),
+                motivo=f["motivo"],
+                limite_mensual_usd=f["limite_mensual_usd"],
+                frecuencia=FrecuenciaRevision(f["frecuencia"]) if f["frecuencia"] else None,
+                mes=f["mes"],
+                costo_mes_usd=f["costo_mes_usd"],
+                registrada_por_nombre=f["registrada_por_nombre"],
+                registrada_en=f["registrada_en"],
+            )
+            for f in filas
+        ]
+
+    async def consumo(self, desde: date, hasta: date, zona: str) -> Sequence[ConsumoMensual]:
+        filas = await self._todos(
+            """
+            SELECT r.conjunto_id, c.nombre AS conjunto_nombre,
+                   to_char(r.iniciada_en AT TIME ZONE %(zona)s, 'YYYY-MM') AS mes,
+                   count(*) AS revisiones,
+                   coalesce(sum(r.documentos_leidos), 0) AS documentos_leidos,
+                   coalesce(sum(r.tokens_entrada), 0) AS tokens_entrada,
+                   coalesce(sum(r.tokens_salida), 0) AS tokens_salida,
+                   coalesce(sum(r.costo_estimado_usd), 0) AS costo_usd
+              FROM revisiones_ia r JOIN conjuntos c ON c.id = r.conjunto_id
+             WHERE r.iniciada_en IS NOT NULL
+               AND (r.iniciada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+             GROUP BY r.conjunto_id, c.nombre, 3
+             ORDER BY 3 DESC, c.nombre
+            """,
+            {"zona": zona, "desde": desde, "hasta": hasta},
+        )
+        return [
+            ConsumoMensual(
+                conjunto_id=f["conjunto_id"],
+                conjunto_nombre=f["conjunto_nombre"],
+                mes=f["mes"],
+                revisiones=int(f["revisiones"]),
+                documentos_leidos=int(f["documentos_leidos"]),
+                tokens_entrada=int(f["tokens_entrada"]),
+                tokens_salida=int(f["tokens_salida"]),
+                costo_usd=Decimal(f["costo_usd"]),
+            )
+            for f in filas
+        ]
+
     # -- revisiones --------------------------------------------------------------------
 
     async def encolar(
@@ -368,7 +469,12 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         return Decimal(f["costo"])
 
     async def datos(
-        self, conjunto_id: UUID, desde: date, hasta: date, historial_desde: date
+        self,
+        conjunto_id: UUID,
+        desde: date,
+        hasta: date,
+        historial_desde: date,
+        consignaciones_hasta: date,
     ) -> DatosRevision:
         egresos = await self._todos(
             """
@@ -410,7 +516,8 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         )
         turnos = await self._todos(
             """
-            SELECT id, guarda_id, cierre::date AS cierre, diferencia FROM turnos_caja
+            SELECT id, guarda_id, cierre::date AS cierre, diferencia, efectivo_entregado
+              FROM turnos_caja
              WHERE conjunto_id = %s AND cierre IS NOT NULL AND diferencia IS NOT NULL
                AND cierre::date BETWEEN %s AND %s
             """,
@@ -428,7 +535,248 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
             cobros=tuple(CobroRevisado(**f) for f in cobros),
             turnos=tuple(TurnoCajaRevisado(**f) for f in turnos),
             umbral_unanimidad=configuracion["umbral_unanimidad"],
+            radicados=await self._radicados(conjunto_id, desde, hasta, historial_desde),
+            contratos=await self._contratos(conjunto_id, hasta),
+            presupuesto=await self._presupuesto(conjunto_id, hasta),
+            creditos_sin_conciliar=tuple(
+                MovimientoRevisado(**f)
+                for f in await self._todos(
+                    """
+                    SELECT id, fecha, valor FROM movimientos_bancarios
+                     WHERE conjunto_id = %s AND naturaleza = 'CREDITO' AND NOT conciliado
+                       AND fecha BETWEEN %s AND %s
+                    """,
+                    (conjunto_id, desde, consignaciones_hasta),
+                )
+            ),
+            cambios=await self._cambios(conjunto_id, desde, hasta),
+            proveedores_vinculados=await self._proveedores_vinculados(conjunto_id, desde),
+            asambleas=await self._asambleas(conjunto_id, desde, hasta),
         )
+
+    async def _radicados(
+        self, conjunto_id: UUID, desde: date, hasta: date, historial_desde: date
+    ) -> tuple[RadicadoRevisado, ...]:
+        filas = await self._todos(
+            """
+            SELECT r.id, r.proveedor_id, r.tipo, r.numero_documento AS numero, r.fecha_emision,
+                   r.valor, r.concepto, r.estado, r.egreso_id,
+                   d.id AS documento_id, d.llave AS documento_llave,
+                   d.tipo_contenido AS documento_tipo, d.hash_sha256 AS documento_hash,
+                   x.id AS xml_id, x.llave AS xml_llave, x.tipo_contenido AS xml_tipo,
+                   x.hash_sha256 AS xml_hash
+              FROM radicados_proveedor r
+              JOIN archivos d ON d.id = r.documento_archivo_id
+              LEFT JOIN archivos x ON x.id = r.xml_archivo_id
+             WHERE r.conjunto_id = %s
+               AND (r.fecha_emision BETWEEN %s AND %s OR r.radicado_en::date BETWEEN %s AND %s)
+            """,
+            (conjunto_id, historial_desde, hasta, desde, hasta),
+        )
+        radicados = []
+        for f in filas:
+            documento = _archivo(f, "documento")
+            if documento is None:
+                raise LookupError("Radicado sin documento")
+            radicados.append(
+                RadicadoRevisado(
+                    id=f["id"],
+                    proveedor_id=f["proveedor_id"],
+                    tipo=f["tipo"],
+                    numero=f["numero"],
+                    fecha_emision=f["fecha_emision"],
+                    valor=f["valor"],
+                    concepto=f["concepto"],
+                    estado=f["estado"],
+                    egreso_id=f["egreso_id"],
+                    documento=documento,
+                    xml=_archivo(f, "xml"),
+                )
+            )
+        return tuple(radicados)
+
+    async def _contratos(self, conjunto_id: UUID, hasta: date) -> tuple[ContratoRevisado, ...]:
+        filas = await self._todos(
+            """
+            SELECT c.id, c.proveedor_id, p.nit AS proveedor_nit, c.valor_mensual, c.inicio, c.fin,
+                   c.cotizaciones, c.creado_en::date AS creado_en
+              FROM contratos_proveedor c JOIN proveedores p ON p.id = c.proveedor_id
+             WHERE c.conjunto_id = %s AND c.inicio <= %s
+            """,
+            (conjunto_id, hasta),
+        )
+        return tuple(ContratoRevisado(**f) for f in filas)
+
+    async def _presupuesto(
+        self, conjunto_id: UUID, hasta: date
+    ) -> tuple[PresupuestoCategoria, ...]:
+        """Última versión aprobada del año y lo pagado en cada categoría hasta el periodo."""
+        filas = await self._todos(
+            """
+            WITH aprobado AS (
+                SELECT gastos FROM presupuestos_aprobados
+                 WHERE conjunto_id = %(c)s AND anio = %(anio)s
+                 ORDER BY version DESC LIMIT 1
+            ), gastos AS (
+                SELECT (g ->> 'categoriaId')::uuid AS categoria_id, g ->> 'nombre' AS categoria,
+                       (g ->> 'valor')::bigint AS valor_anual
+                  FROM aprobado, jsonb_array_elements(aprobado.gastos) g
+                 WHERE g ? 'categoriaId'
+            )
+            SELECT g.categoria_id, g.categoria, g.valor_anual,
+                   coalesce((SELECT sum(e.valor) FROM egresos e
+                              WHERE e.conjunto_id = %(c)s AND e.categoria_id = g.categoria_id
+                                AND e.estado NOT IN ('ANULADO', 'RECHAZADO', 'NO_RATIFICADO')
+                                AND e.fecha BETWEEN make_date(%(anio)s, 1, 1) AND %(hasta)s),
+                            0) AS ejecutado
+              FROM gastos g
+            """,
+            {"c": conjunto_id, "anio": hasta.year, "hasta": hasta},
+        )
+        return tuple(
+            PresupuestoCategoria(
+                categoria_id=f["categoria_id"],
+                categoria=f["categoria"],
+                valor_anual=int(f["valor_anual"]),
+                ejecutado=int(f["ejecutado"]),
+            )
+            for f in filas
+        )
+
+    async def _cambios(
+        self, conjunto_id: UUID, desde: date, hasta: date
+    ) -> tuple[CambioRevisado, ...]:
+        """Cambios aprobados y aplicados en el periodo. Si tocan el recaudo, compara el NIT del
+        titular de la llave Bre-B con el del conjunto (sin dígito de verificación)."""
+        filas = await self._todos(
+            r"""
+            SELECT s.id, s.aplicada_en::date AS aplicado_en, s.secciones, s.parametros,
+                   ('RECAUDO' = ANY (s.secciones) AND cr.breb_activo
+                    AND cr.breb_nit_titular IS NOT NULL
+                    AND regexp_replace(split_part(cr.breb_nit_titular, '-', 1), '\D', '', 'g')
+                        <> regexp_replace(split_part(c.nit, '-', 1), '\D', '', 'g'))
+                   AS titular_recaudo_distinto
+              FROM solicitudes_cambio s
+              JOIN conjuntos c ON c.id = s.conjunto_id
+              LEFT JOIN configuracion_recaudo cr ON cr.conjunto_id = s.conjunto_id
+             WHERE s.conjunto_id = %s AND s.estado = 'APROBADA' AND s.tipo = 'APROBACION'
+               AND s.aplicada_en::date BETWEEN %s AND %s
+            """,
+            (conjunto_id, desde, hasta),
+        )
+        return tuple(
+            CambioRevisado(
+                id=f["id"],
+                aplicado_en=f["aplicado_en"],
+                secciones=tuple(f["secciones"]),
+                parametros=tuple(f["parametros"]),
+                titular_recaudo_distinto=bool(f["titular_recaudo_distinto"]),
+            )
+            for f in filas
+        )
+
+    async def _proveedores_vinculados(self, conjunto_id: UUID, desde: date) -> frozenset[UUID]:
+        """La comparación se hace aquí: ningún documento de persona sale de la base."""
+        filas = await self._todos(
+            r"""
+            SELECT p.id FROM proveedores p
+             WHERE p.conjunto_id = %(c)s
+               AND regexp_replace(split_part(p.nit, '-', 1), '\D', '', 'g') IN (
+                   SELECT regexp_replace(u.documento_identidad, '\D', '', 'g')
+                     FROM membresias m JOIN usuarios u ON u.id = m.usuario_id
+                    WHERE m.conjunto_id = %(c)s AND m.rol = ANY (%(roles)s)
+                      AND u.documento_identidad IS NOT NULL
+                      AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(desde)s))
+            """,
+            {"c": conjunto_id, "roles": _ROLES_ADMINISTRACION, "desde": desde},
+        )
+        return frozenset(f["id"] for f in filas)
+
+    async def _asambleas(
+        self, conjunto_id: UUID, desde: date, hasta: date
+    ) -> tuple[AsambleaRevisada, ...]:
+        """Asambleas del periodo con sus poderes vigentes (el apoderado como una clave opaca),
+        las asistencias y el resumen de cada votación."""
+        asambleas = await self._todos(
+            """
+            SELECT id, fecha_hora::date AS fecha, titulo FROM asambleas
+             WHERE conjunto_id = %s AND estado IN ('EN_CURSO', 'CERRADA', 'SIN_QUORUM')
+               AND fecha_hora::date BETWEEN %s AND %s
+            """,
+            (conjunto_id, desde, hasta),
+        )
+        resultado = []
+        for a in asambleas:
+            poderes = await self._todos(
+                r"""
+                WITH administracion AS (
+                    SELECT u.id, regexp_replace(u.documento_identidad, '\D', '', 'g') AS documento
+                      FROM membresias m JOIN usuarios u ON u.id = m.usuario_id
+                     WHERE m.conjunto_id = %(c)s AND m.rol = ANY (%(roles)s)
+                       AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(desde)s)
+                )
+                SELECT md5(p.asamblea_id::text
+                           || upper(regexp_replace(p.apoderado_documento, '[^0-9A-Za-z]', '', 'g')))
+                           AS apoderado,
+                       (p.apoderado_usuario_id IN (SELECT id FROM administracion)
+                        OR regexp_replace(p.apoderado_documento, '\D', '', 'g') IN (
+                               SELECT documento FROM administracion WHERE documento <> '')
+                        OR regexp_replace(p.apoderado_documento, '\D', '', 'g') IN (
+                               SELECT regexp_replace(split_part(nit, '-', 1), '\D', '', 'g')
+                                 FROM proveedores WHERE conjunto_id = %(c)s))
+                           AS allegado
+                  FROM poderes_asamblea p
+                 WHERE p.asamblea_id = %(a)s AND p.revocado_en IS NULL
+                """,
+                {"c": conjunto_id, "a": a["id"], "roles": _ROLES_ADMINISTRACION, "desde": desde},
+            )
+            asistencias = await self._todos(
+                "SELECT llegada_en, retiro_en FROM asistencias_asamblea WHERE asamblea_id = %s",
+                (a["id"],),
+            )
+            votaciones = await self._todos(
+                """
+                SELECT v.abierta_en, v.cerrada_en,
+                       (SELECT count(*) FROM votos_asamblea x WHERE x.votacion_id = v.id) AS votos,
+                       (SELECT count(*) FROM votos_asamblea x
+                         WHERE x.votacion_id = v.id
+                           AND x.registrado_por_id IS DISTINCT FROM x.usuario_id) AS votos_mesa,
+                       coalesce((SELECT max(n) FROM (
+                           SELECT count(*) AS n FROM votos_asamblea x
+                            WHERE x.votacion_id = v.id
+                              AND x.registrado_por_id IS DISTINCT FROM x.usuario_id
+                            GROUP BY x.registrado_por_id) t), 0) AS votos_mesa_una_persona
+                  FROM votaciones_asamblea v
+                 WHERE v.asamblea_id = %s AND v.abierta_en IS NOT NULL
+                """,
+                (a["id"],),
+            )
+            resultado.append(
+                AsambleaRevisada(
+                    id=a["id"],
+                    fecha=a["fecha"],
+                    titulo=a["titulo"],
+                    poderes=tuple(
+                        PoderRevisado(a["id"], f["apoderado"], bool(f["allegado"])) for f in poderes
+                    ),
+                    asistencias=tuple(
+                        AsistenciaRevisada(a["id"], f["llegada_en"], f["retiro_en"])
+                        for f in asistencias
+                    ),
+                    votaciones=tuple(
+                        VotacionRevisada(
+                            a["id"],
+                            f["abierta_en"],
+                            f["cerrada_en"],
+                            int(f["votos"]),
+                            int(f["votos_mesa"]),
+                            int(f["votos_mesa_una_persona"]),
+                        )
+                        for f in votaciones
+                    ),
+                )
+            )
+        return tuple(resultado)
 
     # -- señales -----------------------------------------------------------------------
 

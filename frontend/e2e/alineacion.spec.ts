@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { DetalleAsamblea } from '../src/app/core/api/tipos';
-import { Escenario, UNIDAD_ID, perfil } from './soporte/escenario';
+import { CONJUNTO_ID, Escenario, UNIDAD_ID, perfil } from './soporte/escenario';
 
 /**
  * En cada fila (flex) que tiene un campo de Material como hijo directo, los botones, casillas
@@ -134,6 +134,46 @@ test.describe('Alineación de filas con campos', () => {
       await page.getByRole('tab', { name: 'Enlaces de proveedores' }).click();
       await page.getByLabel('Días de vigencia').waitFor();
       expect(await desalineados(page)).toEqual([]);
+    });
+  }
+
+  for (const ancho of [1280, 375]) {
+    test(`consola de vigilancia antifraude y bandeja de señales a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const conjunto = {
+        id: CONJUNTO_ID,
+        nombre: 'Conjunto de pruebas E2E',
+        nit: '900000000',
+        direccion: 'Calle 1 # 2-3',
+        ciudad: 'Bogotá',
+        telefono: null,
+        emailAdministracion: null,
+        etapa: 'EN_OPERACION',
+        activo: true,
+      };
+      const plataforma = new Escenario(page, { ...perfil('Plataforma', []), superAdmin: true });
+      plataforma
+        .en('GET', '/plataforma/ia', () => ({ configurada: true, modelo: 'modelo-e2e' }))
+        .en('GET', '/plataforma/conjuntos', () => [conjunto])
+        .en('GET', '/plataforma/ia/habilitaciones', () => [])
+        .en('GET', '/plataforma/ia/consumo', () => [])
+        .en('GET', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}/revisiones`, () => [])
+        .en('GET', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}/bitacora`, () => []);
+      await plataforma.iniciar('/plataforma/ia');
+      await page.getByRole('button', { name: 'Gestionar' }).click();
+      await page.getByLabel('Tope mensual (USD)').waitFor();
+      expect(await desalineados(page), 'consola').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const consejo = new Escenario(page, perfil('Consejera', ['CONSEJO']));
+      consejo
+        .en('GET', '/senales/disponibilidad', () => ({ puedeRevisar: true }))
+        .en('GET', '/senales', () => []);
+      await consejo.iniciar('/control/senales');
+      await page.getByRole('heading', { name: 'Señales de riesgo' }).waitFor();
+      expect(await desalineados(page), 'bandeja').toEqual([]);
     });
   }
 

@@ -153,6 +153,7 @@ export class GestionApi {
       renovacionAutomatica: boolean;
       diasAlerta: number;
       valorMensual: number | null;
+      cotizaciones: number | null;
     },
     documento: File,
   ): Promise<Contrato> {

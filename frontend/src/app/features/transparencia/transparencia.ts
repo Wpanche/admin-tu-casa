@@ -60,9 +60,8 @@ interface DatosInforme {
       estado: keyof typeof NOMBRE_ESTADO_HALLAZGO;
     }[];
     readonly turnosAuditoria: Readonly<Record<string, number>>;
-    /** Desde la fase 9; los informes anteriores no lo traen. */
+    /** Solo con la vigilancia antifraude encendida en el conjunto (complemento de tuCasa). */
     readonly revisionFraude?: {
-      readonly activa: boolean;
       readonly senalesRevisadas: number;
       readonly senalesConvertidas: number;
     };
@@ -255,9 +254,9 @@ function mesAnterior(): string {
             </ul>
             @if (d.control.revisionFraude; as ia) {
               <p data-testid="revision-fraude">
-                Revisión de fraude con IA: {{ ia.activa ? 'activa' : 'no activa' }} en el periodo.
-                Señales revisadas por el consejo o el auditor: {{ ia.senalesRevisadas }};
-                convertidas en hallazgo: {{ ia.senalesConvertidas }}.
+                Vigilancia antifraude con IA: señales revisadas por el consejo, el auditor o el
+                revisor fiscal: {{ ia.senalesRevisadas }}; convertidas en hallazgo:
+                {{ ia.senalesConvertidas }}.
               </p>
             }
             @if (d.control.hallazgosPublicados.length > 0) {

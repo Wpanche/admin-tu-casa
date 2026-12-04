@@ -12,6 +12,8 @@ import { FraudeApi } from '../../core/api/fraude-api';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type {
   Conjunto,
+  ConsumoMensualIA,
+  EntradaBitacoraVigilancia,
   EstadoIA,
   FrecuenciaRevision,
   HabilitacionIA,
@@ -21,7 +23,11 @@ import type {
 } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
-import { NOMBRE_ESTADO_REVISION, NOMBRE_FRECUENCIA } from '../control/etiquetas-fraude';
+import {
+  NOMBRE_ACCION_VIGILANCIA,
+  NOMBRE_ESTADO_REVISION,
+  NOMBRE_FRECUENCIA,
+} from '../control/etiquetas-fraude';
 import { VALIDACION } from '../../shared/validacion';
 
 const DOLARES = /^\d{1,8}(\.\d{1,2})?$/;
@@ -36,12 +42,18 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
   ['pctConcentracion', '% del total que concentra una persona'],
   ['diasSinMovimiento', 'Días que espera un pago su movimiento bancario'],
   ['maxDocumentosIa', 'Soportes que lee la IA por revisión'],
+  ['pctSobrecosto', '% sobre el contrato, otros meses o el presupuesto (sobrecosto)'],
+  ['minCotizaciones', 'Cotizaciones mínimas de un contrato grande'],
 ];
 
+/** Meses de consumo que se muestran para facturar el complemento. */
+const MESES_CONSUMO = 6;
+
 /**
- * SUPER_ADMIN: habilita la revisión de fraude con IA conjunto por conjunto (límite mensual de
- * costo, frecuencia y parámetros) y ve el estado y el costo de cada revisión. El contenido de
- * las señales solo lo ven el consejo y el auditor del conjunto.
+ * SUPER_ADMIN: enciende o apaga la vigilancia antifraude con IA (complemento de tuCasa) conjunto
+ * por conjunto, con motivo, tope mensual de costo, frecuencia y parámetros. Ve la bitácora de
+ * cada conjunto, el estado y el costo de cada revisión y el consumo por mes para cobrarlo. El
+ * contenido de las señales solo lo ven el consejo, el auditor y el revisor fiscal del conjunto.
  */
 @Component({
   selector: 'tc-revision-ia',
@@ -56,7 +68,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
     VALIDACION,
   ],
   template: `
-    <h1 class="text-2xl">Revisión de fraude con IA</h1>
+    <h1 class="text-2xl">Vigilancia antifraude con IA</h1>
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
@@ -73,19 +85,21 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
       }
     }
     <p class="max-w-3xl text-sm">
-      Al habilitar un conjunto se avisa al consejo y queda en el historial. Las reglas y la
+      Es un complemento: apagado, el conjunto no ve nada de él. Al encenderlo se avisa al consejo,
+      al auditor y al revisor fiscal, y cada cambio queda en la bitácora. Las reglas y la
       estadística revisan todos los registros del periodo; la IA lee solo los soportes de los
-      egresos priorizados y se detiene al llegar al límite mensual de costo.
+      egresos priorizados. Al llegar al tope del mes las revisiones se pausan y solo se le avisa
+      a tuCasa.
     </p>
 
-    <div class="tc-tabla-contenedor max-w-5xl" role="region" aria-label="Revisión de fraude con IA" tabindex="0">
+    <div class="tc-tabla-contenedor max-w-5xl" role="region" aria-label="Vigilancia por conjunto" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
           <th scope="col">Conjunto</th>
           <th scope="col">Estado</th>
           <th scope="col">Frecuencia</th>
-          <th scope="col">Costo del mes / límite (USD)</th>
+          <th scope="col">Costo del mes / tope (USD)</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
@@ -95,11 +109,11 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             <td>{{ f.conjunto.nombre }}</td>
             <td>
               @if (f.habilitacion; as h) {
-                <span class="tc-pastilla" [class.tc-ok]="h.habilitada">
-                  {{ h.habilitada ? 'Habilitada' : 'Deshabilitada' }}
+                <span class="tc-pastilla" [class.tc-ok]="h.habilitada && !pausada(h)">
+                  {{ h.habilitada ? (pausada(h) ? 'Pausada por tope' : 'Encendida') : 'Apagada' }}
                 </span>
               } @else {
-                Sin habilitar
+                Nunca encendida
               }
             </td>
             <td>{{ f.habilitacion ? frecuencia[f.habilitacion.frecuencia] : '—' }}</td>
@@ -128,10 +142,10 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
         <h2 id="gestion-ia" class="text-lg">{{ c.nombre }}</h2>
         @if (habilitacionSeleccionada(); as h) {
           <p class="text-sm">
-            Habilitada el {{ h.habilitadaEn | date: 'dd/MM/yyyy' }}. Motivo: {{ h.motivo }}. Versión
+            Encendida el {{ h.habilitadaEn | date: 'dd/MM/yyyy' }}. Motivo: {{ h.motivo }}. Versión
             de reglas <span class="font-mono">{{ h.versionReglas }}</span>.
             @if (!h.habilitada) {
-              Deshabilitada el {{ h.deshabilitadaEn | date: 'dd/MM/yyyy' }}:
+              Apagada el {{ h.deshabilitadaEn | date: 'dd/MM/yyyy' }}:
               {{ h.motivoDeshabilitacion }}.
             }
           </p>
@@ -144,7 +158,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
-              <mat-label>Límite mensual (USD)</mat-label>
+              <mat-label>Tope mensual (USD)</mat-label>
               <input matInput formControlName="limiteMensualUsd" inputmode="decimal" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
@@ -180,7 +194,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
               mat-flat-button
               type="submit"
               [disabled]="ocupado() || !estado()?.configurada">
-              {{ habilitacionSeleccionada()?.habilitada ? 'Guardar cambios' : 'Habilitar' }}
+              {{ habilitacionSeleccionada()?.habilitada ? 'Guardar cambios' : 'Encender' }}
             </button>
           </div>
         </form>
@@ -191,9 +205,9 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
             (ngSubmit)="deshabilitar(c)"
             class="mt-4 flex flex-col gap-1"
           >
-            <h3 class="m-0 text-base">Deshabilitar</h3>
+            <h3 class="m-0 text-base">Apagar</h3>
             <mat-form-field>
-              <mat-label>Motivo de la deshabilitación</mat-label>
+              <mat-label>Motivo del apagado</mat-label>
               <input matInput formControlName="motivo" maxlength="500" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
@@ -203,7 +217,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
                 class="tc-boton-peligro"
                 type="submit"
                 [disabled]="ocupado()">
-                Deshabilitar el módulo
+                Apagar la vigilancia
               </button>
             </div>
           </form>
@@ -263,7 +277,7 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
                     {{ estadoRevision[r.estado] }}
                   </span>
                   @if (r.limiteAlcanzado) {
-                    <br /><span class="text-sm">Se detuvo por el límite de costo</span>
+                    <br /><span class="text-sm">Se detuvo por el tope de costo</span>
                   }
                   @if (r.error) {
                     <br /><span class="text-sm">{{ r.error }}</span>
@@ -283,8 +297,79 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
           </tbody>
         </table>
         </div>
+
+        <h3 class="mt-4 text-base">Bitácora</h3>
+        <div class="tc-tabla-contenedor" role="region" aria-label="Bitácora" tabindex="0">
+        <table class="tc-tabla w-full" data-testid="bitacora-vigilancia">
+          <thead>
+            <tr>
+              <th scope="col">Fecha</th>
+              <th scope="col">Acción</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Tope (USD)</th>
+              <th scope="col">Registró</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of bitacora(); track b.id) {
+              <tr>
+                <td>{{ b.registradaEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ accion[b.accion] }}</td>
+                <td>
+                  @if (b.accion === 'PAUSADA_POR_TOPE') {
+                    Consumo de {{ b.mes }}: {{ b.costoMesUsd }} USD
+                  } @else {
+                    {{ b.motivo }}
+                  }
+                </td>
+                <td>{{ b.limiteMensualUsd ?? '—' }}</td>
+                <td>{{ b.registradaPorNombre ?? 'tuCasa (automático)' }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">Sin cambios registrados.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        </div>
       </section>
     }
+
+    <section aria-labelledby="consumo-ia" class="mt-6 max-w-5xl">
+      <h2 id="consumo-ia" class="text-lg">Consumo por conjunto</h2>
+      <p class="m-0 text-sm">Últimos {{ mesesConsumo }} meses, para facturar el complemento.</p>
+      <div class="tc-tabla-contenedor" role="region" aria-label="Consumo por conjunto" tabindex="0">
+      <table class="tc-tabla w-full" data-testid="consumo-ia">
+        <thead>
+          <tr>
+            <th scope="col">Mes</th>
+            <th scope="col">Conjunto</th>
+            <th scope="col">Revisiones</th>
+            <th scope="col">Soportes leídos</th>
+            <th scope="col">Tokens (entrada / salida)</th>
+            <th scope="col">Costo (USD)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of consumo(); track m.conjuntoId + m.mes) {
+            <tr>
+              <td>{{ m.mes }}</td>
+              <td>{{ m.conjuntoNombre }}</td>
+              <td>{{ m.revisiones }}</td>
+              <td>{{ m.documentosLeidos }}</td>
+              <td>{{ m.tokensEntrada }} / {{ m.tokensSalida }}</td>
+              <td>{{ m.costoUsd }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6">Sin consumo en el periodo.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      </div>
+    </section>
   `,
 })
 export class RevisionIA implements OnInit {
@@ -306,6 +391,10 @@ export class RevisionIA implements OnInit {
   protected readonly habilitaciones = signal<HabilitacionIA[]>([]);
   protected readonly seleccionado = signal<Conjunto | null>(null);
   protected readonly revisiones = signal<Revision[]>([]);
+  protected readonly bitacora = signal<EntradaBitacoraVigilancia[]>([]);
+  protected readonly consumo = signal<ConsumoMensualIA[]>([]);
+  protected readonly accion = NOMBRE_ACCION_VIGILANCIA;
+  protected readonly mesesConsumo = MESES_CONSUMO;
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
 
@@ -362,7 +451,17 @@ export class RevisionIA implements OnInit {
   }
 
   private async cargarHabilitaciones(): Promise<void> {
-    this.habilitaciones.set(await this.api.habilitaciones());
+    const [habilitaciones, consumo] = await Promise.all([
+      this.api.habilitaciones(),
+      this.api.consumo(MESES_CONSUMO),
+    ]);
+    this.habilitaciones.set(habilitaciones);
+    this.consumo.set(consumo);
+  }
+
+  /** Encendida, pero con el consumo del mes en el tope: las revisiones están en pausa. */
+  protected pausada(h: HabilitacionIA): boolean {
+    return h.habilitada && Number(h.costoMesUsd) >= Number(h.limiteMensualUsd);
   }
 
   protected async seleccionar(conjunto: Conjunto): Promise<void> {
@@ -385,7 +484,12 @@ export class RevisionIA implements OnInit {
 
   private async cargarRevisiones(conjunto: Conjunto): Promise<void> {
     try {
-      this.revisiones.set(await this.api.revisiones(conjunto.id));
+      const [revisiones, bitacora] = await Promise.all([
+        this.api.revisiones(conjunto.id),
+        this.api.bitacora(conjunto.id),
+      ]);
+      this.revisiones.set(revisiones);
+      this.bitacora.set(bitacora);
     } catch (error) {
       this.error.set(mensajeDeError(error));
     }
@@ -428,6 +532,8 @@ export class RevisionIA implements OnInit {
               pctConcentracion: Number(p.pctConcentracion),
               diasSinMovimiento: Number(p.diasSinMovimiento),
               maxDocumentosIa: Number(p.maxDocumentosIa),
+              pctSobrecosto: Number(p.pctSobrecosto),
+              minCotizaciones: Number(p.minCotizaciones),
             }
           : null,
     };
@@ -435,12 +541,12 @@ export class RevisionIA implements OnInit {
 
   protected habilitar(c: Conjunto): Promise<void> {
     const entrada = this.entrada();
-    return this.ejecutar(c, () => this.api.habilitar(c.id, entrada), 'Habilitación guardada');
+    return this.ejecutar(c, () => this.api.habilitar(c.id, entrada), 'Vigilancia guardada');
   }
 
   protected deshabilitar(c: Conjunto): Promise<void> {
     const motivo = this.deshabilitacion.getRawValue().motivo.trim();
-    return this.ejecutar(c, () => this.api.deshabilitar(c.id, motivo), 'Módulo deshabilitado');
+    return this.ejecutar(c, () => this.api.deshabilitar(c.id, motivo), 'Vigilancia apagada');
   }
 
   protected solicitar(c: Conjunto): Promise<void> {

@@ -3,7 +3,10 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
 import type {
+  ConsumoMensualIA,
   ConversionSenalEntrada,
+  DisponibilidadSenales,
+  EntradaBitacoraVigilancia,
   EstadoIA,
   EstadoSenal,
   HabilitacionIA,
@@ -14,8 +17,9 @@ import type {
 } from './tipos';
 
 /**
- * Revisión de fraude con IA: habilitación y revisiones (súper administrador, sin el contenido
- * de las señales) y la bandeja de señales del consejo y del auditor.
+ * Vigilancia antifraude con IA: activación, bitácora, consumo y revisiones (súper
+ * administrador, sin el contenido de las señales) y la bandeja de señales del consejo, del
+ * auditor y del revisor fiscal. Apagada, las rutas del conjunto responden 404.
  */
 @Injectable({ providedIn: 'root' })
 export class FraudeApi {
@@ -51,6 +55,17 @@ export class FraudeApi {
     );
   }
 
+  bitacora(conjuntoId: string): Promise<EntradaBitacoraVigilancia[]> {
+    return firstValueFrom(
+      this.http.get<EntradaBitacoraVigilancia[]>(this.habilitacion(conjuntoId, 'bitacora')),
+    );
+  }
+
+  consumo(meses: number): Promise<ConsumoMensualIA[]> {
+    const params = new HttpParams().set('meses', meses);
+    return firstValueFrom(this.http.get<ConsumoMensualIA[]>(`${this.base}/consumo`, { params }));
+  }
+
   revisiones(conjuntoId: string): Promise<RevisionIA[]> {
     return firstValueFrom(this.http.get<RevisionIA[]>(this.habilitacion(conjuntoId, 'revisiones')));
   }
@@ -62,6 +77,11 @@ export class FraudeApi {
   }
 
   // -- bandeja de señales --------------------------------------------------------------------
+
+  /** 404 si la vigilancia está apagada en el conjunto activo. */
+  disponibilidad(): Promise<DisponibilidadSenales> {
+    return firstValueFrom(this.http.get<DisponibilidadSenales>(`${this.api}/senales/disponibilidad`));
+  }
 
   senales(estado: EstadoSenal | null): Promise<SenalRiesgo[]> {
     const params = estado ? new HttpParams().set('estado', estado) : undefined;

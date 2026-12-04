@@ -49,8 +49,8 @@
   <div class="caja"><div>Hallazgos registrados</div><div class="grande">{{ control.hallazgos.values() | sum }}</div></div>
   <div class="caja"><div>Turnos de auditoría</div><div class="grande">{{ control.turnosAuditoria.values() | sum }}</div></div>
 </div>
-{% if control.revisionFraude %}
-<p>Revisión de fraude con IA: {% if control.revisionFraude.activa %}activa{% else %}no activa{% endif %} en el periodo. Señales revisadas por el consejo o el auditor: {{ control.revisionFraude.senalesRevisadas }}; convertidas en hallazgo: {{ control.revisionFraude.senalesConvertidas }}.</p>
+{% if control.revisionFraude is defined %}
+<p>Vigilancia antifraude con IA: señales revisadas por el consejo, el auditor o el revisor fiscal: {{ control.revisionFraude.senalesRevisadas }}; convertidas en hallazgo: {{ control.revisionFraude.senalesConvertidas }}.</p>
 {% endif %}
 {% if control.alertas %}
 <table>

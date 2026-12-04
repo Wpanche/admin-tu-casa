@@ -9,6 +9,7 @@ import httpx
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
 
@@ -87,7 +88,7 @@ def _correos(escenario: Escenario, destinatario: str, tipo: str) -> int:
 
 
 async def test_asamblea_con_poderes_quorum_y_votaciones(  # noqa: PLR0915
-    cliente: httpx.AsyncClient, escenario: Escenario
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
 ) -> None:
     c = _copropiedad(escenario)
     admin = c.de(c.admin)
@@ -293,6 +294,22 @@ async def test_asamblea_con_poderes_quorum_y_votaciones(  # noqa: PLR0915
     )
     assert acta.json()["tieneActa"] is True
     assert (await cliente.get(f"{url}/acta", headers=p["101"])).status_code == 200
+
+    # La vigilancia antifraude lee la asamblea sin datos personales: el apoderado es una clave
+    # opaca y los votos de la mesa se cuentan por quien los registró.
+    hoy = datetime.now(UTC).date()
+    async with dependencias.pool.connection() as conexion:
+        datos = await UnidadDeTrabajoPostgres(conexion).fraude.datos(
+            c.id, hoy - timedelta(days=1), hoy + timedelta(days=1), hoy - timedelta(days=90), hoy
+        )
+    [revisada] = [a for a in datos.asambleas if str(a.id) == url.rsplit("/", 1)[1]]
+    assert revisada.poderes
+    assert all(len(poder.apoderado) == 32 and not poder.allegado for poder in revisada.poderes)
+    assert len(revisada.asistencias) == 4
+    # La mesa (la administración) registró votos por unidades presentes en el salón.
+    con_mesa = [v for v in revisada.votaciones if v.votos_mesa]
+    assert con_mesa
+    assert all(v.votos_mesa_una_persona == v.votos_mesa <= v.votos for v in con_mesa)
 
 
 async def test_sin_quorum_segunda_convocatoria_y_recordatorio(

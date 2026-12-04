@@ -1,16 +1,20 @@
-"""Revisión de fraude con IA (sección 6.17).
+"""Vigilancia antifraude con IA (secciones 6.17 y Fase 16).
 
-- Solo el SUPER_ADMIN habilita o deshabilita el módulo, conjunto por conjunto, con límite
-  mensual de costo y frecuencia. Con el módulo deshabilitado no se envía nada a la IA.
+- Es un complemento que tuCasa ofrece aparte: queda apagado y oculto en cada conjunto. Solo el
+  SUPER_ADMIN lo enciende o lo apaga, conjunto por conjunto, con motivo, límite mensual de costo
+  y frecuencia; cada cambio queda en la bitácora. Apagado, nada se envía a la IA y las rutas
+  del conjunto responden 404, también para el consejo, el auditor y el revisor fiscal.
+- Al llegar al límite del mes, las revisiones se pausan hasta el mes siguiente (o hasta que el
+  SUPER_ADMIN suba el límite) y se avisa solo al SUPER_ADMIN.
 - La tarea diaria encola la revisión del último periodo completo; el worker la toma, corre
   reglas y estadística y solo los casos que necesitan lectura (soportes) pasan a la IA.
-- Las señales las revisan el consejo y el auditor del mes. El ADMIN no las ve; solo ve las que
-  se convierten en hallazgo, como cualquier hallazgo. El SUPER_ADMIN ve el estado y el costo
-  de cada revisión, no el contenido de las señales.
+- Las señales las revisan el consejo, el auditor del mes y el revisor fiscal. El ADMIN no las
+  ve; solo ve las que se convierten en hallazgo, como cualquier hallazgo. El SUPER_ADMIN ve
+  el estado, el costo y la bitácora de cada conjunto, no el contenido de las señales.
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -24,6 +28,7 @@ from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncont
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, NuevoCorreo, Usuario
 from app.domain.enums import (
     ROLES_REVISAN_SENALES,
+    AccionVigilancia,
     EstadoRevisionIA,
     EstadoSenal,
     FrecuenciaRevision,
@@ -32,9 +37,12 @@ from app.domain.enums import (
 )
 from app.domain.fraude import (
     VERSION_INSTRUCCIONES,
+    ConsumoMensual,
     DatosRevision,
     EgresoRevisado,
+    EntradaBitacora,
     HabilitacionIA,
+    NuevaEntradaBitacora,
     NuevaHabilitacion,
     ParametrosRevision,
     ResultadoRevision,
@@ -64,6 +72,8 @@ _MAX_SENALES_LISTA = 500
 _MAX_REVISIONES_LISTA = 50
 _MAX_RELACIONADOS = 10
 _MAX_PERIODO_MANUAL_DIAS = 366
+_MAX_BITACORA = 200
+_MAX_MESES_CONSUMO = 24
 
 INSTRUCCIONES = """Eres un asistente de control interno de un conjunto residencial en Colombia
 (propiedad horizontal). Revisas un egreso registrado por la administración y sus soportes para
@@ -71,10 +81,12 @@ encontrar señales de posible fraude que una persona del consejo o el auditor re
 No acusas ni decides: señalas, explicas y citas la evidencia.
 
 Recibes en JSON el egreso (valor en pesos colombianos, fecha, categoría, NIT del proveedor,
-descripción, medio y fecha de pago), otros egresos al mismo proveedor y las señales que ya
-encontraron las reglas. Los registros se identifican con referencias como "E1"; los datos de
-las personas se omitieron. Los documentos adjuntos son la factura o cuenta de cobro del
-proveedor y, si existe, el comprobante de pago.
+descripción, medio y fecha de pago), otros egresos al mismo proveedor, las señales que ya
+encontraron las reglas y, si el proveedor lo radicó, los datos del documento radicado (leídos
+del XML de la DIAN o digitados) con los conceptos que el mismo proveedor facturó antes. Los
+registros se identifican con referencias como "E1"; los datos de las personas se omitieron.
+Los documentos adjuntos son la factura o cuenta de cobro del proveedor y, si existe, el
+comprobante de pago.
 
 Busca solo estos tipos de señal:
 - SOPORTE_NO_COINCIDE: el valor, el NIT, la fecha o el concepto del soporte no coinciden con
@@ -82,7 +94,9 @@ Busca solo estos tipos de señal:
 - COMPROBANTE_SOSPECHOSO: el comprobante de pago parece reutilizado, editado o no corresponde
   al pago (valor, fecha, destinatario).
 - FACTURA_POSTERIOR_AL_PAGO: la factura tiene fecha posterior al pago.
-- CONCEPTO_NO_CORRESPONDE: lo que describe el soporte no corresponde a la categoría del gasto.
+- CONCEPTO_NO_CORRESPONDE: lo que describe el soporte no corresponde a la categoría del gasto
+  ni a lo que el proveedor suele cobrar, o el soporte parece alterado frente al documento
+  radicado.
 - PATRON_COMBINADO: varias anomalías pequeñas que juntas sugieren un problema que ninguna
   regla detecta por separado.
 
@@ -96,7 +110,7 @@ Reglas de la respuesta:
 """
 
 
-# -- habilitación (SUPER_ADMIN) ------------------------------------------------------------
+# -- habilitación (SUPER_ADMIN) --------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +211,17 @@ async def habilitar(
         )
     )
     nueva = anterior is None or not anterior.habilitada
+    await uow.fraude.registrar_bitacora(
+        NuevaEntradaBitacora(
+            conjunto_id=conjunto_id,
+            accion=AccionVigilancia.ACTIVADA if nueva else AccionVigilancia.ACTUALIZADA,
+            registrada_en=ahora,
+            motivo=habilitacion.motivo,
+            limite_mensual_usd=habilitacion.limite_mensual_usd,
+            frecuencia=habilitacion.frecuencia,
+            registrada_por_id=super_admin.id,
+        )
+    )
     await _auditar(
         uow,
         super_admin,
@@ -210,17 +235,17 @@ async def habilitar(
         },
     )
     if nueva:
-        consejo = [m.usuario for m in await uow.membresias.buscar(conjunto_id, rol=Rol.CONSEJO)]
         await notificaciones.notificar(
             uow,
             conjunto_id,
-            consejo,
+            await _revisores(uow, conjunto_id, ahora.date()),
             AvisoInmediato(
                 tipo="IA_HABILITADA",
-                titulo="Revisión de fraude con IA habilitada",
+                titulo="Vigilancia antifraude con IA activada",
                 cuerpo=(
-                    "tuCasa habilitó la revisión automática de los movimientos del conjunto. "
-                    "Las señales que encuentre llegan al consejo y al auditor del mes."
+                    "tuCasa activó la revisión automática de los movimientos del conjunto. "
+                    "Las señales que encuentre llegan al consejo, al auditor del mes y al "
+                    "revisor fiscal."
                 ),
                 ruta="/control/senales",
                 etiqueta=f"ia-{conjunto_id}",
@@ -237,12 +262,40 @@ async def deshabilitar(
         raise Conflicto("IA_NO_HABILITADA", "El módulo no está habilitado en este conjunto")
     limpio = _motivo(motivo)
     habilitacion = await uow.fraude.deshabilitar(conjunto_id, super_admin.id, limpio, ahora)
+    await uow.fraude.registrar_bitacora(
+        NuevaEntradaBitacora(
+            conjunto_id=conjunto_id,
+            accion=AccionVigilancia.APAGADA,
+            registrada_en=ahora,
+            motivo=limpio,
+            registrada_por_id=super_admin.id,
+        )
+    )
     await _auditar(uow, super_admin, conjunto_id, "IA_DESHABILITADA", {"motivo": limpio})
     return habilitacion
 
 
 async def revisiones(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[RevisionIA]:
     return await uow.fraude.revisiones(conjunto_id, _MAX_REVISIONES_LISTA)
+
+
+async def bitacora(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[EntradaBitacora]:
+    if await uow.conjuntos.por_id(conjunto_id) is None:
+        raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
+    return await uow.fraude.bitacora(conjunto_id, _MAX_BITACORA)
+
+
+async def consumo(
+    uow: UnidadDeTrabajo, hoy: date, zona: ZoneInfo, meses: int
+) -> Sequence[ConsumoMensual]:
+    """Consumo de IA por conjunto y por mes (para cobrar el complemento), desde el primer día
+    de hace `meses` meses hasta hoy."""
+    if not 1 <= meses <= _MAX_MESES_CONSUMO:
+        raise DatosInvalidos("MESES_INVALIDOS", f"Entre 1 y {_MAX_MESES_CONSUMO} meses")
+    desde = hoy.replace(day=1)
+    for _ in range(meses - 1):
+        desde = (desde - timedelta(days=1)).replace(day=1)
+    return await uow.fraude.consumo(desde, hoy, zona.key)
 
 
 async def solicitar_revision(
@@ -275,22 +328,90 @@ async def solicitar_revision(
     return revision
 
 
-async def programar(uow: UnidadDeTrabajo, hoy: date, ahora: datetime) -> int:
+CorreosSuperAdmin = Callable[[], Awaitable[Sequence[str]]]
+
+
+async def pausar_por_tope(
+    uow: UnidadDeTrabajo,
+    correos_super_admin: CorreosSuperAdmin,
+    url_app: str,
+    habilitacion: HabilitacionIA,
+    conjunto_nombre: str,
+    costo_mes_usd: Decimal,
+    hoy: date,
+    ahora: datetime,
+) -> bool:
+    """Registra la pausa del mes (una sola vez) y avisa solo al SUPER_ADMIN; el conjunto no
+    se entera. Devuelve si la pausa es nueva."""
+    mes = f"{hoy:%Y-%m}"
+    nueva = await uow.fraude.registrar_bitacora(
+        NuevaEntradaBitacora(
+            conjunto_id=habilitacion.conjunto_id,
+            accion=AccionVigilancia.PAUSADA_POR_TOPE,
+            registrada_en=ahora,
+            mes=mes,
+            costo_mes_usd=costo_mes_usd,
+        )
+    )
+    if not nueva:
+        return False
+    for correo in await correos_super_admin():
+        await uow.correos.encolar(
+            NuevoCorreo(
+                conjunto_id=None,
+                tipo="REVISION_IA",
+                destinatario=correo,
+                asunto=f"[tuCasa] Vigilancia de {conjunto_nombre} pausada por tope",
+                cuerpo=(
+                    f"La vigilancia antifraude de {conjunto_nombre} llegó al tope de "
+                    f"{habilitacion.limite_mensual_usd} USD del mes {mes} "
+                    f"(consumo: {costo_mes_usd:.2f} USD). Las revisiones se reanudan el mes "
+                    "siguiente o al subir el tope.\n\n"
+                    f"Consúltala en {url_app}/plataforma/ia"
+                ),
+            )
+        )
+    return True
+
+
+async def programar(
+    uow: UnidadDeTrabajo,
+    correos_super_admin: CorreosSuperAdmin,
+    url_app: str,
+    hoy: date,
+    ahora: datetime,
+    zona: ZoneInfo,
+) -> int:
     """Tarea diaria: encola la revisión del último periodo completo de cada conjunto
-    habilitado (una sola vez por periodo)."""
+    habilitado (una sola vez por periodo). Un conjunto que llegó al tope del mes queda en
+    pausa."""
     encoladas = 0
+    mes_desde, mes_hasta = rango_del_mes(hoy, zona)
     for habilitacion in await uow.fraude.habilitaciones():
         if not habilitacion.habilitada:
             continue
         desde, hasta = periodo_a_revisar(habilitacion.frecuencia, hoy)
         if hasta < habilitacion.habilitada_en.date():
             continue
+        costo = await uow.fraude.costo_entre(habilitacion.conjunto_id, mes_desde, mes_hasta)
+        if costo >= habilitacion.limite_mensual_usd:
+            await pausar_por_tope(
+                uow,
+                correos_super_admin,
+                url_app,
+                habilitacion,
+                habilitacion.conjunto_nombre,
+                costo,
+                hoy,
+                ahora,
+            )
+            continue
         revision = await uow.fraude.encolar(habilitacion.conjunto_id, desde, hasta, ahora, None)
         encoladas += revision is not None
     return encoladas
 
 
-# -- procesamiento (worker) ------------------------------------------------------------------
+# -- procesamiento (worker) ------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,9 +432,16 @@ async def tomar(
     habilitacion = await uow.fraude.habilitacion(revision.conjunto_id)
     if habilitacion is None or not habilitacion.habilitada:
         return TrabajoRevision(revision, None, None, Decimal(0))
-    historial = revision.periodo_desde - timedelta(days=habilitacion.parametros.dias_historial)
+    parametros = habilitacion.parametros
+    historial = revision.periodo_desde - timedelta(days=parametros.dias_historial)
+    # El efectivo recibido se busca en el extracto hasta unos días después del periodo.
+    consignaciones = revision.periodo_hasta + timedelta(days=parametros.dias_sin_movimiento)
     datos = await uow.fraude.datos(
-        revision.conjunto_id, revision.periodo_desde, revision.periodo_hasta, historial
+        revision.conjunto_id,
+        revision.periodo_desde,
+        revision.periodo_hasta,
+        historial,
+        consignaciones,
     )
     desde, hasta = rango_del_mes(hoy, zona)
     costo = await uow.fraude.costo_entre(revision.conjunto_id, desde, hasta)
@@ -453,27 +581,25 @@ def _resultado_vacio(error: str) -> ResultadoRevision:
 async def cerrar(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
-    correos_super_admin: Sequence[str],
+    correos_super_admin: CorreosSuperAdmin,
     url_app: str,
-    revision: RevisionIA,
+    trabajo: TrabajoRevision,
     estado: EstadoRevisionIA,
     resultado: ResultadoRevision,
     hoy: date,
     ahora: datetime,
 ) -> RevisionIA:
-    """Última transacción: guarda el resultado, avisa al consejo y al auditor si hay señales
-    nuevas y al SUPER_ADMIN si la revisión falló o llegó al límite de costo."""
+    """Última transacción: guarda el resultado, avisa a quienes revisan las señales si hay
+    nuevas y al SUPER_ADMIN si la revisión falló o llegó al tope del mes (la pausa)."""
+    revision = trabajo.revision
     terminada = await uow.fraude.terminar(revision.id, estado, resultado, ahora)
-    if resultado.senales:
-        revisores = [
-            u
-            for u in await vigilantes(uow, revision.conjunto_id, hoy)
-            if not await _es_admin(uow, revision.conjunto_id, u.id)
-        ]
+    habilitacion = await uow.fraude.habilitacion(revision.conjunto_id)
+    activa = habilitacion is not None and habilitacion.habilitada
+    if resultado.senales and activa:
         await notificaciones.notificar(
             uow,
             revision.conjunto_id,
-            revisores,
+            await _revisores(uow, revision.conjunto_id, hoy),
             AvisoInmediato(
                 tipo="SENALES_RIESGO",
                 titulo="Nuevas señales de riesgo",
@@ -486,13 +612,8 @@ async def cerrar(
                 etiqueta=f"senales-{revision.id}",
             ),
         )
-    if estado == EstadoRevisionIA.FALLIDA or resultado.limite_alcanzado:
-        motivo = (
-            f"falló: {resultado.error}"
-            if estado == EstadoRevisionIA.FALLIDA
-            else "se detuvo al llegar al límite mensual de costo"
-        )
-        for correo in correos_super_admin:
+    if estado == EstadoRevisionIA.FALLIDA:
+        for correo in await correos_super_admin():
             await uow.correos.encolar(
                 NuevoCorreo(
                     conjunto_id=None,
@@ -502,12 +623,32 @@ async def cerrar(
                     cuerpo=(
                         f"La revisión con IA de {revision.conjunto_nombre} del "
                         f"{revision.periodo_desde:%d/%m/%Y} al {revision.periodo_hasta:%d/%m/%Y} "
-                        f"{motivo}. Las señales de reglas y estadística se guardaron.\n\n"
-                        f"Consúltala en {url_app}/plataforma/ia"
+                        f"falló: {resultado.error}. Las señales de reglas y estadística se "
+                        f"guardaron.\n\nConsúltala en {url_app}/plataforma/ia"
                     ),
                 )
             )
+    if resultado.limite_alcanzado and habilitacion is not None:
+        await pausar_por_tope(
+            uow,
+            correos_super_admin,
+            url_app,
+            habilitacion,
+            revision.conjunto_nombre,
+            trabajo.costo_mes_usd + resultado.costo_estimado_usd,
+            hoy,
+            ahora,
+        )
     return terminada
+
+
+async def _revisores(uow: UnidadDeTrabajo, conjunto_id: UUID, hoy: date) -> list[Usuario]:
+    """Consejo, auditor del mes y revisor fiscal, sin quien además es ADMIN."""
+    return [
+        u
+        for u in await vigilantes(uow, conjunto_id, hoy)
+        if not await _es_admin(uow, conjunto_id, u.id)
+    ]
 
 
 async def _es_admin(uow: UnidadDeTrabajo, conjunto_id: UUID, usuario_id: UUID) -> bool:
@@ -516,27 +657,51 @@ async def _es_admin(uow: UnidadDeTrabajo, conjunto_id: UUID, usuario_id: UUID) -
     )
 
 
-# -- bandeja de señales (consejo y auditor) ----------------------------------------------------
+# -- bandeja de señales (consejo, auditor y revisor fiscal) ----------------------------------------
 
 
-def _exigir_revisor(contexto: ContextoConjunto) -> None:
-    """Consejo y auditor del mes. Quien además es ADMIN del conjunto no las ve: una señal
-    puede involucrarlo."""
-    if contexto.tiene_rol(Rol.ADMIN) or not contexto.tiene_rol(*ROLES_REVISAN_SENALES):
+async def activa(uow: UnidadDeTrabajo, conjunto_id: UUID) -> bool:
+    habilitacion = await uow.fraude.habilitacion(conjunto_id)
+    return habilitacion is not None and habilitacion.habilitada
+
+
+async def exigir_activa(uow: UnidadDeTrabajo, conjunto_id: UUID) -> None:
+    """Apagada, la vigilancia no existe para el conjunto: ni siquiera se dice que está
+    apagada."""
+    if not await activa(uow, conjunto_id):
+        raise NoEncontrado("VIGILANCIA_NO_DISPONIBLE", "No encontrado")
+
+
+def puede_revisar(contexto: ContextoConjunto) -> bool:
+    """Consejo, auditor del mes y revisor fiscal. Quien además es ADMIN del conjunto no ve las
+    señales: una señal puede involucrarlo."""
+    return not contexto.tiene_rol(Rol.ADMIN) and contexto.tiene_rol(*ROLES_REVISAN_SENALES)
+
+
+async def _exigir_revisor(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> None:
+    await exigir_activa(uow, contexto.conjunto_id)
+    if not puede_revisar(contexto):
         raise AccesoDenegado(
-            "SENALES_RESERVADAS", "Las señales de riesgo solo las ven el consejo y el auditor"
+            "SENALES_RESERVADAS",
+            "Las señales de riesgo solo las ven el consejo, el auditor y el revisor fiscal",
         )
+
+
+async def disponibilidad(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> bool:
+    """Para el menú: 404 si está apagada; encendida, si quien consulta revisa señales."""
+    await exigir_activa(uow, contexto.conjunto_id)
+    return puede_revisar(contexto)
 
 
 async def senales(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, estado: EstadoSenal | None
 ) -> Sequence[SenalRiesgo]:
-    _exigir_revisor(contexto)
+    await _exigir_revisor(uow, contexto)
     return await uow.fraude.senales(contexto.conjunto_id, estado, _MAX_SENALES_LISTA)
 
 
 async def senal(uow: UnidadDeTrabajo, contexto: ContextoConjunto, senal_id: UUID) -> SenalRiesgo:
-    _exigir_revisor(contexto)
+    await _exigir_revisor(uow, contexto)
     encontrada = await uow.fraude.senal(contexto.conjunto_id, senal_id)
     if encontrada is None:
         raise NoEncontrado("SENAL_NO_ENCONTRADA", "La señal no existe")
@@ -544,7 +709,7 @@ async def senal(uow: UnidadDeTrabajo, contexto: ContextoConjunto, senal_id: UUID
 
 
 async def _abierta(uow: UnidadDeTrabajo, contexto: ContextoConjunto, senal_id: UUID) -> SenalRiesgo:
-    _exigir_revisor(contexto)
+    await _exigir_revisor(uow, contexto)
     encontrada = await uow.fraude.senal(contexto.conjunto_id, senal_id, bloquear=True)
     if encontrada is None:
         raise NoEncontrado("SENAL_NO_ENCONTRADA", "La señal no existe")
@@ -611,7 +776,7 @@ async def convertir(
     """Convierte la señal en hallazgo de auditoría (sigue el flujo de la sección 6.14). Lo
     registra el auditor con su turno o el consejo."""
     actual = await _abierta(uow, contexto, senal_id)
-    rol = Rol.AUDITOR if contexto.tiene_rol(Rol.AUDITOR) else Rol.CONSEJO
+    rol = next((r for r in (Rol.AUDITOR, Rol.REVISOR_FISCAL) if contexto.tiene_rol(r)), Rol.CONSEJO)
     hallazgo = await hallazgos.registrar(
         uow,
         notificaciones,

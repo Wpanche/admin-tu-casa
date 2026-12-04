@@ -1,5 +1,5 @@
 """Esquemas de la revisión de fraude con IA: habilitación y revisiones (SUPER_ADMIN) y la
-bandeja de señales (consejo y auditor)."""
+bandeja de señales (consejo, auditor y revisor fiscal)."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -12,6 +12,7 @@ from app.api.schemas.base import Esquema
 from app.api.schemas.transparencia import EvidenciaEsquema
 from app.application.fraude import EstadoHabilitacion
 from app.domain.enums import (
+    AccionVigilancia,
     EstadoRevisionIA,
     EstadoSenal,
     FrecuenciaRevision,
@@ -20,7 +21,13 @@ from app.domain.enums import (
     SeveridadSenal,
     TipoSenal,
 )
-from app.domain.fraude import ParametrosRevision, RevisionIA, SenalRiesgo
+from app.domain.fraude import (
+    ConsumoMensual,
+    EntradaBitacora,
+    ParametrosRevision,
+    RevisionIA,
+    SenalRiesgo,
+)
 
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 
@@ -36,6 +43,8 @@ class ParametrosRevisionEsquema(Esquema):
     pct_concentracion: int
     dias_sin_movimiento: int
     max_documentos_ia: int
+    pct_sobrecosto: int
+    min_cotizaciones: int
 
     def a_dominio(self) -> ParametrosRevision:
         return ParametrosRevision(
@@ -47,6 +56,8 @@ class ParametrosRevisionEsquema(Esquema):
             pct_concentracion=self.pct_concentracion,
             dias_sin_movimiento=self.dias_sin_movimiento,
             max_documentos_ia=self.max_documentos_ia,
+            pct_sobrecosto=self.pct_sobrecosto,
+            min_cotizaciones=self.min_cotizaciones,
         )
 
     @classmethod
@@ -60,6 +71,8 @@ class ParametrosRevisionEsquema(Esquema):
             pct_concentracion=p.pct_concentracion,
             dias_sin_movimiento=p.dias_sin_movimiento,
             max_documentos_ia=p.max_documentos_ia,
+            pct_sobrecosto=p.pct_sobrecosto,
+            min_cotizaciones=p.min_cotizaciones,
         )
 
 
@@ -113,6 +126,64 @@ class HabilitacionIASalida(Esquema):
 
 class DeshabilitacionIAEntrada(Esquema):
     motivo: Motivo
+
+
+class EntradaBitacoraSalida(Esquema):
+    """Activaciones, cambios, apagados y pausas por tope. La fecha es `registradaEn`."""
+
+    id: int
+    accion: AccionVigilancia
+    motivo: str | None
+    limite_mensual_usd: Decimal | None
+    frecuencia: FrecuenciaRevision | None
+    mes: str | None
+    costo_mes_usd: Decimal | None
+    registrada_por_nombre: str | None
+    registrada_en: datetime
+
+    @classmethod
+    def desde(cls, e: EntradaBitacora) -> "EntradaBitacoraSalida":
+        return cls(
+            id=e.id,
+            accion=e.accion,
+            motivo=e.motivo,
+            limite_mensual_usd=e.limite_mensual_usd,
+            frecuencia=e.frecuencia,
+            mes=e.mes,
+            costo_mes_usd=e.costo_mes_usd,
+            registrada_por_nombre=e.registrada_por_nombre,
+            registrada_en=e.registrada_en,
+        )
+
+
+class ConsumoMensualSalida(Esquema):
+    conjunto_id: UUID
+    conjunto_nombre: str
+    mes: str
+    revisiones: int
+    documentos_leidos: int
+    tokens_entrada: int
+    tokens_salida: int
+    costo_usd: Decimal
+
+    @classmethod
+    def desde(cls, c: ConsumoMensual) -> "ConsumoMensualSalida":
+        return cls(
+            conjunto_id=c.conjunto_id,
+            conjunto_nombre=c.conjunto_nombre,
+            mes=c.mes,
+            revisiones=c.revisiones,
+            documentos_leidos=c.documentos_leidos,
+            tokens_entrada=c.tokens_entrada,
+            tokens_salida=c.tokens_salida,
+            costo_usd=c.costo_usd,
+        )
+
+
+class DisponibilidadSenalesSalida(Esquema):
+    """Solo existe con la vigilancia encendida (si no, 404)."""
+
+    puede_revisar: bool
 
 
 class RevisionManualEntrada(Esquema):

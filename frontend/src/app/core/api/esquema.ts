@@ -4984,6 +4984,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/ia/habilitaciones/{conjunto_id}/bitacora': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Bitacora */
+    get: operations['bitacora_api_v1_plataforma_ia_habilitaciones__conjunto_id__bitacora_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/ia/consumo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consumo */
+    get: operations['consumo_api_v1_plataforma_ia_consumo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/ia/habilitaciones/{conjunto_id}/revisiones': {
     parameters: {
       query?: never;
@@ -4996,6 +5030,23 @@ export interface paths {
     put?: never;
     /** Solicitar Revision */
     post: operations['solicitar_revision_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/senales/disponibilidad': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Disponibilidad */
+    get: operations['disponibilidad_api_v1_senales_disponibilidad_get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5197,6 +5248,11 @@ export interface components {
      * @enum {string}
      */
     AccionFila: 'CREAR' | 'ACTUALIZAR' | 'SIN_CAMBIOS' | 'ERROR';
+    /**
+     * AccionVigilancia
+     * @enum {string}
+     */
+    AccionVigilancia: 'ACTIVADA' | 'ACTUALIZADA' | 'APAGADA' | 'PAUSADA_POR_TOPE';
     /** AceptacionEntrada */
     AceptacionEntrada: {
       /**
@@ -5632,6 +5688,8 @@ export interface components {
       documento: string;
       /** Valormensual */
       valorMensual?: number | null;
+      /** Cotizaciones */
+      cotizaciones?: number | null;
     };
     /** Body_crear_poliza_api_v1_polizas_post */
     Body_crear_poliza_api_v1_polizas_post: {
@@ -6422,6 +6480,28 @@ export interface components {
        */
       actaId: string;
     };
+    /** ConsumoMensualSalida */
+    ConsumoMensualSalida: {
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Mes */
+      mes: string;
+      /** Revisiones */
+      revisiones: number;
+      /** Documentosleidos */
+      documentosLeidos: number;
+      /** Tokensentrada */
+      tokensEntrada: number;
+      /** Tokenssalida */
+      tokensSalida: number;
+      /** Costousd */
+      costoUsd: string;
+    };
     /** ConteoSalida */
     ConteoSalida: {
       /** Opcion */
@@ -6463,6 +6543,8 @@ export interface components {
       renovacionAutomatica: boolean;
       /** Diasalerta */
       diasAlerta: number;
+      /** Cotizaciones */
+      cotizaciones: number | null;
       /** Terminadoen */
       terminadoEn: string | null;
     };
@@ -6749,6 +6831,14 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /**
+     * DisponibilidadSenalesSalida
+     * @description Solo existe con la vigilancia encendida (si no, 404).
+     */
+    DisponibilidadSenalesSalida: {
+      /** Puederevisar */
+      puedeRevisar: boolean;
+    };
     /** DocumentoEdicionEntrada */
     DocumentoEdicionEntrada: {
       /** Titulo */
@@ -7034,6 +7124,31 @@ export interface components {
        * Format: date-time
        */
       venceEn: string;
+    };
+    /**
+     * EntradaBitacoraSalida
+     * @description Activaciones, cambios, apagados y pausas por tope. La fecha es `registradaEn`.
+     */
+    EntradaBitacoraSalida: {
+      /** Id */
+      id: number;
+      accion: components['schemas']['AccionVigilancia'];
+      /** Motivo */
+      motivo: string | null;
+      /** Limitemensualusd */
+      limiteMensualUsd: string | null;
+      frecuencia: components['schemas']['FrecuenciaRevision'] | null;
+      /** Mes */
+      mes: string | null;
+      /** Costomesusd */
+      costoMesUsd: string | null;
+      /** Registradapornombre */
+      registradaPorNombre: string | null;
+      /**
+       * Registradaen
+       * Format: date-time
+       */
+      registradaEn: string;
     };
     /** EntregaEntrada */
     EntregaEntrada: {
@@ -8804,6 +8919,10 @@ export interface components {
       diasSinMovimiento: number;
       /** Maxdocumentosia */
       maxDocumentosIa: number;
+      /** Pctsobrecosto */
+      pctSobrecosto: number;
+      /** Mincotizaciones */
+      minCotizaciones: number;
     };
     /**
      * ParametrosRevisionEsquema
@@ -8826,6 +8945,10 @@ export interface components {
       diasSinMovimiento: number;
       /** Maxdocumentosia */
       maxDocumentosIa: number;
+      /** Pctsobrecosto */
+      pctSobrecosto: number;
+      /** Mincotizaciones */
+      minCotizaciones: number;
     };
     /** ParejaSorteoSalida */
     ParejaSorteoSalida: {
@@ -10262,7 +10385,10 @@ export interface components {
       | 'COBRO_PARQUEADERO'
       | 'TURNO_CAJA'
       | 'CUENTA_COBRO'
-      | 'SOLICITUD_CONFIGURACION';
+      | 'SOLICITUD_CONFIGURACION'
+      | 'RADICADO'
+      | 'CONTRATO'
+      | 'ASAMBLEA';
     /**
      * TipoInforme
      * @enum {string}
@@ -10308,6 +10434,18 @@ export interface components {
       | 'FRACCIONAMIENTO'
       | 'EXONERACIONES_CONCENTRADAS'
       | 'DIFERENCIAS_CAJA_CONCENTRADAS'
+      | 'SOBRECOSTO_CONTRATO'
+      | 'SOBRECOSTO_HISTORICO'
+      | 'PRESUPUESTO_SOBREEJECUTADO'
+      | 'CONCENTRACION_PROVEEDOR'
+      | 'PROVEEDOR_VINCULADO'
+      | 'CONTRATO_SIN_COTIZACIONES'
+      | 'EFECTIVO_SIN_CONSIGNAR'
+      | 'URGENCIAS_FRECUENTES'
+      | 'PAGO_SIN_SOPORTE'
+      | 'CAMBIO_SENSIBLE'
+      | 'PODERES_CONCENTRADOS'
+      | 'VOTACION_ATIPICA'
       | 'SOPORTE_NO_COINCIDE'
       | 'COMPROBANTE_SOSPECHOSO'
       | 'FACTURA_POSTERIOR_AL_PAGO'
@@ -22459,6 +22597,68 @@ export interface operations {
       };
     };
   };
+  bitacora_api_v1_plataforma_ia_habilitaciones__conjunto_id__bitacora_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntradaBitacoraSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consumo_api_v1_plataforma_ia_consumo_get: {
+    parameters: {
+      query?: {
+        meses?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConsumoMensualSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   listar_revisiones_api_v1_plataforma_ia_habilitaciones__conjunto_id__revisiones_get: {
     parameters: {
       query?: never;
@@ -22512,6 +22712,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RevisionIASalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  disponibilidad_api_v1_senales_disponibilidad_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisponibilidadSenalesSalida'];
         };
       };
       /** @description Validation Error */

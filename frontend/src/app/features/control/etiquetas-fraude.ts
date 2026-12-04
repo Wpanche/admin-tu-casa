@@ -1,4 +1,5 @@
 import type {
+  AccionVigilancia,
   EstadoRevisionIA,
   EstadoSenal,
   FrecuenciaRevision,
@@ -23,6 +24,25 @@ export const NOMBRE_TIPO_SENAL: Record<TipoSenal, string> = {
   FACTURA_POSTERIOR_AL_PAGO: 'Factura posterior al pago',
   CONCEPTO_NO_CORRESPONDE: 'El concepto no corresponde al gasto',
   PATRON_COMBINADO: 'Varias anomalías combinadas',
+  SOBRECOSTO_CONTRATO: 'Sobrecosto frente al contrato',
+  SOBRECOSTO_HISTORICO: 'Sobrecosto frente a otros meses',
+  PRESUPUESTO_SOBREEJECUTADO: 'Presupuesto sobreejecutado',
+  CONCENTRACION_PROVEEDOR: 'Pagos concentrados en un proveedor',
+  PROVEEDOR_VINCULADO: 'Proveedor vinculado a la administración',
+  CONTRATO_SIN_COTIZACIONES: 'Contrato sin cotizaciones suficientes',
+  EFECTIVO_SIN_CONSIGNAR: 'Efectivo recibido sin consignar',
+  URGENCIAS_FRECUENTES: 'Urgencias frecuentes',
+  PAGO_SIN_SOPORTE: 'Pago sin soporte radicado',
+  CAMBIO_SENSIBLE: 'Cambio sensible de configuración',
+  PODERES_CONCENTRADOS: 'Poderes concentrados en allegados',
+  VOTACION_ATIPICA: 'Votación atípica',
+};
+
+export const NOMBRE_ACCION_VIGILANCIA: Record<AccionVigilancia, string> = {
+  ACTIVADA: 'Activada',
+  ACTUALIZADA: 'Parámetros actualizados',
+  APAGADA: 'Apagada',
+  PAUSADA_POR_TOPE: 'Pausada por tope',
 };
 
 export const NOMBRE_ORIGEN_SENAL: Record<OrigenSenal, string> = {

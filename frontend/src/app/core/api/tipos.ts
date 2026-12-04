@@ -269,6 +269,12 @@ export type OrigenSenal = Esquema<'OrigenSenal'>;
 export type SeveridadSenal = Esquema<'SeveridadSenal'>;
 export type ConversionSenalEntrada = Esquema<'ConversionSenalEntrada'>;
 
+// Fase 16: vigilancia antifraude como complemento oculto (bitácora, consumo y disponibilidad).
+export type AccionVigilancia = Esquema<'AccionVigilancia'>;
+export type EntradaBitacoraVigilancia = Esquema<'EntradaBitacoraSalida'>;
+export type ConsumoMensualIA = Esquema<'ConsumoMensualSalida'>;
+export type DisponibilidadSenales = Esquema<'DisponibilidadSenalesSalida'>;
+
 // Fase 13: presupuesto anual aprobado por la asamblea y su ejecución.
 export type Presupuesto = Esquema<'PresupuestoSalida'>;
 export type ProyectoPresupuesto = Esquema<'ProyectoSalida'>;
