@@ -156,7 +156,12 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             settings.aws_region, settings.cognito_user_pool_id
         ),
         reloj=RelojSistema(),
-        almacen=AlmacenS3(settings.aws_region, settings.s3_bucket, settings.s3_endpoint_url),
+        almacen=AlmacenS3(
+            settings.aws_region,
+            settings.s3_bucket,
+            settings.s3_endpoint_url,
+            settings.s3_endpoint_publico_url,
+        ),
         enviador_correo=EnviadorSes(
             settings.aws_region, settings.ses_remitente, settings.ses_configuracion_eventos
         ),

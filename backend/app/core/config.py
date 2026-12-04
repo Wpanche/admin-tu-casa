@@ -44,9 +44,12 @@ class Settings(SettingsFactus):
     cognito_user_pool_id: str = Field(min_length=1)
     cognito_app_client_id: str = Field(min_length=1)
     cors_origins: Annotated[list[str], NoDecode]
-    # Archivos (soportes, actas, documentos). En local, S3_ENDPOINT_URL apunta a MinIO.
+    # Archivos (soportes, actas, documentos). En local, S3_ENDPOINT_URL apunta al emulador de
+    # S3 dentro de la red de los contenedores y S3_ENDPOINT_PUBLICO_URL a la dirección que abre
+    # el navegador (con ella se firman los enlaces de descarga). En AWS no se definen.
     s3_bucket: str = Field(min_length=1)
     s3_endpoint_url: str | None = Field(default=None, pattern=r"^https?://")
+    s3_endpoint_publico_url: str | None = Field(default=None, pattern=r"^https?://")
     # Remitente verificado en SES y URL pública del frontend (para los enlaces de los correos).
     ses_remitente: str = Field(min_length=3)
     app_url: str = Field(pattern=r"^https?://")

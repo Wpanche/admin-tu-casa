@@ -156,7 +156,7 @@ Todo el sistema corre en **AWS**, en la región **`us-east-1`** (N. Virginia): m
 - **Backend:** pruebas → imagen Docker → ECR → migraciones SQL (tarea única en ECS) → actualización de los servicios `api` y `worker` en ECS.
 - **Frontend:** pruebas → `ng build` → subida a S3 → invalidación de CloudFront.
 
-**Desarrollo local:** `docker-compose.yml` con PostgreSQL y MinIO (equivalente local de S3). Cognito no tiene emulador oficial, así que en local se usa el User Pool de `dev`. En las pruebas automáticas el backend valida tokens firmados con una llave local en lugar de llamar a Cognito.
+**Desarrollo local:** `docker-compose.yml` levanta PostgreSQL, LocalStack (emulador de S3 y Secrets Manager), el API y el frontend con un solo `docker compose up -d` (ver «Entorno local con Docker» en la sección 12). Cognito no tiene emulador oficial, así que en local se usa el User Pool de `dev`. En las pruebas automáticas el backend valida tokens firmados con una llave local en lugar de llamar a Cognito.
 
 ---
 
@@ -1158,7 +1158,7 @@ admin-tu-casa/
 ├── backend/                  # FastAPI
 ├── infra/                    # CloudFormation: plantillas por stack + parámetros por ambiente
 ├── .github/workflows/        # CI/CD hacia AWS
-├── docker-compose.yml        # PostgreSQL + MinIO para desarrollo
+├── docker-compose.yml        # Entorno local: PostgreSQL, LocalStack (S3), API y frontend
 └── README.md
 ```
 
@@ -1286,7 +1286,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 1 — Cimientos, base de datos y multi-tenancy
 
-- [x] Monorepo con `docker-compose.yml` (PostgreSQL + MinIO).
+- [x] Monorepo con `docker-compose.yml` (PostgreSQL + almacenamiento S3 local; hoy LocalStack, con API y frontend).
 - [x] `infra/` (CloudFormation) para `dev`: stacks `network`, `data`, `compute`, `edge` (VPC, RDS, S3, ECR, ECS Fargate + ALB, CloudFront, Secrets Manager, WAF y Route 53/ACM) y `cfn-lint` en CI.
 - [x] Stack `identity`: User Pool de Cognito (plan Essentials) para `dev` (sin Managed Login, auto-registro deshabilitado, política de contraseñas, prevención de enumeración, MFA TOTP, grupo `super-admin`, app client SRP), SES y Lambda *Custom Message* con las plantillas de tuCasa.
 - [x] Backend: proyecto FastAPI con uv, configuración, psycopg async sin ORM, ejecutor de migraciones SQL, ruff, mypy y pytest.
@@ -1953,11 +1953,44 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`…).
 - **Comandos previstos:**
   - Backend: `uv run fastapi dev app/main.py`, `uv run pytest`, `uv run ruff check`, `uv run mypy app`, `uv run python -m app.cli migrar`, `uv run python -m app.cli crear-super-admin --email … --nombre …`.
-  - Servicios locales: `docker compose up -d` (PostgreSQL y MinIO; credenciales en `.env`, ver `.env.example`).
+  - Entorno local completo: `docker compose up -d` (ver «Entorno local con Docker» más abajo).
   - Infraestructura: `infra/desplegar.sh <ambiente> <stack>` (ver `infra/README.md`).
   - Frontend: `npm start`, `npm run build`, `npm test`, `npm run e2e`, `npm run lint`, `npm run api:generate`.
 - **Variables de entorno** (`backend/.env.example`, solo nombres, sin valores): `DATABASE_URL` (o, en AWS, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, estos dos desde el secreto que RDS administra), `AWS_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID`, `CORS_ORIGINS`, `SES_FROM_EMAIL`, `S3_BUCKET`, `SQS_TRABAJOS_URL`, `WOMPI_SECRETS_PREFIX`, `CRON_SECRET`. En AWS, los valores sensibles vienen de **Secrets Manager** inyectados por ECS, y las credenciales de AWS del rol IAM de la tarea; nunca de archivos en el repositorio.
 - **Frontend:** `apiUrl`, `cognitoRegion`, `cognitoUserPoolId` y `cognitoClientId` se leen **en tiempo de ejecución** de `/config.json`, que el despliegue genera con las salidas de CloudFormation. Así la misma compilación sirve para cualquier ambiente y no hay identificadores quemados.
+
+### Entorno local con Docker
+
+Un solo comando levanta todo, sin perfiles opcionales:
+
+```bash
+cp .env.example .env
+```
+
+```bash
+docker compose up -d
+```
+
+- **`.env`:** se copia una vez desde `.env.example`, que trae todas las variables que exige el compose con comentarios y valores de ejemplo **solo para desarrollo local**. El `.env` no se versiona (está en `.gitignore`).
+- **`postgres`:** PostgreSQL 16, con los datos en un volumen. La base arranca vacía, sin datos semilla.
+- **`localstack`:** emulador de S3 y Secrets Manager (`localstack/localstack`, puerto 4566). Al quedar listo crea el bucket `S3_BUCKET` con `infra/local/localstack/crear-bucket.sh`. Las llaves son las de `.env` (`test`/`test`; LocalStack acepta cualquiera). Se usa LocalStack y no MinIO porque las imágenes oficiales de MinIO dejaron de publicarse en Docker Hub.
+- **`api`:** se construye con `backend/Dockerfile`, espera a que `postgres` y `localstack` estén sanos (`depends_on` con `healthcheck`), aplica las migraciones (`python -m app.cli migrar`) y arranca uvicorn. El backend lee de variables de entorno el endpoint de S3 (`S3_ENDPOINT_URL`, dentro de la red del compose), el endpoint con el que firma los enlaces de descarga (`S3_ENDPOINT_PUBLICO_URL`, el que abre el navegador) y las llaves (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). En AWS no se define ninguna de estas: se usa S3 real y el rol de la tarea.
+- **`frontend`:** imagen `node:22` que corre `ng serve --host 0.0.0.0` sobre el código montado de `frontend/`, con recarga en caliente; `node_modules` vive en un volumen y se reinstala solo cuando cambia `package-lock.json`. `frontend/proxy.conf.mjs` reenvía `/api` al servicio `api` por su nombre en la red del compose y arma `/config.json` en tiempo de ejecución con las variables del contenedor, sin escribir archivos ni quemar valores.
+
+| Servicio | URL |
+|---|---|
+| Frontend | http://localhost:4200 |
+| API | http://localhost:8000 (salud en `/health`, documentación en `/docs`) |
+| Almacenamiento S3 (LocalStack) | http://localhost:4566 (estado en `/_localstack/health`; LocalStack no trae consola web, el bucket se revisa con `docker compose exec localstack awslocal s3 ls s3://<S3_BUCKET> --recursive`) |
+| PostgreSQL | `localhost:5432` |
+
+Los puertos de la máquina se cambian en `.env` (`POSTGRES_PUERTO`, `LOCALSTACK_PUERTO`, `API_PUERTO`, `FRONTEND_PUERTO`), por ejemplo si ya tienes un PostgreSQL en el 5432.
+
+- **Inicio de sesión:** Cognito no tiene emulador. Con los marcadores de `.env.example` todo levanta y las páginas públicas funcionan (por ejemplo `/verificar/<código>`), pero para entrar hay que poner en `.env` el `UserPoolId` y el `ClienteWebId` del stack `identity` de `dev`. El primer superadministrador se crea con `docker compose exec api python -m app.cli crear-super-admin --email … --nombre …`.
+- **Notificaciones push:** genera un par VAPID propio con `docker compose run --rm api python -m app.cli llaves-vapid` y reemplaza los marcadores de `.env`.
+- **Correos:** en local quedan en la cola de la base (`DESPACHAR_CORREOS=false`).
+- **Cambios en el `.env`:** se aplican con `docker compose up -d` (recrea los servicios afectados). Para empezar de cero, `docker compose down -v` borra la base, el bucket y `node_modules`.
+- **Recarga en caliente en macOS o Windows:** si `ng serve` no detecta los cambios en el volumen montado, agrega `--poll 2000` al comando del servicio `frontend`.
 
 ---
 
