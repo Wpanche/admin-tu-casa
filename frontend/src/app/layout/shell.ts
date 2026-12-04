@@ -22,6 +22,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, skip } from 'rxjs';
 import { SesionService } from '../core/sesion/sesion.service';
+import { type PreferenciaTema, PREFERENCIAS_TEMA, TemaService } from '../core/tema/tema.service';
 import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
@@ -37,6 +38,13 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 
 /** Por debajo de este ancho el menú se superpone al contenido en vez de empujarlo. */
 const ANCHO_MENU_FIJO = '(min-width: 1024px)';
+
+/** Texto e ícono de cada opción de tema. */
+const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
+  sistema: { texto: 'Según el sistema', icono: 'brightness_auto' },
+  claro: { texto: 'Claro', icono: 'light_mode' },
+  oscuro: { texto: 'Oscuro', icono: 'dark_mode' },
+};
 
 @Component({
   selector: 'tc-shell',
@@ -147,6 +155,36 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
               mat-icon-button
               type="button"
               class="shrink-0"
+              [matMenuTriggerFor]="menuTema"
+              [attr.aria-label]="'Tema: ' + temas[tema.preferencia()].texto"
+              [matTooltip]="'Tema: ' + temas[tema.preferencia()].texto"
+            >
+              <mat-icon>{{ tema.oscuro() ? 'dark_mode' : 'light_mode' }}</mat-icon>
+            </button>
+            <mat-menu #menuTema="matMenu">
+              <p class="tc-secundario m-0 px-4 pb-1 pt-2" aria-hidden="true">Tema</p>
+              @for (p of preferencias; track p) {
+                <button
+                  mat-menu-item
+                  type="button"
+                  role="menuitemradio"
+                  [attr.aria-checked]="tema.preferencia() === p"
+                  (click)="tema.elegir(p)"
+                >
+                  <mat-icon>{{ temas[p].icono }}</mat-icon>
+                  <span class="inline-flex w-full items-center justify-between gap-4">
+                    {{ temas[p].texto }}
+                    @if (tema.preferencia() === p) {
+                      <mat-icon class="!m-0" aria-hidden="true">check</mat-icon>
+                    }
+                  </span>
+                </button>
+              }
+            </mat-menu>
+            <button
+              mat-icon-button
+              type="button"
+              class="shrink-0"
               [matMenuTriggerFor]="cuenta"
               aria-label="Mi cuenta" matTooltip="Mi cuenta"
             >
@@ -210,6 +248,9 @@ const ANCHO_MENU_FIJO = '(min-width: 1024px)';
 })
 export class Shell {
   protected readonly sesion = inject(SesionService);
+  protected readonly tema = inject(TemaService);
+  protected readonly temas = TEMAS;
+  protected readonly preferencias = PREFERENCIAS_TEMA;
   protected readonly menuPlataforma = MENU_PLATAFORMA;
   protected readonly angosta = toSignal(
     inject(BreakpointObserver)

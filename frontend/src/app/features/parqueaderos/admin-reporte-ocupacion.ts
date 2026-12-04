@@ -5,21 +5,9 @@ import { ParqueaderosApi, type Periodo } from '../../core/api/parqueaderos-api';
 import type { ReporteOcupacion } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { AdminPeriodo } from './admin-periodo';
+import { GraficoUsoHora, type UsoHora } from './grafico-uso-hora';
 import { formatearMinutos } from './residente-formato';
 
-interface UsoHora {
-  readonly hora: number;
-  readonly residentes: number;
-  readonly visitantes: number;
-}
-
-/** Geometría del gráfico (unidades del viewBox). */
-const ANCHO_HORA = 30;
-const BARRA = 12;
-const MARGEN_IZQ = 36;
-const MARGEN_SUP = 8;
-const ALTO = 160;
-const MARGEN_INF = 24;
 
 /** Completa las 24 horas (las horas sin uso no vienen en la respuesta). */
 export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
@@ -33,7 +21,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
 /** Reporte de ocupación: uso por hora (residentes y visitantes), celdas más usadas y tiempos excedidos. */
 @Component({
   selector: 'tc-admin-reporte-ocupacion',
-  imports: [DatePipe, MatProgressBarModule, AdminPeriodo],
+  imports: [DatePipe, MatProgressBarModule, AdminPeriodo, GraficoUsoHora],
   template: `
     <div class="flex flex-col gap-2 pt-4">
       <tc-admin-periodo (consultar)="consultar($event)" />
@@ -68,68 +56,8 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
               >Visitantes
             </span>
           </div>
-          <div class="overflow-x-auto">
-            <svg
-              [attr.viewBox]="'0 0 ' + anchoSvg + ' ' + altoSvg"
-              class="block w-full min-w-[36rem]"
-              role="img"
-              aria-labelledby="grafico-titulo grafico-desc"
-            >
-              <title id="grafico-titulo">Uso por hora: residentes y visitantes</title>
-              <desc id="grafico-desc">{{ descripcion() }}</desc>
-              @for (g of guias(); track g.valor) {
-                <line
-                  [attr.x1]="margenIzq"
-                  [attr.x2]="anchoSvg"
-                  [attr.y1]="g.y"
-                  [attr.y2]="g.y"
-                  stroke="var(--mat-sys-outline-variant)"
-                  stroke-width="1"
-                />
-                <text
-                  [attr.x]="margenIzq - 4"
-                  [attr.y]="g.y + 4"
-                  text-anchor="end"
-                  font-size="10"
-                  fill="currentColor"
-                >
-                  {{ g.valor }}
-                </text>
-              }
-              @for (u of uso(); track u.hora) {
-                <rect
-                  [attr.x]="xHora(u.hora) + 2"
-                  [attr.y]="y(u.residentes)"
-                  [attr.width]="barra"
-                  [attr.height]="alto(u.residentes)"
-                  rx="2"
-                  fill="var(--mat-sys-primary)"
-                >
-                  <title>{{ u.hora }}:00 · residentes: {{ u.residentes }}</title>
-                </rect>
-                <rect
-                  [attr.x]="xHora(u.hora) + 2 + barra + 2"
-                  [attr.y]="y(u.visitantes)"
-                  [attr.width]="barra"
-                  [attr.height]="alto(u.visitantes)"
-                  rx="2"
-                  fill="var(--mat-sys-tertiary)"
-                >
-                  <title>{{ u.hora }}:00 · visitantes: {{ u.visitantes }}</title>
-                </rect>
-                @if (u.hora % 3 === 0) {
-                  <text
-                    [attr.x]="xHora(u.hora) + anchoHora / 2"
-                    [attr.y]="altoSvg - 6"
-                    text-anchor="middle"
-                    font-size="10"
-                    fill="currentColor"
-                  >
-                    {{ u.hora }}h
-                  </text>
-                }
-              }
-            </svg>
+          <div class="mt-2 overflow-x-auto">
+            <tc-grafico-uso-hora class="block min-w-[30rem]" [uso]="uso()" />
           </div>
           <details class="mt-2">
             <summary class="cursor-pointer">Ver los datos en tabla</summary>
@@ -229,11 +157,6 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
 export class AdminReporteOcupacion {
   private readonly api = inject(ParqueaderosApi);
 
-  protected readonly anchoHora = ANCHO_HORA;
-  protected readonly barra = BARRA;
-  protected readonly margenIzq = MARGEN_IZQ;
-  protected readonly anchoSvg = MARGEN_IZQ + 24 * ANCHO_HORA;
-  protected readonly altoSvg = MARGEN_SUP + ALTO + MARGEN_INF;
   protected readonly minutos = formatearMinutos;
 
   protected readonly reporte = signal<ReporteOcupacion | null>(null);
@@ -242,35 +165,6 @@ export class AdminReporteOcupacion {
   private consulta = 0;
 
   protected readonly uso = computed(() => usoDeLas24Horas(this.reporte()?.usoPorHora ?? []));
-  private readonly maximo = computed(() =>
-    Math.max(1, ...this.uso().flatMap((u) => [u.residentes, u.visitantes])),
-  );
-  protected readonly guias = computed(() => {
-    const max = this.maximo();
-    const valores = [...new Set([0, Math.round(max / 2), max])];
-    return valores.map((valor) => ({ valor, y: this.y(valor) }));
-  });
-  protected readonly descripcion = computed(() => {
-    const uso = this.uso();
-    const pico = (campo: 'residentes' | 'visitantes'): string => {
-      const mayor = uso.reduce((a, b) => (b[campo] > a[campo] ? b : a), uso[0]);
-      return mayor[campo] === 0 ? 'sin uso' : `pico a las ${mayor.hora}:00 con ${mayor[campo]}`;
-    };
-    return `Barras por hora de 0 a 23. Residentes: ${pico('residentes')}. Visitantes: ${pico('visitantes')}.`;
-  });
-
-  protected xHora(hora: number): number {
-    return MARGEN_IZQ + hora * ANCHO_HORA;
-  }
-
-  protected alto(valor: number): number {
-    return (valor / this.maximo()) * ALTO;
-  }
-
-  protected y(valor: number): number {
-    return MARGEN_SUP + ALTO - this.alto(valor);
-  }
-
   protected async consultar(periodo: Periodo): Promise<void> {
     const consulta = ++this.consulta;
     this.cargando.set(true);

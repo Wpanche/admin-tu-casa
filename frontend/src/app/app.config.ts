@@ -22,6 +22,7 @@ import {
   tokenInterceptor,
 } from './core/interceptors/interceptores';
 import { NotificacionesPushService } from './core/push/notificaciones-push.service';
+import { TemaService } from './core/tema/tema.service';
 
 /** Raíz de composición: aquí se eligen las implementaciones concretas. */
 export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConfig {
@@ -45,6 +46,7 @@ export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConf
       }),
       // Se crea al inicio para no perder el evento de instalación del navegador.
       provideAppInitializer(() => {
+        inject(TemaService);
         inject(NotificacionesPushService);
       }),
     ],

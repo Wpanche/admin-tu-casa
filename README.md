@@ -1499,6 +1499,13 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - Cada pantalla entra con un fundido corto (solo opacidad y transformación) y las tarjetas del inicio se levantan al pasar el puntero; nada de esto se anima con `prefers-reduced-motion: reduce`.
   - En el inicio, las grillas se ajustan al espacio real con `auto-fit`/`minmax()`, y la bienvenida usa una container query para llevar la fecha a la derecha cuando cabe.
   - La barra superior queda fija al desplazar el contenido.
+  - Selector de tema en la barra superior (Según el sistema, Claro u Oscuro), en `core/tema/tema.service.ts`. La elección se guarda solo en ese navegador y se aplica con `data-tema` en `<html>`, que fija `color-scheme`; el color de la barra del navegador también la sigue.
+- **Reporte de ocupación de parqueaderos (`grafico-uso-hora.ts`):**
+  - El uso por hora se dibuja en Canvas, con los ajustes (alto, márgenes, ancho de barras, duración de la animación) al inicio del archivo.
+  - El búfer usa `devicePixelRatio` para verse nítido, se redibuja con `ResizeObserver` y las barras crecen con `requestAnimationFrame` (sin animación con movimiento reducido).
+  - Los colores se leen del tema en cada dibujo, así que el gráfico cambia con claro u oscuro.
+  - Al pasar el puntero o con las flechas se resalta una hora y se muestra su detalle; el lector de pantalla oye la descripción del gráfico y cada hora recorrida, y la tabla «Ver los datos en tabla» sigue disponible.
+  - E2E: `reporte-ocupacion.spec.ts` (descripción, recorrido con teclado y tema recordado).
 - **Pruebas:**
   - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
   - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.

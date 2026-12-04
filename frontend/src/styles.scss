@@ -134,9 +134,21 @@ html {
   }
 }
 
-// Claro u oscuro según la preferencia del sistema; el tema de Material usa `light-dark()`.
-body {
+// Claro u oscuro: por defecto lo que diga el sistema; `TemaService` puede fijar uno con
+// `data-tema`. El tema de Material usa `light-dark()`, así que basta con `color-scheme`.
+html {
   color-scheme: light dark;
+
+  &[data-tema='claro'] {
+    color-scheme: light;
+  }
+
+  &[data-tema='oscuro'] {
+    color-scheme: dark;
+  }
+}
+
+body {
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
