@@ -279,3 +279,17 @@ export type CuotaUnidad = Esquema<'CuotaUnidadSalida'>;
 export type EjecucionPresupuestal = Esquema<'EjecucionPresupuestoSalida'>;
 export type LineaEjecucion = Esquema<'LineaEjecucionSalida'>;
 export type EstadoRubro = Esquema<'EstadoRubro'>;
+
+// Fase 14: radicación de facturas electrónicas y cuentas de cobro de proveedores.
+export type Radicado = Esquema<'RadicadoSalida'>;
+export type EstadoRadicado = Esquema<'EstadoRadicado'>;
+export type TipoDocumentoProveedor = Esquema<'TipoDocumentoProveedor'>;
+export type OrigenRadicado = Esquema<'OrigenRadicado'>;
+export type EgresoDesdeRadicado = Esquema<'EgresoDesdeRadicadoEntrada'>;
+export type RadicadoConEgreso = Esquema<'RadicadoConEgresoSalida'>;
+export type EnlaceRadicacion = Esquema<'EnlaceRadicacionSalida'>;
+export type EnlaceRadicacionEntrada = Esquema<'EnlaceRadicacionEntrada'>;
+export type EnlaceCreado = Esquema<'EnlaceCreadoSalida'>;
+export type PortalProveedor = Esquema<'PortalProveedorSalida'>;
+export type RadicadoProveedor = Esquema<'RadicadoProveedorSalida'>;
+export type EstadoParaProveedor = Esquema<'EstadoParaProveedor'>;

@@ -252,6 +252,33 @@ async def registrar(
     _exigir_admin(contexto)
     limpios = await _validar_datos(uow, contexto, datos, hoy)
     soporte_id = await _guardar(uow, almacen, contexto, soporte, max_bytes)
+    return await _crear(uow, notificaciones, contexto, limpios, soporte_id, hoy, ahora)
+
+
+async def registrar_con_soporte(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    datos: DatosEgreso,
+    soporte_archivo_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> Egreso:
+    """Registra el egreso con un soporte ya guardado (el documento radicado por el proveedor)."""
+    _exigir_admin(contexto)
+    limpios = await _validar_datos(uow, contexto, datos, hoy)
+    return await _crear(uow, notificaciones, contexto, limpios, soporte_archivo_id, hoy, ahora)
+
+
+async def _crear(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    limpios: DatosEgreso,
+    soporte_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> Egreso:
     egreso = await uow.egresos.crear(
         NuevoEgreso(
             conjunto_id=contexto.conjunto_id,
@@ -633,6 +660,8 @@ async def anular(
     await uow.egresos.anular(
         egreso.conjunto_id, egreso.id, motivo_limpio, contexto.usuario.id, ahora
     )
+    # El documento radicado que lo respaldaba vuelve a la bandeja para devolverlo o reusarlo.
+    await uow.radicacion.liberar_egreso(egreso.conjunto_id, egreso.id)
     await _auditar(uow, contexto, "EGRESO_ANULADO", egreso.id, {"motivo": motivo_limpio})
     return await detalle(uow, contexto, egreso.id)
 

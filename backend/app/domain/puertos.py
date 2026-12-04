@@ -148,6 +148,7 @@ from app.domain.puertos_comunidad import (
 )
 from app.domain.puertos_fraude import RepositorioFraude
 from app.domain.puertos_presupuesto import RepositorioPresupuestos
+from app.domain.puertos_radicacion import RepositorioRadicacion
 from app.domain.puertos_suscripciones import RepositorioSuscripciones
 from app.domain.puertos_transparencia import (
     RepositorioAccesosSensibles,
@@ -1895,6 +1896,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def presupuestos(self) -> RepositorioPresupuestos: ...
+
+    @property
+    def radicacion(self) -> RepositorioRadicacion: ...
 
     @property
     def alertas(self) -> RepositorioAlertas: ...

@@ -4021,6 +4021,145 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/radicados': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar */
+    get: operations['listar_api_v1_radicados_get'];
+    put?: never;
+    /** Radicar */
+    post: operations['radicar_api_v1_radicados_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicados/{radicado_id}/documento': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Documento */
+    get: operations['documento_api_v1_radicados__radicado_id__documento_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicados/{radicado_id}/xml': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Xml */
+    get: operations['xml_api_v1_radicados__radicado_id__xml_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicados/{radicado_id}/egreso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Crear Egreso */
+    post: operations['crear_egreso_api_v1_radicados__radicado_id__egreso_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicados/{radicado_id}/devolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Devolver */
+    post: operations['devolver_api_v1_radicados__radicado_id__devolucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicacion/enlaces': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Enlaces */
+    get: operations['enlaces_api_v1_radicacion_enlaces_get'];
+    put?: never;
+    /** Crear Enlace */
+    post: operations['crear_enlace_api_v1_radicacion_enlaces_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/radicacion/enlaces/{enlace_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revocar Enlace */
+    delete: operations['revocar_enlace_api_v1_radicacion_enlaces__enlace_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/radicacion/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Portal */
+    get: operations['portal_api_v1_publico_radicacion__token__get'];
+    put?: never;
+    /** Radicar Como Proveedor */
+    post: operations['radicar_como_proveedor_api_v1_publico_radicacion__token__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/transparencia/informes': {
     parameters: {
       query?: never;
@@ -5205,6 +5344,44 @@ export interface components {
       /** Evidencia */
       evidencia?: string | null;
     };
+    /** Body_radicar_api_v1_radicados_post */
+    Body_radicar_api_v1_radicados_post: {
+      tipo: components['schemas']['TipoDocumentoProveedor'];
+      /** Proveedorid */
+      proveedorId?: string | null;
+      /** Documento */
+      documento?: string | null;
+      /** Factura */
+      factura?: string | null;
+      /** Numero */
+      numero?: string | null;
+      /** Fechaemision */
+      fechaEmision?: string | null;
+      /** Fechavencimiento */
+      fechaVencimiento?: string | null;
+      /** Valor */
+      valor?: number | null;
+      /** Concepto */
+      concepto?: string | null;
+    };
+    /** Body_radicar_como_proveedor_api_v1_publico_radicacion__token__post */
+    Body_radicar_como_proveedor_api_v1_publico_radicacion__token__post: {
+      tipo: components['schemas']['TipoDocumentoProveedor'];
+      /** Documento */
+      documento?: string | null;
+      /** Factura */
+      factura?: string | null;
+      /** Numero */
+      numero?: string | null;
+      /** Fechaemision */
+      fechaEmision?: string | null;
+      /** Fechavencimiento */
+      fechaVencimiento?: string | null;
+      /** Valor */
+      valor?: number | null;
+      /** Concepto */
+      concepto?: string | null;
+    };
     /** Body_recurso_api_v1_convivencia_procesos__proceso_id__recurso_post */
     Body_recurso_api_v1_convivencia_procesos__proceso_id__recurso_post: {
       /** Texto */
@@ -6088,6 +6265,11 @@ export interface components {
       /** Viviendas */
       viviendas: number;
     };
+    /** DevolucionRadicadoEntrada */
+    DevolucionRadicadoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** DocumentoEdicionEntrada */
     DocumentoEdicionEntrada: {
       /** Titulo */
@@ -6157,6 +6339,19 @@ export interface components {
       referencia?: string | null;
       /** Cuentacobroid */
       cuentaCobroId?: string | null;
+    };
+    /** EgresoDesdeRadicadoEntrada */
+    EgresoDesdeRadicadoEntrada: {
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      medioPago: components['schemas']['MedioPagoEgreso'];
+      /** Descripcion */
+      descripcion?: string | null;
+      /** Contratoid */
+      contratoId?: string | null;
     };
     /** EgresoSalida */
     EgresoSalida: {
@@ -6294,6 +6489,12 @@ export interface components {
       /** Centrocosto */
       centroCosto: string | null;
     };
+    /** EnlaceCreadoSalida */
+    EnlaceCreadoSalida: {
+      enlace: components['schemas']['EnlaceRadicacionSalida'];
+      /** Url */
+      url: string;
+    };
     /** EnlacePagoCuotaSalida */
     EnlacePagoCuotaSalida: {
       pago: components['schemas']['PagoCuotaSalida'];
@@ -6315,6 +6516,45 @@ export interface components {
        * Format: date-time
        */
       expira: string;
+    };
+    /** EnlaceRadicacionEntrada */
+    EnlaceRadicacionEntrada: {
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Correo */
+      correo?: string | null;
+      /** Dias */
+      dias: number;
+    };
+    /** EnlaceRadicacionSalida */
+    EnlaceRadicacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Proveedornombre */
+      proveedorNombre: string;
+      /** Correo */
+      correo: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      /**
+       * Venceen
+       * Format: date-time
+       */
+      venceEn: string;
     };
     /** EntregaEntrada */
     EntregaEntrada: {
@@ -6481,10 +6721,21 @@ export interface components {
      */
     EstadoPagoCuota: 'PENDIENTE_PASARELA' | 'EN_REVISION' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
     /**
+     * EstadoParaProveedor
+     * @description Lo que ve el proveedor: no conoce el flujo interno del consejo.
+     * @enum {string}
+     */
+    EstadoParaProveedor: 'RECIBIDO' | 'EN_TRAMITE' | 'PAGADO' | 'DEVUELTO';
+    /**
      * EstadoPqrs
      * @enum {string}
      */
     EstadoPqrs: 'ABIERTO' | 'EN_PROCESO' | 'RESUELTO' | 'CERRADO';
+    /**
+     * EstadoRadicado
+     * @enum {string}
+     */
+    EstadoRadicado: 'RADICADO' | 'EN_EGRESO' | 'DEVUELTO';
     /**
      * EstadoReserva
      * @enum {string}
@@ -7837,6 +8088,11 @@ export interface components {
      */
     OrigenMapeo: 'CONCEPTO_COBRO' | 'CATEGORIA_EGRESO' | 'CANAL_RECAUDO' | 'FONDO' | 'CUENTA_BASE';
     /**
+     * OrigenRadicado
+     * @enum {string}
+     */
+    OrigenRadicado: 'ADMINISTRACION' | 'PROVEEDOR';
+    /**
      * OrigenSancion
      * @enum {string}
      */
@@ -8238,6 +8494,22 @@ export interface components {
        */
       vence: string;
     };
+    /** PortalProveedorSalida */
+    PortalProveedorSalida: {
+      /** Conjunto */
+      conjunto: string;
+      /** Proveedor */
+      proveedor: string;
+      /** Proveedornit */
+      proveedorNit: string;
+      /**
+       * Venceen
+       * Format: date-time
+       */
+      venceEn: string;
+      /** Radicados */
+      radicados: components['schemas']['RadicadoProveedorSalida'][];
+    };
     /** PqrsSalida */
     PqrsSalida: {
       /**
@@ -8459,6 +8731,89 @@ export interface components {
       tipo: components['schemas']['TipoInforme'];
       /** Periodo */
       periodo: string;
+    };
+    /** RadicadoConEgresoSalida */
+    RadicadoConEgresoSalida: {
+      radicado: components['schemas']['RadicadoSalida'];
+      egreso: components['schemas']['EgresoSalida'];
+    };
+    /**
+     * RadicadoProveedorSalida
+     * @description Lo que el proveedor ve de cada documento: sin datos internos del conjunto.
+     */
+    RadicadoProveedorSalida: {
+      /** Rotulo */
+      rotulo: string;
+      tipo: components['schemas']['TipoDocumentoProveedor'];
+      /** Numero */
+      numero: string;
+      /** Valor */
+      valor: number;
+      /**
+       * Radicadoen
+       * Format: date-time
+       */
+      radicadoEn: string;
+      estado: components['schemas']['EstadoParaProveedor'];
+      /** Motivodevolucion */
+      motivoDevolucion: string | null;
+    };
+    /** RadicadoSalida */
+    RadicadoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Rotulo */
+      rotulo: string;
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Proveedornombre */
+      proveedorNombre: string;
+      /** Proveedornit */
+      proveedorNit: string;
+      tipo: components['schemas']['TipoDocumentoProveedor'];
+      /** Numero */
+      numero: string;
+      /**
+       * Fechaemision
+       * Format: date
+       */
+      fechaEmision: string;
+      /** Fechavencimiento */
+      fechaVencimiento: string | null;
+      /** Valor */
+      valor: number;
+      /** Iva */
+      iva: number;
+      /** Cufe */
+      cufe: string | null;
+      /** Concepto */
+      concepto: string;
+      /** Tienexml */
+      tieneXml: boolean;
+      origen: components['schemas']['OrigenRadicado'];
+      /** Radicadopor */
+      radicadoPor: string | null;
+      /**
+       * Radicadoen
+       * Format: date-time
+       */
+      radicadoEn: string;
+      estado: components['schemas']['EstadoRadicado'];
+      /** Egresoid */
+      egresoId: string | null;
+      /** Egresorotulo */
+      egresoRotulo: string | null;
+      egresoEstado: components['schemas']['EstadoEgreso'] | null;
+      /** Motivodevolucion */
+      motivoDevolucion: string | null;
+      /** Resueltoen */
+      resueltoEn: string | null;
     };
     /** ReasignarEntrada */
     ReasignarEntrada: {
@@ -9299,6 +9654,11 @@ export interface components {
       | 'CITACION_DESCARGOS'
       | 'DECISION_SANCION'
       | 'FACTURA_SUSCRIPCION';
+    /**
+     * TipoDocumentoProveedor
+     * @enum {string}
+     */
+    TipoDocumentoProveedor: 'FACTURA_ELECTRONICA' | 'CUENTA_COBRO';
     /**
      * TipoEvidencia
      * @enum {string}
@@ -19197,6 +19557,377 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EjecucionPresupuestoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_api_v1_radicados_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoRadicado'][] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RadicadoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  radicar_api_v1_radicados_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_radicar_api_v1_radicados_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RadicadoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  documento_api_v1_radicados__radicado_id__documento_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        radicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  xml_api_v1_radicados__radicado_id__xml_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        radicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_egreso_api_v1_radicados__radicado_id__egreso_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        radicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EgresoDesdeRadicadoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RadicadoConEgresoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  devolver_api_v1_radicados__radicado_id__devolucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        radicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DevolucionRadicadoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RadicadoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  enlaces_api_v1_radicacion_enlaces_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EnlaceRadicacionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_enlace_api_v1_radicacion_enlaces_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EnlaceRadicacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EnlaceCreadoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revocar_enlace_api_v1_radicacion_enlaces__enlace_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        enlace_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  portal_api_v1_publico_radicacion__token__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalProveedorSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  radicar_como_proveedor_api_v1_publico_radicacion__token__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_radicar_como_proveedor_api_v1_publico_radicacion__token__post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RadicadoProveedorSalida'];
         };
       };
       /** @description Validation Error */
