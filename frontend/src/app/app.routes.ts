@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 import {
+  comercioGuard,
   consentimientoGuard,
   invitadoGuard,
   mfaGuard,
@@ -281,6 +282,21 @@ export const routes: Routes = [
             title: 'Asamblea · tuCasa',
           },
           {
+            path: 'comercio/tiendas',
+            canActivate: [rolGuard, comercioGuard],
+            data: { roles: ['RESIDENT'], comercio: 'tiendas' },
+            loadComponent: () => import('./features/comercio/tiendas-cerca').then((m) => m.TiendasCerca),
+            title: 'Tiendas cerca · tuCasa',
+          },
+          {
+            path: 'comercio/emprendimientos',
+            canActivate: [rolGuard, comercioGuard],
+            data: { roles: ['RESIDENT', 'ADMIN', 'CONSEJO'], comercio: 'emprendimientos' },
+            loadComponent: () =>
+              import('./features/comercio/emprendimientos').then((m) => m.Emprendimientos),
+            title: 'Emprendimientos · tuCasa',
+          },
+          {
             path: 'presupuesto',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
@@ -360,6 +376,12 @@ export const routes: Routes = [
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/revision-ia').then((m) => m.RevisionIA),
             title: 'Revisión con IA · tuCasa',
+          },
+          {
+            path: 'plataforma/comercio',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/comercio').then((m) => m.ComercioPlataforma),
+            title: 'Comercio vecinal · tuCasa',
           },
           {
             path: 'plataforma/conjuntos',

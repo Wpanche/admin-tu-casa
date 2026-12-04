@@ -14,13 +14,22 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { contar } from '../../shared/formato';
 import { claseGrupo, MENU_CONJUNTO } from '../../layout/navegacion';
+import { TarjetaPublicidad } from '../comercio/tarjeta-publicidad';
 
 /** Grupos del menú que se ofrecen como accesos rápidos en el inicio. */
 const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
 
 @Component({
   selector: 'tc-inicio',
-  imports: [DecimalPipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
+  imports: [
+    DecimalPipe,
+    RouterLink,
+    MatButtonModule,
+    MatCardModule,
+    MatIconModule,
+    MatProgressBarModule,
+    TarjetaPublicidad,
+  ],
   styles: `
     /* Ajustes rápidos de esta pantalla. */
     :host {
@@ -325,6 +334,8 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
           </li>
         }
       </ul>
+      <!-- Al final y fuera del camino: solo residentes, se oculta con un clic. -->
+      <tc-tarjeta-publicidad class="mt-6 block" />
     }
   `,
 })
