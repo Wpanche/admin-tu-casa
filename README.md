@@ -472,6 +472,26 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 | **VotacionAsamblea** | `asamblea_id`, `orden`, `enunciado`, `opciones[]` (2 a 10), `mayoria` (SIMPLE, CALIFICADA_70), `estado` (PREPARADA, ABIERTA, CERRADA), unidades y peso presentes al abrir y al cerrar. Una ABIERTA por asamblea |
 | **VotoAsamblea** | `votacion_id`, `unidad_id` (único por votación), `opcion`, `peso`, `asistencia_id`, `usuario_id?`, `registrado_por_id` (la mesa, si votó en el salón) |
 
+### 5.15 Comercio vecinal y domicilios
+
+| Entidad | Campos clave |
+|---|---|
+| **Conjunto** (campos nuevos) | `latitud?`, `longitud?`, `emprendimientos_habilitados` (falso por defecto), `reportes_para_pausar` (por defecto 3). La ubicación la registra el SUPER_ADMIN; sin ella el conjunto no ve tiendas cercanas |
+| **CategoriaComercio** | `nombre`, `activa`. La administra el SUPER_ADMIN |
+| **Tienda** | Negocio de fuera del conjunto, de nivel de plataforma: `razon_social`, `nombre_comercial`, `tipo_documento` (NIT, CEDULA), `documento`, `camara_comercio_archivo_id?`, `direccion`, `latitud`, `longitud`, `categoria_id`, `descripcion`, `horario`, `canales_contacto` (JSONB: WhatsApp, teléfono, sitio web), `logo_archivo_id?`, `verificada_por_id?` (SUPER_ADMIN), `verificada_en?`, `estado` (BORRADOR, VERIFICADA, SUSPENDIDA) |
+| **PlanPublicidad** | `nombre`, `radio_km`, `valor_mensual`, `descuento_anual_pct`, `vigente_desde`, `vigente_hasta?`. Versionado como la tarifa de la suscripción: cambiarlo no altera las pautas ya pagadas |
+| **PautaTienda** | `tienda_id`, `plan_id`, `periodicidad` (MENSUAL, ANUAL), `desde`, `hasta`, `valor`, `estado` (PENDIENTE_PAGO, ACTIVA, VENCIDA, SUSPENDIDA), `pagada_en?`, `pago_registrado_por_id?`, `soporte_pago_archivo_id?`. Es un ingreso de la plataforma: no tiene `conjunto_id` ni toca la cartera de ningún conjunto |
+| **BloqueoTienda** | `conjunto_id`, `tienda_id`, `motivo`, `solicitud_configuracion_id` (lo aprueba el consejo), `creado_en`, `levantado_en?` |
+| **EstadisticaPauta** | `pauta_id`, `conjunto_id`, `fecha`, `impresiones`, `clics_contacto`. Solo conteos agregados por día; nunca quién vio o tocó |
+| **PreferenciaPublicidad** | `usuario_id`, `oculta_tarjeta_inicio`. La tarjeta se oculta para ese usuario en todos sus dispositivos |
+| **Emprendimiento** | `conjunto_id`, `origen` (CONJUNTO, VECINDARIO), `unidad_id?` y `usuario_id` (quien lo publica o lo postula), `nombre`, `responsable_nombre`, `categoria_id`, `descripcion`, `horario?`, `canales_contacto` (JSONB), `mostrar_unidad` (falso por defecto), `fotos[]` (hasta 5, en S3), `consentimiento_datos_en`, `declaracion_cumplimiento_en`, `estado` (PENDIENTE, PUBLICADO, RECHAZADO, PAUSADO, RETIRADO), `revisado_por_id?`, `revisado_en?`, `motivo?` |
+| **ReportePublicacion** | `conjunto_id`, `tipo_publicacion` (TIENDA, EMPRENDIMIENTO), `publicacion_id`, `usuario_id`, `motivo`, `estado` (ABIERTO, ATENDIDO, DESCARTADO), `atendido_por_id?`, `respuesta?`. Un reporte abierto por usuario y publicación |
+| **ProveedorDomicilios** | App de domicilios integrada (de nivel de plataforma): `nombre`, `url_eventos` (https), `secreto_ref` (nombre del secreto en Secrets Manager; el valor nunca va en la base), `estado` (ACTIVO, SUSPENDIDO), `creado_por_id` |
+| **ProveedorDomiciliosConjunto** | `conjunto_id`, `proveedor_id`, `solicitud_configuracion_id` (lo aprueba el consejo), `activo` |
+| **VinculacionDomicilios** | `usuario_id`, `unidad_id`, `proveedor_id`, `identificador_entrega` (opaco, generado por tuCasa), `codigo_hash?` y `codigo_vence_en?` (código de vinculación de un solo uso), `consentimiento_en`, `vinculada_en?`, `revocada_en?` |
+| **DomicilioEsperado** | `unidad_id`, `origen` (INTEGRACION, MANUAL), `proveedor_id?`, `vinculacion_id?`, `referencia_pedido?`, `comercio?`, `domiciliario_nombre?`, `domiciliario_documento?`, `placa?`, `llegada_estimada?`, `vence_en`, `estado` (ESPERADO, INGRESO, SALIDA, CANCELADO, VENCIDO), `registro_acceso_id?`, `anonimizado_en?` |
+| **EventoDomicilios** | `proveedor_id`, `direccion` (ENTRANTE, SALIENTE), `evento_id` (único por proveedor y dirección), `tipo`, `cuerpo` (JSONB sin datos personales del residente), `estado` (RECIBIDO, PROCESADO, RECHAZADO, PENDIENTE_ENVIO, ENVIADO, FALLIDO), `intentos`, `error?`. Es también la cola de los avisos salientes |
+
 ### Diagrama de relaciones (simplificado)
 
 ```
@@ -491,8 +511,11 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─* Proveedor 1─* (ContratoProveedor, EjecucionMantenimiento) ; ActivoMantenimiento 1─* PlanMantenimiento ; Poliza
    ├─* MapeoContable ; ExportacionContable ; FacturaElectronica
    ├─* Asamblea 1─* (PoderAsamblea, AsistenciaAsamblea, VotacionAsamblea 1─* VotoAsamblea)
+   ├─* Emprendimiento ; ReportePublicacion ; BloqueoTienda ; ProveedorDomiciliosConjunto
    └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
        PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
+   Tienda 1─* PautaTienda *─1 PlanPublicidad ; PautaTienda 1─* EstadisticaPauta
+   ProveedorDomicilios 1─* VinculacionDomicilios 1─* DomicilioEsperado (Unidad) ; EventoDomicilios
 ```
 
 ---
@@ -1074,6 +1097,55 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - El panel del ADMIN muestra qué porcentaje de residentes tiene push activo, para impulsar la instalación.
 - **WhatsApp** queda pendiente (sección 13.5). `NotificationService` mantiene la interfaz para agregarlo sin cambiar los módulos.
 
+### 6.26 Comercio vecinal: tiendas cercanas y emprendimientos
+
+**Emprendimientos (sin costo, parte del servicio):**
+
+- La sección se enciende desde la ventana de configuración con aprobación del consejo (sección 6.13), porque el reglamento de propiedad horizontal puede limitar la actividad comercial en las viviendas. Apagada, no aparece en ningún menú.
+- **Del conjunto:** cualquier residente con cuenta publica su emprendimiento. **Del vecindario:** un residente postula a un emprendedor de fuera del conjunto que conoce; queda a nombre de quien lo postula.
+- Antes de enviarlo, quien publica acepta el tratamiento de sus datos de contacto (Ley 1581) y declara que cumple las normas de su actividad (por ejemplo, registro INVIMA en alimentos empacados) y el reglamento del conjunto. tuCasa no verifica la comida casera y lo dice en la ficha.
+- El **ADMIN** aprueba o rechaza con motivo; puede pausarlo después. Al publicarse, se avisa al autor por push o correo.
+- Solo lo ven los usuarios del conjunto. El número de la unidad **no se muestra** salvo que el emprendedor lo autorice; el contacto es por el canal que él elige.
+- Sin pagos en la app: el residente contacta directo al emprendedor.
+
+**Tiendas cercanas (pagan por aparecer):**
+
+- El SUPER_ADMIN registra la tienda, la **verifica** (RUT o NIT, cámara de comercio si la tiene) y registra el pago de su pauta, como el pago de la suscripción en el MVP. La pasarela queda para después.
+- **El pago de la pauta lo recibe la plataforma (tuCasa), no el conjunto.** Ese dinero no pasa por la cuenta del conjunto, no entra a su cartera, recaudo, contabilidad ni informes de transparencia, y el ADMIN no lo ve ni lo administra. La factura de la pauta la emite tuCasa por fuera del sistema, como la de la suscripción.
+- Ficha con la información del vendedor que exige el art. 53 de la Ley 1480 (portales de contacto): razón social, documento, dirección y canales de contacto, más el botón de reporte como canal de quejas.
+- **Una tienda aparece en un conjunto solo si**, el día de la consulta: está VERIFICADA, tiene una pauta ACTIVA y vigente, la distancia entre la tienda y el conjunto es menor o igual al radio de su plan (cálculo en SQL con la fórmula de haversine sobre latitud y longitud) y el conjunto no la tiene bloqueada. Sin pago vigente o fuera del radio, no aparece.
+- **Ubicación poco invasiva:**
+  - Una entrada «Tiendas cerca» en el menú del residente, con las tiendas ordenadas por distancia y filtro por categoría.
+  - Una sola tarjeta pequeña al final del inicio del residente, marcada «Publicidad», con tres tiendas que rotan cada día (orden determinista por fecha, sin preferencia por quien pague más). El residente la oculta con un toque y queda oculta en todos sus dispositivos.
+  - **Nunca:** ventanas emergentes, notificaciones push o correos promocionales, ni publicidad en las pantallas de pagos, cartera, portería, asambleas, la consola del consejo, del auditor o del ADMIN.
+- Solo la ven los residentes (propietarios, arrendatarios y familiares).
+- El conjunto puede **bloquear una tienda** con motivo (quejas, convivencia) por la ventana de configuración, con aprobación del consejo.
+- La tienda recibe del SUPER_ADMIN un resumen mensual de impresiones y clics de contacto por conjunto, solo con conteos agregados.
+
+**Moderación:**
+
+- Cualquier usuario del conjunto reporta una publicación con motivo. Al llegar a `reportes_para_pausar` reportes abiertos de usuarios distintos, la publicación se pausa en ese conjunto hasta que se atienda: el ADMIN atiende los de emprendimientos y el SUPER_ADMIN los de tiendas.
+- Las categorías viven en una tabla que administra el SUPER_ADMIN; ninguna va en el código.
+- Cada aprobación, rechazo, pausa, bloqueo y pago queda en `AuditLog`.
+
+### 6.27 Integración abierta de domicilios
+
+- tuCasa no recibe pedidos, ni pagos, ni muestra catálogos: eso lo hace la app de domicilios. El portal aporta la **entrada del domiciliario por portería** y la confirmación de que entró y salió.
+- La integración es un **contrato abierto** que cualquier app de domicilios puede implementar; no está atada a ningún proveedor. El backend la expone con el puerto `ProveedorDomicilios` y un adaptador del contrato estándar; una app con su propia API se suma con otro adaptador sin tocar los módulos.
+- **Alta del proveedor:** el SUPER_ADMIN lo registra con su URL de eventos; el secreto de firma va a Secrets Manager. Cada conjunto decide si lo acepta por la ventana de configuración, con aprobación del consejo.
+- **Vinculación del residente:**
+  1. El residente toca «Vincular» en tuCasa, acepta el consentimiento y recibe un código de un solo uso que vence en 10 minutos.
+  2. Lo escribe en la app de domicilios, que lo canjea con una llamada firmada a tuCasa y recibe un `identificador_entrega` opaco.
+  3. La app nunca recibe el número de la unidad, el nombre ni el teléfono del residente. El residente le da su dirección a la app directamente, como hoy.
+  4. El residente desvincula cuando quiera, desde tuCasa; el identificador deja de servir de inmediato.
+- **Eventos entrantes** (`POST /integraciones/domicilios/{proveedor}/eventos`): cuerpo firmado con HMAC-SHA256 y marca de tiempo (se rechaza si tiene más de 5 minutos), idempotentes por `evento_id`.
+  - `pedido.en_camino`: identificador de entrega, referencia del pedido, comercio, nombre y documento del domiciliario, placa opcional y hora estimada de llegada. tuCasa crea el `DomicilioEsperado` para la unidad, vigente hasta la hora estimada más un margen configurable, y avisa al residente por push.
+  - `pedido.cancelado`: el domicilio esperado pasa a CANCELADO.
+- **En portería:** el guarda ve el domicilio esperado (app, comercio y domiciliario), verifica la cédula física como siempre y registra la entrada con un toque: se crea el `RegistroAcceso` de tipo DOMICILIO con `metodo_validacion` = `DOMICILIO_ESPERADO`. Se mantiene la meta de 3 clics.
+- **Eventos salientes:** al registrar la entrada y la salida, tuCasa envía `domicilio.ingreso` y `domicilio.salida` firmados a la URL del proveedor, desde una cola con reintentos (`EventoDomicilios`).
+- **Sin integración:** el residente marca «Espero un domicilio» con la app o el comercio opcionales y una franja horaria; sirve con cualquier app. El guarda registra el nombre y el documento al llegar.
+- Los datos del domiciliario se anonimizan igual que los de los visitantes (`meses_retencion_visitantes`).
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -1654,6 +1726,28 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - API: `backend/tests/api/test_vigilancia.py` (apagada = `404` para todos los roles y sin mención en informes, bitácora inmutable, pausa por tope y consumo, señales sin borrado, proveedor vinculado comparado en la base) y la lectura de asambleas en `test_asambleas.py`.
   - E2E: `frontend/e2e/fraude.spec.ts` (apagada no aparece para ningún rol, el revisor fiscal la ve encendida, consola con bitácora y consumo) y la fila de la consola y la bandeja en `alineacion.spec.ts`.
 
+### Fase 17 — Comercio vecinal: tiendas cercanas y emprendimientos
+
+- [ ] Emprendimientos del conjunto y del vecindario sin costo: publicación con consentimiento y declaración de cumplimiento, aprobación del ADMIN, número de unidad oculto por defecto y contacto directo. La sección se enciende con aprobación del consejo.
+- [ ] Tiendas cercanas que pagan por aparecer: registro y verificación por el SUPER_ADMIN, planes de publicidad versionados con radio y valor, pautas pagadas a la plataforma (no al conjunto), con pago registrado por el SUPER_ADMIN y vencimiento automático.
+- [ ] Filtro por **cercanía y pago**: una tienda solo aparece en los conjuntos dentro del radio de su plan y mientras su pauta esté activa; el conjunto puede bloquearla con aprobación del consejo.
+- [ ] Ubicación poco invasiva: entrada «Tiendas cerca» y una tarjeta «Publicidad» que el residente oculta; sin push, correos ni ventanas emergentes, y nada en pagos, portería, asambleas ni las consolas.
+- [ ] Reportes con pausa automática, categorías administradas por el SUPER_ADMIN y conteos agregados de impresiones y clics por pauta.
+- **Pruebas previstas:**
+  - API: una tienda sin pauta vigente o fuera del radio no aparece; una bloqueada tampoco; un emprendimiento no se ve antes de aprobarse ni en otro conjunto; la unidad no se expone sin autorización; la pausa por reportes.
+  - E2E: la tarjeta de publicidad se oculta y no aparece en pagos ni portería; fila de «Tiendas cerca» y emprendimientos en `alineacion.spec.ts`.
+
+### Fase 18 — Integración abierta de domicilios
+
+- [ ] Puerto `ProveedorDomicilios` con el adaptador del contrato estándar, alta de proveedores por el SUPER_ADMIN (secreto en Secrets Manager) y aceptación por conjunto con aprobación del consejo.
+- [ ] Vinculación del residente con código de un solo uso e identificador opaco, consentimiento y desvinculación.
+- [ ] Eventos entrantes firmados e idempotentes (`pedido.en_camino`, `pedido.cancelado`) que crean el domicilio esperado y avisan al residente.
+- [ ] Portería: domicilio esperado validado con cédula física y registrado en 3 clics o menos; eventos salientes `domicilio.ingreso` y `domicilio.salida` con reintentos.
+- [ ] «Espero un domicilio» manual, para cualquier app.
+- **Pruebas previstas:**
+  - API: firma inválida, marca de tiempo vencida y evento repetido se rechazan sin efectos; el proveedor nunca recibe datos de la unidad; desvincular invalida el identificador; un proveedor no aceptado por el conjunto no crea domicilios.
+  - E2E: domicilio esperado en 3 clics desde la pantalla de portería.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
@@ -1838,12 +1932,15 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - Los **arrendatarios nunca ven los informes de transparencia**; no es configurable por conjunto.
 - Avisos por **notificaciones push y correo**. tuCasa no asume por ahora el costo de WhatsApp.
 - Del visitante se pide nombre, documento y celular opcional; no se pide correo ni se toman fotos. Sus datos se anonimizan a los 12 meses (configurable por conjunto).
+- **Comercio vecinal:** los emprendimientos del conjunto y del vecindario no se cobran; las **tiendas cercanas pagan** una pauta a la plataforma (no al conjunto) para aparecer, filtradas por **cercanía y pago**, en lugares poco invasivos y nunca con push ni correos promocionales (sección 6.26).
+- **Domicilios:** tuCasa no maneja pedidos ni pagos; ofrece una **integración abierta** para cualquier app de domicilios, centrada en la entrada por portería (sección 6.27).
 
 **Pendientes:**
 
 1. **Lectura de placas (P15)**: pendiente para después del MVP. Las asambleas (P13) quedaron en la Fase 15.
 2. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
 3. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
+4. **Comercio vecinal:** definir si un conjunto puede apagar por completo la publicidad de tiendas, y si se publican en la app de domicilios los emprendimientos que lo autoricen.
 
 ---
 
