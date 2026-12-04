@@ -70,6 +70,7 @@ class SeccionConfiguracion(StrEnum):
     EGRESOS = "EGRESOS"
     AUDITORIA = "AUDITORIA"
     CONTABILIDAD = "CONTABILIDAD"
+    COMERCIO = "COMERCIO"
 
 
 class TipoSolicitud(StrEnum):
@@ -853,3 +854,49 @@ class EstadoVotacion(StrEnum):
     PREPARADA = "PREPARADA"
     ABIERTA = "ABIERTA"
     CERRADA = "CERRADA"
+
+
+# -- comercio vecinal (Fase 17) -----------------------------------------------------------
+
+
+class TipoDocumentoTienda(StrEnum):
+    NIT = "NIT"
+    CEDULA = "CEDULA"
+
+
+class EstadoTienda(StrEnum):
+    BORRADOR = "BORRADOR"
+    VERIFICADA = "VERIFICADA"
+    SUSPENDIDA = "SUSPENDIDA"
+
+
+class EstadoPauta(StrEnum):
+    PENDIENTE_PAGO = "PENDIENTE_PAGO"
+    PAGADA = "PAGADA"
+    ANULADA = "ANULADA"
+
+
+class OrigenEmprendimiento(StrEnum):
+    # Lo publica un residente del conjunto.
+    CONJUNTO = "CONJUNTO"
+    # Un residente postula a un emprendedor de fuera del conjunto que conoce.
+    VECINDARIO = "VECINDARIO"
+
+
+class EstadoEmprendimiento(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    PUBLICADO = "PUBLICADO"
+    RECHAZADO = "RECHAZADO"
+    PAUSADO = "PAUSADO"
+    RETIRADO = "RETIRADO"
+
+
+class TipoPublicacion(StrEnum):
+    TIENDA = "TIENDA"
+    EMPRENDIMIENTO = "EMPRENDIMIENTO"
+
+
+class EstadoReporte(StrEnum):
+    ABIERTO = "ABIERTO"
+    ATENDIDO = "ATENDIDO"
+    DESCARTADO = "DESCARTADO"

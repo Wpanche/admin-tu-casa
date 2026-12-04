@@ -18,6 +18,7 @@ from app.api.v1 import (
     asambleas,
     cartera,
     censo,
+    comercio,
     comunidad,
     configuracion,
     conjunto,
@@ -531,6 +532,7 @@ def _construir(app: FastAPI) -> FastAPI:
         contabilidad.router,
         suscripciones.router,
         fraude_api.router,
+        comercio.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")

@@ -50,6 +50,7 @@ from app.infrastructure.repositories.cobros import (
     RepositorioCobrosPostgres,
     RepositorioTurnosCajaPostgres,
 )
+from app.infrastructure.repositories.comercio import RepositorioComercioPostgres
 from app.infrastructure.repositories.comunidad import (
     RepositorioComunicadosPostgres,
     RepositorioPqrsPostgres,
@@ -744,6 +745,7 @@ class UnidadDeTrabajoPostgres:
         self.presupuestos = RepositorioPresupuestosPostgres(conexion)
         self.radicacion = RepositorioRadicacionPostgres(conexion)
         self.asambleas = RepositorioAsambleasPostgres(conexion)
+        self.comercio = RepositorioComercioPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)
