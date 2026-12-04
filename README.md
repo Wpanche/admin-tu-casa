@@ -59,7 +59,7 @@ tuCasa es una plataforma SaaS **multi-tenant** para la gestión operativa, finan
 | 11 | Mantenimientos, contratos de proveedores y pólizas con alertas de vencimiento | Admin, Consejo | Media |
 | 12 | Integraciones contables: exportación al software del contador y facturación electrónica de ingresos gravados | Admin, contador | Media |
 
-**Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR, pendiente), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación: se exporta al software del contador), facturación electrónica de las cuotas de administración (la DIAN no la exige) y de la suscripción, asambleas virtuales con votación (pendiente), nómina, app nativa, **WhatsApp** (pendiente: los avisos van por notificaciones push y correo; la interfaz queda definida en `NotificationService`). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
+**Fuera del alcance del MVP:** cámaras de lectura automática de placas (LPR, pendiente), login para visitantes (el residente registra la visita), contabilidad completa (PUC y causación: se exporta al software del contador), facturación electrónica de las cuotas de administración (la DIAN no la exige) y de la suscripción, nómina, app nativa, **WhatsApp** (pendiente: los avisos van por notificaciones push y correo; la interfaz queda definida en `NotificationService`). La pasarela **Wompi sí entra** en el MVP para el cobro de parqueadero de visitantes.
 
 ---
 
@@ -461,6 +461,16 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 | **ExportacionContable** | `conjunto_id`, `periodo`, `formato` (SIIGO, WORLD_OFFICE, HELISA, CSV_GENERICO), `generada_por_id`, `archivo_url`, `hash_sha256`, `registros`, `generada_en` |
 | **FacturaElectronica** | `conjunto_id`, `origen` (COBRO_PARQUEADERO, RESERVA_ZONA, OTRO_INGRESO_GRAVADO), `origen_id`, `adquiriente` (JSONB: nombre, documento, correo; consumidor final si no lo da), `base`, `iva`, `total`, `proveedor_tecnologico`, `cufe?`, `estado` (PENDIENTE, ENVIADA, ACEPTADA, RECHAZADA), `respuesta` (JSONB), `pdf_url?` |
 
+### 5.14 Asambleas de copropietarios
+
+| Entidad | Campos clave |
+|---|---|
+| **Asamblea** | `conjunto_id`, `tipo` (ORDINARIA, EXTRAORDINARIA), `convocatoria` (PRIMERA, SEGUNDA), `modalidad` (PRESENCIAL, VIRTUAL, MIXTA), `titulo`, `orden_del_dia[]`, `fecha_hora`, `lugar?`, `enlace_reunion?` (https), `sistema_votacion` (COEFICIENTE, UNIDAD), `max_poderes?`, `asamblea_previa_id?` (la de primera convocatoria sin quórum), `estado` (CONVOCADA, EN_CURSO, CERRADA, SIN_QUORUM, CANCELADA), `iniciada_en?`, `cerrada_en?`, `motivo_cancelacion?`, `recordada_en?`, `acta_archivo_id?`. Una sola EN_CURSO por conjunto |
+| **PoderAsamblea** | `asamblea_id`, `unidad_id`, `otorgado_por_id?` (el propietario desde la app) o `documento_archivo_id?` (poder en papel), `apoderado_usuario_id?`, `apoderado_nombre`, `apoderado_documento`, `revocado_en?`. Un poder vigente por unidad |
+| **AsistenciaAsamblea** | `asamblea_id`, `unidad_id`, `representacion` (PROPIETARIO, APODERADO), `poder_id?`, `usuario_id?`, `coeficiente` (copia al llegar), `llegada_en`, `retiro_en?`. Una asistencia abierta por unidad; las cerradas quedan como historia |
+| **VotacionAsamblea** | `asamblea_id`, `orden`, `enunciado`, `opciones[]` (2 a 10), `mayoria` (SIMPLE, CALIFICADA_70), `estado` (PREPARADA, ABIERTA, CERRADA), unidades y peso presentes al abrir y al cerrar. Una ABIERTA por asamblea |
+| **VotoAsamblea** | `votacion_id`, `unidad_id` (único por votación), `opcion`, `peso`, `asistencia_id`, `usuario_id?`, `registrado_por_id` (la mesa, si votó en el salón) |
+
 ### Diagrama de relaciones (simplificado)
 
 ```
@@ -478,7 +488,8 @@ Conjunto 1─* Unidad 1─* (Vehiculo, Mascota, CuentaCobro, Pago, AutorizacionV
    ├─? HabilitacionIA ; RevisionIA 1─* SenalRiesgo
    ├─* ProcesoSancion 1─* ActuacionSancion ; SolicitudTrasteo ; CertificadoCartera ; MovimientoFondo
    ├─* Proveedor 1─* (ContratoProveedor, EjecucionMantenimiento) ; ActivoMantenimiento 1─* PlanMantenimiento ; Poliza
-   └─* MapeoContable ; ExportacionContable ; FacturaElectronica
+   ├─* MapeoContable ; ExportacionContable ; FacturaElectronica
+   ├─* Asamblea 1─* (PoderAsamblea, AsistenciaAsamblea, VotacionAsamblea 1─* VotoAsamblea)
    └─1 Suscripcion 1─* (CondicionNegociada, FacturaSuscripcion 1─* PagoSuscripcion)
        PlanTarifario 1─* TramoTarifa ; PlanTarifario 1─* Suscripcion
 ```
@@ -938,7 +949,7 @@ Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en 
   - el arrendatario puede invitar a los familiares de su hogar;
   - el ADMIN recibe aviso de cada cambio y puede hacer lo mismo;
   - al terminar un arriendo (`fecha_fin`), el arrendatario y su hogar pierden el acceso a la unidad, y sus autorizaciones de visita futuras se cancelan.
-- **Votaciones de asamblea** (fuera del alcance del MVP): solo propietarios, por coeficiente.
+- **Asambleas:** solo los propietarios y sus apoderados participan y votan, con el sistema del reglamento (coeficiente o unidad). Los arrendatarios y familiares no ven las asambleas (Fase 15).
 
 ### 6.17 Revisión de fraude con inteligencia artificial
 
@@ -1573,6 +1584,31 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - API: `backend/tests/api/test_radicacion.py` (flujo de la administración, enlace del proveedor, egreso, anulación, recordatorio y revocación).
   - E2E: `frontend/e2e/radicacion.spec.ts` y la fila de enlaces en `alineacion.spec.ts`.
 
+### Fase 15 — Asambleas de copropietarios
+
+- [x] Convocatoria de asambleas ordinarias y extraordinarias, presenciales, virtuales o mixtas, con orden del día, lugar o enlace de la videollamada, sistema de votación del reglamento y límite de poderes por persona. La ordinaria se convoca con 15 días de anticipación (art. 39 Ley 675). Aviso por push y correo a los propietarios.
+- [x] Poderes: el propietario da poder desde la app por cualquiera de sus unidades (si el apoderado tiene cuenta en el conjunto, vota desde la app); la administración registra los poderes en papel con el documento firmado. Se dan y revocan solo antes de instalar la reunión.
+- [x] Asistencia: cada propietario o apoderado registra su llegada y su retiro en la reunión virtual; la mesa registra a quien llega al salón y a quien se retira. Queda la historia completa de llegadas y retiros.
+- [x] Quórum en tiempo real por coeficiente (más del 50 %, art. 45), con barra en vivo para todos.
+- [x] Votaciones preparadas por la administración, abiertas solo con quórum, con mayoría simple o calificada del 70 % (art. 46), voto por coeficiente o por unidad, conteo en vivo y constancia del quórum al abrir y al cerrar cada votación. Un voto por unidad que no se cambia.
+- [x] Asamblea sin quórum y segunda convocatoria, que decide con al menos dos unidades (art. 41).
+- [x] Recordatorio a los propietarios 24 horas antes, cancelación con motivo y acta firmada en PDF adjunta al cerrar.
+
+**Notas de implementación de la Fase 15:**
+
+- **Migración `0014_asambleas.sql`:** tablas `asambleas`, `poderes_asamblea`, `asistencias_asamblea`, `votaciones_asamblea` y `votos_asamblea`. Las restricciones guardan la coherencia de cada estado (fechas, motivo, acta, segunda convocatoria) y los índices únicos parciales impiden dos asambleas en curso, dos poderes vigentes por unidad, dos asistencias abiertas por unidad, dos votaciones abiertas y dos votos por unidad.
+- **Dominio (`domain/asambleas.py`):** `quorum` y `resultado` son funciones puras. El quórum siempre se mide por coeficiente; el peso del voto sigue el sistema del reglamento. La mayoría simple es más de la mitad de lo representado en la votación; la calificada es al menos el 70 % del total del conjunto.
+- **Reglas:** la reunión se instala desde una hora antes de la convocada; solo se declara sin quórum una primera convocatoria en curso que no tiene quórum ni votaciones; no se cierra con una votación abierta. Una persona no recibe más poderes que el límite ni se da poder a sí misma. La segunda convocatoria se liga a la primera sin quórum (una por asamblea).
+- **Tiempo real:** cada cambio publica el evento `ASAMBLEA` y las pantallas se recargan; el aviso de instalación va solo a las reuniones virtuales y mixtas.
+- **Recordatorio:** la tarea periódica `asambleasProximas` avisa una vez a los propietarios de las asambleas que empiezan en las próximas 24 horas.
+- **Quién ve qué:** la administración, el consejo, los auditores y el revisor fiscal ven todo (poderes, asistencia y votos de cada unidad). El propietario y el apoderado ven el quórum, el conteo y lo de sus unidades. Los arrendatarios y familiares reciben `403`.
+- **Frontend:** pantalla `/asambleas` «Asambleas» (grupo Comunidad) y el detalle `/asambleas/:id` con la convocatoria, el quórum, tus unidades y las pestañas Votaciones, Poderes y Asistencia.
+- **Límites conocidos:** la videollamada es externa (tuCasa guarda el enlace, no transmite); el acta se redacta fuera y se adjunta firmada; la asistencia virtual se cierra cuando la persona se retira (no hay latido de conexión); el plazo de la segunda convocatoria (art. 41: tercer día hábil) no se calcula, la administración lo fija.
+- **Pruebas:**
+  - Unitarias: `backend/tests/unit/test_asambleas.py` (quórum, segunda convocatoria, mayorías y pesos).
+  - API: `backend/tests/api/test_asambleas.py` (flujo completo con poderes, mesa, votos y acta; sin quórum, segunda convocatoria, cancelación y recordatorio).
+  - E2E: `frontend/e2e/asambleas.spec.ts` y la fila de poderes, asistencia y votaciones en `alineacion.spec.ts`.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
@@ -1760,7 +1796,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 
 **Pendientes:**
 
-1. **Asambleas virtuales (P13)** y **lectura de placas (P15)**: pendientes para después del MVP.
+1. **Lectura de placas (P15)**: pendiente para después del MVP. Las asambleas (P13) quedaron en la Fase 15.
 2. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
 3. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
 
@@ -1809,11 +1845,11 @@ Revisión de prensa, conceptos oficiales (DIAN, Ministerio de Vivienda, Consejo 
 | P10 | **Mascotas:** carné de vacunación y, para razas potencialmente peligrosas, póliza de responsabilidad civil vigente, con alerta de vencimiento | Se exigen por ley. Las mascotas **no se pueden prohibir** en zonas comunes (Ley 2054 de 2020), solo regular | **MVP** (campos y alertas en la Fase 2) |
 | P11 | **Revisor fiscal** como rol externo de solo lectura, designado con acta | Es obligatorio en conjuntos comerciales o mixtos y opcional en los residenciales, según decida la asamblea | **MVP**: rol con los permisos del auditor, sin sorteo |
 | P12 | **Mantenimientos y vencimientos:** calendario de mantenimiento preventivo (ascensores, bombas, extintores, tanques), contratos de proveedores y la póliza obligatoria de zonas comunes (Art. 15 Ley 675), con alertas | Es parte de la gestión del administrador y del informe a la asamblea. Una póliza vencida es un riesgo para todos los propietarios | **Después del MVP**. En el MVP, solo el vencimiento de la póliza de zonas comunes |
-| P13 | **Asambleas virtuales:** registro de poderes, quórum en tiempo real y votación | Es la funcionalidad estrella de los competidores. Los fallos exigen que el quórum se mantenga durante toda la sesión y que conste en el acta, y que se respete el sistema de votación del reglamento (coeficiente o unidad) | **Después del MVP**, por su riesgo jurídico. En el MVP, el sistema ya guarda coeficientes y propietarios |
+| P13 | **Asambleas virtuales:** registro de poderes, quórum en tiempo real y votación | Es la funcionalidad estrella de los competidores. Los fallos exigen que el quórum se mantenga durante toda la sesión y que conste en el acta, y que se respete el sistema de votación del reglamento (coeficiente o unidad) | **Hecho en la Fase 15**: convocatoria, poderes, asistencia, quórum en vivo y votaciones con constancia del quórum. La videollamada sigue siendo externa |
 | P14 | **Citofonía por la app:** llamada de la portería al celular del residente | Varias soluciones del mercado la ofrecen y reemplaza el citófono físico | **Después del MVP**; hoy está cubierto con la notificación al residente |
 | P15 | **Lectura de placas (LPR)** integrada a parqueaderos | Ya estaba fuera del alcance; se confirma como una integración con hardware de terceros | **Después del MVP**, sin cambios |
 
-**Decisión:** entran al MVP todas las propuestas, salvo **P13** (asambleas virtuales) y **P15** (lectura de placas), que quedan pendientes. **P7** se reemplaza por notificaciones push y correo (sección 6.25) mientras se define el canal; WhatsApp queda pendiente. P9, P12 y P14 entran completas al MVP.
+**Decisión:** entran al MVP todas las propuestas, salvo **P13** (asambleas virtuales) y **P15** (lectura de placas), que quedan pendientes. P13 se construyó después, en la Fase 15. **P7** se reemplaza por notificaciones push y correo (sección 6.25) mientras se define el canal; WhatsApp queda pendiente. P9, P12 y P14 entran completas al MVP.
 
 ### 13.3 Riesgos detectados
 

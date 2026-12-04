@@ -53,6 +53,14 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'],
   },
   {
+    ruta: '/asambleas',
+    grupo: 'Comunidad',
+    texto: 'Asambleas',
+    icono: 'groups',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+    propietarios: true,
+  },
+  {
     ruta: '/convivencia',
     grupo: 'Comunidad',
     texto: 'Convivencia',
