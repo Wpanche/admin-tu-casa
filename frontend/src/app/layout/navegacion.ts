@@ -166,6 +166,14 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
+    ruta: '/presupuesto',
+    grupo: 'Finanzas',
+    texto: 'Presupuesto',
+    icono: 'account_balance_wallet',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+    propietarios: true,
+  },
+  {
     ruta: '/control',
     grupo: 'Control y transparencia',
     texto: 'Control y auditoría',

@@ -24,6 +24,7 @@ from app.domain.porteria import (
     AutorizacionVisita,
     ConfiguracionPorteria,
     Correspondencia,
+    CorrespondenciaPorRecordar,
     DatosTrasteo,
     EntradaMinuta,
     FiltroAccesos,
@@ -58,13 +59,14 @@ def _configuracion(fila: Fila) -> ConfiguracionPorteria:
         trasteo_hora_inicio=fila["trasteo_hora_inicio"],
         trasteo_hora_fin=fila["trasteo_hora_fin"],
         guarda_puede_exonerar=fila["guarda_puede_exonerar"],
+        dias_recordatorio_correspondencia=int(fila["dias_recordatorio_correspondencia"]),
     )
 
 
 _COLUMNAS_CONFIGURACION = (
     "conjunto_id, minutos_espera_aprobacion, meses_retencion_visitantes, "
     "trasteo_requiere_aprobacion, trasteo_dias, trasteo_hora_inicio, trasteo_hora_fin, "
-    "guarda_puede_exonerar"
+    "guarda_puede_exonerar, dias_recordatorio_correspondencia"
 )
 
 
@@ -83,7 +85,7 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
                SET minutos_espera_aprobacion = %s, meses_retencion_visitantes = %s,
                    trasteo_requiere_aprobacion = %s, trasteo_dias = %s::smallint[],
                    trasteo_hora_inicio = %s, trasteo_hora_fin = %s,
-                   guarda_puede_exonerar = %s
+                   guarda_puede_exonerar = %s, dias_recordatorio_correspondencia = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -94,6 +96,7 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
                 configuracion.trasteo_hora_inicio,
                 configuracion.trasteo_hora_fin,
                 configuracion.guarda_puede_exonerar,
+                configuracion.dias_recordatorio_correspondencia,
                 configuracion.conjunto_id,
             ),
         )
@@ -496,6 +499,40 @@ class RepositorioCorrespondenciaPostgres(RepositorioBase):
                 (cuando, entregado_por_id, recibido_por_nombre, conjunto_id, correspondencia_id),
             )
             == 1
+        )
+
+    async def por_recordar(self, ahora: datetime) -> Sequence[CorrespondenciaPorRecordar]:
+        filas = await self._todos(
+            f"""
+            SELECT c.conjunto_id, c.unidad_id, {_ETIQUETA},
+                   array_agg(c.id ORDER BY c.fecha_recepcion) AS ids,
+                   min(c.fecha_recepcion) AS desde
+              FROM correspondencia c
+              JOIN configuracion_porteria cp ON cp.conjunto_id = c.conjunto_id
+              JOIN unidades un ON un.id = c.unidad_id
+             WHERE c.estado = 'EN_PORTERIA'
+               AND cp.dias_recordatorio_correspondencia > 0
+               AND COALESCE(c.recordado_en, c.fecha_recepcion)
+                   <= %s - make_interval(days => cp.dias_recordatorio_correspondencia)
+             GROUP BY c.conjunto_id, c.unidad_id, un.torre_bloque, un.numero
+             ORDER BY c.conjunto_id, desde
+            """,
+            (ahora,),
+        )
+        return [
+            CorrespondenciaPorRecordar(
+                conjunto_id=f["conjunto_id"],
+                unidad_id=f["unidad_id"],
+                unidad_etiqueta=f["unidad_etiqueta"],
+                ids=tuple(f["ids"]),
+                desde=f["desde"],
+            )
+            for f in filas
+        ]
+
+    async def marcar_recordadas(self, ids: Sequence[UUID], cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE correspondencia SET recordado_en = %s WHERE id = ANY(%s)", (cuando, list(ids))
         )
 
 

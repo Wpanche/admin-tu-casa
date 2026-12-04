@@ -30,7 +30,8 @@ type Campo =
   | 'trasteo_requiere_aprobacion'
   | 'trasteo_dias'
   | 'trasteo_hora_inicio'
-  | 'trasteo_hora_fin';
+  | 'trasteo_hora_fin'
+  | 'dias_recordatorio_correspondencia';
 
 /** Portería: tiempo de espera de aprobación, retención de datos y reglas de trasteos. */
 @Component({
@@ -56,6 +57,12 @@ type Campo =
         <mat-label>{{ etiqueta('meses_retencion_visitantes') }}</mat-label>
         <input matInput type="number" formControlName="meses_retencion_visitantes" />
         <mat-hint>Después de este plazo se anonimizan el nombre, el documento y el teléfono de los visitantes.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
+      </mat-form-field>
+      <mat-form-field class="mt-2">
+        <mat-label>{{ etiqueta('dias_recordatorio_correspondencia') }}</mat-label>
+        <input matInput type="number" formControlName="dias_recordatorio_correspondencia" />
+        <mat-hint>Se le recuerda al hogar lo que sigue sin recoger, y se repite cada tantos días.</mat-hint>
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
 
@@ -116,6 +123,7 @@ export class SeccionPorteria {
     trasteo_dias: [[] as number[]],
     trasteo_hora_inicio: [''],
     trasteo_hora_fin: [''],
+    dias_recordatorio_correspondencia: [0, [Validators.required, Validators.min(0), Validators.max(30)]],
   });
 
   protected readonly enOperacion = computed(() => this.configuracion().etapa === 'EN_OPERACION');

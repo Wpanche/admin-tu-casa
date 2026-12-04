@@ -590,7 +590,10 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 
 #### Correspondencia
 
-- Registrar correspondencia dispara `NotificationService.notify_package_arrival()`.
+- Registrar correspondencia avisa al hogar que llegó un envío.
+- Al entregarla, portería registra quién la recibió y el hogar recibe el aviso «Portería entregó…» con ese nombre, para que reclame si no reconoce a quien la recogió.
+- Lo que sigue en portería pasados `dias_recordatorio_correspondencia` (3 por defecto, 0 = no recordar; se configura en Portería) se le recuerda al hogar en un solo aviso por unidad, y el recordatorio se repite cada tantos días mientras no la recojan.
+- El residente ve en su lista cuánto lleva cada envío en portería («llegó hoy», «hace N días»).
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)
 
@@ -1518,6 +1521,29 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - **Pruebas:**
   - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
   - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.
+
+### Fase 13 — Presupuesto anual, ejecución presupuestal y avisos de correspondencia
+
+- [x] Borrador del presupuesto del año a partir de los rubros de las categorías de egreso, más otros ingresos (arriendos, parqueadero de visitantes) que reducen lo que se reparte en cuotas.
+- [x] Registro de la aprobación de la asamblea con fecha y acta en PDF. Cada reforma queda como una versión nueva; las anteriores siguen consultables.
+- [x] Cuota mensual por unidad según su coeficiente (mayor residuo), comparada con la que se factura hoy.
+- [x] Ejecución presupuestal por rubro: presupuesto anual y a la fecha, pagado, comprometido, en trámite, disponible, desviación y estado (en rango, por encima, excedido, sin presupuesto), más el recaudo de cada mes contra lo presupuestado.
+- [x] Alerta de control `PRESUPUESTO_EXCEDIDO` al consejo y a los auditores cuando un pago deja un rubro por encima de lo aprobado.
+- [x] Avisos de correspondencia: llegada, entrega (con quién la recibió) y recordatorio configurable de lo que sigue en portería.
+
+**Notas de implementación de la Fase 13:**
+
+- **Migración `0012_presupuesto_correspondencia.sql`:** tablas `ingresos_presupuesto` y `presupuestos_aprobados` (gastos e ingresos guardados como copia en JSON, para que la versión aprobada no cambie si después se editan las categorías), el tipo de alerta nuevo, `configuracion_porteria.dias_recordatorio_correspondencia` y `correspondencia.recordado_en`.
+- **Dominio (`domain/presupuesto.py`):** `Proyecto` calcula lo que se reparte (gastos menos otros ingresos), la cuota mensual y el aporte al fondo de imprevistos. `ejecutar()` reparte el presupuesto en 12 meses (los pesos sobrantes van a los primeros) y compara contra lo pagado hasta el mes de corte; las categorías con gasto y sin rubro salen al final como «sin presupuesto».
+- **Quién ve qué:** la administración, el consejo, los auditores y el revisor fiscal ven el borrador, las cuotas por unidad y la ejecución contra el borrador mientras no haya aprobación. Los propietarios ven las versiones aprobadas, el acta y la ejecución solo cuando la asamblea ya aprobó. Solo la administración edita los otros ingresos y registra aprobaciones.
+- **Lo que no hace la aprobación:** registrar el presupuesto aprobado **no cambia** la cuota que se factura. Ese cambio sigue pasando por Configuración › Cartera (y por el consejo si el conjunto está en operación); la pantalla avisa cuando la cuota vigente difiere de la aprobada.
+- **Ejecución:** lo pagado se toma por `fecha_pago` de los egresos; lo comprometido son los egresos aprobados sin pagar y lo que está en trámite, los que esperan la votación del consejo. El recaudo por mes sale de las cuentas de cobro.
+- **Correspondencia:** `recordar_correspondencia` corre en las tareas periódicas (`correspondenciaPendiente`), agrupa por unidad y marca `recordado_en` para no repetir el aviso antes de tiempo.
+- **Frontend:** pantalla `/presupuesto` (grupo Finanzas) con pestañas Ejecución, Borrador y aprobación, y Cuotas por unidad. La barra de cada rubro marca lo presupuestado a la fecha.
+- **Pruebas:**
+  - Unitarias: `backend/tests/unit/test_presupuesto.py` (reparto en meses, estados y rubros sin presupuesto).
+  - API: `backend/tests/api/test_presupuesto.py` (borrador, ingresos, aprobación, reforma y alerta) y la entrega y el recordatorio en `backend/tests/api/test_porteria.py`.
+  - E2E: `frontend/e2e/presupuesto.spec.ts` y la fila de otros ingresos en `alineacion.spec.ts`.
 
 ---
 

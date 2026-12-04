@@ -1,8 +1,13 @@
-"""Portería: buscador de unidades, ficha de la unidad, correspondencia y minuta digital."""
+"""Portería: buscador de unidades, ficha de la unidad, correspondencia y minuta digital.
+
+La correspondencia avisa al hogar tres veces: cuando llega, cuando se entrega (con el nombre de
+quien la recibió) y, si sigue en portería, cada tantos días como configure el conjunto.
+"""
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
@@ -240,6 +245,7 @@ async def correspondencia(
 async def entregar_correspondencia(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     correspondencia_id: UUID,
     recibido_por: str,
@@ -257,7 +263,57 @@ async def entregar_correspondencia(
     entregada = await uow.correspondencia.por_id(contexto.conjunto_id, correspondencia_id)
     if entregada is None:
         raise NoEncontrado("CORRESPONDENCIA_NO_ENCONTRADA", "El registro no existe")
+    # Quien vive en la unidad se entera de quién recogió lo suyo: si no fue nadie del hogar,
+    # puede reclamar enseguida en portería.
+    que = _NOMBRE_CORRESPONDENCIA[entregada.tipo]
+    await notificaciones.notificar(
+        uow,
+        contexto.conjunto_id,
+        await residentes_que_habitan(uow, contexto.conjunto_id, entregada.unidad_id),
+        AvisoInmediato(
+            tipo="CORRESPONDENCIA_ENTREGADA",
+            titulo=f"Portería entregó {que}",
+            cuerpo=f"Lo recibió {quien}"
+            + (f" ({entregada.remitente})" if entregada.remitente else "")
+            + ". Si no lo reconoces, avisa en portería.",
+            ruta="/correspondencia",
+            etiqueta=f"correspondencia-{entregada.id}",
+        ),
+    )
     return entregada
+
+
+async def recordar_correspondencia(
+    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, ahora: datetime
+) -> int:
+    """Recuerda a cada unidad lo que lleva en portería más días de los configurados.
+
+    Se vuelve a recordar cada vez que pasa ese mismo número de días sin recogerlo.
+    """
+    pendientes = await uow.correspondencia.por_recordar(ahora)
+    for pendiente in pendientes:
+        cantidad = len(pendiente.ids)
+        dias = max((ahora - pendiente.desde).days, 1)
+        await uow.correspondencia.marcar_recordadas(pendiente.ids, ahora)
+        await notificaciones.notificar(
+            uow,
+            pendiente.conjunto_id,
+            await residentes_que_habitan(uow, pendiente.conjunto_id, pendiente.unidad_id),
+            AvisoInmediato(
+                tipo="CORRESPONDENCIA_PENDIENTE",
+                titulo=(
+                    "Tienes correspondencia en portería"
+                    if cantidad == 1
+                    else f"Tienes {cantidad} envíos en portería"
+                ),
+                cuerpo=f"Para {pendiente.unidad_etiqueta}, "
+                + ("desde hace 1 día" if dias == 1 else f"desde hace {dias} días")
+                + ". Recógela cuando puedas.",
+                ruta="/correspondencia",
+                etiqueta=f"correspondencia-pendiente-{pendiente.unidad_id}",
+            ),
+        )
+    return len(pendientes)
 
 
 async def foto_correspondencia(

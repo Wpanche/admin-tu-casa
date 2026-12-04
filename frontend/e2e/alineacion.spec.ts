@@ -85,4 +85,39 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page), 'reporte de ocupación').toEqual([]);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`otros ingresos del presupuesto a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const anio = new Date().getFullYear();
+      const ingresos = [{ nombre: 'Parqueadero de visitantes', valor: 2_400_000 }];
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', `/presupuestos/${anio}`, () => ({
+        anio,
+        borrador: {
+          gastos: [],
+          ingresos,
+          totalGastos: 0,
+          totalIngresos: 2_400_000,
+          aRepartir: 0,
+          cuotaMensual: 0,
+          porcentajeFondo: '1.00',
+          fondoMensual: 0,
+        },
+        borradorDifiere: true,
+        versiones: [],
+        cuotaVigente: 0,
+      })).en('GET', `/presupuestos/${anio}/cuotas`, () => ({
+        anio,
+        cuotaMensual: 0,
+        fondoMensual: 0,
+        sumaCoeficientes: '100.0000',
+        cuotas: [],
+      }));
+      await e.iniciar('/presupuesto');
+      await page.getByRole('tab', { name: 'Borrador y aprobación' }).click();
+      await page.getByLabel('Concepto').waitFor();
+      expect(await desalineados(page)).toEqual([]);
+    });
+  }
 });

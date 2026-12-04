@@ -31,6 +31,8 @@ class ConfiguracionPorteria:
     trasteo_hora_fin: time | None
     # El guarda puede exonerar cobros de parqueadero (si no, solo el ADMIN).
     guarda_puede_exonerar: bool
+    # Días en portería tras los que se recuerda al residente lo que no ha recogido (0 = nunca).
+    dias_recordatorio_correspondencia: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +136,18 @@ class Correspondencia:
     fecha_recepcion: datetime
     fecha_entrega: datetime | None
     recibido_por_nombre: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class CorrespondenciaPorRecordar:
+    """Lo que una unidad tiene en portería hace más días de los configurados."""
+
+    conjunto_id: UUID
+    unidad_id: UUID
+    unidad_etiqueta: str
+    ids: tuple[UUID, ...]
+    # Recibida hace más tiempo de lo pendiente.
+    desde: datetime
 
 
 @dataclass(frozen=True, slots=True)

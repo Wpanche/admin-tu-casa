@@ -3919,6 +3919,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/presupuestos/{anio}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consultar */
+    get: operations['consultar_api_v1_presupuestos__anio__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/presupuestos/{anio}/ingresos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Guardar Ingresos */
+    put: operations['guardar_ingresos_api_v1_presupuestos__anio__ingresos_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/presupuestos/{anio}/aprobaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar */
+    post: operations['aprobar_api_v1_presupuestos__anio__aprobaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/presupuestos/{anio}/versiones/{version}/acta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Acta */
+    get: operations['acta_api_v1_presupuestos__anio__versiones__version__acta_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/presupuestos/{anio}/cuotas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cuotas */
+    get: operations['cuotas_api_v1_presupuestos__anio__cuotas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/presupuestos/{anio}/ejecucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ejecucion */
+    get: operations['ejecucion_api_v1_presupuestos__anio__ejecucion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/transparencia/informes': {
     parameters: {
       query?: never;
@@ -4933,6 +5035,18 @@ export interface components {
       /** Foto */
       foto?: string | null;
     };
+    /** Body_aprobar_api_v1_presupuestos__anio__aprobaciones_post */
+    Body_aprobar_api_v1_presupuestos__anio__aprobaciones_post: {
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      /** Acta */
+      acta: string;
+      /** Observaciones */
+      observaciones?: string | null;
+    };
     /** Body_confirmar_importacion_api_v1_unidades_importacion_post */
     Body_confirmar_importacion_api_v1_unidades_importacion_post: {
       /** Archivo */
@@ -5825,6 +5939,28 @@ export interface components {
       valorTotal: number;
       estado: components['schemas']['EstadoCuentaCobro'];
     };
+    /** CuotaUnidadSalida */
+    CuotaUnidadSalida: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidad */
+      unidad: string;
+      /** Coeficiente */
+      coeficiente: string;
+      /** Ordinaria */
+      ordinaria: number;
+      /** Fondo */
+      fondo: number;
+      /** Total */
+      total: number;
+      /** Vigente */
+      vigente: number;
+      /** Diferencia */
+      diferencia: number;
+    };
     /** DatosFacturacionEsquema */
     DatosFacturacionEsquema: {
       /** Razonsocial */
@@ -6089,6 +6225,27 @@ export interface components {
        */
       registradoEn: string;
     };
+    /** EjecucionPresupuestoSalida */
+    EjecucionPresupuestoSalida: {
+      /** Anio */
+      anio: number;
+      /** Version */
+      version: number | null;
+      /** Corte */
+      corte: number;
+      /** Totalpresupuesto */
+      totalPresupuesto: number;
+      /** Totalalafecha */
+      totalALaFecha: number;
+      /** Totalejecutado */
+      totalEjecutado: number;
+      /** Totalcomprometido */
+      totalComprometido: number;
+      /** Lineas */
+      lineas: components['schemas']['LineaEjecucionSalida'][];
+      /** Ingresos */
+      ingresos: components['schemas']['IngresoMesSalida'][];
+    };
     /** EjecucionSalida */
     EjecucionSalida: {
       /**
@@ -6338,6 +6495,11 @@ export interface components {
      * @enum {string}
      */
     EstadoRevisionIA: 'EN_COLA' | 'EN_PROCESO' | 'COMPLETADA' | 'FALLIDA';
+    /**
+     * EstadoRubro
+     * @enum {string}
+     */
+    EstadoRubro: 'EN_RANGO' | 'POR_ENCIMA' | 'EXCEDIDO' | 'SIN_PRESUPUESTO';
     /**
      * EstadoSancion
      * @enum {string}
@@ -6882,6 +7044,36 @@ export interface components {
       /** Observaciones */
       observaciones?: string | null;
     };
+    /** IngresoMesSalida */
+    IngresoMesSalida: {
+      /** Mes */
+      mes: number;
+      /** Presupuestado */
+      presupuestado: number;
+      /** Facturado */
+      facturado: number;
+      /** Recaudado */
+      recaudado: number;
+    };
+    /** IngresoPresupuestoEntrada */
+    IngresoPresupuestoEntrada: {
+      /** Nombre */
+      nombre: string;
+      /** Valor */
+      valor: number;
+    };
+    /** IngresoSalida */
+    IngresoSalida: {
+      /** Nombre */
+      nombre: string;
+      /** Valor */
+      valor: number;
+    };
+    /** IngresosPresupuestoEntrada */
+    IngresosPresupuestoEntrada: {
+      /** Ingresos */
+      ingresos: components['schemas']['IngresoPresupuestoEntrada'][];
+    };
     /** InicioTrasteoEntrada */
     InicioTrasteoEntrada: {
       /** Personalverificado */
@@ -7007,6 +7199,35 @@ export interface components {
        * Format: uuid
        */
       movimientoId: string;
+    };
+    /** LineaEjecucionSalida */
+    LineaEjecucionSalida: {
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Nombre */
+      nombre: string;
+      /** Presupuestoanual */
+      presupuestoAnual: number;
+      /** Presupuestoalafecha */
+      presupuestoALaFecha: number;
+      /** Ejecutado */
+      ejecutado: number;
+      /** Comprometido */
+      comprometido: number;
+      /** Entramite */
+      enTramite: number;
+      /** Disponible */
+      disponible: number;
+      /** Desviacion */
+      desviacion: number;
+      /** Porcentaje */
+      porcentaje: string | null;
+      estado: components['schemas']['EstadoRubro'];
+      /** Pagadopormes */
+      pagadoPorMes: number[];
     };
     /** LineaRecaudoSalida */
     LineaRecaudoSalida: {
@@ -8089,6 +8310,18 @@ export interface components {
        */
       hasta: string;
     };
+    /** PresupuestoSalida */
+    PresupuestoSalida: {
+      /** Anio */
+      anio: number;
+      borrador: components['schemas']['ProyectoSalida'] | null;
+      /** Borradordifiere */
+      borradorDifiere: boolean;
+      /** Versiones */
+      versiones: components['schemas']['VersionSalida'][];
+      /** Cuotavigente */
+      cuotaVigente: number | null;
+    };
     /** ProcesoEntrada */
     ProcesoEntrada: {
       /**
@@ -8201,6 +8434,25 @@ export interface components {
       contacto: string | null;
       /** Activo */
       activo: boolean;
+    };
+    /** ProyectoSalida */
+    ProyectoSalida: {
+      /** Gastos */
+      gastos: components['schemas']['RubroSalida'][];
+      /** Ingresos */
+      ingresos: components['schemas']['IngresoSalida'][];
+      /** Totalgastos */
+      totalGastos: number;
+      /** Totalingresos */
+      totalIngresos: number;
+      /** Arepartir */
+      aRepartir: number;
+      /** Cuotamensual */
+      cuotaMensual: number;
+      /** Porcentajefondo */
+      porcentajeFondo: string;
+      /** Fondomensual */
+      fondoMensual: number;
     };
     /** PublicacionInformeEntrada */
     PublicacionInformeEntrada: {
@@ -8565,6 +8817,18 @@ export interface components {
      * @enum {string}
      */
     RondaSancion: 'DECISION' | 'RECURSO';
+    /** RubroSalida */
+    RubroSalida: {
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Nombre */
+      nombre: string;
+      /** Valor */
+      valor: number;
+    };
     /** SalidaParqueaderoSalida */
     SalidaParqueaderoSalida: {
       ocupacion: components['schemas']['OcupacionSalida'];
@@ -8659,6 +8923,19 @@ export interface components {
      * @enum {string}
      */
     SeveridadSenal: 'BAJA' | 'MEDIA' | 'ALTA';
+    /** SimulacionSalida */
+    SimulacionSalida: {
+      /** Anio */
+      anio: number;
+      /** Cuotamensual */
+      cuotaMensual: number;
+      /** Fondomensual */
+      fondoMensual: number;
+      /** Sumacoeficientes */
+      sumaCoeficientes: string;
+      /** Cuotas */
+      cuotas: components['schemas']['CuotaUnidadSalida'][];
+    };
     /** SolicitudCertificadoEntrada */
     SolicitudCertificadoEntrada: {
       /**
@@ -8979,7 +9256,8 @@ export interface components {
       | 'DIFERENCIA_CAJA'
       | 'CAMBIO_CONFIGURACION'
       | 'DEBITO_SIN_EGRESO'
-      | 'EGRESO_NO_RATIFICADO';
+      | 'EGRESO_NO_RATIFICADO'
+      | 'PRESUPUESTO_EXCEDIDO';
     /**
      * TipoCertificado
      * @enum {string}
@@ -9497,6 +9775,26 @@ export interface components {
       hashSha256: string | null;
       /** Motivoanulacion */
       motivoAnulacion: string | null;
+    };
+    /** VersionSalida */
+    VersionSalida: {
+      /** Version */
+      version: number;
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      proyecto: components['schemas']['ProyectoSalida'];
+      /** Observaciones */
+      observaciones: string | null;
+      /** Aprobadopor */
+      aprobadoPor: string;
+      /**
+       * Aprobadoen
+       * Format: date-time
+       */
+      aprobadoEn: string;
     };
     /** VisitaEntrada */
     VisitaEntrada: {
@@ -18692,6 +18990,213 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AccesoSensibleSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consultar_api_v1_presupuestos__anio__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PresupuestoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  guardar_ingresos_api_v1_presupuestos__anio__ingresos_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IngresosPresupuestoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PresupuestoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_api_v1_presupuestos__anio__aprobaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_aprobar_api_v1_presupuestos__anio__aprobaciones_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PresupuestoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  acta_api_v1_presupuestos__anio__versiones__version__acta_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+        version: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cuotas_api_v1_presupuestos__anio__cuotas_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SimulacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ejecucion_api_v1_presupuestos__anio__ejecucion_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anio: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EjecucionPresupuestoSalida'];
         };
       };
       /** @description Validation Error */
