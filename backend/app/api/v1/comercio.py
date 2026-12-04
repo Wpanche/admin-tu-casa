@@ -14,12 +14,12 @@ from app.api.schemas.comercio import (
     DisponibilidadComercioSalida,
     EmprendimientoSalida,
     EstadisticaSalida,
-    MotivoEntrada,
+    MotivoComercioEntrada,
     PagoPautaEntrada,
     PautaEntrada,
     PautaSalida,
-    PlanEntrada,
-    PlanSalida,
+    PlanPublicidadEntrada,
+    PlanPublicidadSalida,
     PreferenciaPublicidadEntrada,
     ReporteEntrada,
     ReporteSalida,
@@ -122,7 +122,7 @@ async def verificar_tienda(
 
 @router.post(f"{_PLATAFORMA}/tiendas/{{tienda_id}}/suspension", response_model=TiendaSalida)
 async def suspender_tienda(
-    tienda_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: MotivoEntrada
+    tienda_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: MotivoComercioEntrada
 ) -> TiendaSalida:
     return TiendaSalida.desde(
         await comercio.suspender_tienda(
@@ -146,23 +146,27 @@ async def estadisticas(
 # -- plataforma: planes y pautas ----------------------------------------------------------
 
 
-@router.get(f"{_PLATAFORMA}/planes", response_model=list[PlanSalida])
-async def planes(uow: Uow, _: SuperAdmin) -> list[PlanSalida]:
-    return [PlanSalida.desde(p) for p in await comercio.planes(uow)]
+@router.get(f"{_PLATAFORMA}/planes", response_model=list[PlanPublicidadSalida])
+async def planes(uow: Uow, _: SuperAdmin) -> list[PlanPublicidadSalida]:
+    return [PlanPublicidadSalida.desde(p) for p in await comercio.planes(uow)]
 
 
-@router.post(f"{_PLATAFORMA}/planes", response_model=PlanSalida, status_code=201)
+@router.post(f"{_PLATAFORMA}/planes", response_model=PlanPublicidadSalida, status_code=201)
 async def crear_plan(
-    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: PlanEntrada
-) -> PlanSalida:
-    return PlanSalida.desde(
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: PlanPublicidadEntrada
+) -> PlanPublicidadSalida:
+    return PlanPublicidadSalida.desde(
         await comercio.crear_plan(uow, super_admin, entrada.a_dominio(), deps.reloj.ahora())
     )
 
 
-@router.post(f"{_PLATAFORMA}/planes/{{plan_id}}/retiro", response_model=PlanSalida)
-async def retirar_plan(plan_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin) -> PlanSalida:
-    return PlanSalida.desde(await comercio.retirar_plan(uow, super_admin, plan_id, deps.hoy()))
+@router.post(f"{_PLATAFORMA}/planes/{{plan_id}}/retiro", response_model=PlanPublicidadSalida)
+async def retirar_plan(
+    plan_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin
+) -> PlanPublicidadSalida:
+    return PlanPublicidadSalida.desde(
+        await comercio.retirar_plan(uow, super_admin, plan_id, deps.hoy())
+    )
 
 
 @router.get(f"{_PLATAFORMA}/tiendas/{{tienda_id}}/pautas", response_model=list[PautaSalida])
@@ -203,7 +207,7 @@ async def pagar_pauta(
 
 @router.post(f"{_PLATAFORMA}/pautas/{{pauta_id}}/anulacion", response_model=PautaSalida)
 async def anular_pauta(
-    pauta_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: MotivoEntrada
+    pauta_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: MotivoComercioEntrada
 ) -> PautaSalida:
     pauta = await comercio.anular_pauta(
         uow, super_admin, pauta_id, entrada.motivo, deps.reloj.ahora()
@@ -387,7 +391,11 @@ async def aprobar_emprendimiento(
     response_model=EmprendimientoSalida,
 )
 async def rechazar_emprendimiento(
-    emprendimiento_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: MotivoEntrada
+    emprendimiento_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    entrada: MotivoComercioEntrada,
 ) -> EmprendimientoSalida:
     rechazado = await comercio.rechazar_emprendimiento(
         uow, deps.notificaciones, contexto, emprendimiento_id, entrada.motivo, deps.reloj.ahora()
@@ -400,7 +408,11 @@ async def rechazar_emprendimiento(
     response_model=EmprendimientoSalida,
 )
 async def pausar_emprendimiento(
-    emprendimiento_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: MotivoEntrada
+    emprendimiento_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    entrada: MotivoComercioEntrada,
 ) -> EmprendimientoSalida:
     pausado = await comercio.pausar_emprendimiento(
         uow, deps.notificaciones, contexto, emprendimiento_id, entrada.motivo, deps.reloj.ahora()

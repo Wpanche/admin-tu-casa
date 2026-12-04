@@ -182,11 +182,11 @@ class TiendaSalida(Esquema):
         )
 
 
-class MotivoEntrada(Esquema):
+class MotivoComercioEntrada(Esquema):
     motivo: Motivo
 
 
-class PlanEntrada(Esquema):
+class PlanPublicidadEntrada(Esquema):
     nombre: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
     radio_km: Annotated[Decimal, Field(ge=Decimal("0.5"), le=50, max_digits=5, decimal_places=2)]
     valor_mensual: int = Field(ge=1, le=1_000_000_000)
@@ -205,7 +205,7 @@ class PlanEntrada(Esquema):
         )
 
 
-class PlanSalida(Esquema):
+class PlanPublicidadSalida(Esquema):
     id: UUID
     nombre: str
     radio_km: Decimal
@@ -216,7 +216,7 @@ class PlanSalida(Esquema):
     creado_en: datetime
 
     @classmethod
-    def desde(cls, p: PlanPublicidad) -> "PlanSalida":
+    def desde(cls, p: PlanPublicidad) -> "PlanPublicidadSalida":
         return cls(
             id=p.id,
             nombre=p.datos.nombre,

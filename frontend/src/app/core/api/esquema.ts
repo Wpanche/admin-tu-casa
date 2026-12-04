@@ -5138,6 +5138,573 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/comercio/categorias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Categorias Plataforma */
+    get: operations['categorias_plataforma_api_v1_plataforma_comercio_categorias_get'];
+    put?: never;
+    /** Crear Categoria */
+    post: operations['crear_categoria_api_v1_plataforma_comercio_categorias_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/categorias/{categoria_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Categoria */
+    put: operations['actualizar_categoria_api_v1_plataforma_comercio_categorias__categoria_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/conjuntos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ubicaciones */
+    get: operations['ubicaciones_api_v1_plataforma_comercio_conjuntos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/conjuntos/{conjunto_id}/ubicacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Ubicar Conjunto */
+    put: operations['ubicar_conjunto_api_v1_plataforma_comercio_conjuntos__conjunto_id__ubicacion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tiendas */
+    get: operations['tiendas_api_v1_plataforma_comercio_tiendas_get'];
+    put?: never;
+    /** Crear Tienda */
+    post: operations['crear_tienda_api_v1_plataforma_comercio_tiendas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas/{tienda_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Tienda */
+    put: operations['actualizar_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas/{tienda_id}/verificacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verificar Tienda */
+    post: operations['verificar_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__verificacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas/{tienda_id}/suspension': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Suspender Tienda */
+    post: operations['suspender_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__suspension_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas/{tienda_id}/estadisticas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Estadisticas */
+    get: operations['estadisticas_api_v1_plataforma_comercio_tiendas__tienda_id__estadisticas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/planes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Planes */
+    get: operations['planes_api_v1_plataforma_comercio_planes_get'];
+    put?: never;
+    /** Crear Plan */
+    post: operations['crear_plan_api_v1_plataforma_comercio_planes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/planes/{plan_id}/retiro': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retirar Plan */
+    post: operations['retirar_plan_api_v1_plataforma_comercio_planes__plan_id__retiro_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/tiendas/{tienda_id}/pautas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pautas */
+    get: operations['pautas_api_v1_plataforma_comercio_tiendas__tienda_id__pautas_get'];
+    put?: never;
+    /** Crear Pauta */
+    post: operations['crear_pauta_api_v1_plataforma_comercio_tiendas__tienda_id__pautas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/pautas/{pauta_id}/pago': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar Pauta */
+    post: operations['pagar_pauta_api_v1_plataforma_comercio_pautas__pauta_id__pago_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/pautas/{pauta_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Anular Pauta */
+    post: operations['anular_pauta_api_v1_plataforma_comercio_pautas__pauta_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/reportes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Reportes Tiendas */
+    get: operations['reportes_tiendas_api_v1_plataforma_comercio_reportes_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/comercio/reportes/{reporte_id}/atencion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Atender Reporte Tienda */
+    post: operations['atender_reporte_tienda_api_v1_plataforma_comercio_reportes__reporte_id__atencion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/disponibilidad': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Disponibilidad */
+    get: operations['disponibilidad_api_v1_comercio_disponibilidad_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/categorias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Categorias */
+    get: operations['categorias_api_v1_comercio_categorias_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/tiendas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tiendas Cerca */
+    get: operations['tiendas_cerca_api_v1_comercio_tiendas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/tarjeta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tarjeta */
+    get: operations['tarjeta_api_v1_comercio_tarjeta_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/tiendas/{tienda_id}/contacto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Contacto */
+    post: operations['registrar_contacto_api_v1_comercio_tiendas__tienda_id__contacto_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/preferencias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Preferencias */
+    put: operations['preferencias_api_v1_comercio_preferencias_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/tiendas-del-conjunto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tiendas Del Conjunto */
+    get: operations['tiendas_del_conjunto_api_v1_comercio_tiendas_del_conjunto_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Emprendimientos */
+    get: operations['emprendimientos_api_v1_comercio_emprendimientos_get'];
+    put?: never;
+    /** Publicar Emprendimiento */
+    post: operations['publicar_emprendimiento_api_v1_comercio_emprendimientos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/mios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mis Emprendimientos */
+    get: operations['mis_emprendimientos_api_v1_comercio_emprendimientos_mios_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Emprendimiento */
+    get: operations['emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}/aprobacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar Emprendimiento */
+    post: operations['aprobar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__aprobacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar Emprendimiento */
+    post: operations['rechazar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__rechazo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}/pausa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pausar Emprendimiento */
+    post: operations['pausar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__pausa_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}/retiro': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retirar Emprendimiento */
+    post: operations['retirar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__retiro_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/emprendimientos/{emprendimiento_id}/fotos/{foto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto Emprendimiento */
+    get: operations['foto_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__fotos__foto_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/reportes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Reportes Emprendimientos */
+    get: operations['reportes_emprendimientos_api_v1_comercio_reportes_get'];
+    put?: never;
+    /** Reportar */
+    post: operations['reportar_api_v1_comercio_reportes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/comercio/reportes/{reporte_id}/atencion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Atender Reporte */
+    post: operations['atender_reporte_api_v1_comercio_reportes__reporte_id__atencion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/eventos': {
     parameters: {
       query?: never;
@@ -5591,6 +6158,12 @@ export interface components {
       /** Retiroen */
       retiroEn: string | null;
     };
+    /** AtencionReporteEntrada */
+    AtencionReporteEntrada: {
+      estado: components['schemas']['EstadoReporte'];
+      /** Respuesta */
+      respuesta: string;
+    };
     /** AvisoLlegadaSalida */
     AvisoLlegadaSalida: {
       /**
@@ -5798,6 +6371,42 @@ export interface components {
        * @default false
        */
       visibleParaResidentes: boolean;
+    };
+    /** Body_publicar_emprendimiento_api_v1_comercio_emprendimientos_post */
+    Body_publicar_emprendimiento_api_v1_comercio_emprendimientos_post: {
+      origen: components['schemas']['OrigenEmprendimiento'];
+      /** Nombre */
+      nombre: string;
+      /** Responsablenombre */
+      responsableNombre: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Aceptadatos */
+      aceptaDatos: boolean;
+      /** Declaracumplimiento */
+      declaraCumplimiento: boolean;
+      /** Unidadid */
+      unidadId?: string | null;
+      /** Horario */
+      horario?: string | null;
+      /** Whatsapp */
+      whatsapp?: string | null;
+      /** Telefono */
+      telefono?: string | null;
+      /** Sitioweb */
+      sitioWeb?: string | null;
+      /**
+       * Mostrarunidad
+       * @default false
+       */
+      mostrarUnidad: boolean;
+      /** Fotos */
+      fotos?: string[] | null;
     };
     /** Body_radicar_api_v1_pqrs_post */
     Body_radicar_api_v1_pqrs_post: {
@@ -6110,6 +6719,16 @@ export interface components {
         [key: string]: number;
       };
     };
+    /** CategoriaEntrada */
+    CategoriaEntrada: {
+      /** Nombre */
+      nombre: string;
+      /**
+       * Activa
+       * @default true
+       */
+      activa: boolean;
+    };
     /**
      * CategoriaMinuta
      * @enum {string}
@@ -6120,6 +6739,18 @@ export interface components {
      * @enum {string}
      */
     CategoriaParqueadero: 'PRIVADO' | 'COMUNAL' | 'VISITANTE' | 'MOVILIDAD_REDUCIDA';
+    /** CategoriaSalida */
+    CategoriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Activa */
+      activa: boolean;
+    };
     /** CeldaMapaSalida */
     CeldaMapaSalida: {
       celda: components['schemas']['CeldaSalida'];
@@ -6502,6 +7133,15 @@ export interface components {
       /** Costousd */
       costoUsd: string;
     };
+    /** ContactoEsquema */
+    ContactoEsquema: {
+      /** Whatsapp */
+      whatsapp?: string | null;
+      /** Telefono */
+      telefono?: string | null;
+      /** Sitioweb */
+      sitioWeb?: string | null;
+    };
     /** ConteoSalida */
     ConteoSalida: {
       /** Opcion */
@@ -6831,6 +7471,15 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** DisponibilidadComercioSalida */
+    DisponibilidadComercioSalida: {
+      /** Emprendimientos */
+      emprendimientos: boolean;
+      /** Tiendas */
+      tiendas: boolean;
+      /** Ocultatarjeta */
+      ocultaTarjeta: boolean;
+    };
     /**
      * DisponibilidadSenalesSalida
      * @description Solo existe con la vigilancia encendida (si no, 404).
@@ -7058,6 +7707,49 @@ export interface components {
       /** Centrocosto */
       centroCosto: string | null;
     };
+    /** EmprendimientoSalida */
+    EmprendimientoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      origen: components['schemas']['OrigenEmprendimiento'];
+      /** Nombre */
+      nombre: string;
+      /** Responsablenombre */
+      responsableNombre: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Horario */
+      horario: string | null;
+      contacto: components['schemas']['ContactoEsquema'];
+      /** Mostrarunidad */
+      mostrarUnidad: boolean;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string | null;
+      /** Fotoids */
+      fotoIds: string[];
+      estado: components['schemas']['EstadoEmprendimiento'];
+      /** Motivo */
+      motivo: string | null;
+      /** Propio */
+      propio: boolean;
+      /** Publicadopornombre */
+      publicadoPorNombre: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+    };
     /** EnlaceCreadoSalida */
     EnlaceCreadoSalida: {
       enlace: components['schemas']['EnlaceRadicacionSalida'];
@@ -7183,6 +7875,22 @@ export interface components {
       /** Habilitados */
       habilitados: number;
     };
+    /** EstadisticaSalida */
+    EstadisticaSalida: {
+      /** Mes */
+      mes: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Impresiones */
+      impresiones: number;
+      /** Clicscontacto */
+      clicsContacto: number;
+    };
     /**
      * EstadoAsamblea
      * @enum {string}
@@ -7275,6 +7983,11 @@ export interface components {
       | 'NO_RATIFICADO'
       | 'ANULADO';
     /**
+     * EstadoEmprendimiento
+     * @enum {string}
+     */
+    EstadoEmprendimiento: 'PENDIENTE' | 'PUBLICADO' | 'RECHAZADO' | 'PAUSADO' | 'RETIRADO';
+    /**
      * EstadoFactura
      * @enum {string}
      */
@@ -7326,6 +8039,11 @@ export interface components {
      */
     EstadoParaProveedor: 'RECIBIDO' | 'EN_TRAMITE' | 'PAGADO' | 'DEVUELTO';
     /**
+     * EstadoPauta
+     * @enum {string}
+     */
+    EstadoPauta: 'PENDIENTE_PAGO' | 'PAGADA' | 'ANULADA';
+    /**
      * EstadoPqrs
      * @enum {string}
      */
@@ -7335,6 +8053,11 @@ export interface components {
      * @enum {string}
      */
     EstadoRadicado: 'RADICADO' | 'EN_EGRESO' | 'DEVUELTO';
+    /**
+     * EstadoReporte
+     * @enum {string}
+     */
+    EstadoReporte: 'ABIERTO' | 'ATENDIDO' | 'DESCARTADO';
     /**
      * EstadoReserva
      * @enum {string}
@@ -7377,6 +8100,11 @@ export interface components {
      * @enum {string}
      */
     EstadoSuscripcion: 'PRUEBA' | 'ACTIVA' | 'EN_MORA' | 'SUSPENDIDA' | 'CANCELADA';
+    /**
+     * EstadoTienda
+     * @enum {string}
+     */
+    EstadoTienda: 'BORRADOR' | 'VERIFICADA' | 'SUSPENDIDA';
     /**
      * EstadoTrasteo
      * @enum {string}
@@ -8509,6 +9237,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** MotivoComercioEntrada */
+    MotivoComercioEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** MotivoEntrada */
     MotivoEntrada: {
       /** Motivo */
@@ -8711,6 +9444,11 @@ export interface components {
      */
     OrigenAsignacion: 'PROPIEDAD' | 'ASIGNACION_ADMIN' | 'SORTEO';
     /**
+     * OrigenEmprendimiento
+     * @enum {string}
+     */
+    OrigenEmprendimiento: 'CONJUNTO' | 'VECINDARIO';
+    /**
      * OrigenFactura
      * @enum {string}
      */
@@ -8815,6 +9553,11 @@ export interface components {
       linea: components['schemas']['LineaRecaudoSalida'];
       /** Sugeridos */
       sugeridos: components['schemas']['MovimientoSalida'][];
+    };
+    /** PagoPautaEntrada */
+    PagoPautaEntrada: {
+      /** Referencia */
+      referencia: string;
     };
     /** PagoSalida */
     PagoSalida: {
@@ -8976,6 +9719,69 @@ export interface components {
       /** Negociado */
       negociado: boolean;
     };
+    /** PautaEntrada */
+    PautaEntrada: {
+      /**
+       * Planid
+       * Format: uuid
+       */
+      planId: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+    };
+    /** PautaSalida */
+    PautaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Tiendaid
+       * Format: uuid
+       */
+      tiendaId: string;
+      /**
+       * Planid
+       * Format: uuid
+       */
+      planId: string;
+      /** Plannombre */
+      planNombre: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date
+       */
+      hasta: string;
+      /** Radiokm */
+      radioKm: string;
+      /** Valor */
+      valor: number;
+      estado: components['schemas']['EstadoPauta'];
+      /** Vigente */
+      vigente: boolean;
+      /** Referenciapago */
+      referenciaPago: string | null;
+      /** Pagadaen */
+      pagadaEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+    };
     /** PerfilEntrada */
     PerfilEntrada: {
       /** Nombrecompleto */
@@ -9040,6 +9846,53 @@ export interface components {
        * @default true
        */
       activo: boolean;
+    };
+    /** PlanPublicidadEntrada */
+    PlanPublicidadEntrada: {
+      /** Nombre */
+      nombre: string;
+      /** Radiokm */
+      radioKm: number | string;
+      /** Valormensual */
+      valorMensual: number;
+      /**
+       * Descuentoanualpct
+       * @default 0
+       */
+      descuentoAnualPct: number | string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+    };
+    /** PlanPublicidadSalida */
+    PlanPublicidadSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Radiokm */
+      radioKm: string;
+      /** Valormensual */
+      valorMensual: number;
+      /** Descuentoanualpct */
+      descuentoAnualPct: string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Vigentehasta */
+      vigenteHasta: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
     };
     /** PlanSalida */
     PlanSalida: {
@@ -9235,6 +10088,11 @@ export interface components {
       resueltoEn: string | null;
       /** Cerradoen */
       cerradoEn: string | null;
+    };
+    /** PreferenciaPublicidadEntrada */
+    PreferenciaPublicidadEntrada: {
+      /** Ocultatarjetainicio */
+      ocultaTarjetaInicio: boolean;
     };
     /** PrestamoEntrada */
     PrestamoEntrada: {
@@ -9561,6 +10419,17 @@ export interface components {
       /** Nueva */
       nueva: string;
     };
+    /** ReporteEntrada */
+    ReporteEntrada: {
+      tipoPublicacion: components['schemas']['TipoPublicacion'];
+      /**
+       * Publicacionid
+       * Format: uuid
+       */
+      publicacionId: string;
+      /** Motivo */
+      motivo: string;
+    };
     /** ReporteOcupacionSalida */
     ReporteOcupacionSalida: {
       /**
@@ -9579,6 +10448,41 @@ export interface components {
       celdasMasUsadas: components['schemas']['UsoCeldaSalida'][];
       /** Excesos */
       excesos: components['schemas']['ExcesoSalida'][];
+    };
+    /** ReporteSalida */
+    ReporteSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      tipoPublicacion: components['schemas']['TipoPublicacion'];
+      /**
+       * Publicacionid
+       * Format: uuid
+       */
+      publicacionId: string;
+      /** Publicacionnombre */
+      publicacionNombre: string;
+      /** Motivo */
+      motivo: string;
+      estado: components['schemas']['EstadoReporte'];
+      /** Respuesta */
+      respuesta: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      /** Atendidoen */
+      atendidoEn: string | null;
     };
     /**
      * Representacion
@@ -9916,7 +10820,8 @@ export interface components {
       | 'CONVIVENCIA'
       | 'EGRESOS'
       | 'AUDITORIA'
-      | 'CONTABILIDAD';
+      | 'CONTABILIDAD'
+      | 'COMERCIO';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -10286,6 +11191,122 @@ export interface components {
       /** Texto */
       texto: string;
     };
+    /** TiendaCercanaSalida */
+    TiendaCercanaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombrecomercial */
+      nombreComercial: string;
+      /** Razonsocial */
+      razonSocial: string;
+      tipoDocumento: components['schemas']['TipoDocumentoTienda'];
+      /** Documento */
+      documento: string;
+      /** Direccion */
+      direccion: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Horario */
+      horario: string | null;
+      contacto: components['schemas']['ContactoEsquema'];
+      /** Distanciakm */
+      distanciaKm: string;
+    };
+    /** TiendaEnConjuntoSalida */
+    TiendaEnConjuntoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombrecomercial */
+      nombreComercial: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Distanciakm */
+      distanciaKm: string;
+      /** Bloqueada */
+      bloqueada: boolean;
+    };
+    /** TiendaEntrada */
+    TiendaEntrada: {
+      /** Razonsocial */
+      razonSocial: string;
+      /** Nombrecomercial */
+      nombreComercial: string;
+      tipoDocumento: components['schemas']['TipoDocumentoTienda'];
+      /** Documento */
+      documento: string;
+      /** Direccion */
+      direccion: string;
+      /** Latitud */
+      latitud: number | string;
+      /** Longitud */
+      longitud: number | string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Horario */
+      horario?: string | null;
+      contacto: components['schemas']['ContactoEsquema'];
+    };
+    /** TiendaSalida */
+    TiendaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Razonsocial */
+      razonSocial: string;
+      /** Nombrecomercial */
+      nombreComercial: string;
+      tipoDocumento: components['schemas']['TipoDocumentoTienda'];
+      /** Documento */
+      documento: string;
+      /** Direccion */
+      direccion: string;
+      /** Latitud */
+      latitud: string;
+      /** Longitud */
+      longitud: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Horario */
+      horario: string | null;
+      contacto: components['schemas']['ContactoEsquema'];
+      estado: components['schemas']['EstadoTienda'];
+      /** Verificadaen */
+      verificadaEn: string | null;
+      /** Motivosuspension */
+      motivoSuspension: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+    };
     /**
      * TipoAcceso
      * @enum {string}
@@ -10375,6 +11396,11 @@ export interface components {
      */
     TipoDocumentoProveedor: 'FACTURA_ELECTRONICA' | 'CUENTA_COBRO';
     /**
+     * TipoDocumentoTienda
+     * @enum {string}
+     */
+    TipoDocumentoTienda: 'NIT' | 'CEDULA';
+    /**
      * TipoEvidencia
      * @enum {string}
      */
@@ -10414,6 +11440,11 @@ export interface components {
      * @enum {string}
      */
     TipoPqrs: 'PETICION' | 'QUEJA' | 'RECLAMO' | 'SUGERENCIA';
+    /**
+     * TipoPublicacion
+     * @enum {string}
+     */
+    TipoPublicacion: 'TIENDA' | 'EMPRENDIMIENTO';
     /**
      * TipoResidente
      * @enum {string}
@@ -10667,6 +11698,29 @@ export interface components {
       informeCierre: string | null;
       /** Cerradoen */
       cerradoEn: string | null;
+    };
+    /** UbicacionConjuntoSalida */
+    UbicacionConjuntoSalida: {
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Latitud */
+      latitud: string | null;
+      /** Longitud */
+      longitud: string | null;
+    };
+    /** UbicacionEntrada */
+    UbicacionEntrada: {
+      /** Latitud */
+      latitud: number | string;
+      /** Longitud */
+      longitud: number | string;
     };
     /** UnidadEdicionEntrada */
     UnidadEdicionEntrada: {
@@ -22916,6 +23970,1252 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HallazgoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  categorias_plataforma_api_v1_plataforma_comercio_categorias_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CategoriaSalida'][];
+        };
+      };
+    };
+  };
+  crear_categoria_api_v1_plataforma_comercio_categorias_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CategoriaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CategoriaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_categoria_api_v1_plataforma_comercio_categorias__categoria_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        categoria_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CategoriaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CategoriaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ubicaciones_api_v1_plataforma_comercio_conjuntos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UbicacionConjuntoSalida'][];
+        };
+      };
+    };
+  };
+  ubicar_conjunto_api_v1_plataforma_comercio_conjuntos__conjunto_id__ubicacion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UbicacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tiendas_api_v1_plataforma_comercio_tiendas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaSalida'][];
+        };
+      };
+    };
+  };
+  crear_tienda_api_v1_plataforma_comercio_tiendas_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TiendaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TiendaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  verificar_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__verificacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  suspender_tienda_api_v1_plataforma_comercio_tiendas__tienda_id__suspension_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoComercioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  estadisticas_api_v1_plataforma_comercio_tiendas__tienda_id__estadisticas_get: {
+    parameters: {
+      query?: {
+        meses?: number;
+      };
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EstadisticaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  planes_api_v1_plataforma_comercio_planes_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlanPublicidadSalida'][];
+        };
+      };
+    };
+  };
+  crear_plan_api_v1_plataforma_comercio_planes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlanPublicidadEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlanPublicidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_plan_api_v1_plataforma_comercio_planes__plan_id__retiro_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        plan_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlanPublicidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pautas_api_v1_plataforma_comercio_tiendas__tienda_id__pautas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PautaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_pauta_api_v1_plataforma_comercio_tiendas__tienda_id__pautas_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PautaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PautaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_pauta_api_v1_plataforma_comercio_pautas__pauta_id__pago_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pauta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PagoPautaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PautaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_pauta_api_v1_plataforma_comercio_pautas__pauta_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        pauta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoComercioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PautaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportes_tiendas_api_v1_plataforma_comercio_reportes_get: {
+    parameters: {
+      query?: {
+        abiertos?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReporteSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  atender_reporte_tienda_api_v1_plataforma_comercio_reportes__reporte_id__atencion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reporte_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AtencionReporteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReporteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  disponibilidad_api_v1_comercio_disponibilidad_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisponibilidadComercioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  categorias_api_v1_comercio_categorias_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CategoriaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tiendas_cerca_api_v1_comercio_tiendas_get: {
+    parameters: {
+      query?: {
+        categoriaId?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaCercanaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tarjeta_api_v1_comercio_tarjeta_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaCercanaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_contacto_api_v1_comercio_tiendas__tienda_id__contacto_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        tienda_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  preferencias_api_v1_comercio_preferencias_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreferenciaPublicidadEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreferenciaPublicidadEntrada'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tiendas_del_conjunto_api_v1_comercio_tiendas_del_conjunto_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TiendaEnConjuntoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  emprendimientos_api_v1_comercio_emprendimientos_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoEmprendimiento'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  publicar_emprendimiento_api_v1_comercio_emprendimientos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_publicar_emprendimiento_api_v1_comercio_emprendimientos_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mis_emprendimientos_api_v1_comercio_emprendimientos_mios_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__aprobacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoComercioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pausar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__pausa_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoComercioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__retiro_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmprendimientoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_emprendimiento_api_v1_comercio_emprendimientos__emprendimiento_id__fotos__foto_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        emprendimiento_id: string;
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportes_emprendimientos_api_v1_comercio_reportes_get: {
+    parameters: {
+      query?: {
+        abiertos?: boolean;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReporteSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportar_api_v1_comercio_reportes_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReporteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  atender_reporte_api_v1_comercio_reportes__reporte_id__atencion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reporte_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AtencionReporteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReporteSalida'];
         };
       };
       /** @description Validation Error */
