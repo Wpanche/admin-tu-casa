@@ -6,6 +6,8 @@ Parámetros:
     egresos.dias_recordatorio           días entre recordatorios a quien no ha votado
     egresos.permite_urgentes            si la administración puede pagar antes de aprobar
     egresos.tope_urgente                valor máximo de un pago urgente
+    egresos.dias_aviso_vencimiento      días antes del vencimiento de un documento radicado
+                                        en que se avisa a la administración (0 = no avisar)
     egresos.categoria.<id>              {nombre, activa, presupuestos: {"<año>": valor}}
     egresos.categoria.nueva.<clave>     los mismos campos (la categoría nace activa)
 
@@ -45,6 +47,9 @@ _ESCALARES = {
     "dias_recordatorio": "Días entre recordatorios de votación",
     "permite_urgentes": "Permitir pagos urgentes con ratificación posterior",
     "tope_urgente": "Valor máximo de un pago urgente",
+    "dias_aviso_vencimiento": (
+        "Días antes del vencimiento de una factura radicada para avisar (0 = no avisar)"
+    ),
 }
 
 
@@ -84,6 +89,8 @@ def _escalar_de(parametro: str, campo: str, valor: object) -> object:
         return booleano(parametro, valor)
     if campo == "dias_recordatorio":
         return entero(parametro, valor, 1, 30)
+    if campo == "dias_aviso_vencimiento":
+        return entero(parametro, valor, 0, 30)
     # Igual que los CHECK de la tabla: un umbral o tope de 0 no tiene sentido.
     return entero(parametro, valor, 1, _MAX_VALOR)
 
@@ -97,6 +104,8 @@ def _con(configuracion: ConfiguracionEgresos, campo: str, valor: object) -> Conf
         return replace(configuracion, dias_recordatorio=numero)
     if campo == "tope_urgente":
         return replace(configuracion, tope_urgente=numero)
+    if campo == "dias_aviso_vencimiento":
+        return replace(configuracion, dias_aviso_vencimiento=numero)
     return replace(configuracion, umbral_unanimidad=numero)
 
 

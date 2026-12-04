@@ -272,6 +272,60 @@ class Avisos:
             cuerpo,
         )
 
+    async def enlace_radicacion(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        proveedor: str,
+        correo: str,
+        token: str,
+        vence: datetime,
+    ) -> None:
+        cuerpo = (
+            f"Hola, {proveedor}.\n\n"
+            f"La administración de {conjunto.nombre} te habilitó un enlace para radicar tus "
+            "facturas electrónicas y cuentas de cobro:\n\n"
+            f"{self.enlace_de_radicacion(token)}\n\n"
+            "Para una factura electrónica sube el ZIP que te entrega tu facturador (con el XML y "
+            "el PDF). Para una cuenta de cobro, sube el PDF y escribe sus datos. Ahí mismo "
+            "puedes ver el estado de lo que radicaste.\n\n"
+            f"El enlace vence el {_fecha(vence)}. No lo compartas: quien lo tenga puede radicar "
+            "documentos a tu nombre."
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "ENLACE_RADICACION",
+            [correo],
+            f"Radica tus facturas a {conjunto.nombre}",
+            cuerpo,
+        )
+
+    def enlace_de_radicacion(self, token: str) -> str:
+        return f"{self._url}/radicar/{token}"
+
+    async def radicado_devuelto(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        correo: str,
+        documento: str,
+        motivo: str,
+    ) -> None:
+        cuerpo = (
+            f"La administración de {conjunto.nombre} devolvió el documento {documento} que "
+            f"radicaste.\n\nMotivo: {motivo}\n\n"
+            "Si corresponde, corrígelo y vuelve a radicarlo con tu enlace."
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "RADICADO_DEVUELTO",
+            [correo],
+            f"{conjunto.nombre} devolvió el documento {documento}",
+            cuerpo,
+        )
+
 
 async def despachar_correos(
     uow: UnidadDeTrabajo,

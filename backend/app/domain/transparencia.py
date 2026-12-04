@@ -42,6 +42,8 @@ class ConfiguracionEgresos:
     dias_recordatorio: int
     permite_urgentes: bool
     tope_urgente: int
+    # Días antes del vencimiento de un documento radicado en que se avisa (0 = no avisar).
+    dias_aviso_vencimiento: int = 3
 
 
 @dataclass(frozen=True, slots=True)

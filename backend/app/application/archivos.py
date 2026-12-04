@@ -20,9 +20,12 @@ class TipoArchivo:
 PDF = TipoArchivo("application/pdf", "pdf", b"%PDF-")
 JPEG = TipoArchivo("image/jpeg", "jpg", b"\xff\xd8\xff")
 PNG = TipoArchivo("image/png", "png", b"\x89PNG\r\n\x1a\n")
+# XML de factura electrónica (el lector ya lo validó y le quitó el BOM).
+XML = TipoArchivo("application/xml", "xml", b"<")
 
 SOLO_PDF = (PDF,)
 PDF_O_IMAGEN = (PDF, JPEG, PNG)
+SOLO_XML = (XML,)
 
 # Segundos de validez de un enlace de descarga.
 VIGENCIA_DESCARGA = 300

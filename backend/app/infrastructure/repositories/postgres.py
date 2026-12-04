@@ -89,6 +89,7 @@ from app.infrastructure.repositories.porteria import (
     RepositorioVisitasPostgres,
 )
 from app.infrastructure.repositories.presupuesto import RepositorioPresupuestosPostgres
+from app.infrastructure.repositories.radicacion import RepositorioRadicacionPostgres
 from app.infrastructure.repositories.registros import (
     RepositorioArchivosPostgres,
     RepositorioDocumentosPostgres,
@@ -740,6 +741,7 @@ class UnidadDeTrabajoPostgres:
         self.mantenimiento = RepositorioMantenimientoPostgres(conexion)
         self.egresos = RepositorioEgresosPostgres(conexion)
         self.presupuestos = RepositorioPresupuestosPostgres(conexion)
+        self.radicacion = RepositorioRadicacionPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)

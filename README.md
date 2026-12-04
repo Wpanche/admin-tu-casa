@@ -448,6 +448,8 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 | **PlanMantenimiento** | `activo_id`, `actividad`, `frecuencia_dias`, `proveedor_id?`, `proxima_fecha`, `dias_alerta` |
 | **EjecucionMantenimiento** | `plan_id`, `fecha`, `proveedor_id?`, `observaciones`, `soporte_url?`, `certificado_url?`, `certificado_vence?`, `egreso_id?` |
 | **Proveedor** | `conjunto_id`, `nombre`, `nit`, `contacto`, `activo`. Lo usan egresos, contratos y mantenimientos |
+| **RadicadoProveedor** | `conjunto_id`, `anio`, `consecutivo` (rótulo `R-AAAA-NNNN`), `proveedor_id`, `tipo` (FACTURA_ELECTRONICA, CUENTA_COBRO), `numero_documento`, `fecha_emision`, `fecha_vencimiento?`, `valor`, `iva?`, `cufe?`, `concepto`, `documento_archivo_id`, `xml_archivo_id?`, `origen` (ADMINISTRACION, PROVEEDOR), `enlace_id?`, `estado` (RADICADO, EN_EGRESO, DEVUELTO), `egreso_id?`, `motivo_devolucion?` |
+| **EnlaceRadicacion** | `conjunto_id`, `proveedor_id`, `token_hash` (el token solo lo ve quien crea el enlace), `correo?`, `vence_en`, `revocado_en?`. Un enlace vigente por proveedor |
 | **ContratoProveedor** | `proveedor_id`, `objeto`, `valor_mensual?`, `inicio`, `fin`, `renovacion_automatica`, `documento_url`, `dias_alerta` |
 | **Poliza** | `conjunto_id`, `tipo` (AREAS_COMUNES, RESPONSABILIDAD_CIVIL, MANEJO, OTRA), `aseguradora`, `numero`, `valor_asegurado`, `inicio`, `vence`, `documento_url`, `dias_alerta` |
 
@@ -895,6 +897,8 @@ Para que los informes reflejen en qué se gasta el dinero, el ADMIN registra cad
 - proveedor y NIT;
 - valor y medio de pago;
 - **soporte obligatorio** (factura o cuenta de cobro del proveedor).
+
+Desde la Fase 14 el soporte puede llegar antes que el egreso: el proveedor (con un enlace sin cuenta) o la administración radican la factura electrónica (XML o ZIP de la DIAN) o la cuenta de cobro, y el egreso se crea desde la bandeja de radicados con ese documento como soporte.
 
 #### Aprobación de egresos por el consejo
 
@@ -1544,6 +1548,30 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - Unitarias: `backend/tests/unit/test_presupuesto.py` (reparto en meses, estados y rubros sin presupuesto).
   - API: `backend/tests/api/test_presupuesto.py` (borrador, ingresos, aprobación, reforma y alerta) y la entrega y el recordatorio en `backend/tests/api/test_porteria.py`.
   - E2E: `frontend/e2e/presupuesto.spec.ts` y la fila de otros ingresos en `alineacion.spec.ts`.
+
+### Fase 14 — Radicación de facturas electrónicas y cuentas de cobro de proveedores
+
+- [x] Radicación de la factura electrónica con el XML o el ZIP que entrega la DIAN (`AttachedDocument`): número, fechas, valor, IVA, CUFE y concepto salen del documento, no se digitan.
+- [x] Radicación de cuentas de cobro (proveedores no obligados a facturar) con el PDF o la foto firmada y los datos digitados.
+- [x] Validaciones: la factura está validada por la DIAN, el adquiriente es el NIT del conjunto, el emisor es un proveedor registrado, no se radica dos veces el mismo número o CUFE, moneda COP.
+- [x] Enlace por proveedor para que radique sin cuenta en tuCasa y vea en qué va cada documento (recibido, en trámite, pagado, devuelto). Se puede enviar por correo y revocar.
+- [x] Bandeja de radicados con vencimientos, descarga del PDF y del XML, devolución con motivo (con correo al proveedor) y creación del egreso en borrador con el documento como soporte.
+- [x] Aviso a la administración de las facturas radicadas que están por vencer (días configurables).
+
+**Notas de implementación de la Fase 14:**
+
+- **Migración `0013_radicacion_proveedores.sql`:** tablas `enlaces_radicacion` y `radicados_proveedor`, índices únicos parciales (número y CUFE por conjunto mientras no esté devuelto; un enlace vigente por proveedor; un radicado por egreso) y `configuracion_egresos.dias_aviso_vencimiento` (0 a 30, 0 = no avisar).
+- **Lectura del XML (`infrastructure/facturacion/lector_dian.py`):** `LectorFacturaDian` acepta XML o ZIP (máximo 20 entradas, un solo XML, PDF opcional y límites de tamaño) y lee con `defusedxml` sin DTD. Exige la respuesta de la DIAN con código 02 y un CUFE de 96 caracteres hexadecimales. Los NIT se comparan sin dígito de verificación.
+- **Enlaces:** el token (`secrets.token_urlsafe(32)`) solo se muestra al crearlo; en la base queda su hash SHA-256. Crear uno nuevo revoca el anterior. Un enlace admite hasta 30 radicaciones en 24 horas, y la página pública solo muestra el nombre del conjunto y los documentos de ese proveedor.
+- **Egreso desde un radicado:** la administración elige categoría y medio de pago; el resto sale del documento. Si el egreso se anula, el documento vuelve a la bandeja.
+- **Corrección:** la restricción de `egresos` que obligaba a que solo los borradores no tuvieran `enviado_en` impedía anular un borrador; la migración la reemplaza por dos restricciones equivalentes que sí lo permiten.
+- **Recordatorio:** `avisar_vencimientos` corre en las tareas periódicas (`documentosRadicadosPorVencer`) y marca cada documento avisado para no repetir.
+- **Frontend:** pantalla `/radicacion` «Facturas de proveedores» (grupo Finanzas) con pestañas Bandeja, Radicar y Enlaces de proveedores, y la página pública `/radicar/:token`.
+- **Pendiente de validar con el contador:** el documento soporte de adquisiciones a no obligados a facturar (resolución DIAN) no se genera; hoy la cuenta de cobro queda como soporte del egreso.
+- **Pruebas:**
+  - Unitarias: `backend/tests/unit/test_radicacion.py` (lectura del XML y del ZIP, validaciones y errores).
+  - API: `backend/tests/api/test_radicacion.py` (flujo de la administración, enlace del proveedor, egreso, anulación, recordatorio y revocación).
+  - E2E: `frontend/e2e/radicacion.spec.ts` y la fila de enlaces en `alineacion.spec.ts`.
 
 ---
 

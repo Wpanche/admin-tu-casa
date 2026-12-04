@@ -22,6 +22,7 @@ const CAMPOS: readonly CampoEscalar[] = [
   { campo: 'umbral_unanimidad', tipo: 'entero', min: 1, max: MAX_VALOR },
   { campo: 'dias_recordatorio', tipo: 'entero', min: 1, max: 30 },
   { campo: 'tope_urgente', tipo: 'entero', min: 1, max: MAX_VALOR },
+  { campo: 'dias_aviso_vencimiento', tipo: 'entero', min: 0, max: 30 },
   { campo: 'permite_urgentes', tipo: 'booleano' },
 ];
 

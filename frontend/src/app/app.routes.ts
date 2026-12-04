@@ -36,6 +36,11 @@ export const routes: Routes = [
     title: 'Comprobante · tuCasa',
   },
   {
+    path: 'radicar/:token',
+    loadComponent: () => import('./features/radicacion/radicar-proveedor').then((m) => m.RadicarProveedor),
+    title: 'Radicar facturas · tuCasa',
+  },
+  {
     path: 'verificar/:codigo',
     loadComponent: () => import('./features/cartera/verificar-certificado').then((m) => m.VerificarCertificado),
     title: 'Verificar certificado · tuCasa',
@@ -251,6 +256,13 @@ export const routes: Routes = [
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
             loadComponent: () => import('./features/egresos/egreso-detalle').then((m) => m.EgresoDetalle),
             title: 'Egreso · tuCasa',
+          },
+          {
+            path: 'radicacion',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/radicacion/radicacion').then((m) => m.Radicacion),
+            title: 'Facturas y cuentas de cobro · tuCasa',
           },
           {
             path: 'presupuesto',

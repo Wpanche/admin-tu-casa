@@ -761,3 +761,21 @@ TIPOS_SENAL_IA = frozenset(
 
 # Quienes revisan las señales. El ADMIN nunca las ve mientras están en revisión.
 ROLES_REVISAN_SENALES = frozenset({Rol.CONSEJO, Rol.AUDITOR})
+
+
+class TipoDocumentoProveedor(StrEnum):
+    # Factura electrónica de venta validada por la DIAN (se lee del XML).
+    FACTURA_ELECTRONICA = "FACTURA_ELECTRONICA"
+    # Cuenta de cobro de quien no está obligado a facturar (los datos se digitan).
+    CUENTA_COBRO = "CUENTA_COBRO"
+
+
+class EstadoRadicado(StrEnum):
+    RADICADO = "RADICADO"
+    EN_EGRESO = "EN_EGRESO"
+    DEVUELTO = "DEVUELTO"
+
+
+class OrigenRadicado(StrEnum):
+    ADMINISTRACION = "ADMINISTRACION"
+    PROVEEDOR = "PROVEEDOR"

@@ -120,4 +120,19 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page)).toEqual([]);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`enlaces de radicación de proveedores a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/radicados', () => [])
+        .en('GET', '/proveedores', () => [])
+        .en('GET', '/egresos/categorias', () => [])
+        .en('GET', '/radicacion/enlaces', () => []);
+      await e.iniciar('/radicacion');
+      await page.getByRole('tab', { name: 'Enlaces de proveedores' }).click();
+      await page.getByLabel('Días de vigencia').waitFor();
+      expect(await desalineados(page)).toEqual([]);
+    });
+  }
 });

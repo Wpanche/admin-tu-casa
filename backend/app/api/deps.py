@@ -60,6 +60,7 @@ from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.domain.puertos_fraude import AnalizadorIA
 from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
+from app.infrastructure.facturacion.lector_dian import LectorFacturaDian
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
 
@@ -172,6 +173,7 @@ class Dependencias:
             self.generador_pdf, self.almacen, self.reloj, self.avisos.url_app
         )
         self.escritores_contables = escritores()
+        self.lector_factura = LectorFacturaDian(self.archivo_max_bytes)
 
     def hoy(self) -> date:
         """Fecha de hoy en la zona horaria de operación."""

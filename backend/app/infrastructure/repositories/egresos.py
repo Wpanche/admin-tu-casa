@@ -94,6 +94,7 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
             dias_recordatorio=f["dias_recordatorio"],
             permite_urgentes=f["permite_urgentes"],
             tope_urgente=int(f["tope_urgente"]),
+            dias_aviso_vencimiento=f["dias_aviso_vencimiento"],
         )
 
     async def guardar_configuracion(self, configuracion: ConfiguracionEgresos) -> None:
@@ -101,7 +102,7 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
             """
             UPDATE configuracion_egresos
                SET umbral_unanimidad = %s, dias_recordatorio = %s, permite_urgentes = %s,
-                   tope_urgente = %s
+                   tope_urgente = %s, dias_aviso_vencimiento = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -109,6 +110,7 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
                 configuracion.dias_recordatorio,
                 configuracion.permite_urgentes,
                 configuracion.tope_urgente,
+                configuracion.dias_aviso_vencimiento,
                 configuracion.conjunto_id,
             ),
         )
