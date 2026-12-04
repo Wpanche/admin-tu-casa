@@ -13,6 +13,7 @@ function contrato(cambios: Partial<Contrato>): Contrato {
     fin: fechaEn(-5),
     renovacionAutomatica: false,
     diasAlerta: 30,
+    cotizaciones: 3,
     terminadoEn: null,
     ...cambios,
   };

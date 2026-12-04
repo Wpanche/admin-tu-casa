@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type {
   Conjunto,
+  EntradaBitacoraVigilancia,
   HabilitacionIA,
   Hallazgo,
   Perfil,
   RevisionIA,
+  Rol,
   SenalRiesgo,
 } from '../src/app/core/api/tipos';
-import { CONJUNTO_ID, Escenario, fechaEn, perfil } from './soporte/escenario';
+import { CONJUNTO_ID, Escenario, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 const SENAL_REGLA = '00000000-0000-4000-8000-000000000901';
 const SENAL_IA = '00000000-0000-4000-8000-000000000902';
@@ -54,7 +56,41 @@ function superAdmin(): Perfil {
   return { ...perfil('Sofía Plataforma', []), superAdmin: true };
 }
 
-test.describe('Revisión de fraude con IA', () => {
+/** Con la vigilancia apagada, la API del conjunto responde 404 en todas sus rutas. */
+function apagada(e: Escenario): Escenario {
+  const noDisponible = () => errorApi(404, 'VIGILANCIA_NO_DISPONIBLE', 'No encontrado');
+  return e.en('GET', '/senales/disponibilidad', noDisponible).en('GET', '/senales', noDisponible);
+}
+
+test.describe('Vigilancia antifraude con IA', () => {
+  test('apagada no aparece para ningún rol del conjunto', async ({ page }) => {
+    const roles: Rol[][] = [['CONSEJO'], ['AUDITOR'], ['REVISOR_FISCAL'], ['ADMIN', 'CONSEJO']];
+    for (const r of roles) {
+      const e = apagada(new Escenario(page, perfil('Persona del conjunto', r)));
+      await e.iniciar('/inicio');
+      await expect(page.getByRole('navigation').first()).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Señales de riesgo' })).toHaveCount(0);
+      await expect(page.getByText(/vigilancia|antifraude/i)).toHaveCount(0);
+      // Ni siquiera con la dirección: vuelve al inicio sin mostrar la bandeja.
+      await page.goto('/control/senales');
+      await expect(page).not.toHaveURL(/\/control\/senales/);
+      await expect(page.getByRole('heading', { name: 'Señales de riesgo' })).toHaveCount(0);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+
+  test('encendida la ve el revisor fiscal', async ({ page }) => {
+    const e = new Escenario(page, perfil('Rita Revisora', ['REVISOR_FISCAL']));
+    e.en('GET', '/senales/disponibilidad', () => ({ puedeRevisar: true })).en(
+      'GET',
+      '/senales',
+      () => [senal({})],
+    );
+    await e.iniciar('/inicio');
+    await page.getByRole('link', { name: 'Señales de riesgo' }).click();
+    await expect(page.getByTestId('senal-1')).toBeVisible();
+  });
+
   test('el consejo descarta una señal y convierte otra en hallazgo', async ({ page }) => {
     const e = new Escenario(page, perfil('Carlos Consejero', ['CONSEJO']));
     let senales = [
@@ -68,7 +104,8 @@ test.describe('Revisión de fraude con IA', () => {
         explicacion: 'La factura es por $ 8.500.000 y el egreso por $ 8.000.000.',
       }),
     ];
-    e.en('GET', '/senales', () => senales)
+    e.en('GET', '/senales/disponibilidad', () => ({ puedeRevisar: true }))
+      .en('GET', '/senales', () => senales)
       .en('POST', `/senales/${SENAL_REGLA}/descarte`, () => {
         senales = senales.map((s) =>
           s.id === SENAL_REGLA
@@ -129,9 +166,10 @@ test.describe('Revisión de fraude con IA', () => {
     await expect(page.getByRole('link', { name: 'Señales de riesgo' })).toHaveCount(0);
   });
 
-  test('el súper administrador habilita un conjunto y ve el costo', async ({ page }) => {
+  test('el súper administrador la enciende con tope y ve bitácora y consumo', async ({ page }) => {
     const e = new Escenario(page, superAdmin());
     let habilitaciones: HabilitacionIA[] = [];
+    let bitacora: EntradaBitacoraVigilancia[] = [];
     const revisiones: RevisionIA[] = [
       {
         id: '00000000-0000-4000-8000-000000000905',
@@ -161,7 +199,33 @@ test.describe('Revisión de fraude con IA', () => {
       .en('GET', '/plataforma/conjuntos', () => [conjunto()])
       .en('GET', '/plataforma/ia/habilitaciones', () => habilitaciones)
       .en('GET', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}/revisiones`, () => revisiones)
+      .en('GET', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}/bitacora`, () => bitacora)
+      .en('GET', '/plataforma/ia/consumo', () => [
+        {
+          conjuntoId: CONJUNTO_ID,
+          conjuntoNombre: 'Conjunto de pruebas E2E',
+          mes: fechaEn(0).slice(0, 7),
+          revisiones: 1,
+          documentosLeidos: 3,
+          tokensEntrada: 12_000,
+          tokensSalida: 900,
+          costoUsd: '0.049500',
+        },
+      ])
       .en('PUT', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}`, () => {
+        bitacora = [
+          {
+            id: 1,
+            accion: 'ACTIVADA',
+            motivo: 'Piloto aprobado',
+            limiteMensualUsd: '25.00',
+            frecuencia: 'SEMANAL',
+            mes: null,
+            costoMesUsd: null,
+            registradaPorNombre: 'Sofía Plataforma',
+            registradaEn: new Date().toISOString(),
+          },
+        ];
         habilitaciones = [
           {
             conjuntoId: CONJUNTO_ID,
@@ -180,6 +244,8 @@ test.describe('Revisión de fraude con IA', () => {
               pctConcentracion: 50,
               diasSinMovimiento: 10,
               maxDocumentosIa: 20,
+              pctSobrecosto: 60,
+              minCotizaciones: 2,
             },
             versionReglas: 'motor-1',
             deshabilitadaEn: null,
@@ -191,15 +257,19 @@ test.describe('Revisión de fraude con IA', () => {
       });
     await e.iniciar('/plataforma/ia');
     await expect(page.getByText('modelo-e2e')).toBeVisible();
-    await expect(page.getByText('Sin habilitar')).toBeVisible();
+    await expect(page.getByText('Nunca encendida')).toBeVisible();
+    await expect(page.getByTestId('consumo-ia').getByText('12000 / 900')).toBeVisible();
     await page.getByRole('button', { name: 'Gestionar' }).click();
     await expect(page.getByText('El modelo no respondió')).toBeVisible();
     await page.getByLabel('Motivo', { exact: true }).fill('Piloto aprobado');
-    await page.getByLabel('Límite mensual (USD)').fill('25.00');
+    await page.getByLabel('Tope mensual (USD)').fill('25.00');
     await page.getByLabel('Frecuencia').click();
     await page.getByRole('option', { name: 'Semanal' }).click();
-    await page.getByRole('button', { name: 'Habilitar' }).click();
+    await page.getByRole('button', { name: 'Encender' }).click();
     await expect(page.getByText('0.049500 / 25.00')).toBeVisible();
+    const registro = page.getByTestId('bitacora-vigilancia');
+    await expect(registro.getByRole('cell', { name: 'Activada' })).toBeVisible();
+    await expect(registro.getByRole('cell', { name: 'Sofía Plataforma' })).toBeVisible();
     expect(e.enviadas('PUT', `/plataforma/ia/habilitaciones/${CONJUNTO_ID}`)[0].cuerpo).toEqual({
       motivo: 'Piloto aprobado',
       limiteMensualUsd: '25.00',

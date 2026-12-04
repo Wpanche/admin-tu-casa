@@ -6,6 +6,7 @@ import {
   rolGuard,
   sesionGuard,
   superAdminGuard,
+  vigilanciaGuard,
 } from './core/guards/guards';
 import { redireccionInicialGuard } from './features/inicio/redireccion';
 
@@ -295,8 +296,8 @@ export const routes: Routes = [
           },
           {
             path: 'control/senales',
-            canActivate: [rolGuard],
-            data: { roles: ['CONSEJO', 'AUDITOR'] },
+            canActivate: [rolGuard, vigilanciaGuard],
+            data: { roles: ['CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
             loadComponent: () => import('./features/control/senales').then((m) => m.Senales),
             title: 'Señales de riesgo · tuCasa',
           },

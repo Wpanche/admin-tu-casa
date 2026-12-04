@@ -3,13 +3,16 @@ señales) y bandeja de señales para el consejo y el auditor del mes."""
 
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.deps import Contexto, Deps, SuperAdmin, Uow
 from app.api.schemas.fraude import (
+    ConsumoMensualSalida,
     ConversionSenalEntrada,
     DescarteSenalEntrada,
     DeshabilitacionIAEntrada,
+    DisponibilidadSenalesSalida,
+    EntradaBitacoraSalida,
     EstadoIASalida,
     HabilitacionIAEntrada,
     HabilitacionIASalida,
@@ -90,6 +93,24 @@ async def deshabilitar(
 
 
 @router.get(
+    "/plataforma/ia/habilitaciones/{conjunto_id}/bitacora",
+    response_model=list[EntradaBitacoraSalida],
+)
+async def bitacora(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[EntradaBitacoraSalida]:
+    return [EntradaBitacoraSalida.desde(e) for e in await fraude.bitacora(uow, conjunto_id)]
+
+
+@router.get("/plataforma/ia/consumo", response_model=list[ConsumoMensualSalida])
+async def consumo(
+    uow: Uow, deps: Deps, _: SuperAdmin, meses: int = Query(default=6)
+) -> list[ConsumoMensualSalida]:
+    return [
+        ConsumoMensualSalida.desde(c)
+        for c in await fraude.consumo(uow, deps.hoy(), deps.zona_horaria, meses)
+    ]
+
+
+@router.get(
     "/plataforma/ia/habilitaciones/{conjunto_id}/revisiones",
     response_model=list[RevisionIASalida],
 )
@@ -121,7 +142,12 @@ async def solicitar_revision(
     return RevisionIASalida.desde(revision)
 
 
-# -- bandeja de señales (consejo y auditor) ----------------------------------------------------
+# -- bandeja de señales (consejo, auditor y revisor fiscal) -------------------------------------
+
+
+@router.get("/senales/disponibilidad", response_model=DisponibilidadSenalesSalida)
+async def disponibilidad(uow: Uow, contexto: Contexto) -> DisponibilidadSenalesSalida:
+    return DisponibilidadSenalesSalida(puede_revisar=await fraude.disponibilidad(uow, contexto))
 
 
 @router.get("/senales", response_model=list[SenalSalida])

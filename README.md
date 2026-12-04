@@ -436,6 +436,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 |---|---|
 | **HabilitacionIA** | `conjunto_id` (única), `habilitada`, `habilitada_por_id` (SUPER_ADMIN), `habilitada_en`, `motivo`, `limite_mensual_usd`, `frecuencia` (SEMANAL, MENSUAL), parámetros del motor (`dias_historial`, `factor_desviacion`, `pct_bajo_umbral`, `dias_proveedor_nuevo`, `min_repeticiones`, `pct_concentracion`, `dias_sin_movimiento`, `max_documentos_ia`, con valores iniciales en la tabla), `deshabilitada_en?`, `deshabilitada_por_id?`, `motivo_deshabilitacion?`. No está ligada a ningún plan ni tarifa |
 | **RevisionIA** | `conjunto_id`, `periodo_desde`, `periodo_hasta`, `estado` (EN_COLA, EN_PROCESO, COMPLETADA, FALLIDA), `registros_revisados`, `documentos_leidos`, `tokens_entrada`, `tokens_salida`, `costo_estimado_usd`, `version_reglas`, `version_prompt`, `modelo`, `manual`, `solicitada_por_id?`, `limite_alcanzado`, `error?`, `intentos`, `encolada_en`, `iniciada_en`, `terminada_en`. La tabla es también la cola del worker |
+| **BitacoraVigilanciaIA** | `conjunto_id`, `accion` (ACTIVADA, ACTUALIZADA, APAGADA, PAUSADA_POR_TOPE), `motivo?`, `limite_mensual_usd?`, `frecuencia?`, `mes?` y `costo_mes_usd?` (la pausa, una por mes), `registrada_por_id?` (nulo si la registra el sistema), `registrada_en`. Solo inserción |
 | **SenalRiesgo** | `revision_id`, `conjunto_id`, `tipo` (ver sección 6.17), `origen` (REGLA, ESTADISTICA, IA), `severidad` (BAJA, MEDIA, ALTA), `confianza`, `explicacion`, `evidencias` (JSONB con referencias a pagos, egresos, movimientos, cobros o soportes), `numero` (consecutivo por conjunto), `estado` (NUEVA, EN_REVISION, DESCARTADA, CONVERTIDA_EN_HALLAZGO), `revisada_por_id?`, `revisada_en?`, `motivo_descarte?`, `hallazgo_id?` |
 
 ### 5.12 Convivencia, mantenimientos y pólizas
@@ -953,15 +954,16 @@ Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en 
 
 ### 6.17 Revisión de fraude con inteligencia artificial
 
-**Qué es:** una revisión automática de los movimientos registrados en tuCasa, apoyada en modelos de IA, que busca **señales de posible fraude** y las entrega a quienes controlan: el consejo y el auditor del mes. La IA **no acusa ni decide**: señala, explica y muestra la evidencia; una persona revisa cada señal.
+**Qué es:** una revisión automática de los movimientos registrados en tuCasa, apoyada en modelos de IA, que busca **señales de posible fraude** y las entrega a quienes controlan: el consejo, el auditor del mes y el revisor fiscal. Desde la Fase 16 es la **vigilancia antifraude**, un complemento que tuCasa ofrece aparte: queda construido, **apagado y oculto** en cada conjunto hasta que se ofrezca. La IA **no acusa ni decide**: señala, explica y muestra la evidencia; una persona revisa cada señal.
 
 #### Habilitación
 
 - **Solo el SUPER_ADMIN** puede habilitar o deshabilitar el módulo, conjunto por conjunto, con motivo y fecha, desde la plataforma.
 - **No está disponible en ningún plan** ni aparece en las tarifas. Ningún usuario del conjunto, ni el admin ni el consejo, puede activarlo por su cuenta.
-- El SUPER_ADMIN define para cada conjunto un **límite mensual de costo** y la frecuencia de revisión. Al llegar al límite, la revisión se detiene y se avisa al SUPER_ADMIN.
-- Al habilitarlo se notifica al consejo, y el cambio queda en el historial de configuración del conjunto.
-- Con el módulo deshabilitado no se envía ningún dato a la IA.
+- El SUPER_ADMIN define para cada conjunto un **tope mensual de costo** y la frecuencia de revisión. Al llegar al tope, las revisiones se **pausan** hasta el mes siguiente (o hasta que suba el tope) y se avisa **solo al SUPER_ADMIN**, nunca al conjunto. La consola muestra el consumo por conjunto y por mes para cobrarlo; el precio puede ir en las condiciones negociadas de la suscripción (Fase 8).
+- Cada encendido, cambio de parámetros, apagado y pausa por tope queda en una **bitácora de solo inserción** con motivo, fecha y quién lo hizo.
+- **Apagado no existe para el conjunto:** ni el ADMIN, ni el consejo, ni los auditores, ni el revisor fiscal, ni los propietarios ven menú, pantallas, avisos o menciones en los informes; las rutas del conjunto responden `404`. Ningún dato se envía a la IA. Los conjuntos no lo solicitan desde la app.
+- Al encenderlo se avisa al consejo, al auditor del mes y al revisor fiscal (no al ADMIN). El ADMIN nunca lo enciende, lo apaga ni cambia sus parámetros.
 
 #### Qué revisa
 
@@ -985,9 +987,10 @@ Combina tres tipos de análisis, del más barato al más costoso:
 
 #### Quién ve las señales
 
-- **Consejo y auditor del mes:** ven todas las señales, revisan la evidencia y deciden si la **descartan** (con motivo) o la **convierten en hallazgo de auditoría**, que sigue el flujo de la sección 6.14.
+- **Consejo, auditor del mes y revisor fiscal:** ven todas las señales, revisan la evidencia y deciden si la **descartan** (con motivo) o la **convierten en hallazgo de auditoría**, que sigue el flujo de la sección 6.14.
 - **ADMIN:** **no** ve las señales mientras están en revisión, porque una señal puede involucrarlo. Solo ve las que se convierten en hallazgo, igual que cualquier otro hallazgo.
-- **Propietarios:** el informe de transparencia indica si el módulo está activo, cuántas señales se revisaron y cuántas terminaron en hallazgos, sin detalles de las descartadas.
+- **Propietarios:** solo con la vigilancia encendida, el informe de transparencia indica cuántas señales se revisaron y cuántas terminaron en hallazgos, sin detalles de las descartadas. Apagada, el informe no la menciona (tampoco los informes guardados antes).
+- **Ninguna señal se borra:** se cierra descartada (con la respuesta y quién la revisó) o convertida en hallazgo, y cerrada ya no cambia (lo impide la base de datos). La IA alerta con evidencia; las personas deciden. Nunca sanciona ni bloquea pagos.
 - **SUPER_ADMIN:** ve el estado y el costo de cada revisión, **no** el contenido de las señales.
 
 #### Calidad y control
@@ -1609,6 +1612,48 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - API: `backend/tests/api/test_asambleas.py` (flujo completo con poderes, mesa, votos y acta; sin quórum, segunda convocatoria, cancelación y recordatorio).
   - E2E: `frontend/e2e/asambleas.spec.ts` y la fila de poderes, asistencia y votaciones en `alineacion.spec.ts`.
 
+### Fase 16 — Vigilancia antifraude con IA (complemento oculto)
+
+- [x] Construida, **apagada y oculta** por defecto en cada conjunto. Apagada, nada aparece para el ADMIN, el consejo, los auditores, el revisor fiscal ni los propietarios: ni menú, ni pantallas, ni avisos, ni menciones en los informes. Las rutas del conjunto responden `404 VIGILANCIA_NO_DISPONIBLE`.
+- [x] Solo el SUPER_ADMIN la enciende o la apaga desde la consola de plataforma («Vigilancia con IA»), con motivo, fecha y tope mensual de costo. Cada cambio queda en la bitácora (solo inserción). El ADMIN no la enciende, no cambia sus parámetros y no ve las señales en revisión.
+- [x] Encendida, la bandeja «Señales de riesgo» aparece solo para el consejo, el auditor del mes y el revisor fiscal, y el informe de transparencia incluye su resumen.
+- [x] Tope mensual: al alcanzarlo las revisiones se pausan, se registra la pausa una vez por mes y se avisa solo al SUPER_ADMIN. La consola muestra el consumo por conjunto y por mes para cobrarlo.
+- [x] Ninguna señal se borra: se cierra con la respuesta y quién la revisó.
+- [x] Nuevos detectores sobre la arquitectura de la Fase 9 (puerto, adaptador Bedrock, cola y worker):
+
+| Qué vigila | Señal | Origen |
+|---|---|---|
+| Sobrecostos frente al contrato vigente o al contrato anterior del mismo proveedor | `SOBRECOSTO_CONTRATO` | Regla |
+| Sobrecostos frente al mismo servicio en otros meses (mediana del proveedor y la categoría, mínimo 3 registros) | `SOBRECOSTO_HISTORICO` | Estadística |
+| Categorías que superan su presupuesto aprobado | `PRESUPUESTO_SOBREEJECUTADO` | Regla |
+| Concentración de pagos en un proveedor que antes no la tenía | `CONCENTRACION_PROVEEDOR` | Estadística |
+| Proveedor cuyo NIT coincide con el documento de alguien de la administración, la portería o el consejo | `PROVEEDOR_VINCULADO` | Regla |
+| Contrato por encima del umbral de unanimidad con menos cotizaciones que las exigidas (o sin registrarlas) | `CONTRATO_SIN_COTIZACIONES` | Regla |
+| Proveedor nuevo con NIT reciente y compras partidas | `PROVEEDOR_NUEVO_PAGO_ALTO`, `FRACCIONAMIENTO` (Fase 9) | Estadística |
+| Soportes radicados (Fase 14) repetidos o reutilizados, factura fechada después del pago, valor distinto al del egreso | `SOPORTE_REPETIDO`, `FACTURA_POSTERIOR_AL_PAGO`, `SOPORTE_NO_COINCIDE` | Regla |
+| Soporte alterado o concepto que no corresponde a lo que el proveedor suele cobrar (la IA lee el PDF o XML radicado) | `CONCEPTO_NO_CORRESPONDE` | IA |
+| Efectivo entregado en caja sin una consignación en el extracto | `EFECTIVO_SIN_CONSIGNAR` | Estadística |
+| Exoneraciones repetidas | `EXONERACIONES_CONCENTRADAS` (Fase 9) | Estadística |
+| Urgencias frecuentes | `URGENCIAS_FRECUENTES` | Estadística |
+| Pagos en efectivo o a proveedores que radican factura electrónica sin el radicado correspondiente | `PAGO_SIN_SOPORTE` | Regla |
+| Cambios aplicados en la cuenta de recaudo, las tarifas o la tasa de mora (alta si la llave Bre-B queda a nombre de un NIT distinto al del conjunto) | `CAMBIO_SENSIBLE` | Regla |
+| Poderes de asamblea concentrados en allegados (ADMIN, GUARD o consejo, o el NIT de un proveedor) | `PODERES_CONCENTRADOS` | Regla |
+| Votos de la mesa concentrados en una sola persona, o quórum que aparece solo durante una votación | `VOTACION_ATIPICA` | Estadística |
+
+**Notas de implementación de la Fase 16:**
+
+- **Migración `0015_vigilancia_antifraude.sql`:** parámetros `pct_sobrecosto` (60 % por defecto) y `min_cotizaciones` (2) en `habilitaciones_ia`; tabla `bitacora_vigilancia_ia` con trigger de solo inserción y una pausa por conjunto y mes; trigger `senales_riesgo_sin_borrado` (no se borra ninguna señal y una cerrada no cambia); columna `cotizaciones` en `contratos_proveedor`. Las habilitaciones anteriores pasan a la bitácora como su activación.
+- **Datos mínimos y seudonimizados (Ley 1581):** las cifras salen de la base de datos y las comparaciones de documentos (NIT del proveedor contra documentos de la administración, apoderados) se hacen en SQL; ningún documento de persona sale de la base. El apoderado se identifica con una clave opaca. La IA solo lee los documentos, clasifica y redacta.
+- **Visibilidad:** `GET /senales/disponibilidad` responde `404` si está apagada y, encendida, si quien consulta revisa señales. El menú y la ruta `/control/senales` (guard `vigilanciaGuard`) dependen de esa respuesta. Los informes guardados se sirven sin `control.revisionFraude` mientras esté apagada.
+- **Consola del SUPER_ADMIN:** activación con tope, frecuencia y parámetros (incluidos los nuevos), estado «Pausada por tope», bitácora del conjunto (`GET /plataforma/ia/habilitaciones/{id}/bitacora`) y consumo por mes (`GET /plataforma/ia/consumo?meses=N`).
+- **Pausa:** la tarea diaria `revisionesFraude` no encola revisiones de un conjunto que ya llegó al tope del mes; el worker tampoco llama a la IA por encima del tope. La pausa se registra una vez por mes y se avisa por correo solo al SUPER_ADMIN.
+- **Contratos:** el formulario registra las cotizaciones recibidas; un contrato sin el dato cuenta como sin cotizaciones.
+- **Límites conocidos:** los descuentos en cartera no existen en el modelo, así que solo se vigilan las exoneraciones de parqueadero; el PDF de un informe ya enviado por correo no se puede retirar.
+- **Pruebas:**
+  - Unitarias: `backend/tests/unit/test_fraude.py` con `tests/casos_fraude/casos.json` (casos anonimizados: 23 aciertos de 23, sin falsas alarmas).
+  - API: `backend/tests/api/test_vigilancia.py` (apagada = `404` para todos los roles y sin mención en informes, bitácora inmutable, pausa por tope y consumo, señales sin borrado, proveedor vinculado comparado en la base) y la lectura de asambleas en `test_asambleas.py`.
+  - E2E: `frontend/e2e/fraude.spec.ts` (apagada no aparece para ningún rol, el revisor fiscal la ve encendida, consola con bitácora y consumo) y la fila de la consola y la bandeja en `alineacion.spec.ts`.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
@@ -1785,7 +1830,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 - **Ventana única de configuración** con todos los parámetros y usuarios del conjunto, borradores, envío a aprobación e historial. La unanimidad aplica a **todos** los parámetros, incluidos los operativos.
 - **Propietarios auditores** que se inscriben voluntariamente y **rotan cada mes por sorteo**, sin repetir hasta que todos hayan auditado, con acceso de lectura y hallazgos, e **informes de transparencia** automáticos para los propietarios.
 - **Arrendatarios y familiares** con permisos distintos a los de los propietarios.
-- **Revisión de fraude con IA** (Claude en Amazon Bedrock), habilitada conjunto por conjunto solo por el SUPER_ADMIN y no incluida en ningún plan.
+- **Revisión de fraude con IA** (Claude en Amazon Bedrock), habilitada conjunto por conjunto solo por el SUPER_ADMIN y no incluida en ningún plan. Desde la Fase 16 es un **complemento oculto**: apagado no aparece para ningún rol del conjunto, tiene tope mensual con pausa y bitácora.
 - Las **cuentas de cobro** y los **recibos de pago aprobados** se generan en **PDF como evidencia** y se envían por correo a propietarios y arrendatarios de la unidad.
 - Portería valida visitas con QR (cámara y lector físico), código corto, cédula o búsqueda por unidad, con aprobación del residente en el momento como respaldo. La cédula física se verifica siempre.
 - Entran al MVP: **paz y salvo y certificado de deuda**, **fondo de imprevistos**, **tope automático de la tasa de mora**, **trasteos**, **exportación contable**, **recaudo referenciado**, **sanciones con debido proceso**, **mascotas con vacunas y pólizas**, **revisor fiscal**, **mantenimientos, contratos y pólizas**, **llamada de portería por la app** y **facturación electrónica de ingresos gravados** (sujeta al concepto tributario).

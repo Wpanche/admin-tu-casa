@@ -28,8 +28,9 @@ import { VALIDACION } from '../../shared/validacion';
 type Accion = 'descartar' | 'convertir';
 
 /**
- * Bandeja de señales de riesgo del consejo y del auditor del mes. Cada señal se toma, se
- * descarta con motivo o se convierte en hallazgo de auditoría. El administrador no la ve.
+ * Bandeja de señales de riesgo del consejo, del auditor del mes y del revisor fiscal (solo con la
+ * vigilancia antifraude encendida). Cada señal se toma, se descarta con motivo o se convierte en
+ * hallazgo de auditoría; ninguna se borra. El administrador no la ve.
  */
 @Component({
   selector: 'tc-senales',
@@ -49,7 +50,8 @@ type Accion = 'descartar' | 'convertir';
     <p class="max-w-3xl text-sm">
       Las encuentran las reglas, la estadística y la IA en las revisiones periódicas. Una señal no
       es una acusación: revísela con los soportes y descártela con un motivo o conviértala en
-      hallazgo para que la administración responda.
+      hallazgo para que la administración responda. La IA solo alerta con evidencia: no sanciona
+      ni bloquea pagos.
     </p>
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>

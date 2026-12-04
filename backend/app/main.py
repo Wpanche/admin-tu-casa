@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -77,7 +77,7 @@ from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
-from app.domain.enums import GRUPO_SUPER_ADMIN, EstadoRevisionIA
+from app.domain.enums import GRUPO_SUPER_ADMIN
 from app.domain.puertos import UnidadDeTrabajo
 from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
@@ -315,20 +315,14 @@ async def procesar_revision_ia(dependencias: Dependencias) -> int:
     estado, resultado = await fraude.analizar_revision(
         trabajo, dependencias.analizador_ia, dependencias.almacen
     )
-    avisar = estado == EstadoRevisionIA.FALLIDA or resultado.limite_alcanzado
-    correos = (
-        await dependencias.proveedor_identidad.correos_del_grupo(GRUPO_SUPER_ADMIN)
-        if avisar
-        else []
-    )
 
     async def cerrar(uow: UnidadDeTrabajo) -> int:
         await fraude.cerrar(
             uow,
             dependencias.notificaciones,
-            correos,
+            _correos_super_admin(dependencias),
             dependencias.avisos.url_app,
-            trabajo.revision,
+            trabajo,
             estado,
             resultado,
             dependencias.hoy(),
@@ -337,6 +331,15 @@ async def procesar_revision_ia(dependencias: Dependencias) -> int:
         return 1
 
     return await en_transaccion(dependencias, cerrar)
+
+
+def _correos_super_admin(dependencias: Dependencias) -> fraude.CorreosSuperAdmin:
+    """Los correos del SUPER_ADMIN se consultan solo si hay que avisar."""
+
+    async def correos() -> Sequence[str]:
+        return await dependencias.proveedor_identidad.correos_del_grupo(GRUPO_SUPER_ADMIN)
+
+    return correos
 
 
 def _pasarela(dependencias: Dependencias) -> Pasarela:
@@ -430,7 +433,14 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.notificaciones, hoy, ahora
         ),
         # Encola la revisión de fraude del último periodo; el worker la procesa.
-        "revisionesFraude": lambda uow: fraude.programar(uow, hoy, ahora),
+        "revisionesFraude": lambda uow: fraude.programar(
+            uow,
+            _correos_super_admin(dependencias),
+            dependencias.avisos.url_app,
+            hoy,
+            ahora,
+            dependencias.zona_horaria,
+        ),
     }
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():

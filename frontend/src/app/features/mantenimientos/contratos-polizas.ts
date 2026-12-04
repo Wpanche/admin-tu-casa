@@ -75,6 +75,11 @@ export function diasHasta(fecha: string, hoy: string): number {
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="w-40">
+            <mat-label>Cotizaciones recibidas</mat-label>
+            <input matInput type="number" formControlName="cotizaciones" min="0" max="20" />
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field class="w-40">
             <mat-label>Alertar días antes</mat-label>
             <input matInput type="number" formControlName="diasAlerta" min="1" max="365" />
             <mat-error tcErrorCampo></mat-error>
@@ -172,6 +177,7 @@ export class Contratos {
     inicio: ['', Validators.required],
     fin: ['', Validators.required],
     valorMensual: [null as number | null, Validators.min(0)],
+    cotizaciones: [null as number | null, [Validators.min(0), Validators.max(20)]],
     diasAlerta: [30, [Validators.required, Validators.min(1), Validators.max(365)]],
     renovacionAutomatica: [false],
   });
@@ -198,6 +204,10 @@ export class Contratos {
             v.valorMensual === null || String(v.valorMensual) === ''
               ? null
               : Number(v.valorMensual),
+          cotizaciones:
+            v.cotizaciones === null || String(v.cotizaciones) === ''
+              ? null
+              : Number(v.cotizaciones),
         },
         documento,
       );

@@ -4,6 +4,7 @@ import { ErrorApi, type Rol } from '../api/tipos';
 import { AutenticacionService } from '../auth/autenticacion.service';
 import { CLIENTE_IDENTIDAD } from '../auth/identidad';
 import { SesionService } from '../sesion/sesion.service';
+import { VigilanciaService } from '../sesion/vigilancia.service';
 
 /** Exige sesión de Cognito y un usuario registrado en tuCasa. */
 export const sesionGuard: CanActivateFn = async (_ruta, estado): Promise<boolean | UrlTree> => {
@@ -49,6 +50,14 @@ export const consentimientoGuard: CanActivateFn = async () => {
 
 export const superAdminGuard: CanActivateFn = async () =>
   (await inject(SesionService).asegurar()).superAdmin ? true : inject(Router).createUrlTree(['/']);
+
+/** La vigilancia antifraude encendida en el conjunto activo y alguien que revisa señales. */
+export const vigilanciaGuard: CanActivateFn = async () => {
+  const vigilancia = inject(VigilanciaService);
+  const inicio = inject(Router).createUrlTree(['/']);
+  await inject(SesionService).asegurar();
+  return (await vigilancia.consultar()) ? true : inicio;
+};
 
 /** Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta). */
 export const rolGuard: CanActivateFn = async (ruta) => {

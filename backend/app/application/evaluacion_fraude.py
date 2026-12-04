@@ -26,14 +26,23 @@ from app.domain.enums import EstadoRevisionIA, FrecuenciaRevision, TipoSenal
 from app.domain.fraude import (
     TIPO_PDF,
     ArchivoRevisado,
+    AsambleaRevisada,
+    AsistenciaRevisada,
+    CambioRevisado,
     CobroRevisado,
+    ContratoRevisado,
     DatosRevision,
     EgresoRevisado,
     HabilitacionIA,
+    MovimientoRevisado,
     PagoRevisado,
     ParametrosRevision,
+    PoderRevisado,
+    PresupuestoCategoria,
+    RadicadoRevisado,
     RevisionIA,
     TurnoCajaRevisado,
+    VotacionRevisada,
     analizar,
     problema_parametros,
 )
@@ -221,6 +230,97 @@ def _turno(ids: _Ids, t: Mapping[str, Any]) -> TurnoCajaRevisado:
         guarda_id=ids(f"persona/{t['guarda']}"),
         cierre=_fecha(t["cierre"]),
         diferencia=int(t["diferencia"]),
+        efectivo_entregado=int(t.get("efectivoEntregado", 0)),
+    )
+
+
+def _radicado(ids: _Ids, r: Mapping[str, Any]) -> RadicadoRevisado:
+    return RadicadoRevisado(
+        id=ids(f"radicado/{r['ref']}"),
+        proveedor_id=ids(f"proveedor/{r['proveedor']}"),
+        tipo=str(r.get("tipo", "FACTURA_ELECTRONICA")),
+        numero=str(r["numero"]),
+        fecha_emision=_fecha(r["fechaEmision"]),
+        valor=int(r["valor"]),
+        concepto=str(r.get("concepto", "")),
+        estado=str(r.get("estado", "EN_EGRESO" if r.get("egreso") else "RADICADO")),
+        egreso_id=ids(f"egreso/{r['egreso']}") if r.get("egreso") else None,
+        documento=_archivo(ids, str(r["documento"]), None),
+        xml=_archivo(ids, str(r["xml"]), None) if r.get("xml") else None,
+    )
+
+
+def _contrato(ids: _Ids, c: Mapping[str, Any]) -> ContratoRevisado:
+    return ContratoRevisado(
+        id=ids(f"contrato/{c['ref']}"),
+        proveedor_id=ids(f"proveedor/{c['proveedor']}"),
+        proveedor_nit=str(c.get("proveedorNit", c["proveedor"])),
+        valor_mensual=int(c["valorMensual"]) if c.get("valorMensual") is not None else None,
+        inicio=_fecha(c["inicio"]),
+        fin=_fecha(c["fin"]),
+        cotizaciones=int(c["cotizaciones"]) if c.get("cotizaciones") is not None else None,
+        creado_en=_fecha(c["creadoEn"]),
+    )
+
+
+def _presupuesto(ids: _Ids, p: Mapping[str, Any]) -> PresupuestoCategoria:
+    return PresupuestoCategoria(
+        categoria_id=ids(f"categoria/{p['categoria']}"),
+        categoria=str(p["categoria"]),
+        valor_anual=int(p["valorAnual"]),
+        ejecutado=int(p["ejecutado"]),
+    )
+
+
+def _movimiento(ids: _Ids, m: Mapping[str, Any]) -> MovimientoRevisado:
+    return MovimientoRevisado(
+        id=ids(f"movimiento/{m['ref']}"), fecha=_fecha(m["fecha"]), valor=int(m["valor"])
+    )
+
+
+def _cambio(ids: _Ids, c: Mapping[str, Any]) -> CambioRevisado:
+    return CambioRevisado(
+        id=ids(f"cambio/{c['ref']}"),
+        aplicado_en=_fecha(c["aplicadoEn"]),
+        secciones=tuple(str(x) for x in c["secciones"]),
+        parametros=tuple(str(x) for x in c.get("parametros", [])),
+        titular_recaudo_distinto=bool(c.get("titularRecaudoDistinto", False)),
+    )
+
+
+def _momento(valor: Any) -> datetime:
+    return datetime.fromisoformat(str(valor))
+
+
+def _asamblea(ids: _Ids, a: Mapping[str, Any]) -> AsambleaRevisada:
+    asamblea_id = ids(f"asamblea/{a['ref']}")
+    return AsambleaRevisada(
+        id=asamblea_id,
+        fecha=_fecha(a["fecha"]),
+        titulo=str(a.get("titulo", "Asamblea")),
+        poderes=tuple(
+            PoderRevisado(asamblea_id, str(p["apoderado"]), bool(p.get("allegado", False)))
+            for p in a.get("poderes", [])
+        ),
+        asistencias=tuple(
+            AsistenciaRevisada(
+                asamblea_id,
+                _momento(x["llegada"]),
+                _momento(x["retiro"]) if x.get("retiro") else None,
+            )
+            for x in a.get("asistencias", [])
+        ),
+        votaciones=tuple(
+            VotacionRevisada(
+                asamblea_id,
+                _momento(v["abiertaEn"]),
+                _momento(v["cerradaEn"]) if v.get("cerradaEn") else None,
+                int(v["votos"]),
+                int(v.get("votosMesa", 0)),
+                int(v.get("votosMesaUnaPersona", 0)),
+            )
+            for v in a.get("votaciones", [])
+        ),
     )
 
 
@@ -234,6 +334,8 @@ def parametros_de(datos: Mapping[str, Any]) -> ParametrosRevision:
         pct_concentracion=int(datos["pctConcentracion"]),
         dias_sin_movimiento=int(datos["diasSinMovimiento"]),
         max_documentos_ia=int(datos["maxDocumentosIa"]),
+        pct_sobrecosto=int(datos["pctSobrecosto"]),
+        min_cotizaciones=int(datos["minCotizaciones"]),
     )
     problema = problema_parametros(parametros)
     if problema:
@@ -257,6 +359,17 @@ def cargar_casos(texto: str, base: Path) -> tuple[ParametrosRevision, list[CasoE
             cobros=tuple(_cobro(ids, x) for x in c.get("cobros", [])),
             turnos=tuple(_turno(ids, t) for t in c.get("turnos", [])),
             umbral_unanimidad=int(c["umbralUnanimidad"]),
+            radicados=tuple(_radicado(ids, r) for r in c.get("radicados", [])),
+            contratos=tuple(_contrato(ids, x) for x in c.get("contratos", [])),
+            presupuesto=tuple(_presupuesto(ids, x) for x in c.get("presupuesto", [])),
+            creditos_sin_conciliar=tuple(
+                _movimiento(ids, m) for m in c.get("creditosSinConciliar", [])
+            ),
+            cambios=tuple(_cambio(ids, x) for x in c.get("cambios", [])),
+            proveedores_vinculados=frozenset(
+                ids(f"proveedor/{x}") for x in c.get("proveedoresVinculados", [])
+            ),
+            asambleas=tuple(_asamblea(ids, a) for a in c.get("asambleas", [])),
         )
         casos.append(
             CasoEvaluacion(

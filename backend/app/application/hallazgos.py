@@ -123,6 +123,14 @@ async def _existe_evidencia(uow: UnidadDeTrabajo, conjunto_id: UUID, e: Evidenci
             encontrado = await uow.turnos_caja.por_id(conjunto_id, e.id)
         case TipoEvidencia.CUENTA_COBRO:
             encontrado = await uow.cuentas_cobro.por_id(conjunto_id, e.id)
+        case TipoEvidencia.SOLICITUD_CONFIGURACION:
+            encontrado = await uow.solicitudes.por_id(conjunto_id, e.id)
+        case TipoEvidencia.RADICADO:
+            encontrado = await uow.radicacion.por_id(conjunto_id, e.id)
+        case TipoEvidencia.CONTRATO:
+            encontrado = await uow.contratos.por_id(conjunto_id, e.id)
+        case TipoEvidencia.ASAMBLEA:
+            encontrado = await uow.asambleas.por_id(conjunto_id, e.id)
     return encontrado is not None
 
 

@@ -18,6 +18,7 @@ from uuid import UUID
 
 from app.domain.enums import (
     TIPOS_SENAL_IA,
+    AccionVigilancia,
     EstadoRevisionIA,
     EstadoSenal,
     FrecuenciaRevision,
@@ -30,9 +31,9 @@ from app.domain.transparencia import Evidencia
 
 # Versión del código de reglas y estadística; cambia cuando cambia su lógica. La versión que
 # se guarda en cada revisión la combina con los parámetros con que corrió.
-VERSION_MOTOR = "motor-1"
+VERSION_MOTOR = "motor-2"
 # Versión de las instrucciones que recibe el modelo (``instrucciones_ia``).
-VERSION_INSTRUCCIONES = "instrucciones-1"
+VERSION_INSTRUCCIONES = "instrucciones-2"
 
 _UN_MILLON = Decimal(1_000_000)
 _CENTAVOS_USD = Decimal("0.000001")
@@ -43,6 +44,8 @@ _DIAS_ACUMULADO = 30
 _VENTANAS_MINIMAS = 3
 _MUESTRA_MINIMA = 5
 _PERCENTIL_ALTO = 90
+# Veces el valor de referencia a partir de las cuales un sobrecosto es grave.
+_VECES_GRAVE = 2
 _TIPOS_IMAGEN = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 TIPO_PDF = "application/pdf"
 
@@ -63,6 +66,8 @@ class ParametrosRevision:
     pct_concentracion: int
     dias_sin_movimiento: int
     max_documentos_ia: int
+    pct_sobrecosto: int
+    min_cotizaciones: int
 
     def version(self) -> str:
         datos = json.dumps(
@@ -75,6 +80,8 @@ class ParametrosRevision:
                 "pct_concentracion": self.pct_concentracion,
                 "dias_sin_movimiento": self.dias_sin_movimiento,
                 "max_documentos_ia": self.max_documentos_ia,
+                "pct_sobrecosto": self.pct_sobrecosto,
+                "min_cotizaciones": self.min_cotizaciones,
             },
             sort_keys=True,
         )
@@ -91,6 +98,8 @@ def problema_parametros(p: ParametrosRevision) -> str | None:
         ("El porcentaje de concentración", p.pct_concentracion, 1, 100),
         ("Los días sin movimiento bancario", p.dias_sin_movimiento, 1, 90),
         ("Los documentos por revisión", p.max_documentos_ia, 0, 200),
+        ("El porcentaje de sobrecosto", p.pct_sobrecosto, 1, 300),
+        ("Las cotizaciones mínimas", p.min_cotizaciones, 1, 10),
     )
     return next(
         (
@@ -127,6 +136,51 @@ class HabilitacionIA:
     parametros: ParametrosRevision
     deshabilitada_en: datetime | None
     motivo_deshabilitacion: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class EntradaBitacora:
+    """Cambio del complemento en un conjunto (solo inserción): activación, actualización,
+    apagado o pausa por tope de costo."""
+
+    id: int
+    conjunto_id: UUID
+    accion: AccionVigilancia
+    motivo: str | None
+    limite_mensual_usd: Decimal | None
+    frecuencia: FrecuenciaRevision | None
+    mes: str | None
+    costo_mes_usd: Decimal | None
+    registrada_por_nombre: str | None
+    registrada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaEntradaBitacora:
+    conjunto_id: UUID
+    accion: AccionVigilancia
+    registrada_en: datetime
+    motivo: str | None = None
+    limite_mensual_usd: Decimal | None = None
+    frecuencia: FrecuenciaRevision | None = None
+    mes: str | None = None
+    costo_mes_usd: Decimal | None = None
+    # Nulo cuando la registra el sistema (pausa por tope).
+    registrada_por_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConsumoMensual:
+    """Lo que costó la IA a un conjunto en un mes (para facturar el complemento)."""
+
+    conjunto_id: UUID
+    conjunto_nombre: str
+    mes: str
+    revisiones: int
+    documentos_leidos: int
+    tokens_entrada: int
+    tokens_salida: int
+    costo_usd: Decimal
 
 
 def periodo_a_revisar(frecuencia: FrecuenciaRevision, hoy: date) -> tuple[date, date]:
@@ -287,6 +341,110 @@ class TurnoCajaRevisado:
     guarda_id: UUID
     cierre: date
     diferencia: int
+    efectivo_entregado: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class RadicadoRevisado:
+    """Factura electrónica o cuenta de cobro radicada por el proveedor (Fase 14)."""
+
+    id: UUID
+    proveedor_id: UUID
+    tipo: str
+    numero: str
+    fecha_emision: date
+    valor: int
+    concepto: str
+    estado: str
+    egreso_id: UUID | None
+    documento: ArchivoRevisado
+    xml: ArchivoRevisado | None
+
+
+@dataclass(frozen=True, slots=True)
+class ContratoRevisado:
+    id: UUID
+    proveedor_id: UUID
+    proveedor_nit: str
+    valor_mensual: int | None
+    inicio: date
+    fin: date
+    cotizaciones: int | None
+    creado_en: date
+
+    @property
+    def meses(self) -> int:
+        return max(
+            1, (self.fin.year - self.inicio.year) * 12 + self.fin.month - self.inicio.month + 1
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PresupuestoCategoria:
+    """Presupuesto anual aprobado de una categoría y lo pagado en el año hasta el periodo."""
+
+    categoria_id: UUID
+    categoria: str
+    valor_anual: int
+    ejecutado: int
+
+
+@dataclass(frozen=True, slots=True)
+class MovimientoRevisado:
+    """Crédito del extracto bancario que no está conciliado con un pago."""
+
+    id: UUID
+    fecha: date
+    valor: int
+
+
+@dataclass(frozen=True, slots=True)
+class CambioRevisado:
+    """Cambio de configuración aplicado (solicitud aprobada por el consejo)."""
+
+    id: UUID
+    aplicado_en: date
+    secciones: tuple[str, ...]
+    parametros: tuple[str, ...]
+    # La cuenta o llave de recaudo quedó a nombre de un NIT distinto al del conjunto.
+    titular_recaudo_distinto: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PoderRevisado:
+    asamblea_id: UUID
+    # Clave opaca del apoderado (hash de su documento): agrupa sin revelar quién es.
+    apoderado: str
+    # El apoderado es parte de la administración, del personal o un proveedor del conjunto.
+    allegado: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AsistenciaRevisada:
+    asamblea_id: UUID
+    llegada: datetime
+    retiro: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class VotacionRevisada:
+    asamblea_id: UUID
+    abierta_en: datetime
+    cerrada_en: datetime | None
+    votos: int
+    votos_mesa: int
+    # Votos registrados por la persona de la mesa que más registró.
+    votos_mesa_una_persona: int
+
+
+@dataclass(frozen=True, slots=True)
+class AsambleaRevisada:
+    id: UUID
+    fecha: date
+    titulo: str
+    poderes: tuple[PoderRevisado, ...] = ()
+    asistencias: tuple[AsistenciaRevisada, ...] = ()
+    votaciones: tuple[VotacionRevisada, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,6 +457,16 @@ class DatosRevision:
     cobros: tuple[CobroRevisado, ...]
     turnos: tuple[TurnoCajaRevisado, ...]
     umbral_unanimidad: int
+    radicados: tuple[RadicadoRevisado, ...] = ()
+    contratos: tuple[ContratoRevisado, ...] = ()
+    presupuesto: tuple[PresupuestoCategoria, ...] = ()
+    # Créditos del extracto sin conciliar desde el inicio del periodo.
+    creditos_sin_conciliar: tuple[MovimientoRevisado, ...] = ()
+    cambios: tuple[CambioRevisado, ...] = ()
+    # Proveedores cuyo NIT coincide con el documento de alguien de la administración o del
+    # personal del conjunto (la comparación se hace en la base de datos).
+    proveedores_vinculados: frozenset[UUID] = frozenset()
+    asambleas: tuple[AsambleaRevisada, ...] = ()
 
     def en_periodo(self, dia: date) -> bool:
         return self.desde <= dia <= self.hasta
@@ -314,7 +482,13 @@ class DatosRevision:
             + sum(self.en_periodo(p.fecha_pago) for p in self.pagos)
             + sum(self.en_periodo(c.fecha) for c in self.cobros)
             + sum(self.en_periodo(t.cierre) for t in self.turnos)
+            + sum(self.en_periodo(r.fecha_emision) for r in self.radicados)
+            + len(self.cambios)
+            + len(self.asambleas)
         )
+
+    def radicado_de(self, egreso_id: UUID) -> RadicadoRevisado | None:
+        return next((r for r in self.radicados if r.egreso_id == egreso_id), None)
 
 
 def _pesos(valor: int) -> str:
@@ -367,23 +541,48 @@ def _no_ratificados(d: DatosRevision) -> list[SenalDetectada]:
 
 
 def _soportes_repetidos(d: DatosRevision) -> list[SenalDetectada]:
-    por_hash: dict[str, list[EgresoRevisado]] = defaultdict(list)
+    """El mismo archivo (por su hash) respalda egresos o radicados distintos. Un radicado
+    convertido en egreso cuenta como ese egreso."""
+    por_hash: dict[str, list[Evidencia]] = defaultdict(list)
+    en_periodo: set[Evidencia] = set()
     for e in d.egresos:
         if e.vigente:
-            por_hash[e.soporte.hash_sha256].append(e)
+            dueno = Evidencia(TipoEvidencia.EGRESO, e.id)
+            por_hash[e.soporte.hash_sha256].append(dueno)
             if e.comprobante is not None:
-                por_hash[e.comprobante.hash_sha256].append(e)
+                por_hash[e.comprobante.hash_sha256].append(dueno)
+            if d.en_periodo(e.fecha):
+                en_periodo.add(dueno)
+    for r in d.radicados:
+        if r.estado == "DEVUELTO":
+            continue
+        dueno = (
+            Evidencia(TipoEvidencia.EGRESO, r.egreso_id)
+            if r.egreso_id is not None
+            else Evidencia(TipoEvidencia.RADICADO, r.id)
+        )
+        for archivo in (r.documento, r.xml):
+            if archivo is not None:
+                por_hash[archivo.hash_sha256].append(dueno)
+        if d.en_periodo(r.fecha_emision):
+            en_periodo.add(dueno)
     senales = []
     for grupo in por_hash.values():
         unicos = list(dict.fromkeys(grupo))
-        if len(unicos) > 1 and any(d.en_periodo(e.fecha) for e in unicos):
-            numeros = ", ".join(f"{e.anio}-{e.numero}" for e in unicos)
+        if len(unicos) > 1 and any(u in en_periodo for u in unicos):
+            egresos = {e.id: e for e in d.egresos}
+            nombres = ", ".join(
+                f"egreso {egresos[u.id].anio}-{egresos[u.id].numero}"
+                if u.tipo == TipoEvidencia.EGRESO and u.id in egresos
+                else "un documento radicado"
+                for u in unicos
+            )
             senales.append(
                 _regla(
                     TipoSenal.SOPORTE_REPETIDO,
                     SeveridadSenal.ALTA,
-                    f"El mismo archivo de soporte o comprobante respalda los egresos {numeros}.",
-                    _ev(TipoEvidencia.EGRESO, (e.id for e in unicos)),
+                    f"El mismo archivo de soporte o comprobante respalda: {nombres}.",
+                    unicos,
                 )
             )
     return senales
@@ -462,6 +661,345 @@ def _anulaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada
     return senales
 
 
+def _radicados(d: DatosRevision) -> list[SenalDetectada]:
+    """Cruza el documento radicado (leído del XML de la DIAN o digitado) con el egreso que lo
+    paga: fecha posterior al pago, otro valor u otro proveedor."""
+    egresos = {e.id: e for e in d.egresos if e.vigente}
+    senales = []
+    for r in d.radicados:
+        e = egresos.get(r.egreso_id) if r.egreso_id else None
+        if e is None or not d.en_periodo(e.fecha):
+            continue
+        evidencias = (
+            Evidencia(TipoEvidencia.EGRESO, e.id),
+            Evidencia(TipoEvidencia.RADICADO, r.id),
+        )
+        if e.fecha_pago is not None and r.fecha_emision > e.fecha_pago:
+            senales.append(
+                _regla(
+                    TipoSenal.FACTURA_POSTERIOR_AL_PAGO,
+                    SeveridadSenal.ALTA,
+                    f"El documento {r.numero} tiene fecha {r.fecha_emision:%d/%m/%Y}, posterior al "
+                    f"pago del egreso {e.anio}-{e.numero} ({e.fecha_pago:%d/%m/%Y}).",
+                    evidencias,
+                )
+            )
+        if r.valor != e.valor or r.proveedor_id != e.proveedor_id:
+            diferencia = (
+                f"el documento es por {_pesos(r.valor)} y el egreso por {_pesos(e.valor)}"
+                if r.valor != e.valor
+                else "el documento es de otro proveedor"
+            )
+            senales.append(
+                _regla(
+                    TipoSenal.SOPORTE_NO_COINCIDE,
+                    SeveridadSenal.MEDIA,
+                    f"El egreso {e.anio}-{e.numero} no coincide con el documento radicado "
+                    f"{r.numero}: {diferencia}.",
+                    evidencias,
+                )
+            )
+    return senales
+
+
+def _mes(dia: date) -> tuple[int, int]:
+    return dia.year, dia.month
+
+
+def _sobrecosto_contrato(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Lo pagado en un mes a un proveedor supera su contrato mensual, o un contrato nuevo sube
+    frente al anterior del mismo proveedor, más allá de ``pct_sobrecosto``."""
+    factor = Decimal(100 + p.pct_sobrecosto) / 100
+    senales = []
+    for c in d.contratos:
+        if c.valor_mensual is None or c.valor_mensual == 0:
+            continue
+        por_mes: dict[tuple[int, int], list[EgresoRevisado]] = defaultdict(list)
+        for e in d.egresos_periodo:
+            if e.vigente and e.proveedor_id == c.proveedor_id and c.inicio <= e.fecha <= c.fin:
+                por_mes[_mes(e.fecha)].append(e)
+        for (anio, mes), egresos in por_mes.items():
+            total = sum(e.valor for e in egresos)
+            if total > c.valor_mensual * factor:
+                senales.append(
+                    _regla(
+                        TipoSenal.SOBRECOSTO_CONTRATO,
+                        SeveridadSenal.ALTA
+                        if total >= 2 * c.valor_mensual
+                        else SeveridadSenal.MEDIA,
+                        f"En {mes:02d}/{anio} se pagaron {_pesos(total)} al proveedor NIT "
+                        f"{c.proveedor_nit}, que tiene un contrato de {_pesos(c.valor_mensual)} "
+                        "mensuales.",
+                        _ev(TipoEvidencia.EGRESO, (e.id for e in egresos))
+                        + _ev(TipoEvidencia.CONTRATO, [c.id]),
+                    )
+                )
+    for c in d.contratos:
+        if c.valor_mensual is None or not d.en_periodo(c.creado_en):
+            continue
+        anteriores = [
+            a
+            for a in d.contratos
+            if a.proveedor_id == c.proveedor_id
+            and a.id != c.id
+            and a.inicio < c.inicio
+            and a.valor_mensual
+        ]
+        if not anteriores:
+            continue
+        anterior = max(anteriores, key=lambda a: a.inicio)
+        if anterior.valor_mensual and c.valor_mensual > anterior.valor_mensual * factor:
+            alza = Decimal(c.valor_mensual * 100) / Decimal(anterior.valor_mensual) - 100
+            senales.append(
+                _regla(
+                    TipoSenal.SOBRECOSTO_CONTRATO,
+                    SeveridadSenal.MEDIA,
+                    f"El contrato nuevo con el proveedor NIT {c.proveedor_nit} es de "
+                    f"{_pesos(c.valor_mensual)} mensuales, {alza.quantize(Decimal('1'))} % más "
+                    f"que el anterior ({_pesos(anterior.valor_mensual)}).",
+                    _ev(TipoEvidencia.CONTRATO, [c.id, anterior.id]),
+                )
+            )
+    return senales
+
+
+def _contratos_sin_cotizaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    senales = []
+    for c in d.contratos:
+        if c.valor_mensual is None or not d.en_periodo(c.creado_en):
+            continue
+        total = c.valor_mensual * c.meses
+        if total < d.umbral_unanimidad or (c.cotizaciones or 0) >= p.min_cotizaciones:
+            continue
+        cotizaciones = (
+            "sin cotizaciones registradas"
+            if c.cotizaciones is None
+            else f"con {c.cotizaciones} cotizaciones (se esperan al menos {p.min_cotizaciones})"
+        )
+        senales.append(
+            _regla(
+                TipoSenal.CONTRATO_SIN_COTIZACIONES,
+                SeveridadSenal.MEDIA,
+                f"Contrato con el proveedor NIT {c.proveedor_nit} por {_pesos(total)} en "
+                f"{c.meses} meses, {cotizaciones}.",
+                _ev(TipoEvidencia.CONTRATO, [c.id]),
+            )
+        )
+    return senales
+
+
+def _proveedores_vinculados(d: DatosRevision) -> list[SenalDetectada]:
+    por_proveedor: dict[UUID, list[EgresoRevisado]] = defaultdict(list)
+    for e in d.egresos_periodo:
+        if e.vigente and e.proveedor_id in d.proveedores_vinculados:
+            por_proveedor[e.proveedor_id].append(e)
+    return [
+        _regla(
+            TipoSenal.PROVEEDOR_VINCULADO,
+            SeveridadSenal.ALTA,
+            f"El proveedor NIT {egresos[0].proveedor_nit} tiene el mismo número de documento que "
+            f"una persona de la administración o del personal del conjunto; recibió "
+            f"{_pesos(sum(e.valor for e in egresos))} en el periodo.",
+            _ev(TipoEvidencia.EGRESO, (e.id for e in egresos)),
+        )
+        for egresos in por_proveedor.values()
+    ]
+
+
+def _presupuesto(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Lo pagado en el año en una categoría supera el presupuesto aprobado, o va por encima de
+    lo que corresponde a la parte del año transcurrida más ``pct_sobrecosto``."""
+    inicio_anio = date(d.hasta.year, 1, 1)
+    dias_anio = (date(d.hasta.year + 1, 1, 1) - inicio_anio).days
+    transcurrido = Decimal((d.hasta - inicio_anio).days + 1) / Decimal(dias_anio)
+    senales = []
+    for c in d.presupuesto:
+        egresos = [
+            e.id for e in d.egresos_periodo if e.vigente and e.categoria_id == c.categoria_id
+        ]
+        if not egresos or c.valor_anual == 0:
+            continue
+        esperado = Decimal(c.valor_anual) * transcurrido
+        if c.ejecutado > c.valor_anual:
+            severidad, texto = SeveridadSenal.ALTA, "supera el presupuesto anual aprobado"
+        elif c.ejecutado > esperado * Decimal(100 + p.pct_sobrecosto) / 100:
+            severidad, texto = (
+                SeveridadSenal.MEDIA,
+                f"va por encima de lo esperado a esta altura del año ({_pesos(round(esperado))})",
+            )
+        else:
+            continue
+        senales.append(
+            _regla(
+                TipoSenal.PRESUPUESTO_SOBREEJECUTADO,
+                severidad,
+                f"Lo pagado en «{c.categoria}» en {d.hasta.year} ({_pesos(c.ejecutado)}) {texto}; "
+                f"el presupuesto anual es de {_pesos(c.valor_anual)}.",
+                _ev(TipoEvidencia.EGRESO, egresos),
+            )
+        )
+    return senales
+
+
+def _pagos_sin_soporte(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Pagos en efectivo (sin rastro bancario) y egresos sin documento radicado a proveedores
+    que sí radican sus facturas electrónicas."""
+    senales = []
+    efectivo = [
+        e for e in d.egresos_periodo if e.vigente and e.fecha_pago and e.medio_pago == "EFECTIVO"
+    ]
+    if efectivo and (
+        len(efectivo) >= p.min_repeticiones or any(e.valor >= d.umbral_unanimidad for e in efectivo)
+    ):
+        senales.append(
+            _regla(
+                TipoSenal.PAGO_SIN_SOPORTE,
+                SeveridadSenal.MEDIA,
+                f"{len(efectivo)} egresos pagados en efectivo en el periodo por "
+                f"{_pesos(sum(e.valor for e in efectivo))}; no dejan rastro en el banco.",
+                _ev(TipoEvidencia.EGRESO, (e.id for e in efectivo)),
+            )
+        )
+    facturan = {r.proveedor_id for r in d.radicados if r.tipo == "FACTURA_ELECTRONICA"}
+    con_radicado = {r.egreso_id for r in d.radicados if r.egreso_id is not None}
+    sin_factura = [
+        e
+        for e in d.egresos_periodo
+        if e.vigente and e.proveedor_id in facturan and e.id not in con_radicado
+    ]
+    if sin_factura:
+        senales.append(
+            _regla(
+                TipoSenal.PAGO_SIN_SOPORTE,
+                SeveridadSenal.MEDIA,
+                f"{len(sin_factura)} egresos a proveedores que radican factura electrónica no "
+                f"tienen documento radicado ({_pesos(sum(e.valor for e in sin_factura))}).",
+                _ev(TipoEvidencia.EGRESO, (e.id for e in sin_factura)),
+            )
+        )
+    return senales
+
+
+_SECCIONES_SENSIBLES = {
+    "RECAUDO": "el recaudo",
+    "CARTERA": "la cartera y la tasa de mora",
+    "PARQUEADEROS": "las tarifas de parqueadero",
+}
+
+
+def _cambios_sensibles(d: DatosRevision) -> list[SenalDetectada]:
+    senales = []
+    for c in d.cambios:
+        sensibles = [s for s in c.secciones if s in _SECCIONES_SENSIBLES]
+        if not sensibles or not d.en_periodo(c.aplicado_en):
+            continue
+        partes = ", ".join(_SECCIONES_SENSIBLES[s] for s in sensibles)
+        alerta = (
+            " La cuenta o llave de recaudo quedó a nombre de un NIT distinto al del conjunto."
+            if c.titular_recaudo_distinto
+            else ""
+        )
+        senales.append(
+            _regla(
+                TipoSenal.CAMBIO_SENSIBLE,
+                SeveridadSenal.ALTA
+                if c.titular_recaudo_distinto or "RECAUDO" in sensibles
+                else SeveridadSenal.MEDIA,
+                f"El {c.aplicado_en:%d/%m/%Y} se aplicó un cambio en {partes} "
+                f"({', '.join(c.parametros) or 'sin detalle'}).{alerta}",
+                _ev(TipoEvidencia.SOLICITUD_CONFIGURACION, [c.id]),
+            )
+        )
+    return senales
+
+
+def _poderes(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Poderes concentrados en una persona o en allegados a la administración (personal,
+    administradores o proveedores del conjunto)."""
+    senales = []
+    for a in d.asambleas:
+        if not d.en_periodo(a.fecha):
+            continue
+        por_apoderado: dict[str, list[PoderRevisado]] = defaultdict(list)
+        for poder in a.poderes:
+            por_apoderado[poder.apoderado].append(poder)
+        concentrados = [g for g in por_apoderado.values() if len(g) >= p.min_repeticiones]
+        allegados = sum(len(g) for g in por_apoderado.values() if g[0].allegado)
+        if not concentrados and not allegados:
+            continue
+        partes = []
+        if concentrados:
+            partes.append(
+                f"{len(concentrados)} persona(s) recibieron {sum(len(g) for g in concentrados)} "
+                f"poderes (desde {p.min_repeticiones} por persona)"
+            )
+        if allegados:
+            partes.append(
+                f"{allegados} poderes quedaron en personas de la administración, del personal o "
+                "proveedores del conjunto"
+            )
+        senales.append(
+            _regla(
+                TipoSenal.PODERES_CONCENTRADOS,
+                SeveridadSenal.ALTA if allegados else SeveridadSenal.MEDIA,
+                f"En la asamblea «{a.titulo}» del {a.fecha:%d/%m/%Y}: {'; '.join(partes)}.",
+                _ev(TipoEvidencia.ASAMBLEA, [a.id]),
+            )
+        )
+    return senales
+
+
+# Ventana en minutos alrededor de una votación para el «quórum de paso».
+_MINUTOS_QUORUM_DE_PASO = 15
+
+
+def _votaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Votos que registra una sola persona de la mesa y asistentes que llegan justo antes de
+    abrir una votación y se van justo después de cerrarla."""
+    ventana = timedelta(minutes=_MINUTOS_QUORUM_DE_PASO)
+    senales = []
+    for a in d.asambleas:
+        if not d.en_periodo(a.fecha):
+            continue
+        motivos = []
+        for v in a.votaciones:
+            if (
+                v.votos >= p.min_repeticiones
+                and v.votos_mesa_una_persona * 100 >= v.votos * p.pct_concentracion
+            ):
+                motivos.append(
+                    f"una sola persona de la mesa registró {v.votos_mesa_una_persona} de los "
+                    f"{v.votos} votos de una votación"
+                )
+        de_paso = sum(
+            1
+            for asistencia in a.asistencias
+            if asistencia.retiro is not None
+            and any(
+                v.cerrada_en is not None
+                and v.abierta_en - ventana <= asistencia.llegada <= v.abierta_en
+                and v.cerrada_en <= asistencia.retiro <= v.cerrada_en + ventana
+                for v in a.votaciones
+            )
+        )
+        if de_paso >= p.min_repeticiones:
+            motivos.append(
+                f"{de_paso} unidades llegaron en los {_MINUTOS_QUORUM_DE_PASO} minutos antes de "
+                "abrir una votación y se retiraron justo después de cerrarla"
+            )
+        if motivos:
+            senales.append(
+                _estadistica(
+                    TipoSenal.VOTACION_ATIPICA,
+                    SeveridadSenal.MEDIA,
+                    Decimal("0.6"),
+                    f"En la asamblea «{a.titulo}» del {a.fecha:%d/%m/%Y}: {'; '.join(motivos)}.",
+                    _ev(TipoEvidencia.ASAMBLEA, [a.id]),
+                )
+            )
+    return senales
+
+
 def aplicar_reglas(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
     return [
         *_no_ratificados(d),
@@ -469,6 +1007,14 @@ def aplicar_reglas(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetecta
         *_facturas_repetidas(d),
         *_pagos_sin_movimiento(d, p),
         *_anulaciones(d, p),
+        *_radicados(d),
+        *_sobrecosto_contrato(d, p),
+        *_contratos_sin_cotizaciones(d, p),
+        *_proveedores_vinculados(d),
+        *_presupuesto(d, p),
+        *_pagos_sin_soporte(d, p),
+        *_cambios_sensibles(d),
+        *_poderes(d, p),
     ]
 
 
@@ -658,6 +1204,120 @@ def _diferencias_caja(d: DatosRevision, p: ParametrosRevision) -> list[SenalDete
     ]
 
 
+def _sobrecosto_historico(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Un egreso cuesta más que la mediana de lo que el mismo proveedor cobró por la misma
+    categoría en el historial, más allá de ``pct_sobrecosto``."""
+    historia: dict[tuple[UUID, UUID], list[int]] = defaultdict(list)
+    for e in d.egresos:
+        if e.vigente and e.fecha < d.desde:
+            historia[(e.proveedor_id, e.categoria_id)].append(e.valor)
+    senales = []
+    for e in d.egresos_periodo:
+        valores = historia.get((e.proveedor_id, e.categoria_id), [])
+        if not e.vigente or len(valores) < _VENTANAS_MINIMAS:
+            continue
+        mediana = Decimal(str(statistics.median(valores)))
+        if mediana == 0 or e.valor <= mediana * Decimal(100 + p.pct_sobrecosto) / 100:
+            continue
+        veces = Decimal(e.valor) / mediana
+        senales.append(
+            _estadistica(
+                TipoSenal.SOBRECOSTO_HISTORICO,
+                SeveridadSenal.ALTA if veces >= _VECES_GRAVE else SeveridadSenal.MEDIA,
+                Decimal(1) - mediana / Decimal(e.valor),
+                f"El egreso {e.anio}-{e.numero} al proveedor NIT {e.proveedor_nit} por "
+                f"{_pesos(e.valor)} es {veces.quantize(Decimal('0.1'))} veces lo que cobró antes "
+                f"por «{e.categoria}» (mediana de {_pesos(round(mediana))} en "
+                f"{len(valores)} egresos).",
+                _ev(TipoEvidencia.EGRESO, [e.id]),
+            )
+        )
+    return senales
+
+
+def _concentracion_proveedor(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """Un proveedor pasa a concentrar al menos ``pct_concentracion`` de lo pagado en el periodo
+    cuando en el historial pesaba mucho menos (``factor_desviacion`` veces menos)."""
+    periodo = [e for e in d.egresos_periodo if e.vigente]
+    historia = [e for e in d.egresos if e.vigente and e.fecha < d.desde]
+    total, total_historia = sum(e.valor for e in periodo), sum(e.valor for e in historia)
+    if not total or not total_historia:
+        return []
+    senales = []
+    for proveedor in {e.proveedor_id for e in periodo}:
+        egresos = [e for e in periodo if e.proveedor_id == proveedor]
+        participacion = Decimal(sum(e.valor for e in egresos) * 100) / Decimal(total)
+        antes = Decimal(
+            sum(e.valor for e in historia if e.proveedor_id == proveedor) * 100
+        ) / Decimal(total_historia)
+        if participacion < p.pct_concentracion or antes * p.factor_desviacion > participacion:
+            continue
+        senales.append(
+            _estadistica(
+                TipoSenal.CONCENTRACION_PROVEEDOR,
+                SeveridadSenal.MEDIA,
+                participacion / 100,
+                f"El proveedor NIT {egresos[0].proveedor_nit} recibió el "
+                f"{participacion.quantize(Decimal('1'))} % de lo pagado en el periodo; antes "
+                f"recibía el {antes.quantize(Decimal('1'))} %.",
+                _ev(TipoEvidencia.EGRESO, (e.id for e in egresos)),
+            )
+        )
+    return senales
+
+
+def _efectivo_sin_consignar(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    """El efectivo recibido (cuotas en efectivo y turnos de caja) no aparece consignado: los
+    créditos del extracto sin conciliar suman menos, con la tolerancia de ``pct_sobrecosto``."""
+    pagos = [
+        pago
+        for pago in d.pagos
+        if pago.canal == "EFECTIVO"
+        and pago.estado == "APROBADO"
+        and pago.movimiento_bancario_id is None
+        and d.en_periodo(pago.fecha_pago)
+    ]
+    turnos = [t for t in d.turnos if t.efectivo_entregado > 0 and d.en_periodo(t.cierre)]
+    efectivo = sum(pago.monto for pago in pagos) + sum(t.efectivo_entregado for t in turnos)
+    if efectivo == 0:
+        return []
+    consignado = sum(m.valor for m in d.creditos_sin_conciliar)
+    faltante = efectivo - consignado
+    if faltante * 100 < efectivo * p.pct_sobrecosto:
+        return []
+    return [
+        _estadistica(
+            TipoSenal.EFECTIVO_SIN_CONSIGNAR,
+            SeveridadSenal.ALTA if consignado == 0 else SeveridadSenal.MEDIA,
+            Decimal(faltante) / Decimal(efectivo),
+            f"Se recibieron {_pesos(efectivo)} en efectivo en el periodo y el extracto solo "
+            f"muestra {_pesos(consignado)} en consignaciones sin conciliar; faltan "
+            f"{_pesos(faltante)} por llegar al banco.",
+            _ev(TipoEvidencia.PAGO_CUOTA, (pago.id for pago in pagos))
+            + _ev(TipoEvidencia.TURNO_CAJA, (t.id for t in turnos)),
+        )
+    ]
+
+
+def _urgencias_frecuentes(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
+    urgentes = [e for e in d.egresos_periodo if e.vigente and e.urgente]
+    if len(urgentes) < p.min_repeticiones:
+        return []
+    return [
+        _estadistica(
+            TipoSenal.URGENCIAS_FRECUENTES,
+            SeveridadSenal.ALTA
+            if len(urgentes) >= 2 * p.min_repeticiones
+            else SeveridadSenal.MEDIA,
+            Decimal(1) - Decimal(p.min_repeticiones - 1) / Decimal(len(urgentes)),
+            f"{len(urgentes)} egresos urgentes en el periodo por "
+            f"{_pesos(sum(e.valor for e in urgentes))}: se pagaron antes de que el consejo los "
+            "aprobara.",
+            _ev(TipoEvidencia.EGRESO, (e.id for e in urgentes)),
+        )
+    ]
+
+
 def aplicar_estadistica(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
     return [
         *_gasto_atipico(d, p),
@@ -665,6 +1325,11 @@ def aplicar_estadistica(d: DatosRevision, p: ParametrosRevision) -> list[SenalDe
         *_fraccionamiento(d, p),
         *_exoneraciones(d, p),
         *_diferencias_caja(d, p),
+        *_sobrecosto_historico(d, p),
+        *_concentracion_proveedor(d, p),
+        *_efectivo_sin_consignar(d, p),
+        *_urgencias_frecuentes(d, p),
+        *_votaciones(d, p),
     ]
 
 
@@ -745,8 +1410,26 @@ def contexto_para_ia(
         for senal in previas
         if Evidencia(TipoEvidencia.EGRESO, caso.id) in senal.evidencias
     ]
+    radicado = d.radicado_de(caso.id)
+    otros_conceptos = list(
+        dict.fromkeys(
+            r.concepto
+            for r in d.radicados
+            if r.proveedor_id == caso.proveedor_id and (radicado is None or r.id != radicado.id)
+        )
+    )[:max_relacionados]
     contenido = {
         "egreso": _egreso_seudonimizado(caso, s),
+        "documento_radicado": None
+        if radicado is None
+        else {
+            "tipo": radicado.tipo,
+            "numero": radicado.numero,
+            "fecha_emision": radicado.fecha_emision.isoformat(),
+            "valor_pesos": radicado.valor,
+            "concepto": radicado.concepto,
+        },
+        "conceptos_anteriores_del_proveedor": otros_conceptos,
         "documentos_adjuntos": ["soporte"]
         + (["comprobante_de_pago"] if caso.comprobante and caso.comprobante.legible_por_ia else []),
         "otros_egresos_mismo_proveedor": [_egreso_seudonimizado(e, s) for e in relacionados],

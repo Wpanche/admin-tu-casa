@@ -84,6 +84,7 @@ def _contrato(f: Fila) -> Contrato:
             fin=f["fin"],
             renovacion_automatica=f["renovacion_automatica"],
             dias_alerta=f["dias_alerta"],
+            cotizaciones=f["cotizaciones"],
         ),
         documento_archivo_id=f["documento_archivo_id"],
         terminado_en=f["terminado_en"],
@@ -112,8 +113,9 @@ class RepositorioContratosPostgres(RepositorioBase):
         fila = await self._uno_obligatorio(
             """
             INSERT INTO contratos_proveedor (conjunto_id, proveedor_id, objeto, valor_mensual,
-                inicio, fin, renovacion_automatica, documento_archivo_id, dias_alerta)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                inicio, fin, renovacion_automatica, documento_archivo_id, dias_alerta,
+                cotizaciones)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
             """,
             (
                 conjunto_id,
@@ -125,6 +127,7 @@ class RepositorioContratosPostgres(RepositorioBase):
                 datos.renovacion_automatica,
                 documento_archivo_id,
                 datos.dias_alerta,
+                datos.cotizaciones,
             ),
         )
         contrato = await self.por_id(conjunto_id, fila["id"])

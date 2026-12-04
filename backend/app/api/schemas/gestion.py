@@ -218,6 +218,7 @@ class ContratoSalida(Esquema):
     fin: date
     renovacion_automatica: bool
     dias_alerta: int
+    cotizaciones: int | None
     terminado_en: datetime | None
 
     @classmethod
@@ -233,6 +234,7 @@ class ContratoSalida(Esquema):
             fin=d.fin,
             renovacion_automatica=d.renovacion_automatica,
             dias_alerta=d.dias_alerta,
+            cotizaciones=d.cotizaciones,
             terminado_en=c.terminado_en,
         )
 

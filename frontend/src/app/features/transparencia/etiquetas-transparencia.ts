@@ -77,6 +77,9 @@ export const NOMBRE_EVIDENCIA: Record<TipoEvidencia, string> = {
   TURNO_CAJA: 'Turno de caja',
   CUENTA_COBRO: 'Cuenta de cobro',
   SOLICITUD_CONFIGURACION: 'Solicitud de configuración',
+  RADICADO: 'Factura o cuenta de cobro radicada',
+  CONTRATO: 'Contrato de proveedor',
+  ASAMBLEA: 'Asamblea',
 };
 
 export const NOMBRE_FORMATO_CONTABLE: Record<FormatoContable, string> = {

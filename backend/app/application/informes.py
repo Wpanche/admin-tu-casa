@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import TypeGuard
 from uuid import UUID
 
 from app.application.documentos_pdf import Contenido, ServicioDocumentos
@@ -92,7 +93,28 @@ async def calcular_datos(
     ejecucion = await uow.informes.ejecucion_egresos(conjunto_id, desde, hasta)
     control = await uow.informes.resumen_control(conjunto_id, desde, hasta)
     habilitacion_ia = await uow.fraude.habilitacion(conjunto_id)
-    senales = await uow.fraude.resumen(conjunto_id, desde, hasta)
+    control_datos: dict[str, object] = {
+        "alertas": dict(control.alertas),
+        "hallazgos": dict(control.hallazgos),
+        "hallazgosPublicados": [
+            {
+                "numero": h.numero,
+                "titulo": h.titulo,
+                "severidad": h.severidad.value,
+                "estado": h.estado.value,
+            }
+            for h in control.publicados
+        ],
+        "turnosAuditoria": dict(control.turnos),
+    }
+    # Vigilancia antifraude: el resumen solo existe si está encendida y estuvo activa en el
+    # periodo; apagada, el informe no la menciona. Las señales descartadas no se detallan.
+    if _encendida(habilitacion_ia) and habilitacion_ia.habilitada_en.date() <= hasta:
+        senales = await uow.fraude.resumen(conjunto_id, desde, hasta)
+        control_datos[_CLAVE_VIGILANCIA] = {
+            "senalesRevisadas": senales.revisadas,
+            "senalesConvertidas": senales.convertidas,
+        }
     return {
         "desde": desde.isoformat(),
         "hasta": hasta.isoformat(),
@@ -127,36 +149,34 @@ async def calcular_datos(
             ],
             "aprobacion": dict(control.egresos_aprobacion),
         },
-        "control": {
-            "alertas": dict(control.alertas),
-            "hallazgos": dict(control.hallazgos),
-            "hallazgosPublicados": [
-                {
-                    "numero": h.numero,
-                    "titulo": h.titulo,
-                    "severidad": h.severidad.value,
-                    "estado": h.estado.value,
-                }
-                for h in control.publicados
-            ],
-            "turnosAuditoria": dict(control.turnos),
-            # Revisión de fraude con IA: si estuvo activa y cuántas señales se revisaron; las
-            # descartadas no se detallan.
-            "revisionFraude": {
-                "activa": _ia_activa(habilitacion_ia, desde),
-                "senalesRevisadas": senales.revisadas,
-                "senalesConvertidas": senales.convertidas,
-            },
-        },
+        "control": control_datos,
     }
 
 
-def _ia_activa(habilitacion: HabilitacionIA | None, desde: date) -> bool:
-    """Activa en el periodo: habilitada hoy o deshabilitada después de que empezó."""
-    if habilitacion is None:
-        return False
-    fin = habilitacion.deshabilitada_en
-    return habilitacion.habilitada or (fin is not None and fin.date() >= desde)
+_CLAVE_VIGILANCIA = "revisionFraude"
+
+
+def _encendida(habilitacion: HabilitacionIA | None) -> TypeGuard[HabilitacionIA]:
+    """Con el complemento apagado, ningún informe lo menciona."""
+    return habilitacion is not None and habilitacion.habilitada
+
+
+async def _sin_vigilancia_si_apagada(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, informes: Sequence[InformeTransparencia]
+) -> list[InformeTransparencia]:
+    """Los informes guardados cuando estaba encendida tampoco la muestran si ahora está
+    apagada."""
+    if _encendida(await uow.fraude.habilitacion(conjunto_id)):
+        return list(informes)
+    resultado = []
+    for informe in informes:
+        control = informe.datos.get("control")
+        if isinstance(control, dict) and _CLAVE_VIGILANCIA in control:
+            limpio = {k: v for k, v in control.items() if k != _CLAVE_VIGILANCIA}
+            resultado.append(replace(informe, datos={**informe.datos, "control": limpio}))
+        else:
+            resultado.append(informe)
+    return resultado
 
 
 async def _correos_propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID, hoy: date) -> list[str]:
@@ -248,7 +268,9 @@ async def listar(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto
 ) -> Sequence[InformeTransparencia]:
     _exigir_lectura(contexto)
-    return await uow.informes.listar(contexto.conjunto_id)
+    return await _sin_vigilancia_si_apagada(
+        uow, contexto.conjunto_id, await uow.informes.listar(contexto.conjunto_id)
+    )
 
 
 async def detalle(
@@ -258,7 +280,8 @@ async def detalle(
     informe = await uow.informes.por_id(contexto.conjunto_id, informe_id)
     if informe is None:
         raise NoEncontrado("INFORME_NO_ENCONTRADO", "El informe no existe")
-    return informe
+    (visible,) = await _sin_vigilancia_si_apagada(uow, contexto.conjunto_id, [informe])
+    return visible
 
 
 async def publicar_mensuales(

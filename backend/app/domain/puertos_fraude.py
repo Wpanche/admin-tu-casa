@@ -9,8 +9,11 @@ from uuid import UUID
 
 from app.domain.enums import EstadoRevisionIA, EstadoSenal
 from app.domain.fraude import (
+    ConsumoMensual,
     DatosRevision,
+    EntradaBitacora,
     HabilitacionIA,
+    NuevaEntradaBitacora,
     NuevaHabilitacion,
     ResultadoRevision,
     RevisionIA,
@@ -39,6 +42,16 @@ class RepositorioFraude(Protocol):
     async def deshabilitar(
         self, conjunto_id: UUID, por_id: UUID, motivo: str, ahora: datetime
     ) -> HabilitacionIA: ...
+
+    async def registrar_bitacora(self, nueva: NuevaEntradaBitacora) -> bool:
+        """Agrega una entrada (solo inserción). False si la pausa de ese mes ya estaba."""
+        ...
+
+    async def bitacora(self, conjunto_id: UUID, limite: int) -> Sequence[EntradaBitacora]: ...
+
+    async def consumo(self, desde: date, hasta: date, zona: str) -> Sequence[ConsumoMensual]:
+        """Costo de la IA por conjunto y mes (en la zona horaria dada) entre dos fechas."""
+        ...
 
     # -- revisiones --------------------------------------------------------------------
     async def encolar(
@@ -77,8 +90,16 @@ class RepositorioFraude(Protocol):
         ...
 
     async def datos(
-        self, conjunto_id: UUID, desde: date, hasta: date, historial_desde: date
-    ) -> DatosRevision: ...
+        self,
+        conjunto_id: UUID,
+        desde: date,
+        hasta: date,
+        historial_desde: date,
+        consignaciones_hasta: date,
+    ) -> DatosRevision:
+        """Foto de lo que se revisa. ``consignaciones_hasta`` limita los créditos del extracto
+        sin conciliar con los que se compara el efectivo recibido."""
+        ...
 
     # -- señales -----------------------------------------------------------------------
     async def senales(
