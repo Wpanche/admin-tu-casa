@@ -731,3 +731,44 @@ main h2 {
     background: var(--mat-sys-primary);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Alineación de filas con campos.
+// Un campo de Material deja espacio debajo para la ayuda o el error, así que centrar una fila
+// lo desalinea todo. En cualquier fila (flex) que tenga un campo como hijo directo, los demás
+// controles se alinean con la caja del campo: arriba, con su misma altura y el contenido
+// centrado. El alto sale del token del campo (`--mat-form-field-container-height`), así que
+// sigue a la densidad y a los campos más altos (portería).
+// ---------------------------------------------------------------------------------------------
+:is(.flex, .inline-flex, .tc-filtros):not(.flex-col):has(> .mat-mdc-form-field) {
+  align-items: flex-start;
+
+  > :is(
+      .mat-mdc-button-base,
+      .mat-mdc-checkbox,
+      .mat-mdc-slide-toggle,
+      .mat-button-toggle-group,
+      span,
+      p,
+      strong,
+      .tc-alinear
+    ) {
+    align-self: flex-start;
+    box-sizing: border-box;
+    min-height: var(--mat-form-field-container-height, 56px);
+  }
+
+  > :is(.mat-mdc-checkbox, .mat-mdc-slide-toggle, span, p, strong, .tc-alinear) {
+    display: inline-flex;
+    align-items: center;
+    margin-block: 0;
+  }
+
+  > .mat-mdc-button-base {
+    height: var(--mat-form-field-container-height, 56px);
+  }
+
+  > .mat-button-toggle-group {
+    height: var(--mat-form-field-container-height, 56px);
+  }
+}

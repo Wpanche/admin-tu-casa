@@ -1507,6 +1507,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - Pestañas con indicador de 3 px, tablas con encabezado sobre superficie tenue y filas marcadas al pasar, y la entrada activa del menú con una marca a la izquierda.
   - La selección (botón elegido, menú activo) usa `--tc-seleccion`, el primario diluido en la superficie, en vez del contenedor primario de Material, que en esta paleta es casi neón.
   - La barra superior lleva un degradado leve del verde de la marca al cian.
+  - Alineación: en cualquier fila con un campo de Material como hijo directo, botones, casillas, grupos de botones y textos se alinean con la caja del campo y toman su altura (`--mat-form-field-container-height`), en vez de centrarse contra el campo más su espacio de ayuda. `alineacion.spec.ts` mide el desfase en portería, PQRS, mantenimientos y el reporte de parqueaderos, a 1280 y 375 px.
   - E2E: `contraste.spec.ts` mide en el navegador 26 pares de colores del tema, en claro y en oscuro, y falla si alguno baja de 4,5:1 (texto) o 3:1 (bordes, barras e íconos).
 - **Reporte de ocupación de parqueaderos (`grafico-uso-hora.ts`):**
   - El uso por hora se dibuja en Canvas, con los ajustes (alto, márgenes, ancho de barras, duración de la animación) al inicio del archivo.

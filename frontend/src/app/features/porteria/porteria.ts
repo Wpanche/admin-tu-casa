@@ -70,6 +70,12 @@ const REFRESCO_MS = 30_000;
     MatTooltipModule,
   ],
   providers: [AccionesPorteria],
+  styles: `
+    /* Texto de 1,5 rem en el campo de búsqueda: la fila entera sube a 64 px. */
+    .tc-fila-busqueda {
+      --mat-form-field-container-height: 64px;
+    }
+  `,
   template: `
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="m-0 flex-1 text-2xl">Portería</h1>
@@ -94,7 +100,8 @@ const REFRESCO_MS = 30_000;
         <mat-button-toggle value="CODIGO">Código</mat-button-toggle>
         <mat-button-toggle value="DOCUMENTO">Documento</mat-button-toggle>
       </mat-button-toggle-group>
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- Campo más alto (texto grande para leer de lejos); el botón toma la misma altura. -->
+      <div class="tc-fila-busqueda flex flex-wrap gap-2">
         <mat-form-field class="min-w-64 flex-1" subscriptSizing="dynamic">
           <mat-label>{{ etiquetas[modo()] }}</mat-label>
           <input
@@ -109,7 +116,7 @@ const REFRESCO_MS = 30_000;
           />
           <mat-hint>El lector de QR también escribe aquí.</mat-hint>
         </mat-form-field>
-        <button mat-flat-button type="button" class="!h-14" (click)="escanear()">
+        <button mat-flat-button type="button" (click)="escanear()">
           <mat-icon>qr_code_scanner</mat-icon> Escanear QR
         </button>
       </div>
