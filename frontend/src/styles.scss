@@ -1,4 +1,5 @@
 // Tema de tuCasa sobre Angular Material 3.
+@use 'sass:color';
 @use 'sass:map';
 @use '@angular/material' as mat;
 
@@ -14,6 +15,41 @@ $paletas-grupo: (
   control: mat.$violet-palette,
   plataforma: mat.$violet-palette,
 );
+
+// Sistema visual de tuCasa: ajustes rápidos.
+// Radios, sombras, movimiento y escala de títulos en un solo lugar. Los colores no van aquí:
+// salen de los tokens de Material (`--mat-sys-*`), que ya cambian solos entre claro y oscuro.
+:root {
+  --tc-radio-s: 8px;
+  --tc-radio-m: 12px;
+  --tc-radio-l: 16px;
+
+  // Sombras en dos capas (contacto + ambiente), suaves para no competir con el contenido.
+  --tc-sombra-1:
+    0 1px 2px color-mix(in oklab, var(--mat-sys-shadow) 10%, transparent),
+    0 1px 3px 1px color-mix(in oklab, var(--mat-sys-shadow) 6%, transparent);
+  --tc-sombra-2:
+    0 2px 4px color-mix(in oklab, var(--mat-sys-shadow) 10%, transparent),
+    0 8px 20px -4px color-mix(in oklab, var(--mat-sys-shadow) 16%, transparent);
+
+  // Curva estándar de M3: arranca rápido y frena suave.
+  --tc-curva: cubic-bezier(0.2, 0, 0, 1);
+  --tc-duracion-corta: 150ms;
+  --tc-duracion-media: 240ms;
+  --tc-elevacion-hover: -2px;
+  --tc-desplazamiento-entrada: 8px;
+
+  // Títulos fluidos: crecen con la ventana sin saltos entre puntos de quiebre.
+  --tc-titulo-pagina: clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
+  --tc-titulo-bienvenida: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem);
+}
+
+// En oscuro, los tonos claros de las paletas verde y cian de Material son casi neón. Se mezclan
+// con el gris claro del tema para bajar la saturación sin perder contraste.
+$gris-claro: map.get(mat.$green-palette, neutral, 90);
+@function suavizar($tono, $peso: 60%) {
+  @return color.mix($tono, $gris-claro, $peso);
+}
 
 // Anillo de foco visible para teclado en todos los componentes de Material (WCAG 2.4.7).
 @include mat.strong-focus-indicators(
@@ -38,6 +74,20 @@ html {
   );
   --mat-focus-indicator-border-color: var(--mat-sys-primary);
 
+  // Primario y terciario del modo oscuro, suavizados (el claro queda igual al tema).
+  --mat-sys-primary: light-dark(
+    #{map.get(mat.$green-palette, 40)},
+    #{suavizar(map.get(mat.$green-palette, 80))}
+  );
+  --mat-sys-on-primary-container: light-dark(
+    #{map.get(mat.$green-palette, 30)},
+    #{suavizar(map.get(mat.$green-palette, 90), 45%)}
+  );
+  --mat-sys-tertiary: light-dark(
+    #{map.get(mat.$cyan-palette, 40)},
+    #{suavizar(map.get(mat.$cyan-palette, 80))}
+  );
+
   // Fondo: el tono 40 del grupo diluido en la superficie (los tonos 90 de verde y cian son
   // demasiado saturados). Tinta: el tono 30, oscuro para pasar AA sobre ese fondo.
   @each $grupo, $paleta in $paletas-grupo {
@@ -46,7 +96,8 @@ html {
       #{map.get($paleta, 40)} 16%,
       var(--mat-sys-surface-container-lowest)
     );
-    --tc-grupo-#{$grupo}-tinta: #{map.get($paleta, 30)};
+    // En oscuro la tinta pasa al tono 80 para mantener el contraste sobre la superficie oscura.
+    --tc-grupo-#{$grupo}-tinta: light-dark(#{map.get($paleta, 30)}, #{suavizar(map.get($paleta, 80), 65%)});
   }
 
   // El contenido va sobre un fondo tintado y las tarjetas sobre la superficie más clara: así
@@ -83,8 +134,9 @@ html {
   }
 }
 
+// Claro u oscuro según la preferencia del sistema; el tema de Material usa `light-dark()`.
 body {
-  color-scheme: light;
+  color-scheme: light dark;
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
@@ -97,6 +149,9 @@ body {
 // Tailwind van en una capa y no sobrescriben estas clases).
 .tc-titulo-pagina {
   font: var(--mat-sys-headline-small);
+  font-size: var(--tc-titulo-pagina);
+  line-height: 1.25;
+  text-wrap: balance;
   margin: 0 0 1rem;
 }
 
@@ -146,40 +201,51 @@ body {
   max-width: 420px;
 }
 
-// Barra superior en el color de la marca. Todo lo que contiene usa `on-primary`, incluido el
-// anillo de foco (el primario sobre primario no se vería).
+// Barra superior en el color de la marca. Todo lo que contiene usa su tinta, incluido el
+// anillo de foco (el primario sobre primario no se vería). En oscuro la barra pasa al
+// contenedor primario: un verde claro encandila sobre una pantalla oscura.
 .tc-barra {
-  --mat-focus-indicator-border-color: var(--mat-sys-on-primary);
+  --tc-barra-fondo: light-dark(var(--mat-sys-primary), var(--mat-sys-primary-container));
+  --tc-barra-tinta: light-dark(var(--mat-sys-on-primary), var(--mat-sys-on-primary-container));
+  --mat-focus-indicator-border-color: var(--tc-barra-tinta);
+  box-shadow: var(--tc-sombra-1);
   @include mat.toolbar-overrides(
     (
-      container-background-color: var(--mat-sys-primary),
-      container-text-color: var(--mat-sys-on-primary),
+      container-background-color: var(--tc-barra-fondo),
+      container-text-color: var(--tc-barra-tinta),
     )
   );
   @include mat.icon-button-overrides(
     (
-      icon-color: var(--mat-sys-on-primary),
+      icon-color: var(--tc-barra-tinta),
     )
   );
   @include mat.form-field-overrides(
     (
-      filled-container-color: color-mix(in srgb, var(--mat-sys-on-primary) 14%, transparent),
-      filled-label-text-color: var(--mat-sys-on-primary),
-      filled-focus-label-text-color: var(--mat-sys-on-primary),
-      filled-hover-label-text-color: var(--mat-sys-on-primary),
-      filled-input-text-color: var(--mat-sys-on-primary),
-      filled-active-indicator-color: var(--mat-sys-on-primary),
-      filled-focus-active-indicator-color: var(--mat-sys-on-primary),
-      filled-hover-active-indicator-color: var(--mat-sys-on-primary),
+      filled-container-color: color-mix(in srgb, var(--tc-barra-tinta) 14%, transparent),
+      filled-label-text-color: var(--tc-barra-tinta),
+      filled-focus-label-text-color: var(--tc-barra-tinta),
+      filled-hover-label-text-color: var(--tc-barra-tinta),
+      filled-input-text-color: var(--tc-barra-tinta),
+      filled-active-indicator-color: var(--tc-barra-tinta),
+      filled-focus-active-indicator-color: var(--tc-barra-tinta),
+      filled-hover-active-indicator-color: var(--tc-barra-tinta),
     )
   );
   @include mat.select-overrides(
     (
-      enabled-trigger-text-color: var(--mat-sys-on-primary),
-      enabled-arrow-color: var(--mat-sys-on-primary),
-      focused-arrow-color: var(--mat-sys-on-primary),
+      enabled-trigger-text-color: var(--tc-barra-tinta),
+      enabled-arrow-color: var(--tc-barra-tinta),
+      focused-arrow-color: var(--tc-barra-tinta),
     )
   );
+}
+
+// La barra queda fija arriba al desplazar el contenido.
+header:has(> .tc-barra) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 // Menú lateral: espacio para el ícono en pastilla.
@@ -224,7 +290,8 @@ body {
 .tc-tarjeta {
   background: var(--mat-sys-surface-container-lowest);
   padding: 0.75rem 1rem;
-  border-radius: 8px;
+  border-radius: var(--tc-radio-s);
+  box-shadow: var(--tc-sombra-1);
   border: 1px solid var(--mat-sys-outline-variant);
 }
 
@@ -360,5 +427,22 @@ h1[tabindex='-1']:focus {
 // cada pantalla ajusta según su fila de acciones).
 main h1 {
   font: var(--mat-sys-headline-small);
+  font-size: var(--tc-titulo-pagina);
+  text-wrap: balance;
   color: var(--mat-sys-on-surface);
+}
+
+// Entrada de cada pantalla: aparece y sube unos píxeles al navegar, para que el cambio se note
+// sin distraer. Solo anima opacidad y transformación (GPU) y se omite con movimiento reducido.
+@media (prefers-reduced-motion: no-preference) {
+  #contenido > router-outlet + * {
+    animation: tc-entrar var(--tc-duracion-media) var(--tc-curva) backwards;
+  }
+}
+
+@keyframes tc-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tc-desplazamiento-entrada));
+  }
 }

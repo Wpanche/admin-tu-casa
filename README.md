@@ -1464,6 +1464,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [x] Menú agrupado por tareas, superpuesto bajo 1024 px, con enlace «Saltar al contenido». «Mi cuenta» es alcanzable a 320 px.
 - [x] Portería, el diálogo de visita y el mapa de parqueaderos anuncian sus cambios al lector de pantalla.
 - [x] Tablas con desplazamiento propio, cifras alineadas a la derecha y formatos de pesos únicos.
+- [x] Modo claro y oscuro según la preferencia del sistema, con microinteracciones que respetan el movimiento reducido.
 
 **Notas de implementación de la Fase 12:**
 
@@ -1492,6 +1493,12 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - El inicio abre con un saludo según la hora, el nombre del conjunto en primario y la fecha. El indicador de vencimientos cambia a `error-container` cuando hay algo vencido.
   - Sobre el título de cada pantalla, una franja muestra el grupo y el ícono en el tono de su sección. `entradaDeRuta()` busca la entrada del menú de ruta más larga que contiene la URL. Todos los `h1` usan la misma escala (`headline-small`).
   - Los estados vacíos usan `<tc-vacio>` (`shared/vacio.ts`): un ícono y el mensaje en una caja con borde punteado.
+- **Sistema visual (`styles.scss`, skill `diseno-web-css-moderno`):**
+  - Ajustes rápidos en `:root`: radios (`--tc-radio-*`), sombras en dos capas (`--tc-sombra-1/2`), curva y duraciones de movimiento, y títulos fluidos con `clamp()`.
+  - Modo oscuro con `color-scheme: light dark`. Los tonos claros de las paletas verde y cian se mezclan con gris para no verse neón, y en oscuro la barra superior usa el contenedor primario.
+  - Cada pantalla entra con un fundido corto (solo opacidad y transformación) y las tarjetas del inicio se levantan al pasar el puntero; nada de esto se anima con `prefers-reduced-motion: reduce`.
+  - En el inicio, las grillas se ajustan al espacio real con `auto-fit`/`minmax()`, y la bienvenida usa una container query para llevar la fecha a la derecha cuando cabe.
+  - La barra superior queda fija al desplazar el contenido.
 - **Pruebas:**
   - Unitarias: `shared/formato.spec.ts`, `shared/validacion.spec.ts`, `layout/navegacion.spec.ts` y el resumen de cambios del mapa.
   - E2E: `reservas` comprueba que el formulario incompleto no se envía y enfoca la casilla pendiente.

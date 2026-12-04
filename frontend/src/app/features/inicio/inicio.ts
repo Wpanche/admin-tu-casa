@@ -22,33 +22,128 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
   selector: 'tc-inicio',
   imports: [DecimalPipe, RouterLink, MatButtonModule, MatCardModule, MatIconModule, MatProgressBarModule],
   styles: `
+    /* Ajustes rápidos de esta pantalla. */
+    :host {
+      --tc-indicador-ancho-min: 9rem;
+      --tc-atajo-ancho-min: 13rem;
+    }
+
+    /* Grillas fluidas: tantas columnas como quepan en el espacio real (con o sin menú
+       lateral), sin depender del ancho de la ventana. */
+    .tc-grilla {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tc-indicador-ancho-min)), 1fr));
+    }
+
+    .tc-grilla-atajos {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tc-atajo-ancho-min)), 1fr));
+    }
+
     .tc-indicador {
       display: flex;
       flex-direction: column;
       gap: 0.125rem;
       height: 100%;
       box-sizing: border-box;
-      padding: 0.75rem;
+      padding: 0.875rem;
       border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: 12px;
+      border-radius: var(--tc-radio-m);
       background: var(--mat-sys-surface-container-lowest);
+      box-shadow: var(--tc-sombra-1);
       color: inherit;
       text-decoration: none;
+      transition:
+        transform var(--tc-duracion-corta) var(--tc-curva),
+        box-shadow var(--tc-duracion-corta) var(--tc-curva),
+        border-color var(--tc-duracion-corta) var(--tc-curva);
     }
 
+    /* Las tarjetas que llevan a otra pantalla se levantan al pasar el puntero. */
     a.tc-indicador:hover {
       border-color: var(--mat-sys-outline);
-      background: var(--mat-sys-surface-container-high);
+      box-shadow: var(--tc-sombra-2);
     }
 
+    a.tc-indicador:active {
+      box-shadow: var(--tc-sombra-1);
+    }
+
+    a.tc-indicador:focus-visible {
+      outline: 3px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      a.tc-indicador:hover {
+        transform: translateY(var(--tc-elevacion-hover));
+      }
+
+      a.tc-indicador:active {
+        transform: none;
+      }
+
+      /* El ícono del acceso rápido acompaña el gesto. */
+      .tc-atajo .tc-icono-grupo {
+        transition: transform var(--tc-duracion-corta) var(--tc-curva);
+      }
+
+      .tc-atajo:hover .tc-icono-grupo {
+        transform: scale(1.08);
+      }
+    }
+
+    /* Bienvenida: dos halos suaves con los colores de la marca, sin imágenes. */
     .tc-bienvenida {
-      padding: 1rem 1.25rem;
-      border-radius: 16px;
-      border: 1px solid color-mix(in oklab, var(--mat-sys-primary) 30%, transparent);
-      background: color-mix(in oklab, var(--mat-sys-primary) 10%, var(--mat-sys-surface-container-lowest));
+      container-type: inline-size;
+      position: relative;
+      overflow: hidden;
+      padding: 1.25rem 1.5rem;
+      border-radius: var(--tc-radio-l);
+      border: 1px solid color-mix(in oklab, var(--mat-sys-primary) 28%, transparent);
+      box-shadow: var(--tc-sombra-1);
+      background:
+        radial-gradient(
+          circle at 100% 0%,
+          color-mix(in oklab, var(--mat-sys-tertiary) 22%, transparent),
+          transparent 45%
+        ),
+        radial-gradient(
+          circle at 0% 100%,
+          color-mix(in oklab, var(--mat-sys-primary) 14%, transparent),
+          transparent 55%
+        ),
+        color-mix(in oklab, var(--mat-sys-primary) 8%, var(--mat-sys-surface-container-lowest));
 
       h1 {
         color: var(--mat-sys-primary);
+        font-size: var(--tc-titulo-bienvenida);
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+      }
+    }
+
+    /* Con espacio suficiente, la fecha se alinea a la derecha del saludo. */
+    .tc-bienvenida-contenido {
+      display: grid;
+      gap: 0.125rem;
+    }
+
+    @container (min-width: 36rem) {
+      .tc-bienvenida-contenido {
+        grid-template-columns: 1fr auto;
+        align-items: end;
+        column-gap: 1.5rem;
+      }
+
+      .tc-bienvenida-fecha {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        align-self: end;
+        text-align: end;
       }
     }
 
@@ -66,6 +161,7 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
     .tc-cifra {
       font: var(--mat-sys-headline-medium);
       font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
     }
   `,
   template: `
@@ -80,14 +176,16 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
     }
     @if (conjunto(); as conjunto) {
       <header class="tc-bienvenida mb-4">
-        <p class="m-0 font-medium">{{ saludo() }}</p>
-        <h1 class="tc-titulo-pagina !m-0">{{ conjunto.nombre }}</h1>
-        <p class="tc-secundario m-0">{{ hoy }}</p>
+        <div class="tc-bienvenida-contenido">
+          <p class="m-0 font-medium">{{ saludo() }}</p>
+          <h1 class="tc-titulo-pagina !m-0">{{ conjunto.nombre }}</h1>
+          <p class="tc-secundario tc-bienvenida-fecha m-0">{{ hoy }}</p>
+        </div>
       </header>
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
-          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[360px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          <ul class="tc-grilla">
             <li>
               <a routerLink="/pqrs" class="tc-indicador">
                 <span class="flex items-center gap-2">
@@ -165,7 +263,7 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       @if (accesos().length > 0) {
         <nav aria-labelledby="accesos-rapidos" class="mb-6 max-w-5xl">
           <h2 id="accesos-rapidos" class="tc-titulo-seccion">Accesos rápidos</h2>
-          <ul class="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[360px]:grid-cols-2 sm:grid-cols-3">
+          <ul class="tc-grilla tc-grilla-atajos">
             @for (a of accesos(); track a.ruta) {
               <li>
                 <a [routerLink]="a.ruta" class="tc-indicador tc-atajo">
