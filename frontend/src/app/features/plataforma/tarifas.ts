@@ -41,8 +41,9 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
       <h2 id="tarifa-vigente" class="text-lg">Versiones de la tarifa base</h2>
       <p class="max-w-3xl text-sm">
         Cada cambio crea una versión nueva con su fecha de vigencia. Las facturas ya emitidas no
-        cambian. Todas las viviendas de un conjunto se cobran al valor del tramo en el que cae su
-        total.
+        cambian. El cobro es escalonado: las viviendas llenan los tramos en orden y cada una paga
+        el valor del tramo en el que cae (por ejemplo, con tramos de 1 a 50 y de 51 en adelante,
+        un conjunto de 120 paga 50 al primer valor y 70 al segundo).
       </p>
       @for (t of tarifas(); track t.id) {
         <article class="tc-tarjeta mb-3">
