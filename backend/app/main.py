@@ -15,6 +15,7 @@ from psycopg import errors as pg_errors
 
 from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
 from app.api.v1 import (
+    asambleas,
     cartera,
     censo,
     comunidad,
@@ -45,6 +46,7 @@ from app.api.v1 import (
 from app.application import facturacion_electronica as facturacion
 from app.application import fraude
 from app.application.alertas import revisar_controles
+from app.application.asambleas import recordar_asambleas
 from app.application.auditores import gestionar_turnos
 from app.application.avisos import Avisos, despachar_correos
 from app.application.cartera import (
@@ -370,6 +372,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "documentosRadicadosPorVencer": lambda uow: avisar_vencimientos(
             uow, dependencias.notificaciones, dependencias.hoy(), ahora
         ),
+        "asambleasProximas": lambda uow: recordar_asambleas(
+            uow, dependencias.notificaciones, ahora
+        ),
         "avisosLlegadaVencidos": lambda uow: vencer_avisos_llegada(uow, ahora),
         "prestamosFinalizados": lambda uow: finalizar_prestamos(uow, ahora),
         "asignacionesSorteoVencidas": lambda uow: vencer_asignaciones_sorteo(
@@ -509,6 +514,7 @@ def _construir(app: FastAPI) -> FastAPI:
         gestion.router,
         transparencia.router,
         presupuesto.router,
+        asambleas.router,
         radicacion.router,
         radicacion.publico,
         informes.router,

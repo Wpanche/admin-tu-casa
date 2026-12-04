@@ -1,0 +1,515 @@
+"""Repositorio PostgreSQL de las asambleas: poderes, asistencia, votaciones y votos."""
+
+from collections.abc import Sequence
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from app.domain.asambleas import (
+    Asamblea,
+    Asistencia,
+    ConteoOpcion,
+    DatosAsamblea,
+    NuevaAsamblea,
+    NuevaAsistencia,
+    NuevaVotacion,
+    NuevoPoder,
+    NuevoVoto,
+    Poder,
+    UnidadAsamblea,
+    Votacion,
+    Voto,
+)
+from app.domain.enums import (
+    Convocatoria,
+    EstadoAsamblea,
+    EstadoVotacion,
+    MayoriaVotacion,
+    ModalidadAsamblea,
+    Representacion,
+    SistemaVotacion,
+    TipoAsamblea,
+)
+from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, RepositorioBase
+
+_CONSULTA_ASAMBLEAS = """
+    SELECT a.*, u.nombre_completo AS convocada_por_nombre
+      FROM asambleas a
+      JOIN usuarios u ON u.id = a.convocada_por_id
+"""
+
+_CONSULTA_PODERES = f"""
+    SELECT p.*, {ETIQUETA_UNIDAD}, o.nombre_completo AS otorgado_por_nombre
+      FROM poderes_asamblea p
+      JOIN unidades un ON un.id = p.unidad_id
+      LEFT JOIN usuarios o ON o.id = p.otorgado_por_id
+"""
+
+_CONSULTA_ASISTENCIAS = f"""
+    SELECT s.*, {ETIQUETA_UNIDAD},
+           coalesce(u.nombre_completo, p.apoderado_nombre) AS asistente_nombre
+      FROM asistencias_asamblea s
+      JOIN unidades un ON un.id = s.unidad_id
+      LEFT JOIN usuarios u ON u.id = s.usuario_id
+      LEFT JOIN poderes_asamblea p ON p.id = s.poder_id
+"""
+
+# Conteo por opción como arreglos paralelos (índice = opción) para no hacer N consultas.
+_CONSULTA_VOTACIONES = """
+    SELECT v.*,
+           array(SELECT count(o.id) FROM generate_subscripts(v.opciones, 1) AS i
+                   LEFT JOIN votos_asamblea o ON o.votacion_id = v.id AND o.opcion = i - 1
+                  GROUP BY i ORDER BY i) AS conteo_unidades,
+           array(SELECT coalesce(sum(o.peso), 0) FROM generate_subscripts(v.opciones, 1) AS i
+                   LEFT JOIN votos_asamblea o ON o.votacion_id = v.id AND o.opcion = i - 1
+                  GROUP BY i ORDER BY i) AS conteo_peso
+      FROM votaciones_asamblea v
+"""
+
+
+def _asamblea(f: Fila) -> Asamblea:
+    return Asamblea(
+        id=f["id"],
+        conjunto_id=f["conjunto_id"],
+        datos=DatosAsamblea(
+            tipo=TipoAsamblea(f["tipo"]),
+            modalidad=ModalidadAsamblea(f["modalidad"]),
+            titulo=f["titulo"],
+            orden_del_dia=tuple(f["orden_del_dia"]),
+            fecha_hora=f["fecha_hora"],
+            lugar=f["lugar"],
+            enlace_reunion=f["enlace_reunion"],
+            sistema_votacion=SistemaVotacion(f["sistema_votacion"]),
+            max_poderes=f["max_poderes"],
+        ),
+        convocatoria=Convocatoria(f["convocatoria"]),
+        asamblea_previa_id=f["asamblea_previa_id"],
+        estado=EstadoAsamblea(f["estado"]),
+        convocada_por_nombre=f["convocada_por_nombre"],
+        convocada_en=f["convocada_en"],
+        iniciada_en=f["iniciada_en"],
+        cerrada_en=f["cerrada_en"],
+        motivo_cancelacion=f["motivo_cancelacion"],
+        recordada_en=f["recordada_en"],
+        acta_archivo_id=f["acta_archivo_id"],
+    )
+
+
+def _poder(f: Fila) -> Poder:
+    return Poder(
+        id=f["id"],
+        asamblea_id=f["asamblea_id"],
+        unidad_id=f["unidad_id"],
+        unidad_etiqueta=f["unidad_etiqueta"],
+        otorgado_por_id=f["otorgado_por_id"],
+        otorgado_por_nombre=f["otorgado_por_nombre"],
+        apoderado_usuario_id=f["apoderado_usuario_id"],
+        apoderado_nombre=f["apoderado_nombre"],
+        apoderado_documento=f["apoderado_documento"],
+        documento_archivo_id=f["documento_archivo_id"],
+        registrado_en=f["registrado_en"],
+        revocado_en=f["revocado_en"],
+    )
+
+
+def _asistencia(f: Fila) -> Asistencia:
+    return Asistencia(
+        id=f["id"],
+        asamblea_id=f["asamblea_id"],
+        unidad_id=f["unidad_id"],
+        unidad_etiqueta=f["unidad_etiqueta"],
+        representacion=Representacion(f["representacion"]),
+        poder_id=f["poder_id"],
+        usuario_id=f["usuario_id"],
+        asistente_nombre=f["asistente_nombre"],
+        coeficiente=Decimal(f["coeficiente"]),
+        llegada_en=f["llegada_en"],
+        retiro_en=f["retiro_en"],
+    )
+
+
+def _decimal(valor: object) -> Decimal | None:
+    return None if valor is None else Decimal(str(valor))
+
+
+def _votacion(f: Fila) -> Votacion:
+    return Votacion(
+        id=f["id"],
+        asamblea_id=f["asamblea_id"],
+        orden=f["orden"],
+        enunciado=f["enunciado"],
+        opciones=tuple(f["opciones"]),
+        mayoria=MayoriaVotacion(f["mayoria"]),
+        estado=EstadoVotacion(f["estado"]),
+        abierta_en=f["abierta_en"],
+        cerrada_en=f["cerrada_en"],
+        presentes_apertura=f["presentes_apertura"],
+        peso_apertura=_decimal(f["peso_apertura"]),
+        presentes_cierre=f["presentes_cierre"],
+        peso_cierre=_decimal(f["peso_cierre"]),
+        conteo=tuple(
+            ConteoOpcion(unidades=int(u), peso=Decimal(str(p)))
+            for u, p in zip(f["conteo_unidades"], f["conteo_peso"], strict=True)
+        ),
+    )
+
+
+class RepositorioAsambleasPostgres(RepositorioBase):
+    # -- asambleas ------------------------------------------------------------------------
+
+    async def crear(self, nueva: NuevaAsamblea) -> Asamblea:
+        d = nueva.datos
+        f = await self._uno_obligatorio(
+            """
+            INSERT INTO asambleas (conjunto_id, tipo, convocatoria, modalidad, titulo,
+                orden_del_dia, fecha_hora, lugar, enlace_reunion, sistema_votacion,
+                max_poderes, asamblea_previa_id, convocada_por_id, convocada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                str(d.tipo),
+                str(nueva.convocatoria),
+                str(d.modalidad),
+                d.titulo,
+                list(d.orden_del_dia),
+                d.fecha_hora,
+                d.lugar,
+                d.enlace_reunion,
+                str(d.sistema_votacion),
+                d.max_poderes,
+                nueva.asamblea_previa_id,
+                nueva.convocada_por_id,
+                nueva.convocada_en,
+            ),
+        )
+        creada = await self.por_id(nueva.conjunto_id, f["id"])
+        if creada is None:
+            raise LookupError("La asamblea recién creada no aparece")
+        return creada
+
+    async def por_id(
+        self, conjunto_id: UUID, asamblea_id: UUID, *, bloquear: bool = False
+    ) -> Asamblea | None:
+        if bloquear:
+            tomada = await self._uno(
+                "SELECT 1 FROM asambleas WHERE id = %s AND conjunto_id = %s FOR UPDATE",
+                (asamblea_id, conjunto_id),
+            )
+            if tomada is None:
+                return None
+        f = await self._uno(
+            f"{_CONSULTA_ASAMBLEAS} WHERE a.id = %s AND a.conjunto_id = %s",
+            (asamblea_id, conjunto_id),
+        )
+        return _asamblea(f) if f else None
+
+    async def listar(self, conjunto_id: UUID) -> Sequence[Asamblea]:
+        filas = await self._todos(
+            f"{_CONSULTA_ASAMBLEAS} WHERE a.conjunto_id = %s ORDER BY a.fecha_hora DESC",
+            (conjunto_id,),
+        )
+        return [_asamblea(f) for f in filas]
+
+    async def segunda_de(self, conjunto_id: UUID, asamblea_id: UUID) -> Asamblea | None:
+        f = await self._uno(
+            f"{_CONSULTA_ASAMBLEAS} WHERE a.conjunto_id = %s AND a.asamblea_previa_id = %s "
+            "AND a.estado <> 'CANCELADA'",
+            (conjunto_id, asamblea_id),
+        )
+        return _asamblea(f) if f else None
+
+    async def iniciar(self, asamblea_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE asambleas SET estado = 'EN_CURSO', iniciada_en = %s WHERE id = %s",
+            (cuando, asamblea_id),
+        )
+
+    async def terminar(
+        self,
+        asamblea_id: UUID,
+        estado: EstadoAsamblea,
+        cuando: datetime,
+        motivo: str | None = None,
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE asambleas SET estado = %s, cerrada_en = %s, motivo_cancelacion = %s "
+            "WHERE id = %s",
+            (str(estado), cuando, motivo, asamblea_id),
+        )
+
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> None:
+        await self._ejecutar(
+            "UPDATE asambleas SET acta_archivo_id = %s WHERE id = %s", (archivo_id, asamblea_id)
+        )
+
+    async def por_recordar(self, desde: datetime, hasta: datetime) -> Sequence[Asamblea]:
+        filas = await self._todos(
+            f"{_CONSULTA_ASAMBLEAS} WHERE a.estado = 'CONVOCADA' AND a.recordada_en IS NULL "
+            "AND a.fecha_hora > %s AND a.fecha_hora <= %s ORDER BY a.fecha_hora",
+            (desde, hasta),
+        )
+        return [_asamblea(f) for f in filas]
+
+    async def marcar_recordada(self, asamblea_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE asambleas SET recordada_en = %s WHERE id = %s", (cuando, asamblea_id)
+        )
+
+    async def unidades(self, conjunto_id: UUID) -> Sequence[UnidadAsamblea]:
+        filas = await self._todos(
+            f"SELECT un.id, un.coeficiente, {ETIQUETA_UNIDAD} FROM unidades un "
+            "WHERE un.conjunto_id = %s AND un.activa ORDER BY un.torre_bloque, un.numero",
+            (conjunto_id,),
+        )
+        return [
+            UnidadAsamblea(
+                id=f["id"], etiqueta=f["unidad_etiqueta"], coeficiente=Decimal(f["coeficiente"])
+            )
+            for f in filas
+        ]
+
+    # -- poderes --------------------------------------------------------------------------
+
+    async def crear_poder(self, nuevo: NuevoPoder) -> Poder:
+        f = await self._uno_obligatorio(
+            """
+            INSERT INTO poderes_asamblea (conjunto_id, asamblea_id, unidad_id, otorgado_por_id,
+                apoderado_usuario_id, apoderado_nombre, apoderado_documento,
+                documento_archivo_id, registrado_por_id, registrado_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                nuevo.conjunto_id,
+                nuevo.asamblea_id,
+                nuevo.unidad_id,
+                nuevo.otorgado_por_id,
+                nuevo.apoderado_usuario_id,
+                nuevo.apoderado_nombre,
+                nuevo.apoderado_documento,
+                nuevo.documento_archivo_id,
+                nuevo.registrado_por_id,
+                nuevo.registrado_en,
+            ),
+        )
+        poder = await self.poder_por_id(nuevo.asamblea_id, f["id"])
+        if poder is None:
+            raise LookupError("El poder recién creado no aparece")
+        return poder
+
+    async def poderes(self, asamblea_id: UUID, *, vigentes: bool = True) -> Sequence[Poder]:
+        condicion = " AND p.revocado_en IS NULL" if vigentes else ""
+        filas = await self._todos(
+            f"{_CONSULTA_PODERES} WHERE p.asamblea_id = %s{condicion} "
+            "ORDER BY un.torre_bloque, un.numero, p.registrado_en",
+            (asamblea_id,),
+        )
+        return [_poder(f) for f in filas]
+
+    async def poder_vigente(self, asamblea_id: UUID, unidad_id: UUID) -> Poder | None:
+        f = await self._uno(
+            f"{_CONSULTA_PODERES} WHERE p.asamblea_id = %s AND p.unidad_id = %s "
+            "AND p.revocado_en IS NULL",
+            (asamblea_id, unidad_id),
+        )
+        return _poder(f) if f else None
+
+    async def poder_por_id(self, asamblea_id: UUID, poder_id: UUID) -> Poder | None:
+        f = await self._uno(
+            f"{_CONSULTA_PODERES} WHERE p.asamblea_id = %s AND p.id = %s",
+            (asamblea_id, poder_id),
+        )
+        return _poder(f) if f else None
+
+    async def revocar_poder(self, poder_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE poderes_asamblea SET revocado_en = %s WHERE id = %s AND revocado_en IS NULL",
+            (cuando, poder_id),
+        )
+
+    async def contar_poderes_de(
+        self, asamblea_id: UUID, usuario_id: UUID | None, documento: str
+    ) -> int:
+        f = await self._uno_obligatorio(
+            """
+            SELECT count(*) AS total FROM poderes_asamblea
+             WHERE asamblea_id = %s AND revocado_en IS NULL
+               AND (upper(apoderado_documento) = upper(%s)
+                    OR (%s::uuid IS NOT NULL AND apoderado_usuario_id = %s::uuid))
+            """,
+            (asamblea_id, documento, usuario_id, usuario_id),
+        )
+        return int(f["total"])
+
+    # -- asistencia -----------------------------------------------------------------------
+
+    async def registrar_asistencia(self, nueva: NuevaAsistencia) -> Asistencia:
+        f = await self._uno_obligatorio(
+            """
+            INSERT INTO asistencias_asamblea (conjunto_id, asamblea_id, unidad_id,
+                representacion, poder_id, usuario_id, coeficiente, registrada_por_id,
+                llegada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                nueva.asamblea_id,
+                nueva.unidad_id,
+                str(nueva.representacion),
+                nueva.poder_id,
+                nueva.usuario_id,
+                nueva.coeficiente,
+                nueva.registrada_por_id,
+                nueva.llegada_en,
+            ),
+        )
+        fila = await self._uno_obligatorio(f"{_CONSULTA_ASISTENCIAS} WHERE s.id = %s", (f["id"],))
+        return _asistencia(fila)
+
+    async def asistencias(self, asamblea_id: UUID) -> Sequence[Asistencia]:
+        filas = await self._todos(
+            f"{_CONSULTA_ASISTENCIAS} WHERE s.asamblea_id = %s ORDER BY s.llegada_en, s.id",
+            (asamblea_id,),
+        )
+        return [_asistencia(f) for f in filas]
+
+    async def presentes(self, asamblea_id: UUID) -> Sequence[Asistencia]:
+        filas = await self._todos(
+            f"{_CONSULTA_ASISTENCIAS} WHERE s.asamblea_id = %s AND s.retiro_en IS NULL "
+            "ORDER BY un.torre_bloque, un.numero",
+            (asamblea_id,),
+        )
+        return [_asistencia(f) for f in filas]
+
+    async def retirar(self, asistencia_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE asistencias_asamblea SET retiro_en = %s WHERE id = %s AND retiro_en IS NULL",
+            (cuando, asistencia_id),
+        )
+
+    async def retirar_todas(self, asamblea_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE asistencias_asamblea SET retiro_en = %s "
+            "WHERE asamblea_id = %s AND retiro_en IS NULL",
+            (cuando, asamblea_id),
+        )
+
+    # -- votaciones -----------------------------------------------------------------------
+
+    async def crear_votacion(self, nueva: NuevaVotacion) -> Votacion:
+        f = await self._uno_obligatorio(
+            """
+            INSERT INTO votaciones_asamblea (conjunto_id, asamblea_id, orden, enunciado,
+                opciones, mayoria, creada_por_id, creada_en)
+            SELECT %s, %s, coalesce(max(orden), 0) + 1, %s, %s, %s, %s, %s
+              FROM votaciones_asamblea WHERE asamblea_id = %s
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                nueva.asamblea_id,
+                nueva.enunciado,
+                list(nueva.opciones),
+                str(nueva.mayoria),
+                nueva.creada_por_id,
+                nueva.creada_en,
+                nueva.asamblea_id,
+            ),
+        )
+        votacion = await self.votacion(nueva.asamblea_id, f["id"])
+        if votacion is None:
+            raise LookupError("La votación recién creada no aparece")
+        return votacion
+
+    async def votaciones(self, asamblea_id: UUID) -> Sequence[Votacion]:
+        filas = await self._todos(
+            f"{_CONSULTA_VOTACIONES} WHERE v.asamblea_id = %s ORDER BY v.orden", (asamblea_id,)
+        )
+        return [_votacion(f) for f in filas]
+
+    async def votacion(self, asamblea_id: UUID, votacion_id: UUID) -> Votacion | None:
+        f = await self._uno(
+            f"{_CONSULTA_VOTACIONES} WHERE v.asamblea_id = %s AND v.id = %s",
+            (asamblea_id, votacion_id),
+        )
+        return _votacion(f) if f else None
+
+    async def abrir_votacion(
+        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE votaciones_asamblea SET estado = 'ABIERTA', abierta_en = %s, "
+            "presentes_apertura = %s, peso_apertura = %s WHERE id = %s",
+            (cuando, presentes, peso, votacion_id),
+        )
+
+    async def cerrar_votacion(
+        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE votaciones_asamblea SET estado = 'CERRADA', cerrada_en = %s, "
+            "presentes_cierre = %s, peso_cierre = %s WHERE id = %s",
+            (cuando, presentes, peso, votacion_id),
+        )
+
+    async def votar(self, nuevo: NuevoVoto) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO votos_asamblea (conjunto_id, asamblea_id, votacion_id, unidad_id,
+                opcion, peso, asistencia_id, usuario_id, registrado_por_id, emitido_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                nuevo.conjunto_id,
+                nuevo.asamblea_id,
+                nuevo.votacion_id,
+                nuevo.unidad_id,
+                nuevo.opcion,
+                nuevo.peso,
+                nuevo.asistencia_id,
+                nuevo.usuario_id,
+                nuevo.registrado_por_id,
+                nuevo.emitido_en,
+            ),
+        )
+
+    async def votos(self, asamblea_id: UUID) -> Sequence[Voto]:
+        filas = await self._todos(
+            f"""
+            SELECT o.votacion_id, o.unidad_id, o.opcion, o.peso, o.emitido_en,
+                   {ETIQUETA_UNIDAD},
+                   coalesce(u.nombre_completo, p.apoderado_nombre) AS votante_nombre,
+                   r.nombre_completo AS registrado_por_nombre
+              FROM votos_asamblea o
+              JOIN unidades un ON un.id = o.unidad_id
+              JOIN asistencias_asamblea s ON s.id = o.asistencia_id
+              LEFT JOIN poderes_asamblea p ON p.id = s.poder_id
+              LEFT JOIN usuarios u ON u.id = o.usuario_id
+              JOIN usuarios r ON r.id = o.registrado_por_id
+             WHERE o.asamblea_id = %s
+             ORDER BY o.votacion_id, un.torre_bloque, un.numero
+            """,
+            (asamblea_id,),
+        )
+        return [
+            Voto(
+                votacion_id=f["votacion_id"],
+                unidad_id=f["unidad_id"],
+                unidad_etiqueta=f["unidad_etiqueta"],
+                opcion=f["opcion"],
+                peso=Decimal(f["peso"]),
+                votante_nombre=f["votante_nombre"],
+                registrado_por_nombre=f["registrado_por_nombre"],
+                emitido_en=f["emitido_en"],
+            )
+            for f in filas
+        ]
+
+    async def unidades_que_votaron(self, votacion_id: UUID) -> frozenset[UUID]:
+        filas = await self._todos(
+            "SELECT unidad_id FROM votos_asamblea WHERE votacion_id = %s", (votacion_id,)
+        )
+        return frozenset(f["unidad_id"] for f in filas)

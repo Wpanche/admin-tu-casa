@@ -29,6 +29,7 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.infrastructure.repositories.asambleas import RepositorioAsambleasPostgres
 from app.infrastructure.repositories.auditoria_ph import (
     RepositorioAccesosSensiblesPostgres,
     RepositorioAuditoresPostgres,
@@ -742,6 +743,7 @@ class UnidadDeTrabajoPostgres:
         self.egresos = RepositorioEgresosPostgres(conexion)
         self.presupuestos = RepositorioPresupuestosPostgres(conexion)
         self.radicacion = RepositorioRadicacionPostgres(conexion)
+        self.asambleas = RepositorioAsambleasPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)

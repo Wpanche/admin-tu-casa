@@ -293,3 +293,23 @@ export type EnlaceCreado = Esquema<'EnlaceCreadoSalida'>;
 export type PortalProveedor = Esquema<'PortalProveedorSalida'>;
 export type RadicadoProveedor = Esquema<'RadicadoProveedorSalida'>;
 export type EstadoParaProveedor = Esquema<'EstadoParaProveedor'>;
+
+// Fase 15: asambleas de copropietarios.
+export type Asamblea = Esquema<'AsambleaSalida'>;
+export type DetalleAsamblea = Esquema<'DetalleAsambleaSalida'>;
+export type ConvocatoriaAsamblea = Esquema<'ConvocatoriaEntrada'>;
+export type TipoAsamblea = Esquema<'TipoAsamblea'>;
+export type ModalidadAsamblea = Esquema<'ModalidadAsamblea'>;
+export type EstadoAsamblea = Esquema<'EstadoAsamblea'>;
+export type SistemaVotacion = Esquema<'SistemaVotacion'>;
+export type MayoriaVotacion = Esquema<'MayoriaVotacion'>;
+export type EstadoVotacion = Esquema<'EstadoVotacion'>;
+export type Representacion = Esquema<'Representacion'>;
+export type QuorumAsamblea = Esquema<'QuorumSalida'>;
+export type PoderAsamblea = Esquema<'PoderSalida'>;
+export type PoderEntrada = Esquema<'PoderEntrada'>;
+export type AsistenciaAsamblea = Esquema<'AsistenciaSalida'>;
+export type MiUnidadAsamblea = Esquema<'MiUnidadSalida'>;
+export type VotacionAsamblea = Esquema<'VotacionSalida'>;
+export type VotacionEntrada = Esquema<'VotacionEntrada'>;
+export type VotoAsamblea = Esquema<'VotoSalida'>;

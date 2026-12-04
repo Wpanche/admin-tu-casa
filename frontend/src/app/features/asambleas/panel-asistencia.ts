@@ -1,0 +1,198 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { AsambleasApi } from '../../core/api/asambleas-api';
+import type {
+  AsistenciaAsamblea,
+  DetalleAsamblea,
+  Representacion,
+  Unidad,
+} from '../../core/api/tipos';
+import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { VALIDACION } from '../../shared/validacion';
+import { Vacio } from '../../shared/vacio';
+import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asambleas';
+
+/**
+ * Asistencia de la asamblea. La mesa (administración) registra a quien llega al salón y a
+ * quien se retira; la historia completa de llegadas y retiros es la constancia del quórum.
+ */
+@Component({
+  selector: 'tc-panel-asistencia',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    Vacio,
+    VALIDACION,
+  ],
+  template: `
+    @let d = detalle();
+    @if (esAdmin() && d.asamblea.estado === 'EN_CURSO') {
+      <section class="max-w-3xl" aria-labelledby="titulo-mesa">
+        <h3 id="titulo-mesa" class="tc-titulo-seccion mt-0">Registrar llegada en el salón</h3>
+        <form [formGroup]="llegada" (ngSubmit)="registrar()" class="flex flex-wrap gap-x-3">
+          <mat-form-field class="min-w-40 flex-1">
+            <mat-label>Unidad</mat-label>
+            <mat-select formControlName="unidadId">
+              @for (u of ausentes(); track u.id) {
+                <mat-option [value]="u.id">{{ etiqueta(u) }}</mat-option>
+              }
+            </mat-select>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field class="min-w-40 flex-1">
+            <mat-label>Asiste</mat-label>
+            <mat-select formControlName="representacion">
+              @for (r of representaciones; track r[0]) {
+                <mat-option [value]="r[0]">{{ r[1] }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>Apoderado: la unidad debe tener poder registrado</mat-hint>
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar llegada</button>
+        </form>
+      </section>
+    }
+
+    <section class="mt-4" aria-labelledby="titulo-presentes">
+      <h3 id="titulo-presentes" class="tc-titulo-seccion">Presentes ahora</h3>
+      @if (presentes().length === 0) {
+        <tc-vacio icono="person_off">No hay unidades presentes.</tc-vacio>
+      } @else {
+        <div class="tc-tabla-contenedor" role="region" aria-label="Unidades presentes" tabindex="0">
+          <table class="tc-tabla w-full">
+            <thead>
+              <tr>
+                <th scope="col">Unidad</th>
+                <th scope="col">Asiste</th>
+                <th scope="col" class="tc-num">Coeficiente</th>
+                <th scope="col">Llegó</th>
+                @if (esAdmin()) {
+                  <th scope="col"><span class="sr-only">Acciones</span></th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (a of presentes(); track a.id) {
+                <tr>
+                  <td>{{ a.unidad }}</td>
+                  <td>
+                    {{ nombresRepresentacion[a.representacion] }}
+                    @if (a.asistente) {
+                      <br /><span class="tc-secundario text-sm">{{ a.asistente }}</span>
+                    }
+                  </td>
+                  <td class="tc-num">{{ porcentaje(a.coeficiente) }}</td>
+                  <td>{{ a.llegadaEn | date: 'HH:mm' }}</td>
+                  @if (esAdmin()) {
+                    <td class="text-right">
+                      <button
+                        mat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="retirar(a)"
+                        [attr.aria-label]="'Registrar el retiro de la unidad ' + a.unidad"
+                      >
+                        Retiro
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    @if (retiros().length > 0) {
+      <section class="mt-4" aria-labelledby="titulo-historia">
+        <h3 id="titulo-historia" class="tc-titulo-seccion">Retiros</h3>
+        <ul class="m-0 list-none p-0 text-sm">
+          @for (a of retiros(); track a.id) {
+            <li>
+              {{ a.unidad }}: llegó a las {{ a.llegadaEn | date: 'HH:mm' }} y se retiró a las
+              {{ a.retiroEn | date: 'HH:mm' }}
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  `,
+})
+export class PanelAsistencia {
+  readonly detalle = input.required<DetalleAsamblea>();
+  readonly esAdmin = input(false);
+  readonly unidades = input<Unidad[]>([]);
+  readonly cambio = output<void>();
+
+  private readonly api = inject(AsambleasApi);
+  private readonly aviso = inject(MatSnackBar);
+
+  protected readonly representaciones = Object.entries(NOMBRE_REPRESENTACION) as [
+    Representacion,
+    string,
+  ][];
+  protected readonly nombresRepresentacion = NOMBRE_REPRESENTACION;
+  protected readonly porcentaje = formatearPorcentaje;
+  protected readonly ocupado = signal(false);
+
+  protected readonly presentes = computed(() =>
+    this.detalle().asistencias.filter((a) => a.retiroEn === null),
+  );
+  protected readonly retiros = computed(() =>
+    this.detalle().asistencias.filter((a) => a.retiroEn !== null),
+  );
+  protected readonly ausentes = computed(() => {
+    const presentes = new Set(this.presentes().map((a) => a.unidadId));
+    return this.unidades().filter((u) => u.activa && !presentes.has(u.id));
+  });
+
+  protected readonly llegada = inject(NonNullableFormBuilder).group({
+    unidadId: ['', Validators.required],
+    representacion: ['PROPIETARIO' as Representacion],
+  });
+
+  protected etiqueta(u: Unidad): string {
+    return `${u.torreBloque} ${u.numero}`.trim();
+  }
+
+  private async ejecutar(accion: () => Promise<unknown>, mensaje: string): Promise<boolean> {
+    this.ocupado.set(true);
+    try {
+      await accion();
+      this.aviso.open(mensaje, 'Cerrar', { duration: 4000 });
+      this.cambio.emit();
+      return true;
+    } catch (error) {
+      this.aviso.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
+      return false;
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async registrar(): Promise<void> {
+    if (this.llegada.invalid) return;
+    const { unidadId, representacion } = this.llegada.getRawValue();
+    const listo = await this.ejecutar(
+      () => this.api.registrarAsistencia(this.detalle().asamblea.id, unidadId, representacion),
+      'Llegada registrada',
+    );
+    if (listo) this.llegada.reset({ unidadId: '', representacion: 'PROPIETARIO' });
+  }
+
+  protected retirar(a: AsistenciaAsamblea): Promise<boolean> {
+    return this.ejecutar(
+      () => this.api.retirarAsistencia(this.detalle().asamblea.id, a.unidadId),
+      `Retiro de la unidad ${a.unidad} registrado`,
+    );
+  }
+}

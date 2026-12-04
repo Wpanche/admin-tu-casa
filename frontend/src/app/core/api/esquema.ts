@@ -4021,6 +4021,332 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/asambleas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar */
+    get: operations['listar_api_v1_asambleas_get'];
+    put?: never;
+    /** Convocar */
+    post: operations['convocar_api_v1_asambleas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle */
+    get: operations['detalle_api_v1_asambleas__asamblea_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/cancelacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_asambleas__asamblea_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/inicio': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Iniciar */
+    post: operations['iniciar_api_v1_asambleas__asamblea_id__inicio_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cerrar */
+    post: operations['cerrar_api_v1_asambleas__asamblea_id__cierre_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/sin-quorum': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Declarar Sin Quorum */
+    post: operations['declarar_sin_quorum_api_v1_asambleas__asamblea_id__sin_quorum_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/acta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Acta */
+    get: operations['acta_api_v1_asambleas__asamblea_id__acta_get'];
+    put?: never;
+    /** Adjuntar Acta */
+    post: operations['adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/poderes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Otorgar Poder */
+    post: operations['otorgar_poder_api_v1_asambleas__asamblea_id__poderes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/poderes-en-papel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Poder */
+    post: operations['registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/poderes/{poder_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revocar Poder */
+    delete: operations['revocar_poder_api_v1_asambleas__asamblea_id__poderes__poder_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/poderes/{poder_id}/documento': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Documento Poder */
+    get: operations['documento_poder_api_v1_asambleas__asamblea_id__poderes__poder_id__documento_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/mi-asistencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Mi Asistencia */
+    post: operations['registrar_mi_asistencia_api_v1_asambleas__asamblea_id__mi_asistencia_post'];
+    /** Retirarme */
+    delete: operations['retirarme_api_v1_asambleas__asamblea_id__mi_asistencia_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/asistencias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Asistencia */
+    post: operations['registrar_asistencia_api_v1_asambleas__asamblea_id__asistencias_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/asistencias/{unidad_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Retirar Asistencia */
+    delete: operations['retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/votaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Crear Votacion */
+    post: operations['crear_votacion_api_v1_asambleas__asamblea_id__votaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/votaciones/{votacion_id}/apertura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Abrir Votacion */
+    post: operations['abrir_votacion_api_v1_asambleas__asamblea_id__votaciones__votacion_id__apertura_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/votaciones/{votacion_id}/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cerrar Votacion */
+    post: operations['cerrar_votacion_api_v1_asambleas__asamblea_id__votaciones__votacion_id__cierre_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/votaciones/{votacion_id}/votos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Votar */
+    post: operations['votar_api_v1_asambleas__asamblea_id__votaciones__votacion_id__votos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/votaciones/{votacion_id}/votos-mesa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Voto */
+    post: operations['registrar_voto_api_v1_asambleas__asamblea_id__votaciones__votacion_id__votos_mesa_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/radicados': {
     parameters: {
       query?: never;
@@ -5063,6 +5389,51 @@ export interface components {
        */
       subidoEn: string;
     };
+    /** AsambleaSalida */
+    AsambleaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipo: components['schemas']['TipoAsamblea'];
+      convocatoria: components['schemas']['Convocatoria'];
+      modalidad: components['schemas']['ModalidadAsamblea'];
+      /** Titulo */
+      titulo: string;
+      /** Ordendeldia */
+      ordenDelDia: string[];
+      /**
+       * Fechahora
+       * Format: date-time
+       */
+      fechaHora: string;
+      /** Lugar */
+      lugar: string | null;
+      /** Enlacereunion */
+      enlaceReunion: string | null;
+      sistemaVotacion: components['schemas']['SistemaVotacion'];
+      /** Maxpoderes */
+      maxPoderes: number | null;
+      /** Asambleapreviaid */
+      asambleaPreviaId: string | null;
+      estado: components['schemas']['EstadoAsamblea'];
+      /** Convocadapor */
+      convocadaPor: string;
+      /**
+       * Convocadaen
+       * Format: date-time
+       */
+      convocadaEn: string;
+      /** Iniciadaen */
+      iniciadaEn: string | null;
+      /** Cerradaen */
+      cerradaEn: string | null;
+      /** Motivocancelacion */
+      motivoCancelacion: string | null;
+      /** Tieneacta */
+      tieneActa: boolean;
+    };
     /** AsignacionSalida */
     AsignacionSalida: {
       /**
@@ -5128,6 +5499,42 @@ export interface components {
       /** Placa */
       placa?: string | null;
     };
+    /** AsistenciaEntrada */
+    AsistenciaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      representacion: components['schemas']['Representacion'];
+    };
+    /** AsistenciaSalida */
+    AsistenciaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidad */
+      unidad: string;
+      representacion: components['schemas']['Representacion'];
+      /** Asistente */
+      asistente: string | null;
+      /** Coeficiente */
+      coeficiente: number;
+      /**
+       * Llegadaen
+       * Format: date-time
+       */
+      llegadaEn: string;
+      /** Retiroen */
+      retiroEn: string | null;
+    };
     /** AvisoLlegadaSalida */
     AvisoLlegadaSalida: {
       /**
@@ -5165,6 +5572,11 @@ export interface components {
     Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
       /** Archivo */
       archivo: string;
+    };
+    /** Body_adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post */
+    Body_adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post: {
+      /** Acta */
+      acta: string;
     };
     /** Body_anotar_api_v1_porteria_minuta_post */
     Body_anotar_api_v1_porteria_minuta_post: {
@@ -5507,6 +5919,22 @@ export interface components {
       /** Archivo */
       archivo?: string | null;
     };
+    /** Body_registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post */
+    Body_registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Apoderadonombre */
+      apoderadoNombre: string;
+      /** Apoderadodocumento */
+      apoderadoDocumento: string;
+      /** Documento */
+      documento: string;
+      /** Apoderadocorreo */
+      apoderadoCorreo?: string | null;
+    };
     /** Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post */
     Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post: {
       /** Mensaje */
@@ -5583,11 +6011,6 @@ export interface components {
      * @enum {string}
      */
     CanalPagoCuota: 'WOMPI' | 'LLAVE_BRE_B' | 'COMPROBANTE' | 'EFECTIVO' | 'RECAUDO_BANCARIO';
-    /** CancelacionEntrada */
-    CancelacionEntrada: {
-      /** Motivo */
-      motivo?: string | null;
-    };
     /** CandidatoSorteoSalida */
     CandidatoSorteoSalida: {
       /**
@@ -5999,6 +6422,15 @@ export interface components {
        */
       actaId: string;
     };
+    /** ConteoSalida */
+    ConteoSalida: {
+      /** Opcion */
+      opcion: string;
+      /** Unidades */
+      unidades: number;
+      /** Peso */
+      peso: number;
+    };
     /** ContratoSalida */
     ContratoSalida: {
       /**
@@ -6041,6 +6473,34 @@ export interface components {
       /** Descripcion */
       descripcion: string;
       severidad: components['schemas']['SeveridadHallazgo'];
+    };
+    /**
+     * Convocatoria
+     * @enum {string}
+     */
+    Convocatoria: 'PRIMERA' | 'SEGUNDA';
+    /** ConvocatoriaEntrada */
+    ConvocatoriaEntrada: {
+      tipo: components['schemas']['TipoAsamblea'];
+      modalidad: components['schemas']['ModalidadAsamblea'];
+      /** Titulo */
+      titulo: string;
+      /** Ordendeldia */
+      ordenDelDia: string[];
+      /**
+       * Fechahora
+       * Format: date-time
+       */
+      fechaHora: string;
+      /** Lugar */
+      lugar?: string | null;
+      /** Enlacereunion */
+      enlaceReunion?: string | null;
+      sistemaVotacion: components['schemas']['SistemaVotacion'];
+      /** Maxpoderes */
+      maxPoderes?: number | null;
+      /** Asambleapreviaid */
+      asambleaPreviaId?: string | null;
     };
     /** CorrespondenciaSalida */
     CorrespondenciaSalida: {
@@ -6189,6 +6649,25 @@ export interface components {
     DeshabilitacionIAEntrada: {
       /** Motivo */
       motivo: string;
+    };
+    /** DetalleAsambleaSalida */
+    DetalleAsambleaSalida: {
+      asamblea: components['schemas']['AsambleaSalida'];
+      quorum: components['schemas']['QuorumSalida'];
+      /** Escontrol */
+      esControl: boolean;
+      /** Misunidades */
+      misUnidades: components['schemas']['MiUnidadSalida'][];
+      /** Poderes */
+      poderes: components['schemas']['PoderSalida'][];
+      /** Asistencias */
+      asistencias: components['schemas']['AsistenciaSalida'][];
+      /** Votaciones */
+      votaciones: components['schemas']['VotacionSalida'][];
+      /** Votos */
+      votos: components['schemas']['VotoSalida'][];
+      /** Segundaconvocatoriaid */
+      segundaConvocatoriaId: string | null;
     };
     /** DetalleCuentaSalida */
     DetalleCuentaSalida: {
@@ -6590,6 +7069,11 @@ export interface components {
       habilitados: number;
     };
     /**
+     * EstadoAsamblea
+     * @enum {string}
+     */
+    EstadoAsamblea: 'CONVOCADA' | 'EN_CURSO' | 'CERRADA' | 'SIN_QUORUM' | 'CANCELADA';
+    /**
      * EstadoAvisoLlegada
      * @enum {string}
      */
@@ -6794,6 +7278,11 @@ export interface components {
      */
     EstadoVisita:
       'ESPERANDO_RESIDENTE' | 'PENDIENTE' | 'USADO' | 'RECHAZADO' | 'EXPIRADO' | 'CANCELADO';
+    /**
+     * EstadoVotacion
+     * @enum {string}
+     */
+    EstadoVotacion: 'PREPARADA' | 'ABIERTA' | 'CERRADA';
     /**
      * EtapaConjunto
      * @enum {string}
@@ -7615,6 +8104,11 @@ export interface components {
       poliza: components['schemas']['ArchivoSalida'] | null;
     };
     /**
+     * MayoriaVotacion
+     * @enum {string}
+     */
+    MayoriaVotacion: 'SIMPLE' | 'CALIFICADA_70';
+    /**
      * MedioPagoEgreso
      * @enum {string}
      */
@@ -7790,6 +8284,25 @@ export interface components {
       /** Efectivorecibido */
       efectivoRecibido: number;
     };
+    /** MiUnidadSalida */
+    MiUnidadSalida: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidad */
+      unidad: string;
+      /** Coeficiente */
+      coeficiente: number;
+      representacion: components['schemas']['Representacion'];
+      /** Poderotorgadoid */
+      poderOtorgadoId: string | null;
+      /** Poderotorgadoa */
+      poderOtorgadoA: string | null;
+      /** Presente */
+      presente: boolean;
+    };
     /** MiVisitanteSalida */
     MiVisitanteSalida: {
       ocupacion: components['schemas']['OcupacionSalida'];
@@ -7841,6 +8354,11 @@ export interface components {
        */
       creadoEn: string;
     };
+    /**
+     * ModalidadAsamblea
+     * @enum {string}
+     */
+    ModalidadAsamblea: 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
     /**
      * ModalidadParqueadero
      * @enum {string}
@@ -8432,6 +8950,50 @@ export interface components {
       /** Activo */
       activo: boolean;
     };
+    /** PoderEntrada */
+    PoderEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Apoderadonombre */
+      apoderadoNombre: string;
+      /** Apoderadodocumento */
+      apoderadoDocumento: string;
+      /** Apoderadocorreo */
+      apoderadoCorreo?: string | null;
+    };
+    /** PoderSalida */
+    PoderSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidad */
+      unidad: string;
+      /** Otorgadopor */
+      otorgadoPor: string | null;
+      /** Apoderadonombre */
+      apoderadoNombre: string;
+      /** Apoderadodocumento */
+      apoderadoDocumento: string;
+      /** Apoderadotienecuenta */
+      apoderadoTieneCuenta: boolean;
+      /** Enpapel */
+      enPapel: boolean;
+      /**
+       * Registradoen
+       * Format: date-time
+       */
+      registradoEn: string;
+    };
     /** PoliticaEntrada */
     PoliticaEntrada: {
       /** Version */
@@ -8732,6 +9294,21 @@ export interface components {
       /** Periodo */
       periodo: string;
     };
+    /** QuorumSalida */
+    QuorumSalida: {
+      /** Unidadespresentes */
+      unidadesPresentes: number;
+      /** Unidadestotal */
+      unidadesTotal: number;
+      /** Coeficientepresente */
+      coeficientePresente: number;
+      /** Coeficientetotal */
+      coeficienteTotal: number;
+      /** Porcentaje */
+      porcentaje: number;
+      /** Deliberatorio */
+      deliberatorio: boolean;
+    };
     /** RadicadoConEgresoSalida */
     RadicadoConEgresoSalida: {
       radicado: components['schemas']['RadicadoSalida'];
@@ -8880,6 +9457,11 @@ export interface components {
       /** Excesos */
       excesos: components['schemas']['ExcesoSalida'][];
     };
+    /**
+     * Representacion
+     * @enum {string}
+     */
+    Representacion: 'PROPIETARIO' | 'APODERADO';
     /** ReservaEntrada */
     ReservaEntrada: {
       /**
@@ -9291,6 +9873,11 @@ export interface components {
       /** Cuotas */
       cuotas: components['schemas']['CuotaUnidadSalida'][];
     };
+    /**
+     * SistemaVotacion
+     * @enum {string}
+     */
+    SistemaVotacion: 'COEFICIENTE' | 'UNIDAD';
     /** SolicitudCertificadoEntrada */
     SolicitudCertificadoEntrada: {
       /**
@@ -9613,6 +10200,11 @@ export interface components {
       | 'DEBITO_SIN_EGRESO'
       | 'EGRESO_NO_RATIFICADO'
       | 'PRESUPUESTO_EXCEDIDO';
+    /**
+     * TipoAsamblea
+     * @enum {string}
+     */
+    TipoAsamblea: 'ORDINARIA' | 'EXTRAORDINARIA';
     /**
      * TipoCertificado
      * @enum {string}
@@ -10283,6 +10875,54 @@ export interface components {
        */
       creadaEn: string;
     };
+    /** VotacionEntrada */
+    VotacionEntrada: {
+      /** Enunciado */
+      enunciado: string;
+      /** Opciones */
+      opciones: string[];
+      mayoria: components['schemas']['MayoriaVotacion'];
+    };
+    /** VotacionSalida */
+    VotacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Orden */
+      orden: number;
+      /** Enunciado */
+      enunciado: string;
+      /** Opciones */
+      opciones: string[];
+      mayoria: components['schemas']['MayoriaVotacion'];
+      estado: components['schemas']['EstadoVotacion'];
+      /** Abiertaen */
+      abiertaEn: string | null;
+      /** Cerradaen */
+      cerradaEn: string | null;
+      /** Quorumapertura */
+      quorumApertura: number | null;
+      /** Quorumcierre */
+      quorumCierre: number | null;
+      /** Conteo */
+      conteo: components['schemas']['ConteoSalida'][];
+      /** Votosemitidos */
+      votosEmitidos: number;
+      /** Base */
+      base: number;
+      /** Umbral */
+      umbral: number;
+      /** Opcionganadora */
+      opcionGanadora: number | null;
+      /** Decisionadoptada */
+      decisionAdoptada: boolean;
+      /** Misvotos */
+      misVotos: {
+        [key: string]: number;
+      };
+    };
     /**
      * Voto
      * @enum {string}
@@ -10312,11 +10952,43 @@ export interface components {
        */
       fecha: string;
     };
-    /** VotoEntrada */
-    VotoEntrada: {
-      voto: components['schemas']['Voto'];
-      /** Comentario */
-      comentario?: string | null;
+    /** VotoMesaEntrada */
+    VotoMesaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Opcion */
+      opcion: number;
+    };
+    /** VotoSalida */
+    VotoSalida: {
+      /**
+       * Votacionid
+       * Format: uuid
+       */
+      votacionId: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidad */
+      unidad: string;
+      /** Opcion */
+      opcion: number;
+      /** Peso */
+      peso: number;
+      /** Votante */
+      votante: string | null;
+      /** Registradopor */
+      registradoPor: string;
+      /**
+       * Emitidoen
+       * Format: date-time
+       */
+      emitidoEn: string;
     };
     /** VotoSancionEntrada */
     VotoSancionEntrada: {
@@ -10343,6 +11015,11 @@ export interface components {
        * Format: date-time
        */
       votadoEn: string;
+    };
+    /** VotosEmitidosSalida */
+    VotosEmitidosSalida: {
+      /** Votos */
+      votos: number;
     };
     /** VoyLlegandoEntrada */
     VoyLlegandoEntrada: {
@@ -10384,6 +11061,29 @@ export interface components {
       anticipacionDias: number;
       /** Activa */
       activa: boolean;
+    };
+    /** CancelacionEntrada */
+    app__api__schemas__asambleas__CancelacionEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
+    /** VotoEntrada */
+    app__api__schemas__asambleas__VotoEntrada: {
+      /** Opcion */
+      opcion: number;
+      /** Unidadids */
+      unidadIds?: string[] | null;
+    };
+    /** CancelacionEntrada */
+    app__api__schemas__comunidad__CancelacionEntrada: {
+      /** Motivo */
+      motivo?: string | null;
+    };
+    /** VotoEntrada */
+    app__api__schemas__configuracion__VotoEntrada: {
+      voto: components['schemas']['Voto'];
+      /** Comentario */
+      comentario?: string | null;
     };
   };
   responses: never;
@@ -11574,7 +12274,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['VotoEntrada'];
+        'application/json': components['schemas']['app__api__schemas__configuracion__VotoEntrada'];
       };
     };
     responses: {
@@ -16772,7 +17472,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['CancelacionEntrada'];
+        'application/json': components['schemas']['app__api__schemas__comunidad__CancelacionEntrada'];
       };
     };
     responses: {
@@ -19557,6 +20257,765 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EjecucionPresupuestoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_api_v1_asambleas_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  convocar_api_v1_asambleas_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConvocatoriaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_api_v1_asambleas__asamblea_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleAsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_asambleas__asamblea_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__api__schemas__asambleas__CancelacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  iniciar_api_v1_asambleas__asamblea_id__inicio_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_api_v1_asambleas__asamblea_id__cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  declarar_sin_quorum_api_v1_asambleas__asamblea_id__sin_quorum_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  acta_api_v1_asambleas__asamblea_id__acta_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  otorgar_poder_api_v1_asambleas__asamblea_id__poderes_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PoderEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PoderSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PoderSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revocar_poder_api_v1_asambleas__asamblea_id__poderes__poder_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        poder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  documento_poder_api_v1_asambleas__asamblea_id__poderes__poder_id__documento_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        poder_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_mi_asistencia_api_v1_asambleas__asamblea_id__mi_asistencia_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsistenciaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirarme_api_v1_asambleas__asamblea_id__mi_asistencia_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_asistencia_api_v1_asambleas__asamblea_id__asistencias_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AsistenciaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsistenciaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_votacion_api_v1_asambleas__asamblea_id__votaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VotacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  abrir_votacion_api_v1_asambleas__asamblea_id__votaciones__votacion_id__apertura_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        votacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_votacion_api_v1_asambleas__asamblea_id__votaciones__votacion_id__cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        votacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  votar_api_v1_asambleas__asamblea_id__votaciones__votacion_id__votos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        votacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['app__api__schemas__asambleas__VotoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotosEmitidosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_voto_api_v1_asambleas__asamblea_id__votaciones__votacion_id__votos_mesa_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        votacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VotoMesaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotosEmitidosSalida'];
         };
       };
       /** @description Validation Error */

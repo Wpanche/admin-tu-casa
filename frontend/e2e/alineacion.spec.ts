@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
-import { Escenario, perfil } from './soporte/escenario';
+import type { DetalleAsamblea } from '../src/app/core/api/tipos';
+import { Escenario, UNIDAD_ID, perfil } from './soporte/escenario';
 
 /**
  * En cada fila (flex) que tiene un campo de Material como hijo directo, los botones, casillas
@@ -132,6 +133,96 @@ test.describe('Alineación de filas con campos', () => {
       await e.iniciar('/radicacion');
       await page.getByRole('tab', { name: 'Enlaces de proveedores' }).click();
       await page.getByLabel('Días de vigencia').waitFor();
+      expect(await desalineados(page)).toEqual([]);
+    });
+  }
+
+  for (const ancho of [1280, 375]) {
+    test(`poderes, asistencia y votaciones de una asamblea a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN', 'RESIDENT']));
+      const id = '00000000-0000-4000-8000-000000000b01';
+      let estado: 'CONVOCADA' | 'EN_CURSO' = 'CONVOCADA';
+      const detalle = (): DetalleAsamblea => ({
+        asamblea: {
+          id,
+          tipo: 'ORDINARIA',
+          convocatoria: 'PRIMERA',
+          modalidad: 'MIXTA',
+          titulo: 'Asamblea ordinaria',
+          ordenDelDia: ['Verificación del quórum'],
+          fechaHora: new Date().toISOString(),
+          lugar: 'Salón comunal',
+          enlaceReunion: 'https://reunion.example.com/a',
+          sistemaVotacion: 'COEFICIENTE',
+          maxPoderes: null,
+          asambleaPreviaId: null,
+          estado,
+          convocadaPor: 'Admin',
+          convocadaEn: new Date().toISOString(),
+          iniciadaEn: estado === 'EN_CURSO' ? new Date().toISOString() : null,
+          cerradaEn: null,
+          motivoCancelacion: null,
+          tieneActa: false,
+        },
+        quorum: {
+          unidadesPresentes: 0,
+          unidadesTotal: 2,
+          coeficientePresente: 0,
+          coeficienteTotal: 100,
+          porcentaje: 0,
+          deliberatorio: false,
+        },
+        esControl: true,
+        misUnidades: [
+          {
+            unidadId: UNIDAD_ID,
+            unidad: 'T1 101',
+            coeficiente: 50,
+            representacion: 'PROPIETARIO',
+            poderOtorgadoId: null,
+            poderOtorgadoA: null,
+            presente: false,
+          },
+        ],
+        poderes: [],
+        asistencias: [],
+        votaciones: [
+          {
+            id: '00000000-0000-4000-8000-000000000b02',
+            orden: 1,
+            enunciado: '¿Aprueba el presupuesto?',
+            opciones: ['Sí', 'No'],
+            mayoria: 'SIMPLE',
+            estado: estado === 'EN_CURSO' ? 'ABIERTA' : 'PREPARADA',
+            abiertaEn: null,
+            cerradaEn: null,
+            quorumApertura: null,
+            quorumCierre: null,
+            conteo: [],
+            votosEmitidos: 0,
+            base: 0,
+            umbral: 0,
+            opcionGanadora: null,
+            decisionAdoptada: false,
+            misVotos: {},
+          },
+        ],
+        votos: [],
+        segundaConvocatoriaId: null,
+      });
+      e.en('GET', `/asambleas/${id}`, detalle).en('GET', '/conjunto/unidades', () => []);
+      await e.iniciar(`/asambleas/${id}`);
+      await page.getByRole('tab', { name: 'Poderes' }).click();
+      await page.getByRole('button', { name: 'Dar poder' }).waitFor();
+      expect(await desalineados(page)).toEqual([]);
+
+      estado = 'EN_CURSO';
+      await page.reload();
+      await page.getByRole('heading', { name: '1. ¿Aprueba el presupuesto?' }).waitFor();
+      expect(await desalineados(page)).toEqual([]);
+      await page.getByRole('tab', { name: 'Asistencia' }).click();
+      await page.getByRole('button', { name: 'Registrar llegada' }).waitFor();
       expect(await desalineados(page)).toEqual([]);
     });
   }

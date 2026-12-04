@@ -265,6 +265,21 @@ export const routes: Routes = [
             title: 'Facturas y cuentas de cobro · tuCasa',
           },
           {
+            path: 'asambleas',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            loadComponent: () => import('./features/asambleas/asambleas').then((m) => m.Asambleas),
+            title: 'Asambleas · tuCasa',
+          },
+          {
+            path: 'asambleas/:asambleaId',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            loadComponent: () =>
+              import('./features/asambleas/asamblea-detalle').then((m) => m.AsambleaDetalle),
+            title: 'Asamblea · tuCasa',
+          },
+          {
             path: 'presupuesto',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },

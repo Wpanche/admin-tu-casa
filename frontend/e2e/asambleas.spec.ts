@@ -1,0 +1,230 @@
+import { expect, test } from '@playwright/test';
+import type {
+  Asamblea,
+  DetalleAsamblea,
+  MiUnidadAsamblea,
+  VotacionAsamblea,
+} from '../src/app/core/api/tipos';
+import { Escenario, UNIDAD_ID, errorApi, perfil } from './soporte/escenario';
+
+const ASAMBLEA_ID = '00000000-0000-4000-8000-000000000b01';
+const VOTACION_ID = '00000000-0000-4000-8000-000000000b02';
+
+function asamblea(cambios: Partial<Asamblea> = {}): Asamblea {
+  return {
+    id: ASAMBLEA_ID,
+    tipo: 'ORDINARIA',
+    convocatoria: 'PRIMERA',
+    modalidad: 'MIXTA',
+    titulo: 'Asamblea general ordinaria 2027',
+    ordenDelDia: ['Verificación del quórum', 'Aprobación de estados financieros'],
+    fechaHora: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    lugar: 'Salón comunal',
+    enlaceReunion: 'https://reunion.example.com/asamblea',
+    sistemaVotacion: 'COEFICIENTE',
+    maxPoderes: 2,
+    asambleaPreviaId: null,
+    estado: 'CONVOCADA',
+    convocadaPor: 'Ana Administradora',
+    convocadaEn: new Date().toISOString(),
+    iniciadaEn: null,
+    cerradaEn: null,
+    motivoCancelacion: null,
+    tieneActa: false,
+    ...cambios,
+  };
+}
+
+function votacion(cambios: Partial<VotacionAsamblea> = {}): VotacionAsamblea {
+  return {
+    id: VOTACION_ID,
+    orden: 1,
+    enunciado: '¿Aprueba los estados financieros de 2026?',
+    opciones: ['Sí', 'No'],
+    mayoria: 'SIMPLE',
+    estado: 'ABIERTA',
+    abiertaEn: new Date().toISOString(),
+    cerradaEn: null,
+    quorumApertura: 55,
+    quorumCierre: null,
+    conteo: [
+      { opcion: 'Sí', unidades: 1, peso: 30 },
+      { opcion: 'No', unidades: 0, peso: 0 },
+    ],
+    votosEmitidos: 1,
+    base: 55,
+    umbral: 27.5,
+    opcionGanadora: 0,
+    decisionAdoptada: false,
+    misVotos: {},
+    ...cambios,
+  };
+}
+
+function detalle(cambios: Partial<DetalleAsamblea> = {}): DetalleAsamblea {
+  return {
+    asamblea: asamblea(),
+    quorum: {
+      unidadesPresentes: 0,
+      unidadesTotal: 4,
+      coeficientePresente: 0,
+      coeficienteTotal: 100,
+      porcentaje: 0,
+      deliberatorio: false,
+    },
+    esControl: false,
+    misUnidades: [],
+    poderes: [],
+    asistencias: [],
+    votaciones: [],
+    votos: [],
+    segundaConvocatoriaId: null,
+    ...cambios,
+  };
+}
+
+const MI_UNIDAD: MiUnidadAsamblea = {
+  unidadId: UNIDAD_ID,
+  unidad: 'T1 101',
+  coeficiente: 25,
+  representacion: 'PROPIETARIO',
+  poderOtorgadoId: null,
+  poderOtorgadoA: null,
+  presente: false,
+};
+
+test.describe('Asambleas de copropietarios', () => {
+  test('la administración convoca una asamblea y la instala', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    let lista: Asamblea[] = [];
+    let actual = detalle({ esControl: true });
+    e.en('GET', '/asambleas', () => lista)
+      .en('POST', '/asambleas', () => {
+        lista = [asamblea()];
+        return asamblea();
+      })
+      .en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
+      .en('GET', '/conjunto/unidades', () => [])
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/inicio`, () => {
+        actual = detalle({
+          esControl: true,
+          asamblea: asamblea({ estado: 'EN_CURSO', iniciadaEn: new Date().toISOString() }),
+        });
+        return actual.asamblea;
+      });
+    await e.iniciar('/asambleas');
+
+    await page.getByRole('button', { name: 'Convocar asamblea' }).click();
+    const formulario = page.getByRole('region', { name: 'Convocar asamblea' });
+    await formulario.getByLabel('Título').fill('Asamblea general ordinaria 2027');
+    await formulario.getByLabel('Fecha y hora').fill('2030-03-15T09:00');
+    await formulario.getByLabel('Lugar').fill('Salón comunal');
+    await formulario
+      .getByLabel('Enlace de la videollamada')
+      .fill('https://reunion.example.com/asamblea');
+    await formulario
+      .getByLabel('Orden del día')
+      .fill('Verificación del quórum\nAprobación de estados financieros');
+    await formulario.getByRole('button', { name: 'Convocar' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/asambleas/${ASAMBLEA_ID}$`));
+    expect(e.enviadas('POST', '/asambleas')[0].cuerpo).toMatchObject({
+      tipo: 'ORDINARIA',
+      modalidad: 'MIXTA',
+      titulo: 'Asamblea general ordinaria 2027',
+      ordenDelDia: ['Verificación del quórum', 'Aprobación de estados financieros'],
+      lugar: 'Salón comunal',
+      enlaceReunion: 'https://reunion.example.com/asamblea',
+      sistemaVotacion: 'COEFICIENTE',
+      asambleaPreviaId: null,
+    });
+    await expect(
+      page.getByRole('heading', { name: 'Asamblea general ordinaria 2027' }),
+    ).toBeVisible();
+    await expect(page.getByText('Convocada', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Instalar la reunión' }).click();
+    await expect(page.getByText('Reunión instalada. Se avisó a los propietarios.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cerrar asamblea' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Declarar sin quórum' })).toBeVisible();
+  });
+
+  test('un propietario registra su asistencia virtual y vota', async ({ page }) => {
+    const e = new Escenario(page, perfil('Pedro Propietario', ['RESIDENT']));
+    const enCurso = asamblea({ estado: 'EN_CURSO', iniciadaEn: new Date().toISOString() });
+    let actual = detalle({
+      asamblea: enCurso,
+      misUnidades: [MI_UNIDAD],
+      votaciones: [votacion()],
+      quorum: {
+        unidadesPresentes: 2,
+        unidadesTotal: 4,
+        coeficientePresente: 30,
+        coeficienteTotal: 100,
+        porcentaje: 30,
+        deliberatorio: false,
+      },
+    });
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/mi-asistencia`, () => {
+        actual = {
+          ...actual,
+          misUnidades: [{ ...MI_UNIDAD, presente: true }],
+          quorum: {
+            ...actual.quorum,
+            unidadesPresentes: 3,
+            coeficientePresente: 55,
+            porcentaje: 55,
+            deliberatorio: true,
+          },
+        };
+        return [];
+      })
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`, () => {
+        actual = {
+          ...actual,
+          votaciones: [
+            votacion({
+              conteo: [
+                { opcion: 'Sí', unidades: 2, peso: 55 },
+                { opcion: 'No', unidades: 0, peso: 0 },
+              ],
+              votosEmitidos: 2,
+              decisionAdoptada: true,
+              misVotos: { [UNIDAD_ID]: 0 },
+            }),
+          ],
+        };
+        return { votos: 1 };
+      });
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    await expect(
+      page.getByText('Aún no hay quórum: se necesita más del 50 % del coeficiente.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Registrar mi asistencia' }).click();
+    await expect(page.getByText('Asistencia registrada: ya cuentas en el quórum')).toBeVisible();
+    await expect(
+      page.getByText('Hay quórum para deliberar y decidir (más del 50 % del coeficiente).'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retirarme' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sí', exact: true }).click();
+    await expect(page.getByText('Voto registrado: Sí')).toBeVisible();
+    expect(
+      e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`)[0].cuerpo,
+    ).toEqual({ opcion: 0, unidadIds: null });
+    await expect(page.getByText('Votaste por T1 101: Sí. El voto no se cambia.')).toBeVisible();
+  });
+
+  test('un arrendatario ve que las asambleas son de los propietarios', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ramiro Arrendatario', ['RESIDENT']));
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () =>
+      errorApi(403, 'SIN_PERMISO', 'Solo propietarios y apoderados'),
+    );
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    await expect(
+      page.getByText('Las asambleas son para los propietarios y sus apoderados.'),
+    ).toBeVisible();
+  });
+});

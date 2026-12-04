@@ -1,0 +1,179 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { CONFIGURACION } from '../config/configuracion';
+import type {
+  Asamblea,
+  AsistenciaAsamblea,
+  ConvocatoriaAsamblea,
+  Descarga,
+  DetalleAsamblea,
+  PoderAsamblea,
+  PoderEntrada,
+  Representacion,
+  VotacionAsamblea,
+  VotacionEntrada,
+} from './tipos';
+
+/** Poder firmado en papel que registra la administración con su copia escaneada. */
+export interface PoderEnPapel {
+  readonly unidadId: string;
+  readonly apoderadoNombre: string;
+  readonly apoderadoDocumento: string;
+  readonly apoderadoCorreo?: string;
+  readonly documento: File;
+}
+
+/** Asambleas de copropietarios: convocatoria, poderes, asistencia y votaciones. */
+@Injectable({ providedIn: 'root' })
+export class AsambleasApi {
+  private readonly http = inject(HttpClient);
+  private readonly api = `${inject(CONFIGURACION).apiUrl}/asambleas`;
+
+  listar(): Promise<Asamblea[]> {
+    return firstValueFrom(this.http.get<Asamblea[]>(this.api));
+  }
+
+  convocar(datos: ConvocatoriaAsamblea): Promise<Asamblea> {
+    return firstValueFrom(this.http.post<Asamblea>(this.api, datos));
+  }
+
+  detalle(id: string): Promise<DetalleAsamblea> {
+    return firstValueFrom(this.http.get<DetalleAsamblea>(`${this.api}/${id}`));
+  }
+
+  private accion(id: string, accion: string, cuerpo: object = {}): Promise<Asamblea> {
+    return firstValueFrom(this.http.post<Asamblea>(`${this.api}/${id}/${accion}`, cuerpo));
+  }
+
+  iniciar(id: string): Promise<Asamblea> {
+    return this.accion(id, 'inicio');
+  }
+
+  cerrar(id: string): Promise<Asamblea> {
+    return this.accion(id, 'cierre');
+  }
+
+  declararSinQuorum(id: string): Promise<Asamblea> {
+    return this.accion(id, 'sin-quorum');
+  }
+
+  cancelar(id: string, motivo: string): Promise<Asamblea> {
+    return this.accion(id, 'cancelacion', { motivo });
+  }
+
+  adjuntarActa(id: string, acta: File): Promise<Asamblea> {
+    const cuerpo = new FormData();
+    cuerpo.append('acta', acta);
+    return firstValueFrom(this.http.post<Asamblea>(`${this.api}/${id}/acta`, cuerpo));
+  }
+
+  acta(id: string): Promise<Descarga> {
+    return firstValueFrom(this.http.get<Descarga>(`${this.api}/${id}/acta`));
+  }
+
+  // -- poderes ----------------------------------------------------------------------------
+
+  otorgarPoder(id: string, datos: PoderEntrada): Promise<PoderAsamblea> {
+    return firstValueFrom(this.http.post<PoderAsamblea>(`${this.api}/${id}/poderes`, datos));
+  }
+
+  registrarPoderEnPapel(id: string, datos: PoderEnPapel): Promise<PoderAsamblea> {
+    const cuerpo = new FormData();
+    cuerpo.append('unidadId', datos.unidadId);
+    cuerpo.append('apoderadoNombre', datos.apoderadoNombre.trim());
+    cuerpo.append('apoderadoDocumento', datos.apoderadoDocumento.trim());
+    if (datos.apoderadoCorreo?.trim())
+      cuerpo.append('apoderadoCorreo', datos.apoderadoCorreo.trim());
+    cuerpo.append('documento', datos.documento);
+    return firstValueFrom(
+      this.http.post<PoderAsamblea>(`${this.api}/${id}/poderes-en-papel`, cuerpo),
+    );
+  }
+
+  revocarPoder(id: string, poderId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.api}/${id}/poderes/${poderId}`));
+  }
+
+  documentoPoder(id: string, poderId: string): Promise<Descarga> {
+    return firstValueFrom(
+      this.http.get<Descarga>(`${this.api}/${id}/poderes/${poderId}/documento`),
+    );
+  }
+
+  // -- asistencia -------------------------------------------------------------------------
+
+  registrarMiAsistencia(id: string): Promise<AsistenciaAsamblea[]> {
+    return firstValueFrom(
+      this.http.post<AsistenciaAsamblea[]>(`${this.api}/${id}/mi-asistencia`, {}),
+    );
+  }
+
+  retirarme(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.api}/${id}/mi-asistencia`));
+  }
+
+  registrarAsistencia(
+    id: string,
+    unidadId: string,
+    representacion: Representacion,
+  ): Promise<AsistenciaAsamblea> {
+    return firstValueFrom(
+      this.http.post<AsistenciaAsamblea>(`${this.api}/${id}/asistencias`, {
+        unidadId,
+        representacion,
+      }),
+    );
+  }
+
+  retirarAsistencia(id: string, unidadId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.api}/${id}/asistencias/${unidadId}`));
+  }
+
+  // -- votaciones -------------------------------------------------------------------------
+
+  crearVotacion(id: string, datos: VotacionEntrada): Promise<VotacionAsamblea> {
+    return firstValueFrom(this.http.post<VotacionAsamblea>(`${this.api}/${id}/votaciones`, datos));
+  }
+
+  abrirVotacion(id: string, votacionId: string): Promise<VotacionAsamblea> {
+    return firstValueFrom(
+      this.http.post<VotacionAsamblea>(`${this.api}/${id}/votaciones/${votacionId}/apertura`, {}),
+    );
+  }
+
+  cerrarVotacion(id: string, votacionId: string): Promise<VotacionAsamblea> {
+    return firstValueFrom(
+      this.http.post<VotacionAsamblea>(`${this.api}/${id}/votaciones/${votacionId}/cierre`, {}),
+    );
+  }
+
+  /** Vota por las unidades presentes que representa (todas, o las indicadas). */
+  votar(
+    id: string,
+    votacionId: string,
+    opcion: number,
+    unidadIds?: string[],
+  ): Promise<{ votos: number }> {
+    return firstValueFrom(
+      this.http.post<{ votos: number }>(`${this.api}/${id}/votaciones/${votacionId}/votos`, {
+        opcion,
+        unidadIds: unidadIds ?? null,
+      }),
+    );
+  }
+
+  registrarVotoMesa(
+    id: string,
+    votacionId: string,
+    unidadId: string,
+    opcion: number,
+  ): Promise<{ votos: number }> {
+    return firstValueFrom(
+      this.http.post<{ votos: number }>(`${this.api}/${id}/votaciones/${votacionId}/votos-mesa`, {
+        unidadId,
+        opcion,
+      }),
+    );
+  }
+}

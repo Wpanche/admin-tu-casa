@@ -779,3 +779,54 @@ class EstadoRadicado(StrEnum):
 class OrigenRadicado(StrEnum):
     ADMINISTRACION = "ADMINISTRACION"
     PROVEEDOR = "PROVEEDOR"
+
+
+class TipoAsamblea(StrEnum):
+    ORDINARIA = "ORDINARIA"
+    EXTRAORDINARIA = "EXTRAORDINARIA"
+
+
+class Convocatoria(StrEnum):
+    PRIMERA = "PRIMERA"
+    # Reunión por derecho propio tras una asamblea sin quórum (Ley 675, art. 41): decide
+    # válidamente con un número plural de propietarios, cualquiera que sea su coeficiente.
+    SEGUNDA = "SEGUNDA"
+
+
+class ModalidadAsamblea(StrEnum):
+    PRESENCIAL = "PRESENCIAL"
+    VIRTUAL = "VIRTUAL"
+    MIXTA = "MIXTA"
+
+
+class SistemaVotacion(StrEnum):
+    # Cada unidad vota con su coeficiente de copropiedad (Ley 675, art. 37).
+    COEFICIENTE = "COEFICIENTE"
+    # Un voto por unidad, cuando el reglamento así lo dispone.
+    UNIDAD = "UNIDAD"
+
+
+class EstadoAsamblea(StrEnum):
+    CONVOCADA = "CONVOCADA"
+    EN_CURSO = "EN_CURSO"
+    CERRADA = "CERRADA"
+    SIN_QUORUM = "SIN_QUORUM"
+    CANCELADA = "CANCELADA"
+
+
+class Representacion(StrEnum):
+    PROPIETARIO = "PROPIETARIO"
+    APODERADO = "APODERADO"
+
+
+class MayoriaVotacion(StrEnum):
+    # Mitad más uno de lo representado en la sesión (Ley 675, art. 45).
+    SIMPLE = "SIMPLE"
+    # 70 % del total de la copropiedad (Ley 675, art. 46).
+    CALIFICADA_70 = "CALIFICADA_70"
+
+
+class EstadoVotacion(StrEnum):
+    PREPARADA = "PREPARADA"
+    ABIERTA = "ABIERTA"
+    CERRADA = "CERRADA"
