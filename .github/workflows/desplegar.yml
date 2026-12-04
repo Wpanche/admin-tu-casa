@@ -21,8 +21,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  desplegar:
+  # Mientras el environment `dev` no tenga AWS_ROLE_ARN y AWS_REGION (la infraestructura aún no
+  # está desplegada), el despliegue se omite con un aviso en lugar de fallar en cada cambio.
+  configuracion:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: dev
+    outputs:
+      lista: ${{ steps.revisar.outputs.lista }}
+    steps:
+      - name: Revisar las variables del environment dev
+        id: revisar
+        env:
+          ROL: ${{ vars.AWS_ROLE_ARN }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          if [ -n "$ROL" ] && [ -n "$REGION" ]; then
+            echo "lista=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "lista=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Despliegue omitido::El environment dev no tiene AWS_ROLE_ARN y AWS_REGION. Despliegue la infraestructura con infra/desplegar.sh y agregue esas variables en Settings → Environments → dev."
+          fi
+
+  desplegar:
+    needs: configuracion
+    if: needs.configuracion.outputs.lista == 'true'
     runs-on: ubuntu-latest
     environment: dev
     env:
