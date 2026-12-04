@@ -23,6 +23,12 @@ $paletas-grupo: (
   --tc-radio-s: 8px;
   --tc-radio-m: 12px;
   --tc-radio-l: 16px;
+  --tc-radio-xl: 20px;
+
+  // Selección (botón elegido de un grupo, entrada activa del menú): el primario diluido en la
+  // superficie. El contenedor primario de la paleta verde de Material es casi neón.
+  --tc-seleccion: color-mix(in oklab, var(--mat-sys-primary) 16%, var(--mat-sys-surface-container-lowest));
+  --tc-seleccion-tinta: var(--mat-sys-on-surface);
 
   // Sombras en dos capas (contacto + ambiente), suaves para no competir con el contenido.
   --tc-sombra-1:
@@ -51,6 +57,9 @@ $gris-claro: map.get(mat.$green-palette, neutral, 90);
   @return color.mix($tono, $gris-claro, $peso);
 }
 
+$fuente-titulos: 'Plus Jakarta Sans Variable', 'Figtree Variable', system-ui, sans-serif;
+$fuente-texto: 'Figtree Variable', system-ui, sans-serif;
+
 // Anillo de foco visible para teclado en todos los componentes de Material (WCAG 2.4.7).
 @include mat.strong-focus-indicators(
   (
@@ -68,7 +77,15 @@ html {
         primary: mat.$green-palette,
         tertiary: mat.$cyan-palette,
       ),
-      typography: Roboto,
+      // Títulos en Plus Jakarta Sans y texto en Figtree (alojadas en el portal, con cifras
+      // tabulares): una voz propia, cercana y legible, en lugar de la Roboto de Material.
+      typography: (
+        brand-family: $fuente-titulos,
+        plain-family: $fuente-texto,
+        bold-weight: 700,
+        medium-weight: 600,
+        regular-weight: 400,
+      ),
       density: 0,
     )
   );
@@ -260,11 +277,13 @@ header:has(> .tc-barra) {
   z-index: 2;
 }
 
-// Menú lateral: espacio para el ícono en pastilla.
+// Menú lateral: espacio para el ícono en pastilla y forma de la entrada activa.
 .mat-drawer {
   @include mat.list-overrides(
     (
       list-item-leading-icon-size: 32px,
+      active-indicator-shape: var(--tc-radio-m),
+      active-indicator-color: var(--tc-seleccion),
     )
   );
 }
@@ -424,10 +443,9 @@ header:has(> .tc-barra) {
   color: var(--mat-sys-on-error);
 }
 
-// Entrada activa del menú lateral.
+// Entrada activa del menú lateral (su forma y marca están en «Identidad de los componentes»).
 .mat-mdc-list-item.tc-menu-activo {
-  background-color: var(--mat-sys-primary-container);
-  border-radius: 999px;
+  background-color: var(--tc-seleccion);
 }
 
 // Los títulos enfocados al navegar no muestran anillo (no son controles).
@@ -456,5 +474,260 @@ main h1 {
   from {
     opacity: 0;
     transform: translateY(var(--tc-desplazamiento-entrada));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Identidad de los componentes de Material.
+// Esquinas de 12 px en lugar de píldoras, etiquetas en seminegrita, campos con borde visible y
+// fondo apenas teñido, pestañas con indicador grueso y superficies con sombra suave. Todo sale
+// de los tokens del tema, así que funciona igual en claro y en oscuro.
+// ---------------------------------------------------------------------------------------------
+html {
+  @include mat.button-overrides(
+    (
+      filled-container-shape: var(--tc-radio-m),
+      outlined-container-shape: var(--tc-radio-m),
+      protected-container-shape: var(--tc-radio-m),
+      text-container-shape: var(--tc-radio-m),
+      tonal-container-shape: var(--tc-radio-m),
+      filled-label-text-weight: 600,
+      outlined-label-text-weight: 600,
+      protected-label-text-weight: 600,
+      text-label-text-weight: 600,
+      tonal-label-text-weight: 600,
+      filled-label-text-tracking: 0,
+      outlined-label-text-tracking: 0,
+      protected-label-text-tracking: 0,
+      text-label-text-tracking: 0,
+      tonal-label-text-tracking: 0,
+      outlined-outline-color: var(--mat-sys-outline),
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      state-layer-size: 44px,
+    )
+  );
+  @include mat.button-toggle-overrides(
+    (
+      shape: var(--tc-radio-m),
+      selected-state-background-color: var(--tc-seleccion),
+      selected-state-text-color: var(--tc-seleccion-tinta),
+      label-text-weight: 600,
+      divider-color: var(--mat-sys-outline),
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-shape: var(--tc-radio-l),
+      elevated-container-shape: var(--tc-radio-l),
+      title-text-font: var(--mat-sys-title-large-font),
+      title-text-weight: 700,
+    )
+  );
+  @include mat.tabs-overrides(
+    (
+      active-indicator-height: 3px,
+      active-indicator-shape: 3px 3px 0 0,
+      label-text-weight: 600,
+      label-text-tracking: 0,
+      divider-color: var(--mat-sys-outline-variant),
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+      container-color: var(--mat-sys-surface-container-lowest),
+      item-label-text-weight: 500,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-shape: var(--tc-radio-xl),
+      container-color: var(--mat-sys-surface-container-lowest),
+      subhead-weight: 700,
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+    )
+  );
+  @include mat.tooltip-overrides(
+    (
+      container-shape: var(--tc-radio-s),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      container-elevation-shadow: var(--tc-sombra-2),
+    )
+  );
+  @include mat.autocomplete-overrides(
+    (
+      container-shape: var(--tc-radio-m),
+    )
+  );
+  @include mat.expansion-overrides(
+    (
+      container-shape: var(--tc-radio-l),
+      header-text-weight: 600,
+    )
+  );
+  @include mat.progress-bar-overrides(
+    (
+      active-indicator-height: 4px,
+      track-height: 4px,
+      track-shape: 999px,
+    )
+  );
+  @include mat.slide-toggle-overrides(
+    (
+      label-text-weight: 500,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      filled-container-color:
+        color-mix(in oklab, var(--mat-sys-primary) 5%, var(--mat-sys-surface-container-lowest)),
+      hover-state-layer-opacity: 0,
+      focus-state-layer-opacity: 0,
+      filled-active-indicator-height: 0,
+      filled-focus-active-indicator-height: 0,
+      filled-label-text-weight: 500,
+      outlined-container-shape: var(--tc-radio-m),
+      outlined-outline-color: var(--mat-sys-outline),
+    )
+  );
+}
+
+// Campos rellenos con borde completo y esquinas parejas (no solo arriba), sin la línea inferior
+// de Material. El borde (`outline`) mantiene 3:1 con el fondo; al enfocar pasa a 2 px primario.
+.mat-mdc-form-field .mdc-text-field--filled:not(.mdc-text-field--disabled) {
+  border-radius: var(--tc-radio-m);
+  box-shadow: inset 0 0 0 1px var(--mat-sys-outline);
+  transition: box-shadow var(--tc-duracion-corta) var(--tc-curva);
+
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--mat-sys-on-surface);
+  }
+
+  .mdc-line-ripple {
+    display: none;
+  }
+}
+
+.mat-mdc-form-field.mat-focused .mdc-text-field--filled {
+  box-shadow: inset 0 0 0 2px var(--mat-sys-primary) !important;
+}
+
+.mat-mdc-form-field.mat-form-field-invalid .mdc-text-field--filled {
+  box-shadow: inset 0 0 0 2px var(--mat-sys-error) !important;
+}
+
+.mdc-text-field--filled.mdc-text-field--disabled {
+  border-radius: var(--tc-radio-m);
+}
+
+// La barra superior en la barra: los campos de la barra conservan su propio estilo.
+.tc-barra .mat-mdc-form-field .mdc-text-field--filled:not(.mdc-text-field--disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc-barra-tinta) 45%, transparent);
+}
+
+// Superficies flotantes (menús, listas de opciones, diálogos) con sombra suave y borde fino,
+// para que se separen del fondo también en oscuro.
+.mat-mdc-menu-panel,
+.mat-mdc-select-panel,
+.mat-mdc-autocomplete-panel {
+  box-shadow: var(--tc-sombra-2) !important;
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.mat-mdc-dialog-surface {
+  box-shadow: 0 24px 48px -12px color-mix(in oklab, var(--mat-sys-shadow) 35%, transparent) !important;
+}
+
+// Fondo del diálogo: un velo con desenfoque leve en lugar del gris plano.
+.cdk-overlay-dark-backdrop {
+  background: color-mix(in oklab, var(--mat-sys-scrim) 40%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+// Tarjetas: borde fino y sombra de contacto.
+.mat-mdc-card-outlined {
+  box-shadow: var(--tc-sombra-1);
+}
+
+// Barra superior: un leve degradado del verde de la marca al cian, la firma de tuCasa.
+.tc-barra.mat-toolbar {
+  background-image: linear-gradient(
+    110deg,
+    var(--tc-barra-fondo) 40%,
+    color-mix(in oklab, var(--tc-barra-fondo) 78%, var(--mat-sys-tertiary))
+  );
+}
+
+// Títulos con el ajuste óptico de la fuente de títulos.
+main h1,
+.tc-titulo-pagina,
+.tc-titulo-seccion {
+  font-family: #{$fuente-titulos};
+  letter-spacing: -0.015em;
+}
+
+main h1,
+.tc-titulo-pagina {
+  font-weight: 700;
+}
+
+main h2 {
+  font-family: #{$fuente-titulos};
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.tc-titulo-seccion {
+  font-weight: 700;
+}
+
+// Tablas simples: encabezado sobre una superficie tenue y filas que se marcan al pasar.
+.tc-tabla {
+  th {
+    font-weight: 600;
+  }
+
+  thead th {
+    background: var(--mat-sys-surface-container);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+    font-weight: 600;
+  }
+
+  thead th:first-child {
+    border-start-start-radius: var(--tc-radio-s);
+  }
+
+  thead th:last-child {
+    border-start-end-radius: var(--tc-radio-s);
+  }
+
+  tbody tr:hover > * {
+    background: color-mix(in oklab, var(--mat-sys-primary) 5%, transparent);
+  }
+}
+
+// Menú lateral: la entrada activa lleva una marca a la izquierda, además del fondo.
+.mat-mdc-list-item.tc-menu-activo {
+  border-radius: var(--tc-radio-m);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 10px;
+    inset-inline-start: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--mat-sys-primary);
   }
 }

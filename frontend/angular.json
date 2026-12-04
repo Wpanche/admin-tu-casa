@@ -33,6 +33,8 @@
               }
             ],
             "styles": [
+              "@fontsource-variable/figtree/index.css",
+              "@fontsource-variable/plus-jakarta-sans/index.css",
               "src/tailwind.css",
               "src/styles.scss"
             ],
