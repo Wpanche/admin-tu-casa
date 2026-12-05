@@ -1745,14 +1745,19 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 18 — Integración abierta de domicilios
 
-- [ ] Puerto `ProveedorDomicilios` con el adaptador del contrato estándar, alta de proveedores por el SUPER_ADMIN (secreto en Secrets Manager) y aceptación por conjunto con aprobación del consejo.
-- [ ] Vinculación del residente con código de un solo uso e identificador opaco, consentimiento y desvinculación.
-- [ ] Eventos entrantes firmados e idempotentes (`pedido.en_camino`, `pedido.cancelado`) que crean el domicilio esperado y avisan al residente.
-- [ ] Portería: domicilio esperado validado con cédula física y registrado en 3 clics o menos; eventos salientes `domicilio.ingreso` y `domicilio.salida` con reintentos.
-- [ ] «Espero un domicilio» manual, para cualquier app.
-- **Pruebas previstas:**
-  - API: firma inválida, marca de tiempo vencida y evento repetido se rechazan sin efectos; el proveedor nunca recibe datos de la unidad; desvincular invalida el identificador; un proveedor no aceptado por el conjunto no crea domicilios.
-  - E2E: domicilio esperado en 3 clics desde la pantalla de portería.
+- [x] Puerto `ProveedorDomicilios` con el adaptador del contrato estándar, alta de proveedores por el SUPER_ADMIN (secreto en Secrets Manager) y aceptación por conjunto con aprobación del consejo.
+- [x] Vinculación del residente con código de un solo uso e identificador opaco, consentimiento y desvinculación.
+- [x] Eventos entrantes firmados e idempotentes (`pedido.en_camino`, `pedido.cancelado`) que crean el domicilio esperado y avisan al residente.
+- [x] Portería: domicilio esperado validado con cédula física y registrado en 3 clics o menos; eventos salientes `domicilio.ingreso` y `domicilio.salida` con reintentos.
+- [x] «Espero un domicilio» manual, para cualquier app.
+- **Migración `0017_domicilios.sql`:** apps, vinculaciones, domicilios esperados y bitácora de eventos. De cada app solo queda la referencia del secreto en Secrets Manager y sus últimos caracteres como pista.
+- **Sección `DOMICILIOS` de la configuración:** `domicilios.apps_aceptadas` (lista de identificadores) y `domicilios.margen_minutos` (0 a 240). La pestaña «Domicilios» marca las apps aceptadas y, en operación, envía el cambio al consejo.
+- **Residente (`/domicilios`, «Mis domicilios»):** «Espero un domicilio» con app y comercio opcionales y una franja de máximo 12 horas, los domicilios en curso con su cancelación, y las apps aceptadas con vincular (consentimiento y código de un solo uso) y desvincular.
+- **Portería:** la lista «Domicilios esperados» va antes de las personas adentro. «Ingreso» abre el diálogo: si lo anunció la app, el guarda compara la cédula física con el documento anunciado y confirma (3 clics); si lo avisó el residente, escribe nombre, documento y placa.
+- **Consola del SUPER_ADMIN (`/plataforma/domicilios`):** registro y edición de apps (URL de eventos https), suspensión y activación, secreto nuevo (se muestra una sola vez) y bitácora de eventos con filtro por app.
+- **Pruebas:**
+  - API: `backend/tests/api/test_domicilios.py` (firma inválida, marca de tiempo vencida y evento repetido sin efectos; la app nunca recibe datos de la unidad; desvincular invalida el identificador; una app no aceptada no crea domicilios; «Espero un domicilio»; avisos salientes con reintentos).
+  - E2E: `frontend/e2e/domicilios.spec.ts` (domicilio anunciado registrado en 3 clics o menos desde portería; aviso manual con datos del domiciliario; «Espero un domicilio» y vinculación del residente; alta de una app con el secreto visible una sola vez) y las filas de las tres pantallas en `alineacion.spec.ts`.
 
 ---
 

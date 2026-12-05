@@ -345,5 +345,63 @@ test.describe('Alineación de filas con campos', () => {
         expect(await desalineados(page), pestana).toEqual([]);
       }
     });
+
+    test(`domicilios del residente, de portería y de plataforma a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const appId = '00000000-0000-4000-8000-000000000901';
+      const residente = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+      residente
+        .en('GET', '/domicilios/apps', () => [{ id: appId, nombre: 'App E2E', aceptada: true }])
+        .en('GET', '/domicilios/vinculaciones', () => []);
+      await residente.iniciar('/domicilios');
+      await page.getByRole('button', { name: 'Vincular App E2E' }).waitFor();
+      expect(await desalineados(page), 'mis domicilios').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const guarda = new Escenario(page, perfil('Gloria Guarda', ['GUARD']));
+      const ahora = Date.now();
+      guarda
+        .en('GET', '/porteria/accesos', () => [])
+        .en('GET', '/porteria/trasteos', () => [])
+        .en('GET', '/domicilios/esperados', () => [
+          {
+            id: '00000000-0000-4000-8000-000000000902',
+            unidadId: UNIDAD_ID,
+            unidadEtiqueta: 'Torre 1 101',
+            origen: 'MANUAL',
+            aplicacion: null,
+            comercio: 'Farmacia E2E',
+            domiciliarioNombre: null,
+            domiciliarioDocumento: null,
+            placa: null,
+            llegadaEstimada: null,
+            desde: new Date(ahora).toISOString(),
+            venceEn: new Date(ahora + 3_600_000).toISOString(),
+            estado: 'ESPERADO',
+            registroAccesoId: null,
+          },
+        ]);
+      await guarda.iniciar('/porteria');
+      await page.getByRole('button', { name: /Registrar ingreso de Farmacia E2E/ }).waitFor();
+      expect(await desalineados(page), 'portería con domicilios').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const plataforma = new Escenario(page, { ...perfil('Plataforma', []), superAdmin: true });
+      plataforma
+        .en('GET', '/plataforma/domicilios/apps', () => [
+          {
+            id: appId,
+            nombre: 'App E2E',
+            urlEventos: 'https://app.e2e.local/eventos',
+            secretoPista: 'f00d',
+            estado: 'ACTIVO',
+            creadoEn: new Date(ahora).toISOString(),
+          },
+        ])
+        .en('GET', '/plataforma/domicilios/eventos', () => []);
+      await plataforma.iniciar('/plataforma/domicilios');
+      await page.getByRole('button', { name: 'Nuevo secreto' }).waitFor();
+      expect(await desalineados(page), 'apps de domicilios').toEqual([]);
+    });
   }
 });

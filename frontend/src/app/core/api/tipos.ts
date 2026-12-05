@@ -345,3 +345,20 @@ export type TiendaEnConjunto = Esquema<'TiendaEnConjuntoSalida'>;
 export type Emprendimiento = Esquema<'EmprendimientoSalida'>;
 export type EstadoEmprendimiento = Esquema<'EstadoEmprendimiento'>;
 export type OrigenEmprendimiento = Esquema<'OrigenEmprendimiento'>;
+
+// Fase 18: integración abierta de domicilios.
+export type AppDomicilios = Esquema<'AppDomiciliosSalida'>;
+export type AppDomiciliosEntrada = Esquema<'AppDomiciliosEntrada'>;
+export type AppConSecreto = Esquema<'AppConSecretoSalida'>;
+export type EventoDomicilios = Esquema<'EventoDomiciliosSalida'>;
+export type AppEnConjunto = Esquema<'AppEnConjuntoSalida'>;
+export type VinculacionDomicilios = Esquema<'VinculacionSalida'>;
+export type CodigoVinculacion = Esquema<'CodigoVinculacionSalida'>;
+export type DomicilioEsperado = Esquema<'DomicilioSalida'>;
+export type EsperaDomicilio = Esquema<'EsperaEntrada'>;
+export type IngresoDomicilio = Esquema<'IngresoDomicilioEntrada'>;
+export type EstadoDomicilio = Esquema<'EstadoDomicilio'>;
+export type OrigenDomicilio = Esquema<'OrigenDomicilio'>;
+export type EstadoAppDomicilios = Esquema<'EstadoAppDomicilios'>;
+export type EstadoEventoDomicilios = Esquema<'EstadoEventoDomicilios'>;
+export type DireccionEventoDomicilios = Esquema<'DireccionEvento'>;

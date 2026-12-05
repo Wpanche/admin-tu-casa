@@ -22,9 +22,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { DomiciliosApi } from '../../core/api/domicilios-api';
 import { PorteriaApi } from '../../core/api/porteria-api';
 import type {
   Acceso,
+  DomicilioEsperado,
   FichaUnidad as Ficha,
   ResultadoBusqueda,
   Trasteo,
@@ -39,9 +41,11 @@ import {
   NOMBRE_TIPO_ACCESO,
   NOMBRE_TIPO_TRASTEO,
 } from '../../shared/etiquetas';
+import { descripcionDomicilio } from '../domicilios/etiquetas-domicilios';
 import { AccionesPorteria } from './acciones-porteria';
 import { AvisoPrivacidad } from './aviso-privacidad';
 import { DialogoEscaner } from './dialogo-escaner';
+import { DialogoIngresoDomicilio } from './dialogo-ingreso-domicilio';
 import { FichaUnidad } from './ficha-unidad';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
@@ -180,6 +184,44 @@ const REFRESCO_MS = 30_000;
       </section>
     }
 
+    @if (domicilios().length > 0) {
+      <section class="mt-6" aria-labelledby="domicilios-esperados">
+        <h2 id="domicilios-esperados" class="tc-titulo-seccion">
+          Domicilios esperados <span class="tc-secundario">({{ domicilios().length }})</span>
+        </h2>
+        <ul class="m-0 list-none p-0">
+          @for (d of domicilios(); track d.id) {
+            <li class="flex flex-wrap items-center gap-2 border-0 border-b border-solid py-2">
+              <span class="min-w-48 flex-1">
+                <strong>{{ descripcionDomicilio(d) }}</strong> → {{ d.unidadEtiqueta }}
+                @if (d.domiciliarioNombre) {
+                  <span class="ml-1">· {{ d.domiciliarioNombre }}</span>
+                }
+                @if (d.placa) {
+                  <span class="ml-1 font-mono">· {{ d.placa }}</span>
+                }
+                <span class="tc-secundario ml-1">
+                  @if (d.llegadaEstimada) {
+                    llega hacia las {{ d.llegadaEstimada | date: 'HH:mm' }}
+                  } @else {
+                    hasta las {{ d.venceEn | date: 'HH:mm' }}
+                  }
+                </span>
+              </span>
+              <button
+                mat-flat-button
+                type="button"
+                [attr.aria-label]="'Registrar ingreso de ' + descripcionDomicilio(d) + ' para ' + d.unidadEtiqueta"
+                (click)="ingresoDomicilio(d)"
+              >
+                Ingreso
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
     <div class="mt-6 grid gap-6 lg:grid-cols-2">
       <section aria-labelledby="dentro">
         <h2 id="dentro" class="tc-titulo-seccion">
@@ -250,6 +292,7 @@ const REFRESCO_MS = 30_000;
 })
 export class Porteria {
   private readonly api = inject(PorteriaApi);
+  private readonly domiciliosApi = inject(DomiciliosApi);
   private readonly trasteosApi = inject(TrasteosApi);
   private readonly dialogo = inject(MatDialog);
   private readonly sesion = inject(SesionService);
@@ -265,6 +308,9 @@ export class Porteria {
   protected readonly tiposAcceso = NOMBRE_TIPO_ACCESO;
   protected readonly tiposTrasteo = NOMBRE_TIPO_TRASTEO;
   protected readonly estadosTrasteo = NOMBRE_ESTADO_TRASTEO;
+  protected readonly descripcionDomicilio = descripcionDomicilio;
+  /** Domicilios anunciados por las apps o por los residentes, aún sin entrar. */
+  protected readonly domicilios = signal<DomicilioEsperado[]>([]);
   protected readonly modo = signal<Modo>('UNIDAD');
   protected readonly texto = signal('');
   protected readonly resultados = signal<ResultadoBusqueda[]>([]);
@@ -444,14 +490,33 @@ export class Porteria {
     }
   }
 
+  /** Un toque en «Ingreso», la casilla de la cédula y «Registrar ingreso»: 3 clics. */
+  protected async ingresoDomicilio(domicilio: DomicilioEsperado): Promise<void> {
+    const registrado = await firstValueFrom(
+      this.dialogo
+        .open<DialogoIngresoDomicilio, DomicilioEsperado, DomicilioEsperado>(
+          DialogoIngresoDomicilio,
+          { data: domicilio, width: '100%', maxWidth: '480px' },
+        )
+        .afterClosed(),
+    );
+    if (registrado) {
+      this.acciones.aviso('Ingreso registrado.');
+      await this.refrescar();
+    }
+    this.enfocar();
+  }
+
   private async refrescar(): Promise<void> {
     try {
-      const [abiertos, trasteos] = await Promise.all([
+      const [abiertos, trasteos, domicilios] = await Promise.all([
         this.api.accesos({ abiertos: true }),
         this.trasteosApi.delDia(),
+        this.domiciliosApi.esperados(),
       ]);
       this.abiertos.set(abiertos);
       this.trasteos.set(trasteos);
+      this.domicilios.set(domicilios.filter((d) => d.estado === 'ESPERADO'));
       this.errorListas.set('');
     } catch (error) {
       this.errorListas.set(mensajeDeError(error));
