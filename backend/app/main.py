@@ -75,6 +75,7 @@ from app.application.porteria import recordar_correspondencia
 from app.application.radicacion import avisar_vencimientos
 from app.application.registros import recordar_vencimientos
 from app.application.residentes import cerrar_arriendos_vencidos
+from app.application.secretos import limpiar_reemplazados
 from app.application.suscripciones import facturar_suscripciones
 from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
@@ -224,6 +225,7 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             max_minutos_reintento=settings.factus_max_minutos_reintento,
         ),
         domicilios=ContratoEstandar(settings.domicilios_timeout_segundos),
+        dias_recuperacion_secretos=settings.secretos_dias_recuperacion,
         envio_domicilios=domicilios_casos.ParametrosEnvioDomicilios(
             minutos_abandono=settings.domicilios_minutos_abandono,
             max_intentos=settings.domicilios_max_intentos,
@@ -427,6 +429,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
         "domiciliosVencidos": lambda uow: domicilios_casos.vencer(uow, ahora),
+        "secretosReemplazados": lambda uow: limpiar_reemplazados(
+            uow, dependencias.secretos, ahora, dependencias.dias_recuperacion_secretos
+        ),
         "datosVisitantesAnonimizados": lambda uow: anonimizar_visitantes(uow, ahora),
         "tiemposExcedidos": lambda uow: alertar_tiempos_excedidos(
             uow, dependencias.notificaciones, ahora

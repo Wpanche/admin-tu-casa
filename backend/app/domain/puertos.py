@@ -1279,6 +1279,12 @@ class OyenteEventos(Protocol):
     async def detener(self) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class SecretoGuardado:
+    referencia: str
+    creado_en: datetime
+
+
 class AlmacenSecretos(Protocol):
     """Secretos de cada conjunto (Secrets Manager). Solo se escriben y se leen en el servidor."""
 
@@ -1287,6 +1293,20 @@ class AlmacenSecretos(Protocol):
         ...
 
     async def leer(self, referencia: str) -> dict[str, str]: ...
+
+    async def listar(self, familia: str) -> Sequence[SecretoGuardado]:
+        """Secretos vigentes cuyo nombre empieza por ``familia`` (por ejemplo ``wompi/``)."""
+        ...
+
+    async def programar_borrado(self, referencia: str, dias_recuperacion: int) -> None:
+        """Programa el borrado; durante ``dias_recuperacion`` el secreto aún se puede restaurar."""
+        ...
+
+
+class RepositorioReferenciasSecretos(Protocol):
+    async def en_uso(self, referencias: Sequence[str]) -> frozenset[str]:
+        """Las referencias que guarda la configuración vigente o una solicitud sin aplicar."""
+        ...
 
 
 class EstadoTransaccion(StrEnum):
@@ -1911,6 +1931,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def domicilios(self) -> RepositorioDomicilios: ...
+
+    @property
+    def referencias_secretos(self) -> RepositorioReferenciasSecretos: ...
 
     @property
     def alertas(self) -> RepositorioAlertas: ...

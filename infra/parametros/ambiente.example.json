@@ -34,6 +34,7 @@
     "Tareas": "<numero de tareas>",
     "DiasLogs": "<dias de retencion de logs>",
     "FrecuenciaTareas": "<rate(15 minutes) u otra frecuencia>",
+    "DiasRecuperacionSecretos": "<7 a 30: dias para restaurar un secreto reemplazado antes de borrarlo>",
     "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>",
     "LlavePublicaVapid": "<llavePublica de python -m app.cli llaves-vapid>",
     "SecretoVapid": "<ARN del secreto con el campo llavePrivada>",

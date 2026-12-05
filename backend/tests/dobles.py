@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -27,6 +27,7 @@ from app.domain.puertos import (
     EventoWompi,
     ResultadoPush,
     Sala,
+    SecretoGuardado,
     TransaccionWompi,
 )
 from app.domain.puertos_fraude import DocumentoIA, ErrorIA, RespuestaIA
@@ -240,13 +241,27 @@ class AlmacenSecretosEnMemoria:
 
     def __init__(self) -> None:
         self.secretos: dict[str, dict[str, str]] = {}
+        self.creados: dict[str, datetime] = {}
+        # Referencia → días de recuperación con que se programó el borrado.
+        self.por_borrar: dict[str, int] = {}
 
     async def guardar(self, nombre: str, valores: dict[str, str]) -> str:
         referencia = f"pruebas/{nombre}"
         if referencia in self.secretos:
             raise Conflicto("SECRETO_EXISTENTE", "El secreto ya existe")
         self.secretos[referencia] = dict(valores)
+        self.creados[referencia] = datetime.now(UTC)
         return referencia
+
+    async def listar(self, familia: str) -> list[SecretoGuardado]:
+        return [
+            SecretoGuardado(r, self.creados[r])
+            for r in self.secretos
+            if r.startswith(f"pruebas/{familia}") and r not in self.por_borrar
+        ]
+
+    async def programar_borrado(self, referencia: str, dias_recuperacion: int) -> None:
+        self.por_borrar[referencia] = dias_recuperacion
 
     async def leer(self, referencia: str) -> dict[str, str]:
         if referencia not in self.secretos:

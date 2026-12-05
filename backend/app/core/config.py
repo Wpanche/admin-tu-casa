@@ -62,6 +62,8 @@ class Settings(SettingsFactus):
     # ``tucasa/prod``); el rol de la API solo puede crear y leer secretos bajo él. En local,
     # SECRETOS_ENDPOINT_URL puede apuntar a un emulador de Secrets Manager.
     secretos_prefijo: str = Field(pattern=r"^[A-Za-z0-9/_+=.@-]{3,100}$")
+    # Días en que un secreto reemplazado aún se puede restaurar antes de borrarse (AWS: 7 a 30).
+    secretos_dias_recuperacion: int = Field(default=7, ge=7, le=30)
     secretos_endpoint_url: str | None = Field(default=None, pattern=r"^https?://")
 
     # Parámetros técnicos de operación (no son datos del negocio).

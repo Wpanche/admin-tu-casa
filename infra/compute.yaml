@@ -39,6 +39,12 @@ Parameters:
     Default: rate(15 minutes)
     AllowedPattern: '^rate\([0-9]+ (minute|minutes|hour|hours)\)$'
     Description: Cada cuanto corren las tareas periodicas (vencimientos, recordatorios, correos).
+  DiasRecuperacionSecretos:
+    Type: Number
+    Default: 7
+    MinValue: 7
+    MaxValue: 30
+    Description: Dias en que un secreto reemplazado (Wompi, Factus, apps de domicilios) aun se puede restaurar antes de que Secrets Manager lo borre.
   TamanoMaximoArchivoBytes:
     Type: Number
     Default: 10000000
@@ -243,9 +249,9 @@ Resources:
                 Resource:
                   - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-documentos-arn" }
                   - { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cola-eventos-correo-arn" }
-        # Llaves de Wompi y credenciales de Factus de cada conjunto: la API crea un secreto
-        # nuevo por cada cambio aprobado (nunca sobrescribe) y solo puede tocar los que están
-        # bajo su prefijo. El worker lee las de Factus para emitir las facturas.
+        # Llaves de Wompi, credenciales de Factus y secretos de firma de las apps de domicilios:
+        # la API crea un secreto nuevo por cada cambio (nunca sobrescribe) y solo puede tocar
+        # los que están bajo su prefijo. El worker lee los de Factus y domicilios para enviar.
         - PolicyName: secretos-recaudo
           PolicyDocument:
             Version: "2012-10-17"
@@ -256,6 +262,20 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/wompi/*"
                   - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/factus/*"
                   - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/domicilios/*"
+              # Limpieza de secretos reemplazados (tarea periodica): lista los secretos y programa
+              # el borrado de los que la base ya no referencia, siempre con ventana de
+              # recuperacion. ListSecrets no admite permisos por recurso.
+              - Effect: Allow
+                Action: secretsmanager:ListSecrets
+                Resource: "*"
+              - Effect: Allow
+                Action: secretsmanager:DeleteSecret
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/wompi/*"
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/factus/*"
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/domicilios/*"
+                Condition:
+                  Bool: { "secretsmanager:ForceDeleteWithoutRecovery": "false" }
         # Salas de audio de las llamadas de portería. CreateMeeting no admite permisos por
         # recurso; el resto se limita a las reuniones de esta cuenta y región.
         - PolicyName: llamadas-porteria
@@ -288,7 +308,7 @@ Resources:
       NetworkMode: awsvpc
       Cpu: !Ref Cpu
       Memory: !Ref MemoriaMb
-      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt RolEjecucion.Arn
       TaskRoleArn: !GetAtt RolTarea.Arn
       Volumes: [{ Name: tmp }]
@@ -355,7 +375,7 @@ Resources:
       NetworkMode: awsvpc
       Cpu: !Ref Cpu
       Memory: !Ref MemoriaMb
-      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt RolEjecucion.Arn
       TaskRoleArn: !GetAtt RolTarea.Arn
       Volumes: [{ Name: tmp }]
@@ -369,6 +389,7 @@ Resources:
           MountPoints: [{ SourceVolume: tmp, ContainerPath: /tmp }]
           Command: [python, -m, app.cli, tareas-periodicas]
           Environment:
+            - { Name: SECRETOS_DIAS_RECUPERACION, Value: !Ref DiasRecuperacionSecretos }
             - { Name: AWS_REGION, Value: !Ref "AWS::Region" }
             - { Name: COGNITO_USER_POOL_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-user-pool-id" } }
             - { Name: COGNITO_APP_CLIENT_ID, Value: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-cliente-web-id" } }
@@ -422,7 +443,7 @@ Resources:
       NetworkMode: awsvpc
       Cpu: !Ref Cpu
       Memory: !Ref MemoriaMb
-      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt RolEjecucion.Arn
       TaskRoleArn: !GetAtt RolTarea.Arn
       Volumes: [{ Name: tmp }]

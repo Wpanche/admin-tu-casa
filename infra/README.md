@@ -56,7 +56,8 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
    ```
 
 3. Publica la primera imagen del backend en ECR (lo hace el flujo de despliegue de GitHub Actions o
-   `docker build` + `docker push`; para iniciar sesión en ECR desde tu equipo:
+   `docker buildx build --platform linux/arm64 --push`, porque las tareas corren en Graviton;
+   para iniciar sesión en ECR desde tu equipo:
    `aws ecr get-login-password --profile zentro-dev --region us-east-1 | docker login --username AWS --password-stdin <cuenta>.dkr.ecr.us-east-1.amazonaws.com`)
    y despliega el cómputo y el borde:
 
@@ -108,6 +109,23 @@ El mapa de portería y "Mi parqueadero" se actualizan con Server-Sent Events
 (`GET /api/v1/eventos`). La API publica con `pg_notify` y cada tarea de ECS escucha con una
 conexión propia; el ALB tiene 60 s de inactividad máxima y el flujo envía un mantenimiento
 cada 15 s (`SSE_KEEPALIVE_SEGUNDOS`).
+
+## Limpieza de secretos reemplazados
+
+Cada cambio de credenciales (Wompi, Factus, secreto de firma de una app de domicilios) crea un
+secreto nuevo y la base pasa a referenciarlo; el anterior queda sin uso. La tarea periódica
+`secretosReemplazados` lista los secretos de esas familias, descarta los que la base aún
+referencia (configuración vigente o solicitud sin aplicar) y los creados hace menos de 24 horas,
+y programa el borrado del resto con una ventana de recuperación de `DiasRecuperacionSecretos`
+días (7 a 30). Mientras dura la ventana se puede restaurar con
+`aws secretsmanager restore-secret --secret-id <nombre>`. El rol de la tarea solo puede borrar
+bajo `tucasa/<amb>/{wompi,factus,domicilios}/` y nunca sin ventana de recuperación.
+
+## Cómputo en ARM64
+
+Las tres definiciones de tarea (API, worker y tareas periódicas) usan Fargate en Graviton
+(`ARM64`), cerca de un 20 % más barato que x86. La imagen se construye para `linux/arm64`; el
+flujo de despliegue lo hace con QEMU y `docker buildx`.
 
 ## Integración abierta de domicilios
 
