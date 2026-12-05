@@ -4,6 +4,7 @@ import { ErrorApi, type Rol } from '../api/tipos';
 import { AutenticacionService } from '../auth/autenticacion.service';
 import { CLIENTE_IDENTIDAD } from '../auth/identidad';
 import { SesionService } from '../sesion/sesion.service';
+import { ComercioService } from '../sesion/comercio.service';
 import { VigilanciaService } from '../sesion/vigilancia.service';
 
 /** Exige sesión de Cognito y un usuario registrado en tuCasa. */
@@ -57,6 +58,18 @@ export const vigilanciaGuard: CanActivateFn = async () => {
   const inicio = inject(Router).createUrlTree(['/']);
   await inject(SesionService).asegurar();
   return (await vigilancia.consultar()) ? true : inicio;
+};
+
+/**
+ * La parte del comercio vecinal de la ruta (`data.comercio`: `tiendas` o `emprendimientos`)
+ * existe para quien entra al conjunto activo; si no, vuelve al inicio sin mostrar nada.
+ */
+export const comercioGuard: CanActivateFn = async (ruta) => {
+  const comercio = inject(ComercioService);
+  const inicio = inject(Router).createUrlTree(['/']);
+  await inject(SesionService).asegurar();
+  const parte = ruta.data['comercio'] as 'tiendas' | 'emprendimientos';
+  return (await comercio.consultar())[parte] ? true : inicio;
 };
 
 /** Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta). */

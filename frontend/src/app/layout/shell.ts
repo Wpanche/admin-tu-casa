@@ -22,6 +22,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, skip } from 'rxjs';
 import { SesionService } from '../core/sesion/sesion.service';
+import { ComercioService } from '../core/sesion/comercio.service';
 import { VigilanciaService } from '../core/sesion/vigilancia.service';
 import { type PreferenciaTema, PREFERENCIAS_TEMA, TemaService } from '../core/tema/tema.service';
 import { AlertasResidente } from './alertas-residente';
@@ -250,6 +251,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
 export class Shell {
   protected readonly sesion = inject(SesionService);
   private readonly vigilancia = inject(VigilanciaService);
+  private readonly comercio = inject(ComercioService);
   protected readonly tema = inject(TemaService);
   protected readonly temas = TEMAS;
   protected readonly preferencias = PREFERENCIAS_TEMA;
@@ -265,10 +267,13 @@ export class Shell {
   protected readonly menuConjunto = computed(() => {
     const roles = this.sesion.roles();
     const propietario = this.sesion.esPropietario();
-    const vigilancia = this.vigilancia.puedeRevisar();
+    const complementos = {
+      vigilancia: this.vigilancia.puedeRevisar(),
+      ...this.comercio.disponibilidad(),
+    };
     return MENU_CONJUNTO.filter(
       (e) =>
-        (e.complemento !== 'vigilancia' || vigilancia) &&
+        (e.complemento === undefined || complementos[e.complemento]) &&
         !e.excluir?.some((r) => roles.has(r)) &&
         (e.roles.length === 0 ||
           e.roles.some((r) => roles.has(r)) ||

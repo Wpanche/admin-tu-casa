@@ -1119,7 +1119,7 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
   - Una sola tarjeta pequeña al final del inicio del residente, marcada «Publicidad», con tres tiendas que rotan cada día (orden determinista por fecha, sin preferencia por quien pague más). El residente la oculta con un toque y queda oculta en todos sus dispositivos.
   - **Nunca:** ventanas emergentes, notificaciones push o correos promocionales, ni publicidad en las pantallas de pagos, cartera, portería, asambleas, la consola del consejo, del auditor o del ADMIN.
 - Solo la ven los residentes (propietarios, arrendatarios y familiares).
-- El conjunto puede **bloquear una tienda** con motivo (quejas, convivencia) por la ventana de configuración, con aprobación del consejo.
+- El conjunto puede **bloquear una tienda** por la ventana de configuración, con aprobación del consejo; el motivo (quejas, convivencia) va en la solicitud de cambio.
 - La tienda recibe del SUPER_ADMIN un resumen mensual de impresiones y clics de contacto por conjunto, solo con conteos agregados.
 
 **Moderación:**
@@ -1728,14 +1728,20 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 17 — Comercio vecinal: tiendas cercanas y emprendimientos
 
-- [ ] Emprendimientos del conjunto y del vecindario sin costo: publicación con consentimiento y declaración de cumplimiento, aprobación del ADMIN, número de unidad oculto por defecto y contacto directo. La sección se enciende con aprobación del consejo.
-- [ ] Tiendas cercanas que pagan por aparecer: registro y verificación por el SUPER_ADMIN, planes de publicidad versionados con radio y valor, pautas pagadas a la plataforma (no al conjunto), con pago registrado por el SUPER_ADMIN y vencimiento automático.
-- [ ] Filtro por **cercanía y pago**: una tienda solo aparece en los conjuntos dentro del radio de su plan y mientras su pauta esté activa; el conjunto puede bloquearla con aprobación del consejo.
-- [ ] Ubicación poco invasiva: entrada «Tiendas cerca» y una tarjeta «Publicidad» que el residente oculta; sin push, correos ni ventanas emergentes, y nada en pagos, portería, asambleas ni las consolas.
-- [ ] Reportes con pausa automática, categorías administradas por el SUPER_ADMIN y conteos agregados de impresiones y clics por pauta.
-- **Pruebas previstas:**
-  - API: una tienda sin pauta vigente o fuera del radio no aparece; una bloqueada tampoco; un emprendimiento no se ve antes de aprobarse ni en otro conjunto; la unidad no se expone sin autorización; la pausa por reportes.
-  - E2E: la tarjeta de publicidad se oculta y no aparece en pagos ni portería; fila de «Tiendas cerca» y emprendimientos en `alineacion.spec.ts`.
+- [x] Emprendimientos del conjunto y del vecindario sin costo: publicación con consentimiento y declaración de cumplimiento, aprobación del ADMIN, número de unidad oculto por defecto y contacto directo. La sección se enciende con aprobación del consejo.
+- [x] Tiendas cercanas que pagan por aparecer: registro y verificación por el SUPER_ADMIN, planes de publicidad versionados con radio y valor, pautas pagadas a la plataforma (no al conjunto), con pago registrado por el SUPER_ADMIN y vencimiento automático.
+- [x] Filtro por **cercanía y pago**: una tienda solo aparece en los conjuntos dentro del radio de su plan y mientras su pauta esté activa; el conjunto puede bloquearla con aprobación del consejo.
+- [x] Ubicación poco invasiva: entrada «Tiendas cerca» y una tarjeta «Publicidad» que el residente oculta; sin push, correos ni ventanas emergentes, y nada en pagos, portería, asambleas ni las consolas.
+- [x] Reportes con pausa automática, categorías administradas por el SUPER_ADMIN y conteos agregados de impresiones y clics por pauta.
+- **Migración `0016_comercio_vecinal.sql`:** la ubicación de cada conjunto vive en `ubicaciones_conjunto` (la registra el SUPER_ADMIN en la consola); sin ubicación el conjunto no ve tiendas. La configuración del conjunto está en `configuracion_comercio` y los bloqueos en `tiendas_bloqueadas`, sin motivo: el motivo queda en la solicitud de cambio que aprueba el consejo. La preferencia de ocultar la tarjeta es por usuario (`preferencias_publicidad`).
+- **Sección `COMERCIO` de la configuración:** `comercio.emprendimientos_habilitados` (apagada por defecto), `comercio.reportes_para_pausar` (1 a 20) y `comercio.tiendas_bloqueadas` (lista de identificadores). La pestaña «Comercio vecinal» edita los dos primeros y marca las tiendas cercanas que se bloquean.
+- **Visibilidad:** `GET /comercio/disponibilidad` dice si el conjunto tiene emprendimientos encendidos y tiendas cerca. El menú y las rutas `/comercio/tiendas` y `/comercio/emprendimientos` (guard `comercioGuard`) dependen de esa respuesta; si falla, no se muestra nada. La tarjeta «Publicidad» va solo al final del inicio del residente.
+- **Orden de la tarjeta:** hasta tres tiendas en un orden que cambia cada día (`md5` del identificador con la fecha), para no favorecer siempre a la misma.
+- **Consola del SUPER_ADMIN (`/plataforma/comercio`):** tiendas (registro, verificación, suspensión, pautas, pago, anulación y estadísticas de los últimos 6 meses), planes, categorías, ubicación de conjuntos y reportes.
+- **Pruebas:**
+  - Unitarias: `frontend/src/app/features/comercio/etiquetas-comercio.spec.ts` (enlaces de contacto, distancia, coordenadas y lista de bloqueos).
+  - API: `backend/tests/api/test_comercio.py` (cercanía y pago, bloqueo, pausa por reportes, planes y pautas, emprendimientos sin aprobar o de otro conjunto y unidad oculta).
+  - E2E: `frontend/e2e/comercio.spec.ts` (la tarjeta se oculta y no aparece en pagos; sin comercio el menú y la ruta no existen; contacto y reporte de una tienda; publicación y aprobación de un emprendimiento) y la fila de «Tiendas cerca», emprendimientos y la consola en `alineacion.spec.ts`.
 
 ### Fase 18 — Integración abierta de domicilios
 

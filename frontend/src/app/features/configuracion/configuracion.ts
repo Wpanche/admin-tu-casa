@@ -23,6 +23,7 @@ import { SeccionZonas } from './seccion-zonas';
 import { SeccionAuditoria } from './seccion-auditoria';
 import { SeccionContabilidad } from './seccion-contabilidad';
 import { SeccionEgresos } from './seccion-egresos';
+import { SeccionComercio } from './seccion-comercio';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -46,6 +47,7 @@ import { SeccionEgresos } from './seccion-egresos';
     SeccionEgresos,
     SeccionAuditoria,
     SeccionContabilidad,
+    SeccionComercio,
     Historial,
     DetalleSolicitud,
   ],
@@ -183,6 +185,15 @@ import { SeccionEgresos } from './seccion-egresos';
             [soloLectura]="soloLectura()"
             (propuesta)="propuesta($event)"
           />
+        </mat-tab>
+        <mat-tab label="Comercio vecinal">
+          <ng-template matTabContent>
+            <tc-seccion-comercio
+              [configuracion]="c"
+              [soloLectura]="soloLectura()"
+              (propuesta)="propuesta($event)"
+            />
+          </ng-template>
         </mat-tab>
         @if (!soloLectura()) {
           <mat-tab label="Historial">

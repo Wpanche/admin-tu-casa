@@ -26,7 +26,7 @@ export interface EntradaMenu {
   /** Roles que no la ven aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
   readonly excluir?: readonly Rol[];
   /** Complemento que tuCasa enciende por conjunto: oculta mientras esté apagado. */
-  readonly complemento?: 'vigilancia';
+  readonly complemento?: 'vigilancia' | 'tiendas' | 'emprendimientos';
 }
 
 /** Menú del conjunto activo. Cada fase agrega aquí sus pantallas. */
@@ -61,6 +61,22 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     icono: 'groups',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
     propietarios: true,
+  },
+  {
+    ruta: '/comercio/emprendimientos',
+    grupo: 'Comunidad',
+    texto: 'Emprendimientos',
+    icono: 'handshake',
+    roles: ['RESIDENT', 'ADMIN', 'CONSEJO'],
+    complemento: 'emprendimientos',
+  },
+  {
+    ruta: '/comercio/tiendas',
+    grupo: 'Comunidad',
+    texto: 'Tiendas cerca',
+    icono: 'storefront',
+    roles: ['RESIDENT'],
+    complemento: 'tiendas',
   },
   {
     ruta: '/convivencia',
@@ -251,6 +267,7 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
   { ruta: '/plataforma/ia', texto: 'Vigilancia con IA', icono: 'smart_toy', roles: [] },
+  { ruta: '/plataforma/comercio', texto: 'Comercio vecinal', icono: 'storefront', roles: [] },
   {
     ruta: '/plataforma/tasas-referencia',
     texto: 'Tasas de referencia',
