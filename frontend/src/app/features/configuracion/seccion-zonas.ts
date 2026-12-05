@@ -28,13 +28,17 @@ interface ZonaJson {
   maxHoras: number;
   anticipacionDias: number;
   activa: boolean;
+  esencial: boolean;
 }
 
 function esZona(valor: unknown): valor is ZonaJson {
   return typeof valor === 'object' && valor !== null && 'horarioApertura' in valor;
 }
 
-/** Zonas comunes reservables: horario, capacidad, alquiler, aprobación y bloqueo por mora. */
+/**
+ * Zonas comunes reservables: horario, capacidad, alquiler, aprobación, bloqueo por mora y si la
+ * zona es esencial (una esencial nunca se restringe por mora ni por sanción).
+ */
 @Component({
   selector: 'tc-seccion-zonas',
   imports: [
@@ -55,7 +59,8 @@ function esZona(valor: unknown): valor is ZonaJson {
       <p class="m-0 text-sm">
         Una zona con valor de alquiler o que requiere aprobación deja la reserva pendiente hasta que
         la administración la confirma. Bloquear por mora impide reservar a las unidades con saldo
-        vencido.
+        vencido. Una zona esencial no se bloquea por mora ni se restringe por una sanción de
+        convivencia (Ley 675, art. 59, num. 3).
       </p>
       <div formArrayName="zonas" class="flex flex-col gap-3">
         @for (grupo of zonas.controls; track grupo; let i = $index) {
@@ -115,6 +120,7 @@ function esZona(valor: unknown): valor is ZonaJson {
               <mat-checkbox formControlName="bloquearSiEnMora"
                 >Bloquear si la unidad está en mora</mat-checkbox
               >
+              <mat-checkbox formControlName="esencial">Zona esencial</mat-checkbox>
               @if (grupo.controls.id.value) {
                 <mat-checkbox formControlName="activa">Activa</mat-checkbox>
               } @else if (!soloLectura()) {
@@ -206,7 +212,23 @@ export class SeccionZonas {
         [Validators.required, Validators.min(1), Validators.max(365)],
       ],
       activa: [z.activa],
+      esencial: [z.esencial ?? false],
     });
+  }
+
+  /** Una zona esencial nunca se restringe: ni por mora ni por una sanción de convivencia. */
+  private atarEsencial(grupo: ReturnType<SeccionZonas['grupo']>): void {
+    const { esencial, bloquearSiEnMora } = grupo.controls;
+    const aplicar = (marcada: boolean): void => {
+      if (marcada) {
+        bloquearSiEnMora.setValue(false);
+        bloquearSiEnMora.disable({ emitEvent: false });
+      } else if (esencial.enabled) {
+        bloquearSiEnMora.enable({ emitEvent: false });
+      }
+    };
+    aplicar(esencial.value);
+    esencial.valueChanges.subscribe(aplicar);
   }
 
   private cargar(): void {
@@ -216,13 +238,13 @@ export class SeccionZonas {
       if (!p.parametro.startsWith(ZONA) || !esZona(p.valor)) continue;
       const grupo = this.grupo(p.parametro.slice(ZONA.length), p.valor);
       if (bloqueada || p.pendiente) grupo.disable();
+      else this.atarEsencial(grupo);
       this.zonas.push(grupo);
     }
   }
 
   protected agregar(): void {
-    this.zonas.push(
-      this.grupo(null, {
+    const grupo = this.grupo(null, {
         nombre: '',
         descripcion: null,
         capacidad: 1,
@@ -234,8 +256,10 @@ export class SeccionZonas {
         maxHoras: 1,
         anticipacionDias: 1,
         activa: true,
-      }),
-    );
+        esencial: false,
+    });
+    this.atarEsencial(grupo);
+    this.zonas.push(grupo);
   }
 
   private cambios(): CambioPropuesto[] {

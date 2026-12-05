@@ -23,6 +23,7 @@
 <div class="caja">
   <div>Resultado: <strong>{{ resultado }}</strong></div>
   {% if proceso.valor_multa %}<div>Multa: <strong>{{ proceso.valor_multa | pesos }}</strong>, que se cobra en la cuenta de cobro de la unidad una vez quede en firme.</div>{% endif %}
+  {% if proceso.restriccion_desde %}<div>Restricción: la unidad no puede reservar zonas comunes no esenciales del <strong>{{ proceso.restriccion_desde | fecha }}</strong> al <strong>{{ proceso.restriccion_hasta | fecha }}</strong> (Art. 59 num. 3).</div>{% elif proceso.dias_restriccion %}<div>Restricción: la unidad no podrá reservar zonas comunes no esenciales durante <strong>{{ proceso.dias_restriccion }} días</strong> contados desde que la sanción quede en firme (Art. 59 num. 3).</div>{% endif %}
   {% if proceso.plazo_recurso %}<div>Contra esta decisión procede recurso hasta el <strong>{{ proceso.plazo_recurso | fecha }}</strong>, en {{ url_expediente }}.</div>{% endif %}
 </div>
 <p class="nota">Ley 675 de 2001, Art. 59 y 60. Generado electrónicamente por tuCasa.</p>

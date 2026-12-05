@@ -3,12 +3,14 @@
 Parámetros:
     zonas.zona.<id>             {nombre, descripcion, capacidad, valorAlquiler,
                                  requiereAprobacion, bloquearSiEnMora, horarioApertura,
-                                 horarioCierre, maxHoras, anticipacionDias, activa}
+                                 horarioCierre, maxHoras, anticipacionDias, activa,
+                                 esencial}
     zonas.zona.nueva.<clave>    los mismos campos (la zona nace activa)
 
 Una zona con valor de alquiler o que requiere aprobación deja las reservas pendientes hasta
 que la administración las confirma. Bloquear por mora es opcional por zona (Art. 30 Ley 675
-no permite restringir servicios esenciales: las zonas comunes de recreo no lo son).
+no permite restringir servicios esenciales: las zonas comunes de recreo no lo son). Una zona
+marcada como esencial no se bloquea por mora ni se restringe por una sanción de convivencia.
 """
 
 import re
@@ -49,6 +51,7 @@ _CAMPOS = frozenset(
         "maxHoras",
         "anticipacionDias",
         "activa",
+        "esencial",
     }
 )
 
@@ -72,6 +75,7 @@ def zona_json(datos: DatosZona) -> dict[str, object]:
         "maxHoras": datos.max_horas,
         "anticipacionDias": datos.anticipacion_dias,
         "activa": datos.activa,
+        "esencial": datos.esencial,
     }
 
 
@@ -85,6 +89,10 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
     jornada = (cierre.hour * 60 + cierre.minute) - (apertura.hour * 60 + apertura.minute)
     if max_horas * 60 > jornada:
         raise invalido(f"{parametro}.maxHoras", "supera las horas en que la zona está abierta")
+    esencial = booleano(f"{parametro}.esencial", campos.get("esencial", False))
+    bloquear = booleano(f"{parametro}.bloquearSiEnMora", campos.get("bloquearSiEnMora"))
+    if esencial and bloquear:
+        raise invalido(f"{parametro}.bloquearSiEnMora", "una zona esencial no se bloquea por mora")
     return DatosZona(
         nombre=texto(f"{parametro}.nombre", campos.get("nombre"), obligatorio=True, maximo=100)
         or "",
@@ -96,9 +104,7 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
         requiere_aprobacion=booleano(
             f"{parametro}.requiereAprobacion", campos.get("requiereAprobacion")
         ),
-        bloquear_si_en_mora=booleano(
-            f"{parametro}.bloquearSiEnMora", campos.get("bloquearSiEnMora")
-        ),
+        bloquear_si_en_mora=bloquear,
         horario_apertura=apertura,
         horario_cierre=cierre,
         max_horas=max_horas,
@@ -106,6 +112,7 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
             f"{parametro}.anticipacionDias", campos.get("anticipacionDias"), 1, 365
         ),
         activa=booleano(f"{parametro}.activa", campos.get("activa", True)),
+        esencial=esencial,
     )
 
 

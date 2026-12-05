@@ -32,6 +32,7 @@ interface ConductaJson {
   organoDecisor: OrganoDecisor;
   valorMulta: number;
   activa: boolean;
+  diasRestriccion: number;
 }
 
 function esConducta(valor: unknown): valor is ConductaJson {
@@ -68,14 +69,16 @@ function esConducta(valor: unknown): valor is ConductaJson {
       <p class="m-0 text-sm">
         Los días hábiles cuentan de lunes a viernes. La multa nunca supera dos veces la cuota
         ordinaria mensual de la unidad (Ley 675, art. 59): si la conducta tiene un valor mayor, la
-        decisión la ajusta al tope.
+        decisión la ajusta al tope. La restricción impide a la unidad reservar zonas comunes no
+        esenciales durante esos días, contados desde que la sanción queda en firme (art. 59, num.
+        3); 0 significa sin restricción.
       </p>
       <h3 class="mt-2 text-base">Conductas sancionables</h3>
       <div formArrayName="conductas" class="flex flex-col gap-2">
         @for (grupo of conductas.controls; track grupo; let i = $index) {
           <div
             [formGroupName]="i"
-            class="grid grid-cols-1 items-center gap-x-3 rounded-lg border border-solid p-2 sm:grid-cols-[2fr_1fr_1.2fr_1fr_auto]"
+            class="grid grid-cols-1 items-center gap-x-3 rounded-lg border border-solid p-2 sm:grid-cols-[2fr_1fr_1.2fr_1fr_1fr_auto]"
           >
             <mat-form-field>
               <mat-label>Conducta</mat-label>
@@ -99,6 +102,17 @@ function esConducta(valor: unknown): valor is ConductaJson {
             <mat-form-field>
               <mat-label>Multa</mat-label>
               <input matInput type="number" formControlName="valorMulta" min="0" />
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Restricción (días)</mat-label>
+              <input
+                matInput
+                type="number"
+                formControlName="diasRestriccion"
+                min="0"
+                max="365"
+              />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             @if (grupo.controls.id.value) {
@@ -187,6 +201,10 @@ export class SeccionConvivencia {
       organoDecisor: [c.organoDecisor, Validators.required],
       valorMulta: [c.valorMulta, [Validators.required, Validators.min(0)]],
       activa: [c.activa],
+      diasRestriccion: [
+        c.diasRestriccion ?? 0,
+        [Validators.required, Validators.min(0), Validators.max(365)],
+      ],
     });
   }
 
@@ -227,6 +245,7 @@ export class SeccionConvivencia {
         organoDecisor: 'CONSEJO',
         valorMulta: 0,
         activa: true,
+        diasRestriccion: 0,
       }),
     );
   }
@@ -250,6 +269,7 @@ export class SeccionConvivencia {
         nombre: v.nombre.trim(),
         articulo: v.articulo.trim(),
         valorMulta: Number(v.valorMulta),
+        diasRestriccion: Number(v.diasRestriccion),
       };
       if (id) {
         if (JSON.stringify(valor) !== JSON.stringify(anteriores.get(`${CONDUCTA}${id}`))) {

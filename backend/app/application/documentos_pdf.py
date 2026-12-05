@@ -327,6 +327,11 @@ class ServicioDocumentos:
                 proceso.plazo_recurso if proceso.estado == EstadoSancion.SANCIONADO else None
             ),
             "valor_multa": proceso.valor_multa if proceso.estado != EstadoSancion.ARCHIVADO else 0,
+            "dias_restriccion": (
+                proceso.dias_restriccion if proceso.estado != EstadoSancion.ARCHIVADO else 0
+            ),
+            "restriccion_desde": proceso.restriccion_desde,
+            "restriccion_hasta": proceso.restriccion_hasta,
         }
 
     async def _correos_unidad(

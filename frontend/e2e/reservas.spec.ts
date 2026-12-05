@@ -111,4 +111,50 @@ test.describe('Zonas comunes y reservas', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(e.enviadas('GET', '/reservas')).toHaveLength(0);
   });
+
+  test('la unidad con restricción por sanción la ve y el servidor rechaza la zona no esencial', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    const procesoId = '00000000-0000-4000-8000-000000000801';
+    const [anio, mes, dia] = fechaEn(29).split('-');
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [])
+      .en('GET', '/convivencia/restricciones', () => [
+        {
+          procesoId,
+          radicado: 'CONV-2026-0001',
+          unidadId: UNIDAD_ID,
+          unidadEtiqueta: 'Torre 1 101',
+          desde: fechaEn(0),
+          hasta: fechaEn(29),
+        },
+      ])
+      .en('POST', '/reservas', () =>
+        errorApi(
+          409,
+          'UNIDAD_RESTRINGIDA',
+          `La unidad no puede reservar zonas comunes no esenciales hasta el ${dia}/${mes}/${anio} por la sanción CONV-2026-0001`,
+        ),
+      );
+    await e.iniciar('/zonas-comunes');
+
+    const aviso = page.getByRole('region', { name: 'Restricción por sanción' });
+    await expect(aviso).toContainText(`al ${dia}/${mes}/${anio}`);
+    await expect(aviso.getByRole('link', { name: 'CONV-2026-0001' })).toHaveAttribute(
+      'href',
+      `/convivencia/${procesoId}`,
+    );
+    await expect(aviso).toContainText('Las zonas esenciales se siguen reservando con normalidad.');
+
+    await page.getByLabel('Fecha').fill(fechaEn(2));
+    await page.getByLabel('Desde').fill('10:00');
+    await page.getByLabel('Hasta').fill('12:00');
+    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    await page.getByRole('button', { name: 'Reservar' }).click();
+    await expect(
+      page.getByText(/no puede reservar zonas comunes no esenciales hasta el .* por la sanción/),
+    ).toBeVisible();
+  });
 });

@@ -1,5 +1,6 @@
 import type {
   Comunicado,
+  Configuracion,
   DetallePqrs,
   Expediente,
   Pqrs,
@@ -22,6 +23,7 @@ export const ZONA: ZonaComun = {
   maxHoras: 4,
   anticipacionDias: 30,
   activa: true,
+  esencial: false,
 };
 
 export function reserva(cambios: Partial<Reserva> = {}): Reserva {
@@ -113,6 +115,9 @@ export function expediente(
       cobrada: false,
       abiertoEn: ahora,
       actualizadoEn: ahora,
+      diasRestriccion: null,
+      restriccionDesde: null,
+      restriccionHasta: null,
       ...cambios,
     },
     actuaciones: [
@@ -128,5 +133,74 @@ export function expediente(
     ],
     votos,
     puedoVotar,
+  };
+}
+
+export const CONDUCTA_ID = '00000000-0000-4000-8000-000000000611';
+export const ZONA_ESENCIAL_ID = '00000000-0000-4000-8000-000000000612';
+
+/** Configuración en operación con una conducta y una zona (Fase 19). */
+export function configuracionConvivencia(): Configuracion {
+  return {
+    etapa: 'EN_OPERACION',
+    sumaCoeficientes: '100.0000',
+    coeficientesCompletos: true,
+    solicitudOperacion: null,
+    secciones: [
+      {
+        seccion: 'CONVIVENCIA',
+        parametros: [
+          {
+            parametro: 'convivencia.dias_descargos',
+            etiqueta: 'Días hábiles para presentar descargos',
+            valor: 5,
+            pendiente: false,
+          },
+          {
+            parametro: 'convivencia.dias_recurso',
+            etiqueta: 'Días hábiles para interponer el recurso',
+            valor: 5,
+            pendiente: false,
+          },
+          {
+            parametro: `convivencia.conducta.${CONDUCTA_ID}`,
+            etiqueta: 'Conducta: Daños en el salón',
+            valor: {
+              nombre: 'Daños en el salón',
+              articulo: 'Art. 40',
+              organoDecisor: 'CONSEJO',
+              valorMulta: 0,
+              activa: true,
+              diasRestriccion: 0,
+            },
+            pendiente: false,
+          },
+        ],
+      },
+      {
+        seccion: 'ZONAS_COMUNES',
+        parametros: [
+          {
+            parametro: `zonas.zona.${ZONA_ESENCIAL_ID}`,
+            etiqueta: 'Zona: Lavandería',
+            valor: {
+              nombre: 'Lavandería',
+              descripcion: null,
+              capacidad: 4,
+              valorAlquiler: 0,
+              requiereAprobacion: false,
+              bloquearSiEnMora: true,
+              horarioApertura: '08:00',
+              horarioCierre: '20:00',
+              maxHoras: 2,
+              anticipacionDias: 7,
+              activa: true,
+              esencial: false,
+            },
+            pendiente: false,
+          },
+        ],
+      },
+    ],
   };
 }

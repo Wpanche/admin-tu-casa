@@ -210,6 +210,12 @@ class RepositorioConvivencia(Protocol):
 
     async def votos(self, proceso_id: UUID, ronda: RondaSancion) -> Sequence[VotoSancion]: ...
 
+    async def restricciones_vigentes(
+        self, conjunto_id: UUID, unidad_ids: frozenset[UUID] | None, desde: date
+    ) -> Sequence[ProcesoSancion]:
+        """Sanciones en firme cuya restricción de zonas comunes termina en ``desde`` o después."""
+        ...
+
     async def por_firmar(self, hoy: date) -> Sequence[ProcesoSancion]:
         """Procesos sancionados de todos los conjuntos con el plazo de recurso vencido."""
         ...
