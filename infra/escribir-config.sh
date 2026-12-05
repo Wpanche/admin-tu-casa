@@ -6,7 +6,9 @@ set -euo pipefail
 
 AMBIENTE="${1:?Indica el ambiente}"
 SALIDA="${2:?Indica el archivo de salida}"
-REGION="${AWS_REGION:?Define AWS_REGION}"
+# shellcheck source=credenciales.sh
+source "$(cd "$(dirname "$0")" && pwd)/credenciales.sh"
+REGION="$AWS_REGION"
 
 salida() {
   aws cloudformation describe-stacks --region "$3" --stack-name "tucasa-$AMBIENTE-$1" \
