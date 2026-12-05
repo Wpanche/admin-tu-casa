@@ -1,0 +1,99 @@
+name: Infraestructura
+
+# Despliega la infraestructura (stacks de CloudFormation) a demanda. Al terminar con éxito, el
+# flujo «Desplegar» publica la aplicación y el frontend.
+#
+# Requisitos del environment `dev` en GitHub (Settings → Environments → dev):
+#   variables:
+#     AWS_REGION          región (us-east-1)
+#     AWS_ROLE_INFRA_ARN  salida RolInfraestructura del stack ci
+#     AWS_ROLE_ARN        salida RolDespliegue del stack ci (la usa «Desplegar»)
+#     PARAMETROS_INFRA    contenido completo de infra/parametros/dev.json (sin secretos)
+# El stack ci se crea una sola vez desde un equipo (infra/desplegar.sh dev ci): crea los roles
+# que este flujo asume. Ver infra/README.md, «Despliegue con GitHub Actions».
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Stack a desplegar (todo = de ci a la migración)
+        type: choice
+        default: todo
+        options: [todo, ci, network, data, identity, messaging, compute, edge]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: infraestructura-dev
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 90
+    env:
+      AMBIENTE: dev
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - name: Revisar la configuración del environment
+        env:
+          ROL: ${{ vars.AWS_ROLE_INFRA_ARN }}
+          PARAMETROS: ${{ vars.PARAMETROS_INFRA }}
+        run: |
+          faltan=()
+          [ -n "$AWS_REGION" ] || faltan+=(AWS_REGION)
+          [ -n "$ROL" ] || faltan+=(AWS_ROLE_INFRA_ARN)
+          [ -n "$PARAMETROS" ] || faltan+=(PARAMETROS_INFRA)
+          if [ ${#faltan[@]} -gt 0 ]; then
+            echo "::error title=Configuración incompleta::Faltan las variables ${faltan[*]} en Settings → Environments → dev (ver infra/README.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_INFRA_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - name: Escribir los parámetros del ambiente
+        env:
+          PARAMETROS: ${{ vars.PARAMETROS_INFRA }}
+        run: |
+          printf '%s' "$PARAMETROS" > "infra/parametros/$AMBIENTE.json"
+          python3 -m json.tool "infra/parametros/$AMBIENTE.json" > /dev/null \
+            || { echo "::error::PARAMETROS_INFRA no es un JSON válido"; exit 1; }
+
+      - name: Leer el rol de CloudFormation y el bucket de artefactos
+        run: |
+          salida() {
+            aws cloudformation describe-stacks --stack-name "tucasa-$AMBIENTE-ci" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          {
+            echo "ROL_CLOUDFORMATION=$(salida RolCloudFormation)"
+            echo "BUCKET_ARTEFACTOS=$(salida BucketArtefactos)"
+          } >> "$GITHUB_ENV"
+
+      # Las tareas de ECS corren en Graviton (ARM64): la imagen se construye para linux/arm64.
+      - uses: docker/setup-qemu-action@v3
+        if: inputs.stack == 'todo'
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.stack == 'todo'
+
+      - name: Desplegar todo
+        if: inputs.stack == 'todo'
+        run: infra/desplegar-todo.sh "$AMBIENTE"
+
+      # compute usa la imagen del commit, que debe estar en ECR (la publica «todo» o «Desplegar»).
+      - name: Desplegar un stack
+        if: inputs.stack != 'todo'
+        env:
+          STACK: ${{ inputs.stack }}
+          ETIQUETA_IMAGEN: ${{ github.sha }}
+        run: infra/desplegar.sh "$AMBIENTE" "$STACK"

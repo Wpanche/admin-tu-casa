@@ -3,7 +3,7 @@
 #
 #   infra/desplegar.sh <ambiente> <stack>
 #
-# Stacks, en orden: network, data, identity, ci, messaging, compute, edge.
+# Stacks, en orden: ci, network, data, identity, messaging, compute, edge.
 # Los parámetros se leen de infra/parametros/<ambiente>.json (no versionado; ver
 # ambiente.example.json). El stack compute requiere ETIQUETA_IMAGEN con la etiqueta
 # de una imagen ya publicada en ECR. Las credenciales salen del perfil de AWS CLI del
@@ -57,10 +57,32 @@ if [[ "$STACK" == "edge" ]]; then
   REGION="us-east-1"
 fi
 
-aws cloudformation deploy \
+# Un stack cuya creación falló queda en ROLLBACK_COMPLETE, sin recursos, y no se puede
+# actualizar: se borra para crearlo de nuevo.
+ESTADO="$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$NOMBRE" \
+  --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)"
+if [[ "$ESTADO" == "ROLLBACK_COMPLETE" ]]; then
+  echo "$NOMBRE quedó en ROLLBACK_COMPLETE (falló al crearse y no tiene recursos): se borra" >&2
+  aws cloudformation delete-stack --region "$REGION" --stack-name "$NOMBRE"
+  aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$NOMBRE"
+fi
+
+# ROL_CLOUDFORMATION (salida RolCloudFormation del stack ci): rol de servicio con el que
+# CloudFormation crea los recursos. Lo usa el flujo «Infraestructura» de GitHub Actions.
+ROL=()
+[[ -n "${ROL_CLOUDFORMATION:-}" ]] && ROL=(--role-arn "$ROL_CLOUDFORMATION")
+
+if ! aws cloudformation deploy \
   --region "$REGION" \
   --stack-name "$NOMBRE" \
   --template-file "$PLANTILLA" \
   --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM \
   --no-fail-on-empty-changeset \
-  --parameter-overrides "${OVERRIDES[@]}"
+  ${ROL[@]+"${ROL[@]}"} \
+  --parameter-overrides "${OVERRIDES[@]}"; then
+  echo "Recursos que fallaron en $NOMBRE:" >&2
+  aws cloudformation describe-stack-events --region "$REGION" --stack-name "$NOMBRE" \
+    --query "StackEvents[?contains(ResourceStatus,'FAILED')].[Timestamp,LogicalResourceId,ResourceStatusReason]" \
+    --output table >&2 || true
+  exit 1
+fi
