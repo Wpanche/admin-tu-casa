@@ -73,7 +73,7 @@ def _migrar() -> int:
 async def _crear_super_admin(email: str, nombre: str) -> int:
     settings = obtener_settings()
     proveedor = ProveedorIdentidadCognito(settings.aws_region, settings.cognito_user_pool_id)
-    pool = crear_pool(settings.dsn, 1, 1)
+    pool = crear_pool(settings.dsn, 1, 1, settings.zona_horaria)
     await pool.open(wait=True)
     try:
         async with pool.connection() as conexion, conexion.transaction():

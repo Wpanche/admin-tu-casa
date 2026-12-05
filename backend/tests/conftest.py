@@ -126,12 +126,14 @@ def wompi() -> PasarelaWompiEnMemoria:
 
 
 URL_APP_PRUEBAS = "https://app-de-pruebas.invalid"
+# Zona horaria de operación: la misma para la aplicación y para las conexiones a la base.
+ZONA_PRUEBAS = "America/Bogota"
 MAX_BYTES_PRUEBAS = 200_000
 
 
 @pytest.fixture
 async def pool(dsn: str) -> AsyncIterator[Pool]:
-    p = crear_pool(dsn, 1, 4)
+    p = crear_pool(dsn, 1, 4, ZONA_PRUEBAS)
     await p.open(wait=True)
     yield p
     await p.close()
@@ -169,7 +171,7 @@ def dependencias(
         push=push,
         llamadas=salas,
         porteria=ParametrosPorteria(intentos_por_minuto=3, timbre_segundos=60),
-        zona_horaria=ZoneInfo("America/Bogota"),
+        zona_horaria=ZoneInfo(ZONA_PRUEBAS),
         secretos=secretos,
         wompi=wompi,
         pagos=ParametrosPagos(minutos_enlace=30, sse_keepalive_segundos=1, sse_max_segundos=3),
@@ -220,7 +222,9 @@ class Escenario:
         self._identidad = identidad
 
     def _uno(self, sql: str, parametros: tuple[Any, ...]) -> Any:
-        with psycopg.connect(self._dsn, autocommit=True) as conexion:
+        with psycopg.connect(
+            self._dsn, autocommit=True, options=f"-c TimeZone={ZONA_PRUEBAS}"
+        ) as conexion:
             fila = conexion.execute(sql, parametros).fetchone()
             assert fila is not None
             return fila[0]

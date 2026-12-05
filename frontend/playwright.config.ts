@@ -7,6 +7,12 @@ import { defineConfig, devices } from '@playwright/test';
  * aquí se prueba que la interfaz las muestre y envíe lo que el contrato del API espera.
  */
 const PUERTO = 4321;
+/** Zona horaria de operación del conjunto: la usan el navegador y el proceso de las pruebas. */
+const ZONA_HORARIA = 'America/Bogota';
+
+// Las fechas que calculan las pruebas en Node (por ejemplo `fechaEn`) deben ser las mismas que
+// ve el navegador, también entre la medianoche UTC y la local. Los workers heredan la variable.
+process.env['TZ'] = ZONA_HORARIA;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -17,7 +23,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PUERTO}`,
     locale: 'es-CO',
-    timezoneId: 'America/Bogota',
+    timezoneId: ZONA_HORARIA,
     trace: 'off',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
