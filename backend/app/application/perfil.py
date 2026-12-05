@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.core.errores import Conflicto
 from app.domain.entidades import MembresiaDetallada, Usuario
 from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
 
@@ -43,4 +44,7 @@ async def sincronizar_email(
     email = await identidad_proveedor.email_verificado(usuario.cognito_sub)
     if email.lower() == usuario.email.lower():
         return usuario
+    otro = await uow.usuarios.por_email(email)
+    if otro is not None and otro.id != usuario.id:
+        raise Conflicto("EMAIL_EN_USO", "Ese correo ya pertenece a otra cuenta de tuCasa")
     return await uow.usuarios.actualizar_email(usuario.id, email)

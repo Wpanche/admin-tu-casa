@@ -7,7 +7,7 @@ roles) y nunca crean conexiones ni clientes por su cuenta.
 
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
@@ -67,9 +67,13 @@ from app.infrastructure.db.pool import Pool
 from app.infrastructure.facturacion.lector_dian import LectorFacturaDian
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
+_MAX_CUENTAS_EN_CACHE = 10_000
+
 
 class VerificadorMfa:
-    """Consulta si la cuenta tiene MFA activo, con una caché corta por cuenta."""
+    """Consulta si la cuenta tiene MFA activo. Solo guarda (por poco tiempo) las respuestas
+    positivas: quien acaba de activar el MFA no espera a que venza la caché, y al restablecerlo
+    se olvida la cuenta."""
 
     def __init__(self, proveedor: ProveedorIdentidad, segundos: int) -> None:
         self._proveedor = proveedor
@@ -82,8 +86,16 @@ class VerificadorMfa:
         if guardado is not None and ahora - guardado[0] < self._segundos:
             return guardado[1]
         activo = await self._proveedor.mfa_activo(sub)
-        self._cache[sub] = (ahora, activo)
+        if activo:
+            if len(self._cache) >= _MAX_CUENTAS_EN_CACHE:
+                self._cache.clear()
+            self._cache[sub] = (ahora, True)
+        else:
+            self._cache.pop(sub, None)
         return activo
+
+    def olvidar(self, sub: str) -> None:
+        self._cache.pop(sub, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,37 +293,48 @@ def _es_escritura(request: Request) -> bool:
     return request.method not in _LECTURA
 
 
-async def obtener_contexto(
-    request: Request,
+async def obtener_contexto_base(
     uow: Uow,
+    deps: Deps,
     usuario: UsuarioConsentido,
     conjunto_id: Annotated[UUID, Header(alias="X-Conjunto-Id")],
 ) -> ContextoConjunto:
+    """Membresías vigentes del usuario en el conjunto. Quien tiene un rol que exige MFA (ADMIN)
+    debe tenerlo activo en cualquier ruta del conjunto, aunque tenga otros roles."""
     contexto = await contexto_en_conjunto(uow, usuario, conjunto_id)
-    await verificar_acceso(
-        uow, contexto.conjunto_id, frozenset(contexto.roles), _es_escritura(request)
-    )
+    if not contexto.roles.isdisjoint(ROLES_CON_MFA):
+        await _exigir_mfa(deps, usuario)
     return contexto
+
+
+ContextoBase = Annotated[ContextoConjunto, Depends(obtener_contexto_base)]
+
+
+async def _con_suscripcion(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, actuan: frozenset[Rol], escritura: bool
+) -> ContextoConjunto:
+    """Aplica el estado de la suscripción a los roles que actúan. Con la suscripción suspendida,
+    una escritura no puede hacerse como administración: si queda otro rol, se actúa solo con él."""
+    efectivos = await verificar_acceso(uow, contexto.conjunto_id, actuan, escritura)
+    quitados = actuan - efectivos
+    return replace(contexto, roles=contexto.roles - quitados) if quitados else contexto
+
+
+async def obtener_contexto(request: Request, uow: Uow, contexto: ContextoBase) -> ContextoConjunto:
+    return await _con_suscripcion(uow, contexto, frozenset(contexto.roles), _es_escritura(request))
 
 
 Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
 
 
 def requiere_roles(*roles: Rol) -> Callable[..., Awaitable[ContextoConjunto]]:
-    """Exige al menos uno de los roles; si el rol que habilita el acceso exige MFA, lo verifica."""
+    """Exige al menos uno de los roles. El MFA ya lo exige el contexto base."""
 
-    async def dependencia(
-        request: Request, uow: Uow, deps: Deps, contexto: Contexto
-    ) -> ContextoConjunto:
+    async def dependencia(request: Request, uow: Uow, contexto: ContextoBase) -> ContextoConjunto:
         habilitantes = contexto.roles.intersection(roles)
         if not habilitantes:
             raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
-        if habilitantes <= ROLES_CON_MFA:
-            await _exigir_mfa(deps, contexto.usuario)
-        # Quien tiene otros roles pasa el filtro del contexto; aquí cuenta el rol que actúa.
-        await verificar_acceso(
-            uow, contexto.conjunto_id, frozenset(habilitantes), _es_escritura(request)
-        )
-        return contexto
+        # Aquí cuentan los roles que habilitan la ruta, no los demás que tenga el usuario.
+        return await _con_suscripcion(uow, contexto, habilitantes, _es_escritura(request))
 
     return dependencia

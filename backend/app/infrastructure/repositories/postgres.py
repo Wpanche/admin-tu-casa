@@ -538,6 +538,7 @@ class RepositorioMembresiasPostgres(RepositorioBase):
               JOIN conjuntos c ON c.id = m.conjunto_id AND c.activo
               LEFT JOIN unidades u ON u.id = m.unidad_id AND u.conjunto_id = m.conjunto_id
              WHERE m.usuario_id = %s AND m.activo
+               AND m.fecha_inicio <= current_date
                AND (m.fecha_fin IS NULL OR m.fecha_fin >= current_date)
              ORDER BY c.nombre, m.rol
             """,
@@ -601,7 +602,13 @@ class RepositorioMembresiasPostgres(RepositorioBase):
 
     async def contar_activas_de_usuario(self, usuario_id: UUID) -> int:
         fila = await self._uno_obligatorio(
-            "SELECT count(*) AS total FROM membresias WHERE usuario_id = %s AND activo",
+            """
+            SELECT count(*) AS total
+              FROM membresias m
+              JOIN conjuntos c ON c.id = m.conjunto_id AND c.activo
+             WHERE m.usuario_id = %s AND m.activo
+               AND (m.fecha_fin IS NULL OR m.fecha_fin >= current_date)
+            """,
             (usuario_id,),
         )
         return int(fila["total"])

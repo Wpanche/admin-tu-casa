@@ -154,8 +154,9 @@ async def reenviar_invitacion(
     membresia_id: UUID,
 ) -> None:
     membresia, usuario = await _membresia_operativa(uow, contexto, membresia_id)
-    await identidad.reenviar_invitacion(usuario.cognito_sub)
+    await _exigir_cuenta_operativa(uow, usuario)
     await _auditar(uow, contexto, "REENVIAR_INVITACION", membresia)
+    await identidad.reenviar_invitacion(usuario.cognito_sub)
 
 
 async def restablecer_contrasena(
@@ -166,8 +167,8 @@ async def restablecer_contrasena(
 ) -> None:
     membresia, usuario = await _membresia_operativa(uow, contexto, membresia_id)
     await _exigir_cuenta_operativa(uow, usuario)
-    await identidad.restablecer_contrasena(usuario.cognito_sub)
     await _auditar(uow, contexto, "RESTABLECER_CONTRASENA", membresia)
+    await identidad.restablecer_contrasena(usuario.cognito_sub)
 
 
 async def restablecer_mfa(
@@ -175,11 +176,13 @@ async def restablecer_mfa(
     identidad: ProveedorIdentidad,
     contexto: ContextoConjunto,
     membresia_id: UUID,
-) -> None:
+) -> str:
+    """Devuelve el identificador de la cuenta en Cognito, para olvidar su MFA en caché."""
     membresia, usuario = await _membresia_operativa(uow, contexto, membresia_id)
     await _exigir_cuenta_operativa(uow, usuario)
-    await identidad.restablecer_mfa(usuario.cognito_sub)
     await _auditar(uow, contexto, "RESTABLECER_MFA", membresia)
+    await identidad.restablecer_mfa(usuario.cognito_sub)
+    return usuario.cognito_sub
 
 
 async def desactivar_membresia(
@@ -192,8 +195,9 @@ async def desactivar_membresia(
     if not membresia.activo:
         return membresia
     actualizada = await uow.membresias.cambiar_estado(contexto.conjunto_id, membresia.id, False)
-    await deshabilitar_si_sin_membresias(uow, identidad, usuario)
     await _auditar(uow, contexto, "DESACTIVAR_MEMBRESIA", actualizada)
+    # Cognito va al final: si falla, la transacción se revierte y la base queda como estaba.
+    await deshabilitar_si_sin_membresias(uow, identidad, usuario)
     return actualizada
 
 
@@ -210,6 +214,6 @@ async def reactivar_membresia(
     if membresia.fecha_fin is not None and membresia.fecha_fin < hoy:
         raise Conflicto("MEMBRESIA_VENCIDA", "El periodo de esta membresía ya terminó")
     actualizada = await uow.membresias.cambiar_estado(contexto.conjunto_id, membresia.id, True)
-    await identidad.habilitar(usuario.cognito_sub)
     await _auditar(uow, contexto, "REACTIVAR_MEMBRESIA", actualizada)
+    await identidad.habilitar(usuario.cognito_sub)
     return actualizada
