@@ -22,13 +22,22 @@ NOMBRE="tucasa-$AMBIENTE-$STACK"
 [[ -f "$PARAMETROS" ]] || { echo "No existe $PARAMETROS" >&2; exit 1; }
 [[ -f "$DIR/$STACK.yaml" ]] || { echo "Stack desconocido: $STACK" >&2; exit 1; }
 
-mapfile -t OVERRIDES < <(python3 - "$PARAMETROS" "$STACK" <<'PY'
+# Sin dominio (solo dev), los parámetros con el valor «cloudfront» toman la URL de la
+# distribución del stack edge. Mientras edge no existe valen https://pendiente.invalid y
+# desplegar-todo.sh vuelve a desplegar identity y compute con la URL real.
+URL_CLOUDFRONT="$(aws cloudformation describe-stacks --region us-east-1 --stack-name "tucasa-$AMBIENTE-edge" \
+  --query "Stacks[0].Outputs[?OutputKey=='UrlApp'].OutputValue" --output text 2>/dev/null || true)"
+[[ "$URL_CLOUDFRONT" == https://* ]] || URL_CLOUDFRONT="https://pendiente.invalid"
+
+mapfile -t OVERRIDES < <(python3 - "$PARAMETROS" "$STACK" "$URL_CLOUDFRONT" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as archivo:
     valores = json.load(archivo).get(sys.argv[2], {})
 for clave, valor in valores.items():
     if str(valor).startswith("<"):
         sys.exit(f"El parámetro {clave} aún tiene el valor de ejemplo")
+    if valor == "cloudfront":
+        valor = sys.argv[3]
     print(f"{clave}={valor}")
 PY
 )

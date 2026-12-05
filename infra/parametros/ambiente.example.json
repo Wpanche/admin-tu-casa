@@ -16,7 +16,7 @@
     "PerformanceInsights": "<true | false>"
   },
   "identity": {
-    "UrlAplicacion": "<https://dominio-del-frontend>",
+    "UrlAplicacion": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
     "IdentidadSes": "<ARN de la identidad verificada en SES>",
     "CorreoRemitente": "<Nombre <remitente@dominio>>"
   },
@@ -29,8 +29,9 @@
     "CorreoAlarmas": "<correo que recibe las alarmas de las DLQ, o vacio>"
   },
   "compute": {
-    "CertificadoApi": "<ARN del certificado ACM del dominio de la API>",
-    "OrigenesCors": "<https://dominio-del-frontend>",
+    "CertificadoApi": "<ARN del certificado ACM del dominio de la API (vacio en dev sin dominio)>",
+    "UrlAplicacion": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
+    "OrigenesCors": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
     "Cpu": "<256 | 512 | 1024 | 2048>",
     "MemoriaMb": "<512 | 1024 | 2048 | 4096>",
     "Tareas": "<numero de tareas>",
@@ -56,7 +57,7 @@
   },
   "edge": {
     "ZonaDns": "<Id de la zona hospedada de Route 53>",
-    "DominioApp": "<dominio del frontend>",
+    "DominioApp": "<dominio del frontend; vacio en dev sin dominio (junto con ZonaDns, DominioApi y CertificadoApp)>",
     "DominioApi": "<dominio de la API>",
     "CertificadoApp": "<ARN del certificado ACM en us-east-1 del frontend>",
     "DominioCognito": "<cognito-idp.region.amazonaws.com>",

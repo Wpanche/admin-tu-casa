@@ -77,12 +77,14 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
 
 ## Ambiente de desarrollo con recursos mínimos
 
-`parametros/dev-minimo.example.json` trae dev con los tamaños más pequeños. Solo hay que
-completar los valores entre `<>`, que dependen de la cuenta: certificados, dominios, zona DNS,
-SES, VAPID y repositorio.
+`parametros/dev-minimo.example.json` trae dev con los tamaños más pequeños y **sin dominio**.
+Solo hay que completar los valores entre `<>`, que dependen de la cuenta: SES, VAPID, versión de
+PostgreSQL y repositorio. No hacen falta dominio, certificados ACM ni zona de Route 53.
 
 | Recurso | Producción | Dev mínimo |
 |---|---|---|
+| Dominio | propio, con certificados ACM y Route 53 | ninguno: frontend y API en `https://<id>.cloudfront.net` |
+| Balanceador | público con HTTPS | interno, HTTP dentro de la VPC; CloudFront le llega por un *VPC origin* privado |
 | NAT | una por zona | ninguna (`SinNat=true`): las tareas usan las subredes públicas con IP pública y solo aceptan tráfico del balanceador; RDS sigue en las privadas, sin salida a internet |
 | WAF (API y CloudFront) | sí | no (`ConWaf=false` en `compute` y `edge`) |
 | RDS | según carga | `db.t4g.micro`, 20 GB gp3, una zona, 1 día de respaldo, sin Performance Insights |
@@ -90,18 +92,39 @@ SES, VAPID y repositorio.
 | Container Insights | sí | no (`MonitoreoDetallado=false`) |
 | Logs | según política | 7 días |
 
-Las plantillas no dejan usar `SinNat=true` ni `ConWaf=false` con `Ambiente=prod`.
+Las plantillas no permiten nada de esto con `Ambiente=prod`: sin dominio, `SinNat=true` y
+`ConWaf=false` fallan al desplegar.
 
-El costo estimado es de unos USD 65 al mes en us-east-1, sin impuestos ni tráfico alto.
+### Sin dominio
+
+- El stack `edge` sin `DominioApp` crea la distribución con el certificado de CloudFront. Envía
+  `/api/*` al balanceador interno sin cache, con todos los métodos y cabeceras salvo `Host`, y
+  sin compresión, para no retener el flujo de eventos (SSE). El frontend llama a la API en el
+  mismo origen: `https://<id>.cloudfront.net/api/v1`.
+- La URL `*.cloudfront.net` solo se conoce al crear `edge`. Por eso, en `dev.json`,
+  `UrlAplicacion` (identity y compute) y `OrigenesCors` valen `cloudfront`: `desplegar.sh` los
+  reemplaza por la URL de la distribución. `desplegar-todo.sh` vuelve a desplegar `identity` y
+  `compute` cuando `edge` ya existe.
+- SES no necesita dominio: verifica un correo (`aws ses verify-email-identity`), usa su ARN en
+  `IdentidadSes` y ese mismo correo en `CorreoRemitente`. En el *sandbox* de SES solo llegan
+  correos a direcciones verificadas.
+- Las rutas del frontend se resuelven con una CloudFront Function, sin respuestas de error de la
+  distribución, para que los 403 y 404 de la API lleguen tal cual.
+
+### Costo
+
+El costo estimado es de unos USD 57 al mes en us-east-1, sin impuestos ni tráfico alto.
 Desglose aproximado:
 
 - balanceador: 17;
 - RDS: 14;
 - Fargate: 15;
-- 4 IPv4 públicas: 15;
-- Secrets Manager, Route 53, logs, S3, CloudFront, SQS y ECR: 4.
+- 2 IPv4 públicas de las tareas: 7;
+- Secrets Manager, logs, S3, CloudFront, SQS y ECR: 4.
 
-Quitar la NAT y los WAF ahorra unos USD 50 al mes.
+Frente a producción ahorra unos USD 60 al mes: NAT, WAF, IP públicas del balanceador y Route 53.
+
+### Despliegue
 
 Para desplegarlo todo de una vez:
 
@@ -117,13 +140,16 @@ El script hace, en orden:
 2. construye y publica en ECR la imagen del commit actual para linux/arm64, salvo que se pase
    `ETIQUETA_IMAGEN`;
 3. despliega `compute` y `edge`;
-4. corre la migración con una tarea puntual.
+4. sin dominio, vuelve a desplegar `identity` y `compute` con la URL de CloudFront;
+5. corre la migración con una tarea puntual.
 
-Al terminar, imprime los valores de `AWS_ROLE_ARN` y `AWS_REGION` para el environment de GitHub.
-Luego, el flujo «Desplegar» publica el frontend y las versiones siguientes.
+Al terminar, imprime la URL de la aplicación y los valores de `AWS_ROLE_ARN` y `AWS_REGION` para
+el environment de GitHub. Luego, el flujo «Desplegar» publica el frontend y las versiones
+siguientes.
 
-En un ambiente que ya existía, vuelve a desplegar primero `network`, porque exporta las subredes
-y la IP pública que usan las tareas. Después despliega `compute`.
+En un ambiente que ya existía, vuelve a desplegar primero `network`, porque exporta las subredes,
+la IP pública de las tareas y el CIDR de la VPC. Después despliega `compute` antes que
+`identity`, porque `compute` deja de importar la URL de la aplicación desde `identity`.
 
 ## Tareas periódicas
 

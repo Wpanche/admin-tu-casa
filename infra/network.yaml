@@ -154,6 +154,9 @@ Outputs:
   VpcId:
     Value: !Ref Vpc
     Export: { Name: !Sub "tucasa-${Ambiente}-vpc" }
+  CidrVpc:
+    Value: !GetAtt Vpc.CidrBlock
+    Export: { Name: !Sub "tucasa-${Ambiente}-cidr-vpc" }
   SubredesPublicas:
     Value: !Join [",", [!Ref PublicaA, !Ref PublicaB]]
     Export: { Name: !Sub "tucasa-${Ambiente}-subredes-publicas" }

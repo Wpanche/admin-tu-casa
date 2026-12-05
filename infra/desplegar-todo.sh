@@ -61,6 +61,15 @@ for STACK in compute edge; do
   "$DIR/desplegar.sh" "$AMBIENTE" "$STACK"
 done
 
+# Sin dominio, la URL del frontend (*.cloudfront.net) solo se conoce al crear edge: identity y
+# compute se vuelven a desplegar para que los enlaces de los correos y CORS la usen.
+if grep -q '"cloudfront"' "$DIR/parametros/$AMBIENTE.json"; then
+  for STACK in identity compute; do
+    echo "==> $STACK (URL de CloudFront)" >&2
+    "$DIR/desplegar.sh" "$AMBIENTE" "$STACK"
+  done
+fi
+
 echo "==> Migración de la base de datos" >&2
 CLUSTER="$(salida compute Cluster "$REGION")"
 RED="awsvpcConfiguration={subnets=[$(salida network SubredesServicios "$REGION")],securityGroups=[$(salida compute GrupoSeguridadServicio "$REGION")],assignPublicIp=$(salida network IpPublicaServicios "$REGION")}"
@@ -74,7 +83,7 @@ CODIGO="$(aws ecs describe-tasks --region "$REGION" --cluster "$CLUSTER" --tasks
 [[ "$CODIGO" == "0" ]] || { echo "La migración terminó con código $CODIGO (ver los logs del grupo del stack compute)" >&2; exit 1; }
 
 cat >&2 <<FIN
-Listo. API: $(salida edge UrlApi us-east-1)
+Listo. Aplicación: $(salida edge UrlApp us-east-1)  API: $(salida edge UrlApi us-east-1)/api/v1
 Siguientes pasos:
   1. En GitHub, environment $AMBIENTE: AWS_ROLE_ARN=$(salida ci RolDespliegue "$REGION") y AWS_REGION=$REGION.
   2. Ejecuta el flujo «Desplegar» (workflow_dispatch) para publicar el frontend.
