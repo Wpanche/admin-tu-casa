@@ -18,6 +18,7 @@ import type {
   ProcesoEntrada,
   Proveedor,
   ProveedorEntrada,
+  RestriccionZonas,
   Tablero,
   TipoPoliza,
 } from './tipos';
@@ -57,6 +58,13 @@ export class GestionApi {
   procesos(estado: EstadoSancion | null = null): Promise<Proceso[]> {
     const params = estado ? new HttpParams().set('estado', estado) : undefined;
     return firstValueFrom(this.http.get<Proceso[]>(`${this.api}/convivencia/procesos`, { params }));
+  }
+
+  /** Restricciones de zonas comunes vigentes o por empezar (Ley 675, art. 59, num. 3). */
+  restricciones(): Promise<RestriccionZonas[]> {
+    return firstValueFrom(
+      this.http.get<RestriccionZonas[]>(`${this.api}/convivencia/restricciones`),
+    );
   }
 
   abrirProceso(entrada: ProcesoEntrada): Promise<Proceso> {

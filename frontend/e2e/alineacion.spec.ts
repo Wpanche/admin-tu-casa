@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { DetalleAsamblea } from '../src/app/core/api/tipos';
-import { CONJUNTO_ID, Escenario, UNIDAD_ID, perfil } from './soporte/escenario';
+import { configuracionConvivencia, ZONA } from './soporte/datos';
+import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, perfil } from './soporte/escenario';
 
 /**
- * En cada fila (flex) que tiene un campo de Material como hijo directo, los botones, casillas
+ * En cada fila (flex o grid) que tiene un campo de Material como hijo directo, los botones, casillas
  * y grupos de botones de la misma línea deben quedar centrados con la caja del campo (no con
  * el campo más su espacio de ayuda). Devuelve los controles desalineados más de 1 px.
  */
@@ -12,8 +13,8 @@ async function desalineados(page: Page): Promise<string[]> {
     const filas = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter((el) => {
       const estilo = getComputedStyle(el);
       return (
-        estilo.display.endsWith('flex') &&
-        !estilo.flexDirection.startsWith('column') &&
+        (estilo.display.endsWith('grid') ||
+          (estilo.display.endsWith('flex') && !estilo.flexDirection.startsWith('column'))) &&
         Array.from(el.children).some((h) => h.classList.contains('mat-mdc-form-field'))
       );
     });
@@ -272,7 +273,11 @@ test.describe('Alineación de filas con campos', () => {
       page,
     }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
-      const categoria = { id: '00000000-0000-4000-8000-000000001701', nombre: 'Panaderías', activa: true };
+      const categoria = {
+        id: '00000000-0000-4000-8000-000000001701',
+        nombre: 'Panaderías',
+        activa: true,
+      };
       const tienda = {
         id: '00000000-0000-4000-8000-000000001711',
         razonSocial: 'Panadería de pruebas SAS',
@@ -346,7 +351,9 @@ test.describe('Alineación de filas con campos', () => {
       }
     });
 
-    test(`domicilios del residente, de portería y de plataforma a ${ancho} px`, async ({ page }) => {
+    test(`domicilios del residente, de portería y de plataforma a ${ancho} px`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
       const appId = '00000000-0000-4000-8000-000000000901';
       const residente = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
@@ -402,6 +409,39 @@ test.describe('Alineación de filas con campos', () => {
       await plataforma.iniciar('/plataforma/domicilios');
       await page.getByRole('button', { name: 'Nuevo secreto' }).waitFor();
       expect(await desalineados(page), 'apps de domicilios').toEqual([]);
+    });
+
+    test(`restricción por sanción: conductas, zonas y reservas a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
+      admin.en('GET', '/configuracion', configuracionConvivencia);
+      await admin.iniciar('/admin/configuracion');
+      await page.getByRole('tab', { name: 'Convivencia' }).click();
+      await page.getByLabel('Restricción (días)').waitFor();
+      expect(await desalineados(page), 'conductas sancionables').toEqual([]);
+      await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+      await page.getByLabel('Zona esencial').waitFor();
+      expect(await desalineados(page), 'zonas comunes').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const residente = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+      residente
+        .en('GET', '/zonas-comunes', () => [ZONA])
+        .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+        .en('GET', '/reservas', () => [])
+        .en('GET', '/convivencia/restricciones', () => [
+          {
+            procesoId: '00000000-0000-4000-8000-000000000801',
+            radicado: 'CONV-2026-0001',
+            unidadId: UNIDAD_ID,
+            unidadEtiqueta: 'Torre 1 101',
+            desde: fechaEn(0),
+            hasta: fechaEn(29),
+          },
+        ]);
+      await residente.iniciar('/zonas-comunes');
+      await page.getByRole('region', { name: 'Restricción por sanción' }).waitFor();
+      expect(await desalineados(page), 'reservas con restricción').toEqual([]);
     });
   }
 });

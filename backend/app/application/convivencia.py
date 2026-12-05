@@ -12,6 +12,11 @@ con el acta. La multa no supera dos veces la cuota ordinaria mensual de la unida
 si la conducta tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito. Una
 multa en firme se cobra en la siguiente cuenta de cobro de la unidad.
 
+Si la conducta acarrea restricción (Art. 59 num. 3), la decisión copia los días al proceso y la
+restricción corre desde el día en que la sanción queda en firme: mientras dure, la unidad no
+reserva zonas comunes no esenciales. Las reservas que ya tenía en ese periodo no se cancelan
+solas: se avisa a la administración para que decida.
+
 Los plazos cuentan días hábiles de lunes a viernes; los festivos no se descuentan.
 """
 
@@ -33,10 +38,12 @@ from app.domain.comunidad import (
     NuevoProceso,
     ProcesoSancion,
     VotoSancion,
+    periodo_restriccion,
 )
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import (
     CategoriaDocumento,
+    EstadoReserva,
     EstadoSancion,
     OrganoDecisor,
     OrigenSancion,
@@ -100,8 +107,72 @@ def _cambio(proceso: ProcesoSancion, **campos: object) -> CambioProceso:
         consejeros_requeridos=proceso.consejeros_requeridos,
         valor_multa=proceso.valor_multa,
         en_firme_en=proceso.en_firme_en,
+        dias_restriccion=proceso.dias_restriccion,
+        restriccion_desde=proceso.restriccion_desde,
+        restriccion_hasta=proceso.restriccion_hasta,
     )
     return replace(base, **campos)  # type: ignore[arg-type]
+
+
+def _en_firme(
+    proceso: ProcesoSancion, hoy: date, ahora: datetime, **campos: object
+) -> CambioProceso:
+    """La sanción queda en firme; si acarrea restricción, esta corre desde hoy."""
+    periodo = periodo_restriccion(hoy, proceso.dias_restriccion)
+    return _cambio(
+        proceso,
+        estado=EstadoSancion.EN_FIRME,
+        en_firme_en=ahora,
+        restriccion_desde=periodo[0] if periodo else None,
+        restriccion_hasta=periodo[1] if periodo else None,
+        **campos,
+    )
+
+
+def _texto_firmeza(cambio: CambioProceso, valor_multa: int | None) -> str:
+    partes = []
+    if valor_multa:
+        partes.append("La multa se cobrará en la próxima cuenta de cobro de la unidad.")
+    if cambio.restriccion_desde and cambio.restriccion_hasta:
+        partes.append(
+            "La unidad no puede reservar zonas comunes no esenciales del "
+            f"{cambio.restriccion_desde:%d/%m/%Y} al {cambio.restriccion_hasta:%d/%m/%Y}."
+        )
+    return " ".join(partes)
+
+
+async def _avisar_reservas_en_restriccion(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    cambio: CambioProceso,
+) -> None:
+    """Las reservas que la unidad ya tenía en el periodo no se cancelan solas: la
+    administración decide (pueden estar pagadas o tener invitados avisados)."""
+    if cambio.restriccion_desde is None or cambio.restriccion_hasta is None:
+        return
+    reservas = await uow.reservas.listar(
+        proceso.conjunto_id,
+        cambio.restriccion_desde,
+        cambio.restriccion_hasta,
+        unidad_ids=frozenset({proceso.unidad_id}),
+        estados=frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA}),
+    )
+    zonas = {z.id: z for z in await uow.zonas.listar(proceso.conjunto_id, False)}
+    afectadas = [
+        r for r in reservas if (z := zonas.get(r.zona_id)) is not None and not z.datos.esencial
+    ]
+    if not afectadas:
+        return
+    await _avisar(
+        uow,
+        notificaciones,
+        proceso,
+        await _usuarios(uow, proceso.conjunto_id, Rol.ADMIN),
+        f"Reservas durante una restricción: {proceso.radicado}",
+        f"{proceso.unidad_etiqueta} tiene {len(afectadas)} reserva(s) de zonas no esenciales "
+        "dentro del periodo de restricción. Decide si las cancelas.",
+    )
 
 
 def _exigir_admin(contexto: ContextoConjunto) -> None:
@@ -565,11 +636,17 @@ async def _resolver(
         cambio = _cambio(proceso, estado=EstadoSancion.ARCHIVADO, ronda=None)
         titulo = "Proceso archivado" if not es_recurso else "Sanción revocada"
     elif es_recurso:
-        cambio = _cambio(proceso, estado=EstadoSancion.EN_FIRME, ronda=None, en_firme_en=ahora)
+        cambio = _en_firme(proceso, hoy, ahora, ronda=None)
         titulo = "Sanción confirmada y en firme"
     else:
         conducta = await uow.convivencia.conducta(conjunto_id, proceso.conducta_id)
         valor = conducta.datos.valor_multa if conducta else 0
+        dias = conducta.datos.dias_restriccion if conducta else 0
+        if dias:
+            texto = (
+                f"{texto} Además, la unidad no podrá reservar zonas comunes no esenciales "
+                f"durante {dias} días desde que la sanción quede en firme (Art. 59 num. 3)."
+            )
         tope = _TOPE_CUOTAS * await cuota_ordinaria_mensual(uow, conjunto_id, proceso.unidad_id)
         if valor > tope:
             # Sin cuota ordinaria configurada el tope es cero: no se puede imponer multa.
@@ -586,6 +663,7 @@ async def _resolver(
             estado=EstadoSancion.SANCIONADO,
             ronda=None,
             valor_multa=valor,
+            dias_restriccion=dias or None,
             plazo_recurso=sumar_dias_habiles(hoy, configuracion.dias_recurso),
         )
         titulo = "Sanción impuesta"
@@ -595,11 +673,16 @@ async def _resolver(
         conjunto_id, TipoDocumentoGenerado.DECISION_SANCION, proceso.id, True, ahora
     )
     await _auditar(uow, proceso, f"PROCESO_CONVIVENCIA_{cambio.estado.value}", autor_id)
-    cuerpo = (
-        f"Puedes interponer recurso hasta el {cambio.plazo_recurso:%d/%m/%Y}."
-        if cambio.estado == EstadoSancion.SANCIONADO and cambio.plazo_recurso
-        else "Consulta la decisión en el expediente."
-    )
+    if cambio.estado == EstadoSancion.SANCIONADO and cambio.plazo_recurso:
+        cuerpo = f"Puedes interponer recurso hasta el {cambio.plazo_recurso:%d/%m/%Y}."
+    elif cambio.estado == EstadoSancion.EN_FIRME:
+        cuerpo = _texto_firmeza(cambio, proceso.valor_multa) or (
+            "Consulta la decisión en el expediente."
+        )
+        await _avisar_reservas_en_restriccion(uow, notificaciones, proceso, cambio)
+    else:
+        cuerpo = "Consulta la decisión en el expediente."
+
     await _avisar(
         uow,
         notificaciones,
@@ -671,12 +754,8 @@ async def firmar_vencidos(
     """Tarea diaria: las sanciones sin recurso quedan en firme al vencer el plazo."""
     procesos = await uow.convivencia.por_firmar(hoy)
     for proceso in procesos:
-        await uow.convivencia.actualizar_proceso(
-            proceso.conjunto_id,
-            proceso.id,
-            _cambio(proceso, estado=EstadoSancion.EN_FIRME, en_firme_en=ahora),
-            ahora,
-        )
+        cambio = _en_firme(proceso, hoy, ahora)
+        await uow.convivencia.actualizar_proceso(proceso.conjunto_id, proceso.id, cambio, ahora)
         await _actuar(
             uow,
             proceso,
@@ -686,15 +765,17 @@ async def firmar_vencidos(
             ahora,
         )
         await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_EN_FIRME", None)
-        if proceso.valor_multa:
+        cuerpo = _texto_firmeza(cambio, proceso.valor_multa)
+        if cuerpo:
             await _avisar(
                 uow,
                 notificaciones,
                 proceso,
                 await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
                 f"Sanción en firme: {proceso.radicado}",
-                "La multa se cobrará en la próxima cuenta de cobro de la unidad.",
+                cuerpo,
             )
+        await _avisar_reservas_en_restriccion(uow, notificaciones, proceso, cambio)
     return len(procesos)
 
 
@@ -762,6 +843,20 @@ async def proceso_visible(
 ) -> ProcesoSancion:
     """Para los documentos del proceso: la administración, el consejo y la unidad."""
     return await _proceso(uow, contexto, proceso_id)
+
+
+async def restricciones(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date
+) -> Sequence[ProcesoSancion]:
+    """Restricciones de zonas comunes vigentes o por venir: la administración y el consejo
+    ven todas; el residente, las de sus unidades."""
+    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        return await uow.convivencia.restricciones_vigentes(contexto.conjunto_id, None, hoy)
+    if not contexto.unidad_ids:
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.convivencia.restricciones_vigentes(
+        contexto.conjunto_id, contexto.unidad_ids, hoy
+    )
 
 
 async def conductas(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> Sequence[Conducta]:

@@ -179,6 +179,8 @@ export type EstadoPqrs = Esquema<'EstadoPqrs'>;
 export type Conducta = Esquema<'ConductaSalida'>;
 export type ProcesoEntrada = Esquema<'ProcesoEntrada'>;
 export type Proceso = Esquema<'ProcesoSalida'>;
+/** Sanción en firme que impide a la unidad reservar zonas comunes no esenciales. */
+export type RestriccionZonas = Esquema<'RestriccionSalida'>;
 export type Actuacion = Esquema<'ActuacionSalida'>;
 export type VotoSancion = Esquema<'VotoSancionSalida'>;
 export type Expediente = Esquema<'ExpedienteSalida'>;

@@ -23,6 +23,7 @@ from app.api.schemas.gestion import (
     ProcesoSalida,
     ProveedorEntrada,
     ProveedorSalida,
+    RestriccionSalida,
     TableroSalida,
     TextoEntrada,
     VotoSancionEntrada,
@@ -70,6 +71,15 @@ async def indicadores(uow: Uow, deps: Deps, contexto: Contexto) -> TableroSalida
 @router.get("/convivencia/conductas", response_model=list[ConductaSalida])
 async def conductas(uow: Uow, contexto: Contexto) -> list[ConductaSalida]:
     return [ConductaSalida.desde(c) for c in await convivencia.conductas(uow, contexto)]
+
+
+@router.get("/convivencia/restricciones", response_model=list[RestriccionSalida])
+async def restricciones(uow: Uow, contexto: Contexto, deps: Deps) -> list[RestriccionSalida]:
+    """Restricciones de zonas comunes vigentes o por empezar (Art. 59 num. 3)."""
+    return [
+        RestriccionSalida.desde_proceso(p)
+        for p in await convivencia.restricciones(uow, contexto, deps.hoy())
+    ]
 
 
 @router.get("/convivencia/procesos", response_model=list[ProcesoSalida])

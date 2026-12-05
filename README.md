@@ -378,7 +378,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 
 | Entidad | Campos clave |
 |---|---|
-| **ZonaComun** | `nombre`, `descripcion`, `capacidad`, `valor_alquiler`, `requiere_aprobacion`, `bloquear_si_en_mora`, `horario_apertura`, `horario_cierre`, `activa` |
+| **ZonaComun** | `nombre`, `descripcion`, `capacidad`, `valor_alquiler`, `requiere_aprobacion`, `bloquear_si_en_mora`, `horario_apertura`, `horario_cierre`, `activa`, `esencial` (nunca se restringe por mora ni por sanción) |
 | **ReservaZona** | `zona_comun_id`, `unidad_id`, `solicitante_id`, `fecha_reserva`, `hora_inicio`, `hora_fin`, `estado` (PENDIENTE_PAGO, CONFIRMADA, RECHAZADA, CANCELADA), `acepto_reglamento` |
 
 ### 5.7 Documentos y auditoría
@@ -443,7 +443,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 
 | Entidad | Campos clave |
 |---|---|
-| **ProcesoSancion** | `conjunto_id`, `radicado`, `unidad_id`, `conducta` (texto y artículo del reglamento o manual de convivencia que la tipifica), `origen` (PQRS, MINUTA, ADMIN), `pqrs_id?`, `estado` (ABIERTO, CITADO_A_DESCARGOS, EN_DECISION, SANCIONADO, ARCHIVADO, EN_RECURSO, EN_FIRME), `organo_decisor` (CONSEJO, ASAMBLEA, según el reglamento), `valor_multa?`, `concepto_cobro_id?`, `en_firme_en?` |
+| **ProcesoSancion** | `conjunto_id`, `radicado`, `unidad_id`, `conducta` (texto y artículo del reglamento o manual de convivencia que la tipifica), `origen` (PQRS, MINUTA, ADMIN), `pqrs_id?`, `estado` (ABIERTO, CITADO_A_DESCARGOS, EN_DECISION, SANCIONADO, ARCHIVADO, EN_RECURSO, EN_FIRME), `organo_decisor` (CONSEJO, ASAMBLEA, según el reglamento), `valor_multa?`, `concepto_cobro_id?`, `en_firme_en?`, `dias_restriccion?`, `restriccion_desde?`, `restriccion_hasta?` (restricción del uso de zonas comunes no esenciales, Art. 59 num. 3) |
 | **ActuacionSancion** | `proceso_id`, `tipo` (APERTURA, CITACION, DESCARGOS, PRUEBA, DECISION, RECURSO, DECISION_RECURSO, ARCHIVO), `autor_id`, `texto`, `adjuntos`, `documento_id?`, `notificada_en?`, `fecha` |
 | **ActivoMantenimiento** | `conjunto_id`, `nombre` (ej. Ascensor torre 1, Motobomba, Extintores, Tanque de agua), `tipo`, `ubicacion`, `requiere_certificacion` |
 | **PlanMantenimiento** | `activo_id`, `actividad`, `frecuencia_dias`, `proveedor_id?`, `proxima_fecha`, `dias_alerta` |
@@ -1050,6 +1050,7 @@ Las sanciones solo proceden por conductas tipificadas en el reglamento o en el m
 4. **Decisión:** el órgano decisor decide con un acta. Si es el consejo, cada consejero vota en la app; la regla de mayoría es la del reglamento. Se genera la decisión en PDF y se notifica.
 5. **Recurso:** el residente puede presentar recurso dentro del plazo. Se resuelve con el mismo flujo.
 6. **En firme:** solo entonces la multa pasa a la cuenta de cobro como concepto `MULTA`. Una multa nunca se cobra sin un proceso en firme.
+7. **Restricción de zonas comunes (Art. 59 num. 3):** si la conducta la acarrea, la decisión dice cuántos días la unidad no podrá reservar zonas comunes **no esenciales**. La restricción corre desde el día en que la sanción queda en firme; antes no aplica, y si el recurso la revoca nunca aplica. Una zona marcada como esencial no se restringe nunca (tampoco se bloquea por mora). Las reservas que la unidad ya tenía en ese periodo no se cancelan solas: se avisa a la administración para que decida.
 
 El expediente completo queda visible para la unidad sancionada, el ADMIN y el consejo. En los informes de transparencia solo aparecen cifras (procesos abiertos, multas impuestas y recaudadas), sin unidades.
 
@@ -1759,6 +1760,23 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - API: `backend/tests/api/test_domicilios.py` (firma inválida, marca de tiempo vencida y evento repetido sin efectos; la app nunca recibe datos de la unidad; desvincular invalida el identificador; una app no aceptada no crea domicilios; «Espero un domicilio»; avisos salientes con reintentos).
   - E2E: `frontend/e2e/domicilios.spec.ts` (domicilio anunciado registrado en 3 clics o menos desde portería; aviso manual con datos del domiciliario; «Espero un domicilio» y vinculación del residente; alta de una app con el secreto visible una sola vez) y las filas de las tres pantallas en `alineacion.spec.ts`.
 
+### Fase 19 — Restricción de zonas comunes como sanción de convivencia
+
+Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num. 3 de la Ley 675: la restricción del uso de bienes comunes no esenciales (salón social, BBQ, zonas de recreación).
+
+- [x] Cada conducta sancionable define los días de restricción (0 a 365; 0 = sin restricción) en la pestaña «Convivencia» de la configuración, con aprobación del consejo como los demás parámetros.
+- [x] Cada zona común puede marcarse como **esencial**: no se restringe por sanción ni se bloquea por mora (la base de datos impide combinar ambas).
+- [x] La decisión copia los días al proceso y lo deja escrito; la restricción corre desde el día de la firmeza (por vencimiento del plazo o por recurso confirmado) y nunca si el recurso revoca la sanción.
+- [x] Durante la restricción, el servidor rechaza las reservas de zonas no esenciales de la unidad para cualquier día del periodo (`UNIDAD_RESTRINGIDA`); las zonas esenciales y las demás unidades no se afectan.
+- [x] Las reservas que la unidad ya tenía en el periodo no se cancelan solas: la administración recibe un aviso con cuántas son.
+- [x] La unidad ve su restricción en «Zonas comunes» y en el expediente; la administración y el consejo ven todas las vigentes. La decisión en PDF incluye la restricción.
+- **Migración `0018_restriccion_zonas.sql`:** `zonas_comunes.esencial`, `conductas_sancionables.dias_restriccion` y, en `procesos_sancion`, `dias_restriccion`, `restriccion_desde` y `restriccion_hasta` (ambos inclusive). Las restricciones de la base exigen que el periodo solo exista con la sanción en firme y que dure exactamente los días decididos.
+- **API:** `GET /convivencia/restricciones` (vigentes o por empezar; el residente solo ve las de sus unidades). `ProcesoSalida` agrega `diasRestriccion`, `restriccionDesde` y `restriccionHasta`; `ConductaSalida`, `diasRestriccion`; `ZonaComunSalida`, `esencial`.
+- **Alineación:** la regla global que centra botones y casillas con la caja de los campos ahora cubre también las filas en cuadrícula (`.grid`), y `alineacion.spec.ts` las revisa.
+- **Pruebas:**
+  - API: `backend/tests/api/test_restriccion_zonas.py` (validaciones de la configuración; sin firmeza no hay restricción; el periodo corre desde la firmeza; zona esencial, otra unidad y el día siguiente al fin quedan libres; aviso a la administración por reservas previas; visibilidad por rol; recurso confirmado aplica la restricción y revocado no).
+  - E2E: `frontend/e2e/restriccion-zonas.spec.ts` (días de restricción de una conducta y zona esencial sin bloqueo por mora), casos nuevos en `convivencia.spec.ts` y `reservas.spec.ts`, y las tres pantallas en `alineacion.spec.ts`.
+
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
@@ -2027,7 +2045,7 @@ Revisión de prensa, conceptos oficiales (DIAN, Ministerio de Vivienda, Consejo 
 | P6 | **Exportación contable** (CSV o API) de ingresos, pagos y egresos hacia el software del contador (Siigo, World Office, Helisa), con un mapeo de cuentas del PUC por conjunto | La contabilidad completa está fuera del alcance, pero todo conjunto tiene contador. Sin exportación se digita dos veces y aparecen diferencias | **MVP** (Fase 7), solo exportación |
 | P7 | **WhatsApp real** para mensajes de servicio (paquete recibido, visita en portería, recordatorio y confirmación de pago) por WhatsApp Cloud API, con plantillas aprobadas y autorización del residente | Es el canal que usan los residentes. Los mensajes de servicio cuestan del orden de decenas de pesos cada uno, según proveedores | **MVP** para plantillas de servicio; el costo se carga por conjunto o se incluye por tramos en el plan |
 | P8 | **Recaudo referenciado por unidad** (por ejemplo, el convenio de recaudo del banco del conjunto) y lectores de extracto para los bancos más usados | Los bancos ofrecen identificar cada pago por una referencia, lo que permite conciliar automáticamente los pagos por transferencia, PSE o corresponsal | **MVP**: referencia por unidad y formatos de Bancolombia y Davivienda. Otros bancos después |
-| P9 | **Proceso de sanciones de convivencia con debido proceso:** queja, citación a descargos, decisión, recurso y, si queda en firme, multa como concepto de cobro | Las sanciones deben estar en el reglamento o en el manual de convivencia y respetar el debido proceso (Art. 59 Ley 675). El **comité de convivencia no puede imponer sanciones**; las impone la asamblea o el consejo, según el reglamento. Se anulan multas por no seguir el procedimiento | **Después del MVP**. En el MVP, una multa solo se cobra si el consejo la registra con el acta de la decisión |
+| P9 | **Proceso de sanciones de convivencia con debido proceso:** queja, citación a descargos, decisión, recurso y, si queda en firme, multa como concepto de cobro | Las sanciones deben estar en el reglamento o en el manual de convivencia y respetar el debido proceso (Art. 59 Ley 675). El **comité de convivencia no puede imponer sanciones**; las impone la asamblea o el consejo, según el reglamento. Se anulan multas por no seguir el procedimiento | **Hecho en la Fase 6** (proceso completo y multa en firme) y **la Fase 19** (restricción del uso de zonas comunes no esenciales) |
 | P10 | **Mascotas:** carné de vacunación y, para razas potencialmente peligrosas, póliza de responsabilidad civil vigente, con alerta de vencimiento | Se exigen por ley. Las mascotas **no se pueden prohibir** en zonas comunes (Ley 2054 de 2020), solo regular | **MVP** (campos y alertas en la Fase 2) |
 | P11 | **Revisor fiscal** como rol externo de solo lectura, designado con acta | Es obligatorio en conjuntos comerciales o mixtos y opcional en los residenciales, según decida la asamblea | **MVP**: rol con los permisos del auditor, sin sorteo |
 | P12 | **Mantenimientos y vencimientos:** calendario de mantenimiento preventivo (ascensores, bombas, extintores, tanques), contratos de proveedores y la póliza obligatoria de zonas comunes (Art. 15 Ley 675), con alertas | Es parte de la gestión del administrador y del informe a la asamblea. Una póliza vencida es un riesgo para todos los propietarios | **Después del MVP**. En el MVP, solo el vencimiento de la póliza de zonas comunes |

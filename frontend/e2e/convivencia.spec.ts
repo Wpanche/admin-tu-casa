@@ -78,4 +78,47 @@ test.describe('Convivencia', () => {
     await expect(page.getByText('incluida en la cuenta de cobro')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Interponer recurso' })).toHaveCount(0);
   });
+
+  test('la sanción con restricción muestra los días y, en firme, el periodo exacto', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    let actual = expediente({
+      estado: 'SANCIONADO',
+      ronda: null,
+      valorMulta: 0,
+      plazoRecurso: fechaEn(3),
+      diasRestriccion: 30,
+    });
+    e.en('GET', `/convivencia/procesos/${actual.proceso.id}`, () => actual);
+    await e.iniciar(`/convivencia/${actual.proceso.id}`);
+    await expect(
+      page.getByText(/Sin reservas de zonas no esenciales durante 30 días desde que la sanción/),
+    ).toBeVisible();
+
+    actual = expediente({
+      estado: 'EN_FIRME',
+      ronda: null,
+      valorMulta: 0,
+      diasRestriccion: 30,
+      restriccionDesde: fechaEn(0),
+      restriccionHasta: fechaEn(29),
+    });
+    await page.reload();
+    const [anio, mes, dia] = fechaEn(29).split('-');
+    await expect(
+      page.getByText(
+        new RegExp(`Sin reservas de zonas no esenciales del .* al ${dia}/${mes}/${anio}`),
+      ),
+    ).toBeVisible();
+  });
+
+  test('un proceso archivado no muestra la restricción de la conducta', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    const actual = expediente({ estado: 'ARCHIVADO', ronda: null, diasRestriccion: 30 });
+    e.en('GET', `/convivencia/procesos/${actual.proceso.id}`, () => actual);
+    await e.iniciar(`/convivencia/${actual.proceso.id}`);
+    await expect(page.getByText('Archivado')).toBeVisible();
+    await expect(page.getByText(/zonas no esenciales/)).toHaveCount(0);
+  });
 });

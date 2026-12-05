@@ -45,7 +45,8 @@ class RepositorioConConsecutivos(RepositorioBase):
 
 _CAMPOS_ZONA = """
     id, conjunto_id, nombre, descripcion, capacidad, valor_alquiler, requiere_aprobacion,
-    bloquear_si_en_mora, horario_apertura, horario_cierre, max_horas, anticipacion_dias, activa
+    bloquear_si_en_mora, horario_apertura, horario_cierre, max_horas, anticipacion_dias, activa,
+    esencial
 """
 
 
@@ -65,6 +66,7 @@ def _zona(f: Fila) -> ZonaComun:
             max_horas=f["max_horas"],
             anticipacion_dias=f["anticipacion_dias"],
             activa=f["activa"],
+            esencial=f["esencial"],
         ),
     )
 
@@ -82,6 +84,7 @@ def _valores_zona(d: DatosZona) -> tuple[object, ...]:
         d.max_horas,
         d.anticipacion_dias,
         d.activa,
+        d.esencial,
     )
 
 
@@ -110,8 +113,8 @@ class RepositorioZonasPostgres(RepositorioBase):
             f"""
             INSERT INTO zonas_comunes (conjunto_id, nombre, descripcion, capacidad, valor_alquiler,
                 requiere_aprobacion, bloquear_si_en_mora, horario_apertura, horario_cierre,
-                max_horas, anticipacion_dias, activa)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                max_horas, anticipacion_dias, activa, esencial)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING {_CAMPOS_ZONA}
             """,
             (conjunto_id, *_valores_zona(datos)),
@@ -124,7 +127,7 @@ class RepositorioZonasPostgres(RepositorioBase):
             UPDATE zonas_comunes SET nombre = %s, descripcion = %s, capacidad = %s,
                    valor_alquiler = %s, requiere_aprobacion = %s, bloquear_si_en_mora = %s,
                    horario_apertura = %s, horario_cierre = %s, max_horas = %s,
-                   anticipacion_dias = %s, activa = %s
+                   anticipacion_dias = %s, activa = %s, esencial = %s
              WHERE conjunto_id = %s AND id = %s
             """,
             (*_valores_zona(datos), conjunto_id, zona_id),

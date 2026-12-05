@@ -99,6 +99,19 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             }
           </dd>
         }
+        @if (e.proceso.diasRestriccion && e.proceso.estado !== 'ARCHIVADO') {
+          <dt class="font-medium">Zonas comunes</dt>
+          <dd class="m-0">
+            @if (e.proceso.restriccionDesde) {
+              Sin reservas de zonas no esenciales del
+              {{ e.proceso.restriccionDesde | date: 'dd/MM/yyyy' }} al
+              {{ e.proceso.restriccionHasta | date: 'dd/MM/yyyy' }}
+            } @else {
+              Sin reservas de zonas no esenciales durante {{ e.proceso.diasRestriccion }} días
+              desde que la sanción quede en firme
+            }
+          </dd>
+        }
       </dl>
       <p class="max-w-3xl whitespace-pre-line">{{ e.proceso.hechos }}</p>
       <div class="flex flex-wrap gap-2">

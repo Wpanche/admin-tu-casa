@@ -9,8 +9,16 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
 import { ComunidadApi } from '../../core/api/comunidad-api';
-import type { EstadoReserva, FranjaOcupada, Reserva, ZonaComun } from '../../core/api/tipos';
+import { GestionApi } from '../../core/api/gestion-api';
+import type {
+  EstadoReserva,
+  FranjaOcupada,
+  Reserva,
+  RestriccionZonas,
+  ZonaComun,
+} from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
@@ -44,10 +52,30 @@ interface DiaOcupacion {
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    RouterLink,
     VALIDACION,
   ],
   template: `
     <h1 class="text-2xl">Zonas comunes</h1>
+    @if (restricciones().length > 0) {
+      <section aria-labelledby="restricciones" class="tc-aviso mb-6 max-w-4xl">
+        <h2 id="restricciones" class="m-0 text-base">
+          {{ veTodas() ? 'Unidades con restricción por sanción' : 'Restricción por sanción' }}
+        </h2>
+        <ul class="m-0 mt-1 pl-5">
+          @for (r of restricciones(); track r.procesoId) {
+            <li>
+              {{ r.unidadEtiqueta }} no puede reservar zonas comunes no esenciales del
+              {{ r.desde | date: 'dd/MM/yyyy' }} al {{ r.hasta | date: 'dd/MM/yyyy' }} ·
+              <a [routerLink]="['/convivencia', r.procesoId]">{{ r.radicado }}</a>
+            </li>
+          }
+        </ul>
+        @if (!veTodas()) {
+          <p class="m-0 mt-1 text-sm">Las zonas esenciales se siguen reservando con normalidad.</p>
+        }
+      </section>
+    }
     @if (cargando()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
@@ -95,6 +123,9 @@ interface DiaOcupacion {
             }
             @if (z.requiereAprobacion || z.valorAlquiler > 0) {
               · requiere aprobación de la administración
+            }
+            @if (z.esencial) {
+              · zona esencial
             }
           </p>
           @if (z.descripcion) {
@@ -269,6 +300,7 @@ interface DiaOcupacion {
 })
 export class Reservas {
   private readonly api = inject(ComunidadApi);
+  private readonly gestion = inject(GestionApi);
   private readonly sesion = inject(SesionService);
   private readonly dialogo = inject(MatDialog);
   private readonly avisos = inject(MatSnackBar);
@@ -285,6 +317,7 @@ export class Reservas {
   protected readonly puedeListar = computed(() => this.veTodas() || this.unidades().length > 0);
 
   protected readonly zonas = signal<ZonaComun[]>([]);
+  protected readonly restricciones = signal<RestriccionZonas[]>([]);
   protected readonly zonaId = signal<string | null>(null);
   protected readonly zona = computed(
     () => this.zonas().find((z) => z.id === this.zonaId()) ?? null,
@@ -351,12 +384,14 @@ export class Reservas {
     this.cargando.set(true);
     this.error.set('');
     try {
-      const [zonas, delDia] = await Promise.all([
+      const [zonas, delDia, restricciones] = await Promise.all([
         this.api.zonas(),
         this.esGuarda() ? this.api.reservasDelDia() : Promise.resolve([]),
+        this.puedeListar() ? this.gestion.restricciones() : Promise.resolve([]),
       ]);
       this.zonas.set(zonas.filter((z) => z.activa));
       this.delDia.set(delDia);
+      this.restricciones.set(restricciones);
       if (!this.zonas().some((z) => z.id === this.zonaId()))
         this.zonaId.set(this.zonas()[0]?.id ?? null);
     } catch (error) {

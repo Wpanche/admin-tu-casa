@@ -3042,6 +3042,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/convivencia/restricciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Restricciones
+     * @description Restricciones de zonas comunes vigentes o por empezar (Art. 59 num. 3).
+     */
+    get: operations['restricciones_api_v1_convivencia_restricciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/convivencia/procesos': {
     parameters: {
       query?: never;
@@ -7355,6 +7375,8 @@ export interface components {
       valorMulta: number;
       /** Activa */
       activa: boolean;
+      /** Diasrestriccion */
+      diasRestriccion: number;
     };
     /** ConexionLlamadaSalida */
     ConexionLlamadaSalida: {
@@ -10662,6 +10684,12 @@ export interface components {
        * Format: date-time
        */
       actualizadoEn: string;
+      /** Diasrestriccion */
+      diasRestriccion: number | null;
+      /** Restricciondesde */
+      restriccionDesde: string | null;
+      /** Restriccionhasta */
+      restriccionHasta: string | null;
     };
     /** PropuestaEntrada */
     PropuestaEntrada: {
@@ -11077,6 +11105,36 @@ export interface components {
     RespuestaVisitaEntrada: {
       /** Aprobar */
       aprobar: boolean;
+    };
+    /**
+     * RestriccionSalida
+     * @description Sanción en firme que impide a la unidad reservar zonas comunes no esenciales.
+     */
+    RestriccionSalida: {
+      /**
+       * Procesoid
+       * Format: uuid
+       */
+      procesoId: string;
+      /** Radicado */
+      radicado: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date
+       */
+      hasta: string;
     };
     /** ResultadoBusquedaSalida */
     ResultadoBusquedaSalida: {
@@ -12764,6 +12822,8 @@ export interface components {
       anticipacionDias: number;
       /** Activa */
       activa: boolean;
+      /** Esencial */
+      esencial: boolean;
     };
     /** CancelacionEntrada */
     app__api__schemas__asambleas__CancelacionEntrada: {
@@ -19654,6 +19714,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConductaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  restricciones_api_v1_convivencia_restricciones_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RestriccionSalida'][];
         };
       };
       /** @description Validation Error */

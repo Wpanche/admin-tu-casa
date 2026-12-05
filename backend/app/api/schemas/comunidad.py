@@ -33,6 +33,7 @@ class ZonaComunSalida(Esquema):
     max_horas: int
     anticipacion_dias: int
     activa: bool
+    esencial: bool
 
     @classmethod
     def desde(cls, z: ZonaComun) -> "ZonaComunSalida":
@@ -50,6 +51,7 @@ class ZonaComunSalida(Esquema):
             max_horas=d.max_horas,
             anticipacion_dias=d.anticipacion_dias,
             activa=d.activa,
+            esencial=d.esencial,
         )
 
 

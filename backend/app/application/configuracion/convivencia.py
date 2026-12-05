@@ -3,11 +3,14 @@
 Parámetros:
     convivencia.dias_descargos          días hábiles para presentar descargos
     convivencia.dias_recurso            días hábiles para interponer el recurso
-    convivencia.conducta.<id>           {nombre, articulo, organoDecisor, valorMulta, activa}
+    convivencia.conducta.<id>           {nombre, articulo, organoDecisor, valorMulta, activa,
+                                         diasRestriccion}
     convivencia.conducta.nueva.<clave>  los mismos campos (la conducta nace activa)
 
 La multa de una conducta no puede superar dos veces la cuota de administración mensual de la
 unidad (Art. 59 Ley 675); como ese tope depende de la unidad, se valida al decidir el proceso.
+``diasRestriccion`` (0 a 365) son los días en que la unidad sancionada no puede reservar zonas
+comunes no esenciales (Art. 59 num. 3); 0 significa que la conducta no acarrea restricción.
 """
 
 import re
@@ -35,7 +38,9 @@ _PREFIJO = "convivencia."
 _CONDUCTA = "convivencia.conducta."
 _CONDUCTA_NUEVA = "convivencia.conducta.nueva."
 _CLAVE = re.compile(r"^[a-z0-9-]{1,40}$")
-_CAMPOS_CONDUCTA = frozenset({"nombre", "articulo", "organoDecisor", "valorMulta", "activa"})
+_CAMPOS_CONDUCTA = frozenset(
+    {"nombre", "articulo", "organoDecisor", "valorMulta", "activa", "diasRestriccion"}
+)
 _PLAZOS = {
     "dias_descargos": "Días hábiles para presentar descargos",
     "dias_recurso": "Días hábiles para interponer el recurso",
@@ -49,6 +54,7 @@ def conducta_json(datos: DatosConducta) -> dict[str, object]:
         "organoDecisor": datos.organo_decisor.value,
         "valorMulta": datos.valor_multa,
         "activa": datos.activa,
+        "diasRestriccion": datos.dias_restriccion,
     }
 
 
@@ -64,6 +70,9 @@ def conducta_de(parametro: str, valor: object) -> DatosConducta:
         ),
         valor_multa=entero(f"{parametro}.valorMulta", campos.get("valorMulta"), 0),
         activa=booleano(f"{parametro}.activa", campos.get("activa", True)),
+        dias_restriccion=entero(
+            f"{parametro}.diasRestriccion", campos.get("diasRestriccion", 0), 0, 365
+        ),
     )
 
 

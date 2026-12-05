@@ -101,6 +101,8 @@ export class Escenario {
     this.en('GET', '/llamadas/entrantes', () => []);
     // Portería consulta siempre los domicilios esperados.
     this.en('GET', '/domicilios/esperados', () => []);
+    // Zonas comunes consulta las restricciones por sanción de convivencia.
+    this.en('GET', '/convivencia/restricciones', () => []);
   }
 
   /** Define (o reemplaza) la respuesta de una ruta del API. */

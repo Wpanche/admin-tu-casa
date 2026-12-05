@@ -4,8 +4,9 @@ Reservan el propietario que reside, el arrendatario y los familiares del hogar (
 propietario no residente). El servidor valida el horario de la zona, la duración máxima, la
 anticipación, que la franja no se cruce con otra reserva activa (con la zona bloqueada para
 evitar carreras y una restricción de exclusión en la base como respaldo) y, si la zona lo exige,
-que la unidad no tenga saldo vencido. Si la zona requiere aprobación o tiene valor de alquiler,
-la reserva espera a la administración.
+que la unidad no tenga saldo vencido. Una zona no esencial tampoco se reserva para un día en que
+la unidad cumple una sanción de convivencia en firme que restringe su uso (Art. 59 num. 3). Si
+la zona requiere aprobación o tiene valor de alquiler, la reserva espera a la administración.
 """
 
 from collections.abc import Sequence
@@ -99,6 +100,20 @@ async def _avisar_solicitante(
         await notificaciones.notificar(uow, reserva.conjunto_id, [usuario], aviso)
 
 
+async def _exigir_sin_restriccion(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, fecha: date
+) -> None:
+    for proceso in await uow.convivencia.restricciones_vigentes(
+        conjunto_id, frozenset({unidad_id}), fecha
+    ):
+        if proceso.restringe(fecha) and proceso.restriccion_hasta is not None:
+            raise Conflicto(
+                "UNIDAD_RESTRINGIDA",
+                "La unidad no puede reservar zonas comunes no esenciales hasta el "
+                f"{proceso.restriccion_hasta:%d/%m/%Y} por la sanción {proceso.radicado}",
+            )
+
+
 async def zonas_disponibles(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto
 ) -> Sequence[ZonaComun]:
@@ -147,6 +162,8 @@ async def reservar(
         uow, conjunto_id, nueva.unidad_id, ahora.date()
     ):
         raise Conflicto("UNIDAD_EN_MORA", MENSAJE_MORA)
+    if not zona.datos.esencial:
+        await _exigir_sin_restriccion(uow, conjunto_id, nueva.unidad_id, nueva.fecha)
     if await uow.reservas.cruces(nueva):
         raise Conflicto("FRANJA_OCUPADA", f"{zona.nombre} ya está reservada en parte de esa franja")
     reserva = await uow.reservas.crear(nueva)

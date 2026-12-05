@@ -39,6 +39,7 @@ class ConductaSalida(Esquema):
     organo_decisor: OrganoDecisor
     valor_multa: int
     activa: bool
+    dias_restriccion: int
 
     @classmethod
     def desde(cls, c: Conducta) -> "ConductaSalida":
@@ -50,6 +51,7 @@ class ConductaSalida(Esquema):
             organo_decisor=d.organo_decisor,
             valor_multa=d.valor_multa,
             activa=d.activa,
+            dias_restriccion=d.dias_restriccion,
         )
 
 
@@ -97,6 +99,9 @@ class ProcesoSalida(Esquema):
     cobrada: bool
     abierto_en: datetime
     actualizado_en: datetime
+    dias_restriccion: int | None
+    restriccion_desde: date | None
+    restriccion_hasta: date | None
 
     @classmethod
     def desde(cls, p: ProcesoSancion) -> "ProcesoSalida":
@@ -121,6 +126,33 @@ class ProcesoSalida(Esquema):
             cobrada=p.cuenta_cobro_id is not None,
             abierto_en=p.abierto_en,
             actualizado_en=p.actualizado_en,
+            dias_restriccion=p.dias_restriccion,
+            restriccion_desde=p.restriccion_desde,
+            restriccion_hasta=p.restriccion_hasta,
+        )
+
+
+class RestriccionSalida(Esquema):
+    """Sanción en firme que impide a la unidad reservar zonas comunes no esenciales."""
+
+    proceso_id: UUID
+    radicado: str
+    unidad_id: UUID
+    unidad_etiqueta: str
+    desde: date
+    hasta: date
+
+    @classmethod
+    def desde_proceso(cls, p: ProcesoSancion) -> "RestriccionSalida":
+        if p.restriccion_desde is None or p.restriccion_hasta is None:
+            raise ValueError("El proceso no tiene restricción")
+        return cls(
+            proceso_id=p.id,
+            radicado=p.radicado,
+            unidad_id=p.unidad_id,
+            unidad_etiqueta=p.unidad_etiqueta,
+            desde=p.restriccion_desde,
+            hasta=p.restriccion_hasta,
         )
 
 

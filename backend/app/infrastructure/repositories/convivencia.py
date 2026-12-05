@@ -38,6 +38,7 @@ def _conducta(f: Fila) -> Conducta:
             organo_decisor=OrganoDecisor(f["organo_decisor"]),
             valor_multa=int(f["valor_multa"]),
             activa=f["activa"],
+            dias_restriccion=f["dias_restriccion"],
         ),
     )
 
@@ -46,7 +47,8 @@ _CONSULTA_PROCESOS = f"""
     SELECT p.id, p.conjunto_id, p.anio, p.numero, p.unidad_id, {ETIQUETA_UNIDAD}, p.conducta_id,
            p.conducta, p.articulo, p.organo_decisor, p.hechos, p.origen, p.pqrs_id, p.estado,
            p.plazo_descargos, p.plazo_recurso, p.ronda, p.consejeros_requeridos, p.valor_multa,
-           p.en_firme_en, p.cuenta_cobro_id, p.abierto_en, p.actualizado_en
+           p.en_firme_en, p.cuenta_cobro_id, p.abierto_en, p.actualizado_en,
+           p.dias_restriccion, p.restriccion_desde, p.restriccion_hasta
       FROM procesos_sancion p
       JOIN unidades un ON un.id = p.unidad_id
 """
@@ -77,6 +79,9 @@ def _proceso(f: Fila) -> ProcesoSancion:
         cuenta_cobro_id=f["cuenta_cobro_id"],
         abierto_en=f["abierto_en"],
         actualizado_en=f["actualizado_en"],
+        dias_restriccion=f["dias_restriccion"],
+        restriccion_desde=f["restriccion_desde"],
+        restriccion_hasta=f["restriccion_hasta"],
     )
 
 
@@ -140,8 +145,9 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
         fila = await self._uno_obligatorio(
             """
             INSERT INTO conductas_sancionables
-                (conjunto_id, nombre, articulo, organo_decisor, valor_multa, activa)
-            VALUES (%s, %s, %s, %s, %s, %s) RETURNING *
+                (conjunto_id, nombre, articulo, organo_decisor, valor_multa, activa,
+                 dias_restriccion)
+            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *
             """,
             (
                 conjunto_id,
@@ -150,6 +156,7 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
                 str(datos.organo_decisor),
                 datos.valor_multa,
                 datos.activa,
+                datos.dias_restriccion,
             ),
         )
         return _conducta(fila)
@@ -159,13 +166,15 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
     ) -> None:
         await self._ejecutar(
             "UPDATE conductas_sancionables SET nombre = %s, articulo = %s, organo_decisor = %s, "
-            "valor_multa = %s, activa = %s WHERE conjunto_id = %s AND id = %s",
+            "valor_multa = %s, activa = %s, dias_restriccion = %s "
+            "WHERE conjunto_id = %s AND id = %s",
             (
                 datos.nombre,
                 datos.articulo,
                 str(datos.organo_decisor),
                 datos.valor_multa,
                 datos.activa,
+                datos.dias_restriccion,
                 conjunto_id,
                 conducta_id,
             ),
@@ -239,6 +248,7 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
             """
             UPDATE procesos_sancion SET estado = %s, plazo_descargos = %s, plazo_recurso = %s,
                    ronda = %s, consejeros_requeridos = %s, valor_multa = %s, en_firme_en = %s,
+                   dias_restriccion = %s, restriccion_desde = %s, restriccion_hasta = %s,
                    actualizado_en = %s
              WHERE conjunto_id = %s AND id = %s
             """,
@@ -250,6 +260,9 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
                 list(cambio.consejeros_requeridos),
                 cambio.valor_multa,
                 cambio.en_firme_en,
+                cambio.dias_restriccion,
+                cambio.restriccion_desde,
+                cambio.restriccion_hasta,
                 cuando,
                 conjunto_id,
                 proceso_id,
@@ -347,6 +360,20 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
         filas = await self._todos(
             f"{_CONSULTA_PROCESOS} WHERE p.organo_decisor = 'CONSEJO' AND p.ronda IS NOT NULL "
             "AND p.estado IN ('EN_DECISION', 'EN_RECURSO') ORDER BY p.actualizado_en LIMIT 1000",
+        )
+        return [_proceso(f) for f in filas]
+
+    async def restricciones_vigentes(
+        self, conjunto_id: UUID, unidad_ids: frozenset[UUID] | None, desde: date
+    ) -> Sequence[ProcesoSancion]:
+        filtros = Filtros("p.conjunto_id = %s", conjunto_id)
+        filtros.y("p.restriccion_hasta >= %s", desde)
+        if unidad_ids is not None:
+            filtros.y("p.unidad_id = ANY(%s)", list(unidad_ids))
+        filas = await self._todos(
+            f"{_CONSULTA_PROCESOS} WHERE {filtros.sql} ORDER BY p.restriccion_desde, p.anio, "
+            "p.numero LIMIT 500",
+            filtros.parametros,
         )
         return [_proceso(f) for f in filas]
 

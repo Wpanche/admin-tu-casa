@@ -2,7 +2,7 @@
 proveedores, contratos, pólizas y mantenimientos."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from app.domain.enums import (
@@ -34,6 +34,8 @@ class DatosZona:
     max_horas: int
     anticipacion_dias: int
     activa: bool = True
+    # Una zona esencial nunca se restringe: ni por mora ni por sanción (Art. 59 num. 3).
+    esencial: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +194,8 @@ class DatosConducta:
     organo_decisor: OrganoDecisor
     valor_multa: int
     activa: bool = True
+    # Días de restricción del uso de zonas comunes no esenciales (0 = sin restricción).
+    dias_restriccion: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,10 +242,21 @@ class ProcesoSancion:
     cuenta_cobro_id: UUID | None
     abierto_en: datetime
     actualizado_en: datetime
+    dias_restriccion: int | None = None
+    restriccion_desde: date | None = None
+    restriccion_hasta: date | None = None
 
     @property
     def radicado(self) -> str:
         return f"CONV-{self.anio}-{self.numero:04d}"
+
+    def restringe(self, dia: date) -> bool:
+        """Si la sanción impide a la unidad reservar zonas no esenciales ese día."""
+        return (
+            self.restriccion_desde is not None
+            and self.restriccion_hasta is not None
+            and self.restriccion_desde <= dia <= self.restriccion_hasta
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +270,16 @@ class CambioProceso:
     consejeros_requeridos: tuple[UUID, ...]
     valor_multa: int | None
     en_firme_en: datetime | None
+    dias_restriccion: int | None = None
+    restriccion_desde: date | None = None
+    restriccion_hasta: date | None = None
+
+
+def periodo_restriccion(en_firme: date, dias: int | None) -> tuple[date, date] | None:
+    """Días (inclusive) en que la unidad no puede reservar zonas no esenciales."""
+    if not dias:
+        return None
+    return en_firme, en_firme + timedelta(days=dias - 1)
 
 
 @dataclass(frozen=True, slots=True)
