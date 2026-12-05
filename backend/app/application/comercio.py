@@ -456,6 +456,8 @@ async def tiendas_cerca(
 ) -> Sequence[TiendaCercana]:
     _exigir_residente(contexto)
     configuracion = await uow.comercio.configuracion(contexto.conjunto_id)
+    if not configuracion.tiendas_habilitadas:
+        return []
     cercanas = await uow.comercio.cercanas(
         contexto.conjunto_id, hoy, configuracion.reportes_para_pausar, categoria_id
     )
@@ -466,12 +468,15 @@ async def tiendas_cerca(
 async def tarjeta(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date
 ) -> Sequence[TiendaCercana]:
-    """Tarjeta «Publicidad» del inicio: vacía si el usuario la ocultó o no es residente."""
+    """Tarjeta «Publicidad» del inicio: vacía si el usuario la ocultó, no es residente o el
+    conjunto apagó la publicidad de tiendas."""
     if not contexto.tiene_rol(Rol.RESIDENT) or await uow.comercio.oculta_tarjeta(
         contexto.usuario.id
     ):
         return []
     configuracion = await uow.comercio.configuracion(contexto.conjunto_id)
+    if not configuracion.tiendas_habilitadas:
+        return []
     elegidas = await uow.comercio.rotacion(
         contexto.conjunto_id, hoy, configuracion.reportes_para_pausar, _TIENDAS_TARJETA
     )
@@ -485,8 +490,10 @@ async def registrar_contacto(
     """Suma un clic de contacto a la pauta vigente; no guarda quién lo hizo."""
     _exigir_residente(contexto)
     configuracion = await uow.comercio.configuracion(contexto.conjunto_id)
-    visibles = await uow.comercio.cercanas(
-        contexto.conjunto_id, hoy, configuracion.reportes_para_pausar
+    visibles = (
+        await uow.comercio.cercanas(contexto.conjunto_id, hoy, configuracion.reportes_para_pausar)
+        if configuracion.tiendas_habilitadas
+        else []
     )
     elegida = next((t for t in visibles if t.id == tienda_id), None)
     if elegida is None:

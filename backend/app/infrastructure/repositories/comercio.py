@@ -69,7 +69,8 @@ _ALCANCE = f"""
 """
 
 # Las que ve el residente: además, con la publicidad encendida en el conjunto y sin bloqueo ni
-# pausa por reportes (``umbral``).
+# pausa por reportes (``umbral``). Los casos de uso también revisan el interruptor; este filtro
+# es el respaldo para que ninguna consulta sobre las visibles muestre tiendas apagadas.
 _VISIBLES = f"""
     SELECT * FROM ({_ALCANCE}) a
      WHERE NOT a.bloqueada

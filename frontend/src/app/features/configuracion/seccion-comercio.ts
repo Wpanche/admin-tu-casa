@@ -26,7 +26,8 @@ export function listaBloqueadas(ids: Iterable<string>): string[] {
 
 /**
  * Comercio vecinal: si se muestran los emprendimientos de los vecinos, cuántos reportes los
- * pausan, si se muestra la publicidad de tiendas cercanas y cuáles no quiere ver el conjunto. Todo pasa por el consejo.
+ * pausan, si se muestra la publicidad de tiendas cercanas y cuáles no quiere ver el conjunto.
+ * Todo pasa por el consejo.
  */
 @Component({
   selector: 'tc-seccion-comercio',

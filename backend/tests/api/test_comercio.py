@@ -298,6 +298,13 @@ async def test_tiendas_por_cercania_y_pago(  # noqa: PLR0915
     assert await _cerca(cliente, c, residente) == ["Panadería La Esquina"]
 
     # El conjunto apaga toda la publicidad de tiendas: ni menú, ni lista, ni tarjeta, ni clics.
+    async def _conteos() -> tuple[int, int]:
+        [fila] = (
+            await cliente.get(f"{_PLATAFORMA}/tiendas/{cercana}/estadisticas", headers=c.plataforma)
+        ).json()
+        return fila["impresiones"], fila["clicsContacto"]
+
+    antes = await _conteos()
     await _configurar(cliente, c, {"comercio.tiendas_habilitadas": False})
     disponibilidad = await cliente.get("/api/v1/comercio/disponibilidad", headers=c.de(residente))
     assert disponibilidad.json()["tiendas"] is False
@@ -308,6 +315,7 @@ async def test_tiendas_por_cercania_y_pago(  # noqa: PLR0915
         f"/api/v1/comercio/tiendas/{cercana}/contacto", headers=c.de(residente)
     )
     assert apagada.status_code == 404
+    assert await _conteos() == antes
     await _configurar(cliente, c, {"comercio.tiendas_habilitadas": True})
     assert await _cerca(cliente, c, residente) == ["Panadería La Esquina"]
 

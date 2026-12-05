@@ -476,7 +476,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 
 | Entidad | Campos clave |
 |---|---|
-| **Conjunto** (campos nuevos) | `latitud?`, `longitud?`, `emprendimientos_habilitados` (falso por defecto), `reportes_para_pausar` (por defecto 3). La ubicación la registra el SUPER_ADMIN; sin ella el conjunto no ve tiendas cercanas |
+| **Conjunto** (campos nuevos) | `latitud?`, `longitud?`, `emprendimientos_habilitados` (falso por defecto), `reportes_para_pausar` (por defecto 3), `tiendas_habilitadas` (verdadero por defecto; Fase 20). La ubicación la registra el SUPER_ADMIN; sin ella el conjunto no ve tiendas cercanas |
 | **CategoriaComercio** | `nombre`, `activa`. La administra el SUPER_ADMIN |
 | **Tienda** | Negocio de fuera del conjunto, de nivel de plataforma: `razon_social`, `nombre_comercial`, `tipo_documento` (NIT, CEDULA), `documento`, `camara_comercio_archivo_id?`, `direccion`, `latitud`, `longitud`, `categoria_id`, `descripcion`, `horario`, `canales_contacto` (JSONB: WhatsApp, teléfono, sitio web), `logo_archivo_id?`, `verificada_por_id?` (SUPER_ADMIN), `verificada_en?`, `estado` (BORRADOR, VERIFICADA, SUSPENDIDA) |
 | **PlanPublicidad** | `nombre`, `radio_km`, `valor_mensual`, `descuento_anual_pct`, `vigente_desde`, `vigente_hasta?`. Versionado como la tarifa de la suscripción: cambiarlo no altera las pautas ya pagadas |
@@ -1121,6 +1121,7 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
   - **Nunca:** ventanas emergentes, notificaciones push o correos promocionales, ni publicidad en las pantallas de pagos, cartera, portería, asambleas, la consola del consejo, del auditor o del ADMIN.
 - Solo la ven los residentes (propietarios, arrendatarios y familiares).
 - El conjunto puede **bloquear una tienda** por la ventana de configuración, con aprobación del consejo; el motivo (quejas, convivencia) va en la solicitud de cambio.
+- El conjunto también puede **apagar toda la publicidad de tiendas** (`comercio.tiendas_habilitadas`), con aprobación del consejo. Apagada, no hay entrada «Tiendas cerca», ni tarjeta «Publicidad», ni impresiones o clics para las tiendas en ese conjunto. Los emprendimientos no dependen de este interruptor.
 - La tienda recibe del SUPER_ADMIN un resumen mensual de impresiones y clics de contacto por conjunto, solo con conteos agregados.
 
 **Moderación:**
@@ -1735,7 +1736,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [x] Ubicación poco invasiva: entrada «Tiendas cerca» y una tarjeta «Publicidad» que el residente oculta; sin push, correos ni ventanas emergentes, y nada en pagos, portería, asambleas ni las consolas.
 - [x] Reportes con pausa automática, categorías administradas por el SUPER_ADMIN y conteos agregados de impresiones y clics por pauta.
 - **Migración `0016_comercio_vecinal.sql`:** la ubicación de cada conjunto vive en `ubicaciones_conjunto` (la registra el SUPER_ADMIN en la consola); sin ubicación el conjunto no ve tiendas. La configuración del conjunto está en `configuracion_comercio` y los bloqueos en `tiendas_bloqueadas`, sin motivo: el motivo queda en la solicitud de cambio que aprueba el consejo. La preferencia de ocultar la tarjeta es por usuario (`preferencias_publicidad`).
-- **Sección `COMERCIO` de la configuración:** `comercio.emprendimientos_habilitados` (apagada por defecto), `comercio.reportes_para_pausar` (1 a 20) y `comercio.tiendas_bloqueadas` (lista de identificadores). La pestaña «Comercio vecinal» edita los dos primeros y marca las tiendas cercanas que se bloquean.
+- **Sección `COMERCIO` de la configuración:** `comercio.emprendimientos_habilitados` (apagada por defecto), `comercio.reportes_para_pausar` (1 a 20), `comercio.tiendas_habilitadas` (encendida por defecto; Fase 20) y `comercio.tiendas_bloqueadas` (lista de identificadores). La pestaña «Comercio vecinal» edita los tres primeros y marca las tiendas cercanas que se bloquean.
 - **Visibilidad:** `GET /comercio/disponibilidad` dice si el conjunto tiene emprendimientos encendidos y tiendas cerca. El menú y las rutas `/comercio/tiendas` y `/comercio/emprendimientos` (guard `comercioGuard`) dependen de esa respuesta; si falla, no se muestra nada. La tarjeta «Publicidad» va solo al final del inicio del residente.
 - **Orden de la tarjeta:** hasta tres tiendas en un orden que cambia cada día (`md5` del identificador con la fecha), para no favorecer siempre a la misma.
 - **Consola del SUPER_ADMIN (`/plataforma/comercio`):** tiendas (registro, verificación, suspensión, pautas, pago, anulación y estadísticas de los últimos 6 meses), planes, categorías, ubicación de conjuntos y reportes.
@@ -1776,6 +1777,15 @@ Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num
 - **Pruebas:**
   - API: `backend/tests/api/test_restriccion_zonas.py` (validaciones de la configuración; sin firmeza no hay restricción; el periodo corre desde la firmeza; zona esencial, otra unidad y el día siguiente al fin quedan libres; aviso a la administración por reservas previas; visibilidad por rol; recurso confirmado aplica la restricción y revocado no).
   - E2E: `frontend/e2e/restriccion-zonas.spec.ts` (días de restricción de una conducta y zona esencial sin bloqueo por mora), casos nuevos en `convivencia.spec.ts` y `reservas.spec.ts`, y las tres pantallas en `alineacion.spec.ts`.
+
+### Fase 20 — Publicidad de tiendas cercanas apagable por conjunto
+
+- [x] El conjunto decide si muestra la publicidad de tiendas cercanas (`comercio.tiendas_habilitadas`), con aprobación del consejo. Resuelve el pendiente de la sección 11 sobre apagar por completo la publicidad.
+- **Migración `0019_publicidad_tiendas.sql`:** columna `tiendas_habilitadas` en `configuracion_comercio`, encendida por defecto para no cambiar a los conjuntos actuales.
+- **Comportamiento:** apagada, `GET /comercio/disponibilidad` responde `tiendas: false` (sin entrada en el menú), la lista y la tarjeta salen vacías, el clic de contacto responde 404 y no se suman impresiones ni clics. Los casos de uso revisan el interruptor y la consulta de tiendas visibles lo repite como respaldo. Los bloqueos individuales se conservan para cuando se vuelva a encender.
+- **Pruebas:**
+  - API: `backend/tests/api/test_comercio.py` (apagada no hay tiendas, tarjeta ni clics y las estadísticas no cambian; al encenderla vuelven a aparecer).
+  - E2E: `frontend/e2e/comercio.spec.ts` (la administración apaga la publicidad y el cambio va al consejo).
 
 ---
 
@@ -1969,7 +1979,7 @@ Al revisar la especificación aparecieron vacíos e inconsistencias. Este README
 1. **Lectura de placas (P15)**: pendiente para después del MVP. Las asambleas (P13) quedaron en la Fase 15.
 2. **WhatsApp (P7):** definir si se ofrece como complemento pagado por el conjunto (sección 13.5).
 3. **Concepto tributario (P5):** obtenerlo antes de lanzar el cobro de parqueadero y el alquiler de zonas comunes, y elegir el proveedor de facturación electrónica.
-4. **Comercio vecinal:** definir si un conjunto puede apagar por completo la publicidad de tiendas, y si se publican en la app de domicilios los emprendimientos que lo autoricen.
+4. **Comercio vecinal:** definir si se publican en la app de domicilios los emprendimientos que lo autoricen. Apagar por completo la publicidad de tiendas ya es posible por conjunto (Fase 20).
 
 ---
 
