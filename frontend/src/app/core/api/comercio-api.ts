@@ -160,7 +160,11 @@ export class ComercioApi {
     return firstValueFrom(this.http.get<ReportePublicacion[]>(`${this.api}/reportes`, { params }));
   }
 
-  atenderReporte(id: string, estado: EstadoReporte, respuesta: string): Promise<ReportePublicacion> {
+  atenderReporte(
+    id: string,
+    estado: EstadoReporte,
+    respuesta: string,
+  ): Promise<ReportePublicacion> {
     return firstValueFrom(
       this.http.post<ReportePublicacion>(`${this.api}/reportes/${id}/atencion`, {
         estado,
@@ -185,9 +189,7 @@ export class PlataformaComercioApi {
   }
 
   actualizarCategoria(id: string, datos: CategoriaComercioEntrada): Promise<CategoriaComercio> {
-    return firstValueFrom(
-      this.http.put<CategoriaComercio>(`${this.api}/categorias/${id}`, datos),
-    );
+    return firstValueFrom(this.http.put<CategoriaComercio>(`${this.api}/categorias/${id}`, datos));
   }
 
   ubicaciones(): Promise<UbicacionConjunto[]> {
@@ -266,7 +268,11 @@ export class PlataformaComercioApi {
     return firstValueFrom(this.http.get<ReportePublicacion[]>(`${this.api}/reportes`, { params }));
   }
 
-  atenderReporte(id: string, estado: EstadoReporte, respuesta: string): Promise<ReportePublicacion> {
+  atenderReporte(
+    id: string,
+    estado: EstadoReporte,
+    respuesta: string,
+  ): Promise<ReportePublicacion> {
     return firstValueFrom(
       this.http.post<ReportePublicacion>(`${this.api}/reportes/${id}/atencion`, {
         estado,

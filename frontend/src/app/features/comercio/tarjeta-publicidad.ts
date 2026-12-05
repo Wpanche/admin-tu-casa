@@ -22,12 +22,16 @@ import { TarjetaTienda } from './tarjeta-tienda';
         <header class="flex flex-wrap items-center gap-x-3">
           <h2 id="titulo-publicidad" class="tc-titulo-seccion m-0 flex-1">Publicidad</h2>
           <a mat-button routerLink="/comercio/tiendas">Ver tiendas cerca</a>
-          <button mat-button type="button" [disabled]="ocupado()" (click)="ocultar()">Ocultar</button>
+          <button mat-button type="button" [disabled]="ocupado()" (click)="ocultar()">
+            Ocultar
+          </button>
         </header>
         <p class="tc-secundario mt-0">Tiendas cercanas que pagan por aparecer aquí.</p>
         <ul class="tc-grilla-publicidad">
           @for (t of tiendas(); track t.id) {
-            <li><tc-tarjeta-tienda [tienda]="t" [compacta]="true" (contacto)="contactar($event)" /></li>
+            <li>
+              <tc-tarjeta-tienda [tienda]="t" [compacta]="true" (contacto)="contactar($event)" />
+            </li>
           }
         </ul>
       </section>

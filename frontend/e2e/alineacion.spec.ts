@@ -266,4 +266,84 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page)).toEqual([]);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`comercio vecinal: tiendas cerca, emprendimientos y consola a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const categoria = { id: '00000000-0000-4000-8000-000000001701', nombre: 'Panaderías', activa: true };
+      const tienda = {
+        id: '00000000-0000-4000-8000-000000001711',
+        razonSocial: 'Panadería de pruebas SAS',
+        nombreComercial: 'Panadería de pruebas',
+        tipoDocumento: 'NIT',
+        documento: '900123456-7',
+        direccion: 'Calle 10 # 20-30',
+        latitud: '4.600000',
+        longitud: '-74.080000',
+        categoriaId: categoria.id,
+        categoriaNombre: categoria.nombre,
+        descripcion: 'Pan artesanal todos los días.',
+        horario: null,
+        contacto: { whatsapp: '3001234567', telefono: null, sitioWeb: null },
+        estado: 'VERIFICADA',
+        verificadaEn: '2026-12-01T15:00:00Z',
+        motivoSuspension: null,
+        creadaEn: '2026-12-01T15:00:00Z',
+      };
+      const residente = new Escenario(page, perfil('Residente', ['RESIDENT']));
+      residente
+        .en('GET', '/comercio/disponibilidad', () => ({
+          emprendimientos: true,
+          tiendas: true,
+          ocultaTarjeta: true,
+        }))
+        .en('GET', '/comercio/categorias', () => [categoria])
+        .en('GET', '/comercio/tiendas', () => [{ ...tienda, distanciaKm: '0.40' }])
+        .en('GET', '/comercio/emprendimientos', () => [])
+        .en('GET', '/comercio/emprendimientos/mios', () => []);
+      await residente.iniciar('/comercio/tiendas');
+      await page.getByRole('heading', { name: 'Panadería de pruebas' }).waitFor();
+      expect(await desalineados(page), 'tiendas cerca').toEqual([]);
+
+      await page.evaluate(() => history.pushState({}, '', '/comercio/emprendimientos'));
+      await page.evaluate(() => dispatchEvent(new PopStateEvent('popstate')));
+      await page.getByRole('button', { name: /Publicar emprendimiento/ }).click();
+      await page.getByLabel('Nombre del emprendimiento').waitFor();
+      expect(await desalineados(page), 'emprendimientos').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const plataforma = new Escenario(page, { ...perfil('Plataforma', []), superAdmin: true });
+      plataforma
+        .en('GET', '/plataforma/comercio/tiendas', () => [tienda])
+        .en('GET', '/plataforma/comercio/categorias', () => [categoria])
+        .en('GET', '/plataforma/comercio/planes', () => [])
+        .en('GET', '/plataforma/comercio/reportes', () => [])
+        .en('GET', '/plataforma/comercio/conjuntos', () => [
+          {
+            conjuntoId: CONJUNTO_ID,
+            conjuntoNombre: 'Conjunto de pruebas E2E',
+            ciudad: 'Bogotá',
+            latitud: null,
+            longitud: null,
+          },
+        ])
+        .en('GET', `/plataforma/comercio/tiendas/${tienda.id}/pautas`, () => [])
+        .en('GET', `/plataforma/comercio/tiendas/${tienda.id}/estadisticas`, () => []);
+      await plataforma.iniciar('/plataforma/comercio');
+      await page.getByRole('button', { name: 'Gestionar' }).click();
+      await page.getByRole('button', { name: 'Crear pauta' }).waitFor();
+      expect(await desalineados(page), 'tiendas y pautas').toEqual([]);
+      for (const [pestana, campo] of [
+        ['Planes', 'Radio (km)'],
+        ['Categorías', 'Nueva categoría'],
+        ['Ubicación de conjuntos', 'Latitud'],
+      ]) {
+        await page.getByRole('tab', { name: pestana }).click();
+        await page.getByLabel(campo).first().waitFor();
+        expect(await desalineados(page), pestana).toEqual([]);
+      }
+    });
+  }
 });

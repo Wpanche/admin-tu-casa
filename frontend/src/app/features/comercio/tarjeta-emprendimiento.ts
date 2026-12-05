@@ -20,35 +20,41 @@ import {
   selector: 'tc-tarjeta-emprendimiento',
   imports: [DatePipe, MatButtonModule, MatIconModule],
   template: `
-    <article class="tc-emprendimiento" [attr.aria-labelledby]="'emp-' + e().id">
+    <article class="tc-emprendimiento" [attr.aria-labelledby]="'emp-' + emprendimiento().id">
       <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 [id]="'emp-' + e().id" class="tc-titulo-seccion m-0 flex-1">{{ e().nombre }}</h3>
+        <h3 [id]="'emp-' + emprendimiento().id" class="tc-titulo-seccion m-0 flex-1">
+          {{ emprendimiento().nombre }}
+        </h3>
         @if (conEstado()) {
-          <span class="tc-pastilla" [class]="claseEstado[e().estado]">{{ estados[e().estado] }}</span>
+          <span class="tc-pastilla" [class]="claseEstado[emprendimiento().estado]">{{
+            estados[emprendimiento().estado]
+          }}</span>
         }
       </header>
       <p class="tc-secundario m-0">
-        {{ e().categoriaNombre }} · {{ origenes[e().origen] }} · {{ e().responsableNombre }}
-        @if (e().unidadEtiqueta) {
-          · {{ e().unidadEtiqueta }}
+        {{ emprendimiento().categoriaNombre }} · {{ origenes[emprendimiento().origen] }} ·
+        {{ emprendimiento().responsableNombre }}
+        @if (emprendimiento().unidadEtiqueta) {
+          · {{ emprendimiento().unidadEtiqueta }}
         }
       </p>
-      <p class="m-0">{{ e().descripcion }}</p>
-      @if (e().horario) {
-        <p class="tc-secundario m-0">Horario: {{ e().horario }}</p>
+      <p class="m-0">{{ emprendimiento().descripcion }}</p>
+      @if (emprendimiento().horario) {
+        <p class="tc-secundario m-0">Horario: {{ emprendimiento().horario }}</p>
       }
-      @if (e().motivo && e().estado !== 'PUBLICADO') {
-        <p class="tc-aviso m-0 text-sm">{{ e().motivo }}</p>
+      @if (emprendimiento().motivo && emprendimiento().estado !== 'PUBLICADO') {
+        <p class="tc-aviso m-0 text-sm">{{ emprendimiento().motivo }}</p>
       }
-      @if (e().publicadoPorNombre) {
+      @if (emprendimiento().publicadoPorNombre) {
         <p class="tc-secundario m-0">
-          Publicado por {{ e().publicadoPorNombre }} el {{ e().creadoEn | date: "d 'de' MMMM" }}
+          Publicado por {{ emprendimiento().publicadoPorNombre }} el
+          {{ emprendimiento().creadoEn | date: "d 'de' MMMM" }}
         </p>
       }
       @if (fotos().length > 0) {
         <ul class="tc-fotos">
           @for (f of fotos(); track f) {
-            <li><img [src]="f" [alt]="'Foto de ' + e().nombre" loading="lazy" /></li>
+            <li><img [src]="f" [alt]="'Foto de ' + emprendimiento().nombre" loading="lazy" /></li>
           }
         </ul>
       }
@@ -61,9 +67,11 @@ import {
             <mat-icon aria-hidden="true">{{ enlace.icono }}</mat-icon> {{ enlace.texto }}
           </a>
         }
-        @if (e().fotoIds.length > 0 && fotos().length === 0) {
+        @if (emprendimiento().fotoIds.length > 0 && fotos().length === 0) {
           <button mat-button type="button" [disabled]="cargandoFotos()" (click)="verFotos()">
-            <mat-icon aria-hidden="true">photo_library</mat-icon> Ver fotos ({{ e().fotoIds.length }})
+            <mat-icon aria-hidden="true">photo_library</mat-icon> Ver fotos ({{
+              emprendimiento().fotoIds.length
+            }})
           </button>
         }
         <span class="ms-auto flex flex-wrap gap-2"><ng-content /></span>
@@ -102,7 +110,7 @@ import {
   `,
 })
 export class TarjetaEmprendimiento {
-  readonly e = input.required<Emprendimiento>({ alias: 'emprendimiento' });
+  readonly emprendimiento = input.required<Emprendimiento>();
   /** Muestra la pastilla del estado (en «Mis publicaciones» y en la revisión). */
   readonly conEstado = input(false);
 
@@ -111,7 +119,7 @@ export class TarjetaEmprendimiento {
   protected readonly estados = NOMBRE_ESTADO_EMPRENDIMIENTO;
   protected readonly claseEstado = CLASE_ESTADO_EMPRENDIMIENTO;
   protected readonly origenes = NOMBRE_ORIGEN;
-  protected readonly enlaces = computed(() => enlacesDeContacto(this.e().contacto));
+  protected readonly enlaces = computed(() => enlacesDeContacto(this.emprendimiento().contacto));
   protected readonly fotos = signal<string[]>([]);
   protected readonly cargandoFotos = signal(false);
   protected readonly errorFotos = signal('');
@@ -121,7 +129,9 @@ export class TarjetaEmprendimiento {
     this.cargandoFotos.set(true);
     this.errorFotos.set('');
     try {
-      const enlaces = await Promise.all(this.e().fotoIds.map((f) => this.api.foto(this.e().id, f)));
+      const enlaces = await Promise.all(
+        this.emprendimiento().fotoIds.map((f) => this.api.foto(this.emprendimiento().id, f)),
+      );
       this.fotos.set(enlaces.map((d) => d.url));
     } catch (error) {
       this.errorFotos.set(mensajeDeError(error));

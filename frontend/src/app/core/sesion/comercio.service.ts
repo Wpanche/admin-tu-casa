@@ -3,7 +3,11 @@ import { ComercioApi } from '../api/comercio-api';
 import type { DisponibilidadComercio } from '../api/tipos';
 import { SesionService } from './sesion.service';
 
-const NADA: DisponibilidadComercio = { emprendimientos: false, tiendas: false, ocultaTarjeta: false };
+const NADA: DisponibilidadComercio = {
+  emprendimientos: false,
+  tiendas: false,
+  ocultaTarjeta: false,
+};
 
 /**
  * Qué del comercio vecinal existe para quien entra al conjunto activo: «Tiendas cerca» (solo

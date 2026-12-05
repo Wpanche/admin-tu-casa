@@ -84,7 +84,12 @@ export function enlacesDeContacto(contacto: ContactoComercio): EnlaceContacto[] 
     });
   }
   if (contacto.telefono) {
-    enlaces.push({ tipo: 'telefono', texto: 'Llamar', icono: 'call', url: `tel:${contacto.telefono}` });
+    enlaces.push({
+      tipo: 'telefono',
+      texto: 'Llamar',
+      icono: 'call',
+      url: `tel:${contacto.telefono}`,
+    });
   }
   if (contacto.sitioWeb) {
     enlaces.push({ tipo: 'web', texto: 'Sitio web', icono: 'language', url: contacto.sitioWeb });

@@ -32,7 +32,8 @@ import { TarjetaTienda } from './tarjeta-tienda';
     <h1 class="tc-titulo-pagina">Tiendas cerca</h1>
     <p class="tc-secundario max-w-3xl">
       Negocios verificados por tuCasa que pagan por aparecer en los conjuntos que están dentro de su
-      radio. Se ordenan por cercanía; el pago no cambia el orden. Si una tienda no cumple, repórtala.
+      radio. Se ordenan por cercanía; el pago no cambia el orden. Si una tienda no cumple,
+      repórtala.
     </p>
     <div class="tc-filtros mb-4">
       <mat-form-field class="min-w-56">
@@ -69,7 +70,11 @@ import { TarjetaTienda } from './tarjeta-tienda';
     <ul class="tc-grilla-tiendas">
       @for (t of tiendas(); track t.id) {
         <li>
-          <tc-tarjeta-tienda [tienda]="t" (contacto)="contactar($event)" (reportar)="reportar($event)" />
+          <tc-tarjeta-tienda
+            [tienda]="t"
+            (contacto)="contactar($event)"
+            (reportar)="reportar($event)"
+          />
         </li>
       }
     </ul>
