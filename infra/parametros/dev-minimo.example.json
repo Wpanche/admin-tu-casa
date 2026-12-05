@@ -1,0 +1,65 @@
+{
+  "_instrucciones": "Perfil de recursos mínimos para dev. Copia este archivo como dev.json (no se versiona) y reemplaza solo los valores entre <>, que dependen de la cuenta. Los tamaños ya están en el mínimo: no los subas sin necesidad.",
+  "network": {
+    "CidrVpc": "10.20.0.0/16",
+    "NatPorZona": "false",
+    "SinNat": "true"
+  },
+  "data": {
+    "ClaseInstanciaDb": "db.t4g.micro",
+    "AlmacenamientoGb": "20",
+    "MultiAz": "false",
+    "NombreBaseDatos": "tucasa",
+    "UsuarioMaestro": "tucasa",
+    "VersionPostgres": "<version menor 16.x disponible en RDS: aws rds describe-db-engine-versions --engine postgres --query \"DBEngineVersions[?starts_with(EngineVersion,'16.')].EngineVersion\">",
+    "DiasRespaldo": "1",
+    "PerformanceInsights": "false"
+  },
+  "identity": {
+    "UrlAplicacion": "<https://dominio-del-frontend-dev>",
+    "IdentidadSes": "<ARN de la identidad verificada en SES>",
+    "CorreoRemitente": "<Nombre <remitente@dominio>>"
+  },
+  "ci": {
+    "RepositorioGithub": "<owner/repositorio>",
+    "EntornoGithub": "dev",
+    "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>"
+  },
+  "messaging": {
+    "CorreoAlarmas": ""
+  },
+  "compute": {
+    "CertificadoApi": "<ARN del certificado ACM del dominio de la API de dev>",
+    "OrigenesCors": "<https://dominio-del-frontend-dev>",
+    "Cpu": "256",
+    "MemoriaMb": "512",
+    "Tareas": "1",
+    "TareasWorker": "1",
+    "DiasLogs": "7",
+    "FrecuenciaTareas": "rate(15 minutes)",
+    "DiasRecuperacionSecretos": "7",
+    "ConWaf": "false",
+    "MonitoreoDetallado": "false",
+    "TamanoMaximoArchivoBytes": "10000000",
+    "LlavePublicaVapid": "<llavePublica de python -m app.cli llaves-vapid>",
+    "SecretoVapid": "<ARN del secreto con el campo llavePrivada>",
+    "ContactoPush": "<mailto:correo-de-soporte>",
+    "TasaReferenciaUrl": "",
+    "TasaReferenciaCampoDesde": "",
+    "TasaReferenciaCampoHasta": "",
+    "TasaReferenciaCampoIbc": "",
+    "TasaReferenciaCampoUsura": "",
+    "BedrockModelo": "",
+    "BedrockModeloArn": "",
+    "BedrockPrecioEntradaUsdMillon": "",
+    "BedrockPrecioSalidaUsdMillon": ""
+  },
+  "edge": {
+    "ZonaDns": "<Id de la zona hospedada de Route 53>",
+    "DominioApp": "<dominio del frontend de dev>",
+    "DominioApi": "<dominio de la API de dev>",
+    "CertificadoApp": "<ARN del certificado ACM en us-east-1 del frontend>",
+    "DominioCognito": "cognito-idp.us-east-1.amazonaws.com",
+    "ConWaf": "false"
+  }
+}

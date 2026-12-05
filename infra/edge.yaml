@@ -22,6 +22,21 @@ Parameters:
     Type: String
     AllowedPattern: '^cognito-idp\.[a-z0-9-]+\.amazonaws\.com$'
     Description: Host del servicio Cognito de la region (para la politica de contenido).
+  ConWaf:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false omite el WAF global de CloudFront (solo para dev con recursos minimos).
+
+Rules:
+  WafEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Equals [!Ref ConWaf, "true"]
+        AssertDescription: En prod CloudFront siempre lleva WAF.
+
+Conditions:
+  ConWafApp: !Equals [!Ref ConWaf, "true"]
 
 Resources:
   BucketFrontend:
@@ -100,6 +115,7 @@ Resources:
 
   WafApp:
     Type: AWS::WAFv2::WebACL
+    Condition: ConWafApp
     Properties:
       Name: !Sub "tucasa-${Ambiente}-app"
       Scope: CLOUDFRONT
@@ -131,7 +147,7 @@ Resources:
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: PriceClass_All
-        WebACLId: !GetAtt WafApp.Arn
+        WebACLId: !If [ConWafApp, !GetAtt WafApp.Arn, !Ref AWS::NoValue]
         ViewerCertificate:
           AcmCertificateArn: !Ref CertificadoApp
           SslSupportMethod: sni-only

@@ -2,7 +2,8 @@
   "_instrucciones": "Copia este archivo como <ambiente>.json (no se versiona) y reemplaza cada valor entre <> por el del ambiente.",
   "network": {
     "CidrVpc": "<bloque /16 de la VPC>",
-    "NatPorZona": "<true en prod, false en dev>"
+    "NatPorZona": "<true en prod, false en dev>",
+    "SinNat": "<false en prod; true en dev con recursos minimos>"
   },
   "data": {
     "ClaseInstanciaDb": "<clase de instancia RDS, p. ej. db.t4g.micro>",
@@ -11,7 +12,8 @@
     "NombreBaseDatos": "<nombre de la base>",
     "UsuarioMaestro": "<usuario maestro>",
     "VersionPostgres": "<version menor 16.x disponible en RDS>",
-    "DiasRespaldo": "<1 a 35>"
+    "DiasRespaldo": "<1 a 35>",
+    "PerformanceInsights": "<true | false>"
   },
   "identity": {
     "UrlAplicacion": "<https://dominio-del-frontend>",
@@ -33,6 +35,8 @@
     "MemoriaMb": "<512 | 1024 | 2048 | 4096>",
     "Tareas": "<numero de tareas>",
     "DiasLogs": "<dias de retencion de logs>",
+    "ConWaf": "<true en prod; false en dev con recursos minimos>",
+    "MonitoreoDetallado": "<true | false: Container Insights>",
     "FrecuenciaTareas": "<rate(15 minutes) u otra frecuencia>",
     "DiasRecuperacionSecretos": "<7 a 30: dias para restaurar un secreto reemplazado antes de borrarlo>",
     "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>",
@@ -55,6 +59,7 @@
     "DominioApp": "<dominio del frontend>",
     "DominioApi": "<dominio de la API>",
     "CertificadoApp": "<ARN del certificado ACM en us-east-1 del frontend>",
-    "DominioCognito": "<cognito-idp.region.amazonaws.com>"
+    "DominioCognito": "<cognito-idp.region.amazonaws.com>",
+    "ConWaf": "<true en prod; false en dev con recursos minimos>"
   }
 }

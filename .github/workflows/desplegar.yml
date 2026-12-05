@@ -77,7 +77,8 @@ jobs:
             echo "worker=$(salida compute ServicioWorker "$AWS_REGION")"
             echo "familiaworker=$(salida compute FamiliaTareaWorker "$AWS_REGION")"
             echo "sg=$(salida compute GrupoSeguridadServicio "$AWS_REGION")"
-            echo "subredes=$(salida network SubredesPrivadas "$AWS_REGION")"
+            echo "subredes=$(salida network SubredesServicios "$AWS_REGION")"
+            echo "ippublica=$(salida network IpPublicaServicios "$AWS_REGION")"
             echo "bucket=$(salida edge BucketFrontend us-east-1)"
             echo "distribucion=$(salida edge Distribucion us-east-1)"
           } >> "$GITHUB_OUTPUT"
@@ -122,7 +123,7 @@ jobs:
 
       - name: Migrar la base de datos
         run: |
-          RED="awsvpcConfiguration={subnets=[${{ steps.stacks.outputs.subredes }}],securityGroups=[${{ steps.stacks.outputs.sg }}],assignPublicIp=DISABLED}"
+          RED="awsvpcConfiguration={subnets=[${{ steps.stacks.outputs.subredes }}],securityGroups=[${{ steps.stacks.outputs.sg }}],assignPublicIp=${{ steps.stacks.outputs.ippublica }}}"
           ID=$(aws ecs run-task --cluster "${{ steps.stacks.outputs.cluster }}" --launch-type FARGATE \
             --task-definition "$TAREA" --network-configuration "$RED" \
             --overrides '{"containerOverrides":[{"name":"backend","command":["python","-m","app.cli","migrar"]}]}' \

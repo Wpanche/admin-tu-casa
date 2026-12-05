@@ -39,6 +39,16 @@ Parameters:
     Default: rate(15 minutes)
     AllowedPattern: '^rate\([0-9]+ (minute|minutes|hour|hours)\)$'
     Description: Cada cuanto corren las tareas periodicas (vencimientos, recordatorios, correos).
+  ConWaf:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false omite el WAF regional del balanceador (solo para dev con recursos minimos).
+  MonitoreoDetallado:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: true activa Container Insights en el cluster (metricas por tarea, con costo).
   DiasRecuperacionSecretos:
     Type: Number
     Default: 7
@@ -112,6 +122,11 @@ Parameters:
     Description: Precio en dolares por millon de tokens de salida del modelo.
 
 Rules:
+  WafEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Equals [!Ref ConWaf, "true"]
+        AssertDescription: En prod el balanceador siempre lleva WAF.
   ModeloConArnYPrecios:
     RuleCondition: !Not [!Equals [!Ref BedrockModelo, ""]]
     Assertions:
@@ -123,13 +138,15 @@ Rules:
 
 Conditions:
   ConIA: !Not [!Equals [!Ref BedrockModelo, ""]]
+  ConWafApi: !Equals [!Ref ConWaf, "true"]
+  ConMonitoreoDetallado: !Equals [!Ref MonitoreoDetallado, "true"]
 
 Resources:
   Cluster:
     Type: AWS::ECS::Cluster
     Properties:
       ClusterName: !Sub "tucasa-${Ambiente}"
-      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+      ClusterSettings: [{ Name: containerInsights, Value: !If [ConMonitoreoDetallado, enabled, disabled] }]
 
   Logs:
     Type: AWS::Logs::LogGroup
@@ -545,8 +562,8 @@ Resources:
           TaskCount: 1
           NetworkConfiguration:
             AwsvpcConfiguration:
-              AssignPublicIp: DISABLED
-              Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+              AssignPublicIp: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ip-publica-servicios" }
+              Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-servicios" }]
               SecurityGroups: [!Ref GrupoSeguridadServicio]
 
   Balanceador:
@@ -601,8 +618,8 @@ Resources:
         DeploymentCircuitBreaker: { Enable: true, Rollback: true }
       NetworkConfiguration:
         AwsvpcConfiguration:
-          AssignPublicIp: DISABLED
-          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+          AssignPublicIp: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ip-publica-servicios" }
+          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-servicios" }]
           SecurityGroups: [!Ref GrupoSeguridadServicio]
       LoadBalancers:
         - { ContainerName: backend, ContainerPort: 8000, TargetGroupArn: !Ref Destino }
@@ -622,12 +639,13 @@ Resources:
         DeploymentCircuitBreaker: { Enable: true, Rollback: true }
       NetworkConfiguration:
         AwsvpcConfiguration:
-          AssignPublicIp: DISABLED
-          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-privadas" }]
+          AssignPublicIp: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-ip-publica-servicios" }
+          Subnets: !Split [",", { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-subredes-servicios" }]
           SecurityGroups: [!Ref GrupoSeguridadServicio]
 
   WafApi:
     Type: AWS::WAFv2::WebACL
+    Condition: ConWafApi
     Properties:
       Name: !Sub "tucasa-${Ambiente}-api"
       Scope: REGIONAL
@@ -696,6 +714,7 @@ Resources:
 
   AsociacionWaf:
     Type: AWS::WAFv2::WebACLAssociation
+    Condition: ConWafApi
     Properties:
       ResourceArn: !Ref Balanceador
       WebACLArn: !GetAtt WafApi.Arn

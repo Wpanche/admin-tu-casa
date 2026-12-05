@@ -5,7 +5,7 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 
 | Stack | Plantilla | Contenido |
 |---|---|---|
-| `tucasa-<amb>-network` | `network.yaml` | VPC, subredes públicas y privadas en 2 zonas, NAT, endpoint de S3 |
+| `tucasa-<amb>-network` | `network.yaml` | VPC, subredes públicas y privadas en 2 zonas, NAT (opcional en dev), endpoint de S3 |
 | `tucasa-<amb>-data` | `data.yaml` | RDS PostgreSQL 16 (contraseña administrada en Secrets Manager, TLS obligatorio), bucket de archivos |
 | `tucasa-<amb>-identity` | `identity.yaml` | User Pool de Cognito (solo invitación, MFA TOTP, correos por SES en español), cliente SPA, grupo `super-admin` |
 | `tucasa-<amb>-ci` | `ci.yaml` | Repositorio ECR y rol de GitHub Actions por OIDC |
@@ -74,6 +74,56 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
    en *sandbox* solo se entregan correos a direcciones verificadas. La API envía los avisos
    (solicitudes de cambio, ocupantes, vencimientos de mascotas) desde la identidad de SES que
    exporta el stack de identidad.
+
+## Ambiente de desarrollo con recursos mínimos
+
+`parametros/dev-minimo.example.json` trae dev con los tamaños más pequeños. Solo hay que
+completar los valores entre `<>`, que dependen de la cuenta: certificados, dominios, zona DNS,
+SES, VAPID y repositorio.
+
+| Recurso | Producción | Dev mínimo |
+|---|---|---|
+| NAT | una por zona | ninguna (`SinNat=true`): las tareas usan las subredes públicas con IP pública y solo aceptan tráfico del balanceador; RDS sigue en las privadas, sin salida a internet |
+| WAF (API y CloudFront) | sí | no (`ConWaf=false` en `compute` y `edge`) |
+| RDS | según carga | `db.t4g.micro`, 20 GB gp3, una zona, 1 día de respaldo, sin Performance Insights |
+| Fargate (ARM64) | según carga | API y worker con 1 tarea cada uno, 0,25 vCPU y 512 MB |
+| Container Insights | sí | no (`MonitoreoDetallado=false`) |
+| Logs | según política | 7 días |
+
+Las plantillas no dejan usar `SinNat=true` ni `ConWaf=false` con `Ambiente=prod`.
+
+El costo estimado es de unos USD 65 al mes en us-east-1, sin impuestos ni tráfico alto.
+Desglose aproximado:
+
+- balanceador: 17;
+- RDS: 14;
+- Fargate: 15;
+- 4 IPv4 públicas: 15;
+- Secrets Manager, Route 53, logs, S3, CloudFront, SQS y ECR: 4.
+
+Quitar la NAT y los WAF ahorra unos USD 50 al mes.
+
+Para desplegarlo todo de una vez:
+
+```bash
+cp infra/parametros/dev-minimo.example.json infra/parametros/dev.json   # y completa los <>
+export AWS_REGION=us-east-1 BUCKET_ARTEFACTOS=<bucket>                    # perfil zentro-dev
+infra/desplegar-todo.sh dev
+```
+
+El script hace, en orden:
+
+1. despliega `network`, `data`, `identity`, `ci` y `messaging`;
+2. construye y publica en ECR la imagen del commit actual para linux/arm64, salvo que se pase
+   `ETIQUETA_IMAGEN`;
+3. despliega `compute` y `edge`;
+4. corre la migración con una tarea puntual.
+
+Al terminar, imprime los valores de `AWS_ROLE_ARN` y `AWS_REGION` para el environment de GitHub.
+Luego, el flujo «Desplegar» publica el frontend y las versiones siguientes.
+
+En un ambiente que ya existía, vuelve a desplegar primero `network`, porque exporta las subredes
+y la IP pública que usan las tareas. Después despliega `compute`.
 
 ## Tareas periódicas
 

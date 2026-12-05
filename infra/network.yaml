@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: tuCasa - red (VPC, subredes publicas y privadas en dos zonas, NAT).
+Description: tuCasa - red (VPC, subredes publicas y privadas en dos zonas, NAT opcional).
 
 Parameters:
   Ambiente:
@@ -12,9 +12,25 @@ Parameters:
     Type: String
     AllowedValues: ["true", "false"]
     Description: true crea una NAT por zona (alta disponibilidad); false, una sola NAT.
+  SinNat:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      true no crea NAT (perfil de recursos minimos para dev): las tareas de ECS corren en las
+      subredes publicas con IP publica y solo aceptan trafico del balanceador. La base de datos
+      sigue en las subredes privadas, sin salida a internet.
+
+Rules:
+  NatEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Equals [!Ref SinNat, "false"]
+        AssertDescription: En prod las tareas corren en subredes privadas detras de la NAT.
 
 Conditions:
-  NatDoble: !Equals [!Ref NatPorZona, "true"]
+  ConNat: !Equals [!Ref SinNat, "false"]
+  NatDoble: !And [!Condition ConNat, !Equals [!Ref NatPorZona, "true"]]
 
 Resources:
   Vpc:
@@ -81,10 +97,12 @@ Resources:
 
   IpNatA:
     Type: AWS::EC2::EIP
+    Condition: ConNat
     DependsOn: AdjuntoGateway
     Properties: { Domain: vpc }
   NatA:
     Type: AWS::EC2::NatGateway
+    Condition: ConNat
     Properties: { AllocationId: !GetAtt IpNatA.AllocationId, SubnetId: !Ref PublicaA }
   IpNatB:
     Type: AWS::EC2::EIP
@@ -101,6 +119,7 @@ Resources:
     Properties: { VpcId: !Ref Vpc }
   RutaNatA:
     Type: AWS::EC2::Route
+    Condition: ConNat
     Properties:
       RouteTableId: !Ref TablaPrivadaA
       DestinationCidrBlock: 0.0.0.0/0
@@ -113,6 +132,7 @@ Resources:
     Properties: { VpcId: !Ref Vpc }
   RutaNatB:
     Type: AWS::EC2::Route
+    Condition: ConNat
     Properties:
       RouteTableId: !Ref TablaPrivadaB
       DestinationCidrBlock: 0.0.0.0/0
@@ -140,3 +160,13 @@ Outputs:
   SubredesPrivadas:
     Value: !Join [",", [!Ref PrivadaA, !Ref PrivadaB]]
     Export: { Name: !Sub "tucasa-${Ambiente}-subredes-privadas" }
+  # Donde corren las tareas de ECS: privadas detras de la NAT o, sin NAT, publicas con IP publica.
+  SubredesServicios:
+    Value: !If
+      - ConNat
+      - !Join [",", [!Ref PrivadaA, !Ref PrivadaB]]
+      - !Join [",", [!Ref PublicaA, !Ref PublicaB]]
+    Export: { Name: !Sub "tucasa-${Ambiente}-subredes-servicios" }
+  IpPublicaServicios:
+    Value: !If [ConNat, DISABLED, ENABLED]
+    Export: { Name: !Sub "tucasa-${Ambiente}-ip-publica-servicios" }
