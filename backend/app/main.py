@@ -146,7 +146,9 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         else None
     )
     return Dependencias(
-        pool=crear_pool(settings.dsn, settings.db_pool_min, settings.db_pool_max),
+        pool=crear_pool(
+            settings.dsn, settings.db_pool_min, settings.db_pool_max, settings.zona_horaria
+        ),
         verificador_tokens=VerificadorAccessTokenCognito(
             ProveedorLlavesJwks(settings.cognito_jwks_url),
             issuer=settings.cognito_issuer,
