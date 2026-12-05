@@ -114,6 +114,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['RESIDENT'],
   },
   {
+    ruta: '/domicilios',
+    grupo: 'Mi hogar',
+    texto: 'Mis domicilios',
+    icono: 'delivery_dining',
+    roles: ['RESIDENT'],
+  },
+  {
     ruta: '/cartera',
     grupo: 'Mi hogar',
     texto: 'Mi estado de cuenta',
@@ -268,6 +275,12 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
   { ruta: '/plataforma/ia', texto: 'Vigilancia con IA', icono: 'smart_toy', roles: [] },
   { ruta: '/plataforma/comercio', texto: 'Comercio vecinal', icono: 'storefront', roles: [] },
+  {
+    ruta: '/plataforma/domicilios',
+    texto: 'Apps de domicilios',
+    icono: 'delivery_dining',
+    roles: [],
+  },
   {
     ruta: '/plataforma/tasas-referencia',
     texto: 'Tasas de referencia',

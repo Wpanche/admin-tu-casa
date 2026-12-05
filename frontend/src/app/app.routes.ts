@@ -282,6 +282,13 @@ export const routes: Routes = [
             title: 'Asamblea · tuCasa',
           },
           {
+            path: 'domicilios',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/domicilios/domicilios').then((m) => m.Domicilios),
+            title: 'Mis domicilios · tuCasa',
+          },
+          {
             path: 'comercio/tiendas',
             canActivate: [rolGuard, comercioGuard],
             data: { roles: ['RESIDENT'], comercio: 'tiendas' },
@@ -382,6 +389,13 @@ export const routes: Routes = [
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/comercio').then((m) => m.ComercioPlataforma),
             title: 'Comercio vecinal · tuCasa',
+          },
+          {
+            path: 'plataforma/domicilios',
+            canActivate: [superAdminGuard],
+            loadComponent: () =>
+              import('./features/plataforma/domicilios').then((m) => m.DomiciliosPlataforma),
+            title: 'Apps de domicilios · tuCasa',
           },
           {
             path: 'plataforma/conjuntos',

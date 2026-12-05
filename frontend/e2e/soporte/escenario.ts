@@ -99,6 +99,8 @@ export class Escenario {
     // Avisos en vivo que el residente consulta desde el marco de la app.
     this.en('GET', '/visitas/en-porteria', () => []);
     this.en('GET', '/llamadas/entrantes', () => []);
+    // Portería consulta siempre los domicilios esperados.
+    this.en('GET', '/domicilios/esperados', () => []);
   }
 
   /** Define (o reemplaza) la respuesta de una ruta del API. */
