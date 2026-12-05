@@ -153,6 +153,8 @@ class Dependencias:
     envio_facturas: ParametrosEnvio | None = None
     # Contrato con las apps de domicilios y el ciclo de envío de sus avisos.
     domicilios: ProveedorDomicilios | None = None
+    # Días de recuperación de los secretos reemplazados que se programan para borrado.
+    dias_recuperacion_secretos: int = 7
     envio_domicilios: ParametrosEnvioDomicilios | None = None
 
     def __post_init__(self) -> None:

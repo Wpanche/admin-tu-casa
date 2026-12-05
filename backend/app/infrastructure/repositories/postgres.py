@@ -99,6 +99,7 @@ from app.infrastructure.repositories.registros import (
     RepositorioMascotasPostgres,
     RepositorioVehiculosPostgres,
 )
+from app.infrastructure.repositories.secretos import RepositorioReferenciasSecretosPostgres
 from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
 
 _COLUMNAS_USUARIO = (
@@ -748,6 +749,7 @@ class UnidadDeTrabajoPostgres:
         self.asambleas = RepositorioAsambleasPostgres(conexion)
         self.comercio = RepositorioComercioPostgres(conexion)
         self.domicilios = RepositorioDomiciliosPostgres(conexion)
+        self.referencias_secretos = RepositorioReferenciasSecretosPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)

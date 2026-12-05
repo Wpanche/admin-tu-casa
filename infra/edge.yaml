@@ -1,27 +1,71 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: tuCasa - borde (frontend en S3 + CloudFront, WAF global y registros DNS).
+Description: tuCasa - borde (frontend en S3 + CloudFront, WAF global y registros DNS; sin dominio, la API tambien por CloudFront).
 # Debe desplegarse en us-east-1: CloudFront exige el WAF y el certificado en esa region.
+
+Metadata:
+  # CertificadoApp vacio (sin dominio) no es un ARN, pero solo se usa con la condicion
+  # ConDominio y la regla DominioCompleto lo exige junto con el dominio.
+  cfn-lint: { config: { ignore_checks: [W1030] } }
 
 Parameters:
   Ambiente:
     Type: String
     AllowedValues: [dev, prod]
-  ZonaDns:
-    Type: AWS::Route53::HostedZone::Id
   DominioApp:
     Type: String
-    AllowedPattern: '^[a-z0-9.-]+$'
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9.-]+$'
+    Description: >-
+      Dominio del frontend. Vacio (solo dev): sin dominio ni Route 53; el frontend y la API
+      (/api/*) se sirven con el dominio *.cloudfront.net de la distribucion.
+  ZonaDns:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^Z[A-Z0-9]+$'
+    Description: Id de la zona hospedada de Route 53 (vacio sin dominio).
   DominioApi:
     Type: String
-    AllowedPattern: '^[a-z0-9.-]+$'
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9.-]+$'
   CertificadoApp:
     Type: String
-    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$'
-    Description: Certificado ACM en us-east-1 para el dominio del frontend.
+    Default: ""
+    AllowedPattern: '^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$'
+    Description: Certificado ACM en us-east-1 para el dominio del frontend (vacio sin dominio).
   DominioCognito:
     Type: String
     AllowedPattern: '^cognito-idp\.[a-z0-9-]+\.amazonaws\.com$'
     Description: Host del servicio Cognito de la region (para la politica de contenido).
+  ConWaf:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false omite el WAF global de CloudFront (solo para dev con recursos minimos).
+
+Rules:
+  DominioCompleto:
+    RuleCondition: !Not [!Equals [!Ref DominioApp, ""]]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref ZonaDns, ""]]
+          - !Not [!Equals [!Ref DominioApi, ""]]
+          - !Not [!Equals [!Ref CertificadoApp, ""]]
+        AssertDescription: Con dominio hacen falta ZonaDns, DominioApi y CertificadoApp.
+  DominioEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref DominioApp, ""]]
+        AssertDescription: En prod el frontend y la API tienen dominio propio.
+  WafEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Equals [!Ref ConWaf, "true"]
+        AssertDescription: En prod CloudFront siempre lleva WAF.
+
+Conditions:
+  ConDominio: !Not [!Equals [!Ref DominioApp, ""]]
+  SinDominio: !Equals [!Ref DominioApp, ""]
+  ConWafApp: !Equals [!Ref ConWaf, "true"]
 
 Resources:
   BucketFrontend:
@@ -76,7 +120,9 @@ Resources:
           ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
           ContentSecurityPolicy:
             Override: true
-            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://${DominioApi} https://${DominioCognito} https://*.chime.aws wss://*.chime.aws https://*.amazonaws.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            ContentSecurityPolicy: !Sub
+              - "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ${OrigenApi}https://${DominioCognito} https://*.chime.aws wss://*.chime.aws https://*.amazonaws.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+              - OrigenApi: !If [ConDominio, !Sub "https://${DominioApi} ", ""]
         # Cámara (lector de QR en portería) y micrófono (llamadas) solo para la propia app.
         CustomHeadersConfig:
           Items:
@@ -98,8 +144,39 @@ Resources:
           HeadersConfig: { HeaderBehavior: none }
           QueryStringsConfig: { QueryStringBehavior: none }
 
+  # Aplicacion de una sola pagina: las rutas del cliente (sin extension) se sirven con
+  # index.html. Se hace aqui y no con respuestas de error de la distribucion para no tapar los
+  # 403 y 404 de la API cuando pasa por CloudFront.
+  RutasSpa:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}-rutas-spa"
+      AutoPublish: true
+      FunctionConfig: { Comment: Rutas del cliente a index.html, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (!/\.[A-Za-z0-9]+$/.test(request.uri)) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  # Sin dominio: CloudFront llega al balanceador interno por la red privada de AWS.
+  OrigenApi:
+    Type: AWS::CloudFront::VpcOrigin
+    Condition: SinDominio
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: !Sub "tucasa-${Ambiente}-api"
+        Arn: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-alb-arn" }
+        HTTPPort: 80
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+
   WafApp:
     Type: AWS::WAFv2::WebACL
+    Condition: ConWafApp
     Properties:
       Name: !Sub "tucasa-${Ambiente}-app"
       Scope: CLOUDFRONT
@@ -127,27 +204,51 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Aliases: [!Ref DominioApp]
+        Aliases: !If [ConDominio, [!Ref DominioApp], !Ref AWS::NoValue]
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: PriceClass_All
-        WebACLId: !GetAtt WafApp.Arn
-        ViewerCertificate:
-          AcmCertificateArn: !Ref CertificadoApp
-          SslSupportMethod: sni-only
-          MinimumProtocolVersion: TLSv1.2_2021
+        WebACLId: !If [ConWafApp, !GetAtt WafApp.Arn, !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - ConDominio
+          - AcmCertificateArn: !Ref CertificadoApp
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
         Origins:
           - Id: frontend
             DomainName: !GetAtt BucketFrontend.RegionalDomainName
             OriginAccessControlId: !GetAtt ControlOrigen.Id
             S3OriginConfig: { OriginAccessIdentity: "" }
+          - !If
+            - SinDominio
+            - Id: api
+              DomainName: { "Fn::ImportValue": !Sub "tucasa-${Ambiente}-alb-dns" }
+              VpcOriginConfig: { VpcOriginId: !GetAtt OrigenApi.Id, OriginReadTimeout: 60 }
+            - !Ref AWS::NoValue
         DefaultCacheBehavior:
           TargetOriginId: frontend
           ViewerProtocolPolicy: redirect-to-https
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized (politica administrada por AWS)
           ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+          FunctionAssociations:
+            - { EventType: viewer-request, FunctionARN: !GetAtt RutasSpa.FunctionMetadata.FunctionARN }
         CacheBehaviors:
+          # Sin dominio, la API va por la misma distribucion: sin cache, todos los metodos y
+          # todas las cabeceras del cliente salvo Host. Sin compresion para no retener el flujo
+          # de eventos (SSE).
+          - !If
+            - SinDominio
+            - PathPattern: /api/*
+              TargetOriginId: api
+              ViewerProtocolPolicy: https-only
+              AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+              Compress: false
+              CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # CachingDisabled
+              OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AllViewerExceptHostHeader
+              ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+            - !Ref AWS::NoValue
           - PathPattern: /config.json
             TargetOriginId: frontend
             ViewerProtocolPolicy: redirect-to-https
@@ -164,13 +265,10 @@ Resources:
             ViewerProtocolPolicy: redirect-to-https
             CachePolicyId: !Ref CacheSinAlmacenar
             ResponseHeadersPolicyId: !Ref CabecerasSeguridad
-        # Aplicacion de una sola pagina: las rutas del cliente se resuelven con index.html.
-        CustomErrorResponses:
-          - { ErrorCode: 403, ResponseCode: 200, ResponsePagePath: /index.html, ErrorCachingMinTTL: 0 }
-          - { ErrorCode: 404, ResponseCode: 200, ResponsePagePath: /index.html, ErrorCachingMinTTL: 0 }
 
   RegistroApp:
     Type: AWS::Route53::RecordSetGroup
+    Condition: ConDominio
     Properties:
       HostedZoneId: !Ref ZonaDns
       RecordSets:
@@ -183,6 +281,7 @@ Resources:
 
   RegistroApi:
     Type: AWS::Route53::RecordSet
+    Condition: ConDominio
     Properties:
       HostedZoneId: !Ref ZonaDns
       Name: !Ref DominioApi
@@ -198,6 +297,6 @@ Outputs:
   Distribucion:
     Value: !Ref Distribucion
   UrlApp:
-    Value: !Sub "https://${DominioApp}"
+    Value: !If [ConDominio, !Sub "https://${DominioApp}", !Sub "https://${Distribucion.DomainName}"]
   UrlApi:
-    Value: !Sub "https://${DominioApi}"
+    Value: !If [ConDominio, !Sub "https://${DominioApi}", !Sub "https://${Distribucion.DomainName}"]

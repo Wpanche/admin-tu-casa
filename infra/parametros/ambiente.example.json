@@ -2,7 +2,8 @@
   "_instrucciones": "Copia este archivo como <ambiente>.json (no se versiona) y reemplaza cada valor entre <> por el del ambiente.",
   "network": {
     "CidrVpc": "<bloque /16 de la VPC>",
-    "NatPorZona": "<true en prod, false en dev>"
+    "NatPorZona": "<true en prod, false en dev>",
+    "SinNat": "<false en prod; true en dev con recursos minimos>"
   },
   "data": {
     "ClaseInstanciaDb": "<clase de instancia RDS, p. ej. db.t4g.micro>",
@@ -11,10 +12,11 @@
     "NombreBaseDatos": "<nombre de la base>",
     "UsuarioMaestro": "<usuario maestro>",
     "VersionPostgres": "<version menor 16.x disponible en RDS>",
-    "DiasRespaldo": "<1 a 35>"
+    "DiasRespaldo": "<1 a 35>",
+    "PerformanceInsights": "<true | false>"
   },
   "identity": {
-    "UrlAplicacion": "<https://dominio-del-frontend>",
+    "UrlAplicacion": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
     "IdentidadSes": "<ARN de la identidad verificada en SES>",
     "CorreoRemitente": "<Nombre <remitente@dominio>>"
   },
@@ -27,13 +29,17 @@
     "CorreoAlarmas": "<correo que recibe las alarmas de las DLQ, o vacio>"
   },
   "compute": {
-    "CertificadoApi": "<ARN del certificado ACM del dominio de la API>",
-    "OrigenesCors": "<https://dominio-del-frontend>",
+    "CertificadoApi": "<ARN del certificado ACM del dominio de la API (vacio en dev sin dominio)>",
+    "UrlAplicacion": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
+    "OrigenesCors": "<https://dominio-del-frontend, o cloudfront en dev sin dominio>",
     "Cpu": "<256 | 512 | 1024 | 2048>",
     "MemoriaMb": "<512 | 1024 | 2048 | 4096>",
     "Tareas": "<numero de tareas>",
     "DiasLogs": "<dias de retencion de logs>",
+    "ConWaf": "<true en prod; false en dev con recursos minimos>",
+    "MonitoreoDetallado": "<true | false: Container Insights>",
     "FrecuenciaTareas": "<rate(15 minutes) u otra frecuencia>",
+    "DiasRecuperacionSecretos": "<7 a 30: dias para restaurar un secreto reemplazado antes de borrarlo>",
     "TamanoMaximoArchivoBytes": "<bytes, p. ej. 10000000>",
     "LlavePublicaVapid": "<llavePublica de python -m app.cli llaves-vapid>",
     "SecretoVapid": "<ARN del secreto con el campo llavePrivada>",
@@ -51,9 +57,10 @@
   },
   "edge": {
     "ZonaDns": "<Id de la zona hospedada de Route 53>",
-    "DominioApp": "<dominio del frontend>",
+    "DominioApp": "<dominio del frontend; vacio en dev sin dominio (junto con ZonaDns, DominioApi y CertificadoApp)>",
     "DominioApi": "<dominio de la API>",
     "CertificadoApp": "<ARN del certificado ACM en us-east-1 del frontend>",
-    "DominioCognito": "<cognito-idp.region.amazonaws.com>"
+    "DominioCognito": "<cognito-idp.region.amazonaws.com>",
+    "ConWaf": "<true en prod; false en dev con recursos minimos>"
   }
 }

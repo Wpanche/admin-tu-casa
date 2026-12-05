@@ -28,6 +28,14 @@ Parameters:
     Type: Number
     MinValue: 1
     MaxValue: 35
+  PerformanceInsights:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false lo desactiva (perfil de recursos minimos para dev).
+
+Conditions:
+  ConPerformanceInsights: !Equals [!Ref PerformanceInsights, "true"]
 
 Resources:
   GrupoSeguridadDb:
@@ -72,7 +80,7 @@ Resources:
       PubliclyAccessible: false
       BackupRetentionPeriod: !Ref DiasRespaldo
       DeletionProtection: true
-      EnablePerformanceInsights: true
+      EnablePerformanceInsights: !If [ConPerformanceInsights, true, false]
       AutoMinorVersionUpgrade: true
       CopyTagsToSnapshot: true
 
