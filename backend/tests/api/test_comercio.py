@@ -297,6 +297,20 @@ async def test_tiendas_por_cercania_y_pago(  # noqa: PLR0915
     await _configurar(cliente, c, {"comercio.tiendas_bloqueadas": []})
     assert await _cerca(cliente, c, residente) == ["Panadería La Esquina"]
 
+    # El conjunto apaga toda la publicidad de tiendas: ni menú, ni lista, ni tarjeta, ni clics.
+    await _configurar(cliente, c, {"comercio.tiendas_habilitadas": False})
+    disponibilidad = await cliente.get("/api/v1/comercio/disponibilidad", headers=c.de(residente))
+    assert disponibilidad.json()["tiendas"] is False
+    assert await _cerca(cliente, c, residente) == []
+    otro = c.residentes["102"]
+    assert (await cliente.get("/api/v1/comercio/tarjeta", headers=c.de(otro))).json() == []
+    apagada = await cliente.post(
+        f"/api/v1/comercio/tiendas/{cercana}/contacto", headers=c.de(residente)
+    )
+    assert apagada.status_code == 404
+    await _configurar(cliente, c, {"comercio.tiendas_habilitadas": True})
+    assert await _cerca(cliente, c, residente) == ["Panadería La Esquina"]
+
     # Pauta vencida o tienda suspendida: deja de aparecer.
     escenario.consultar(
         "UPDATE pautas_tienda SET desde = %s, hasta = %s WHERE id = %s RETURNING id",

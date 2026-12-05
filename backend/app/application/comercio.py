@@ -526,7 +526,9 @@ async def disponibilidad(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> Di
     return Disponibilidad(
         emprendimientos=configuracion.emprendimientos_habilitados
         and contexto.tiene_rol(*ROLES_EMPRENDIMIENTOS),
-        tiendas=residente and await uow.comercio.coordenadas(contexto.conjunto_id) is not None,
+        tiendas=residente
+        and configuracion.tiendas_habilitadas
+        and await uow.comercio.coordenadas(contexto.conjunto_id) is not None,
         oculta_tarjeta=residente and await uow.comercio.oculta_tarjeta(contexto.usuario.id),
     )
 

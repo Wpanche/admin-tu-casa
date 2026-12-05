@@ -68,10 +68,13 @@ _ALCANCE = f"""
        AND {_DISTANCIA} <= p.radio_km
 """
 
-# Las que ve el residente: además, sin bloqueo ni pausa por reportes (``umbral``).
+# Las que ve el residente: además, con la publicidad encendida en el conjunto y sin bloqueo ni
+# pausa por reportes (``umbral``).
 _VISIBLES = f"""
     SELECT * FROM ({_ALCANCE}) a
      WHERE NOT a.bloqueada
+       AND EXISTS (SELECT 1 FROM configuracion_comercio cc
+                    WHERE cc.conjunto_id = %(conjunto)s AND cc.tiendas_habilitadas)
        AND (SELECT count(DISTINCT r.usuario_id) FROM reportes_publicacion r
              WHERE r.conjunto_id = %(conjunto)s AND r.tipo_publicacion = 'TIENDA'
                AND r.publicacion_id = a.id AND r.estado = 'ABIERTO') < %(umbral)s
@@ -273,16 +276,23 @@ class RepositorioComercioPostgres(RepositorioBase):
             emprendimientos_habilitados=f["emprendimientos_habilitados"],
             reportes_para_pausar=f["reportes_para_pausar"],
             tiendas_bloqueadas=tuple(f["bloqueadas"]),
+            tiendas_habilitadas=f["tiendas_habilitadas"],
         )
 
     async def guardar_configuracion(self, c: ConfiguracionComercio, ahora: datetime) -> None:
         await self._ejecutar(
             """
             UPDATE configuracion_comercio
-               SET emprendimientos_habilitados = %s, reportes_para_pausar = %s
+               SET emprendimientos_habilitados = %s, reportes_para_pausar = %s,
+                   tiendas_habilitadas = %s
              WHERE conjunto_id = %s
             """,
-            (c.emprendimientos_habilitados, c.reportes_para_pausar, c.conjunto_id),
+            (
+                c.emprendimientos_habilitados,
+                c.reportes_para_pausar,
+                c.tiendas_habilitadas,
+                c.conjunto_id,
+            ),
         )
         bloqueadas = list(c.tiendas_bloqueadas)
         await self._ejecutar(

@@ -205,3 +205,62 @@ test('un residente publica un emprendimiento y la administración lo aprueba', a
   await page.getByRole('tab', { name: 'Publicados' }).click();
   await expect(page.getByRole('article', { name: 'Tortas de la torre 1' })).toBeVisible();
 });
+
+test('el conjunto apaga la publicidad de tiendas cercanas con aprobación del consejo', async ({
+  page,
+}) => {
+  const parametro = (nombre: string, etiqueta: string, valor: unknown) => ({
+    parametro: `comercio.${nombre}`,
+    etiqueta,
+    valor,
+    pendiente: false,
+  });
+  const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+  e.en('GET', '/configuracion', () => ({
+    etapa: 'EN_OPERACION',
+    sumaCoeficientes: '100.0000',
+    coeficientesCompletos: true,
+    solicitudOperacion: null,
+    secciones: [
+      {
+        seccion: 'COMERCIO',
+        parametros: [
+          parametro('emprendimientos_habilitados', 'Mostrar la sección de emprendimientos', false),
+          parametro('reportes_para_pausar', 'Reportes que pausan una publicación', 3),
+          parametro('tiendas_habilitadas', 'Mostrar la publicidad de tiendas cercanas', true),
+          parametro('tiendas_bloqueadas', 'Tiendas cercanas bloqueadas en el conjunto', []),
+        ],
+      },
+    ],
+  }))
+    .en('GET', '/comercio/tiendas-del-conjunto', () => [])
+    .en('POST', '/configuracion/cambios', () => ({
+      id: '00000000-0000-4000-8000-000000001791',
+      tipo: 'APROBACION',
+      estado: 'PENDIENTE',
+      motivo: 'Decisión del consejo',
+      propuestaPorId: '00000000-0000-4000-8000-000000000301',
+      propuestaPorNombre: 'Admin',
+      creadaEn: new Date().toISOString(),
+      expiraEn: null,
+      resueltaEn: null,
+      aplicadaEn: null,
+      cambios: [],
+      aprobadores: [],
+    }));
+  await e.iniciar('/admin/configuracion');
+  await page.getByRole('tab', { name: 'Comercio vecinal' }).click();
+  const publicidad = page.getByRole('checkbox', {
+    name: 'Mostrar la publicidad de tiendas cercanas',
+  });
+  await expect(publicidad).toBeChecked();
+  await publicidad.uncheck();
+  await page.getByRole('button', { name: 'Enviar al consejo' }).first().click();
+  const dialogo = page.getByRole('dialog');
+  await dialogo.getByLabel('Motivo del cambio').fill('Decisión del consejo');
+  await dialogo.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Solicitud enviada al consejo.')).toBeVisible();
+  expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toMatchObject({
+    cambios: [{ parametro: 'comercio.tiendas_habilitadas', valor: false }],
+  });
+});

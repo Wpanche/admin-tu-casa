@@ -16,6 +16,7 @@ const BLOQUEADAS = 'comercio.tiendas_bloqueadas';
 const CAMPOS: readonly CampoEscalar[] = [
   { campo: 'emprendimientos_habilitados', tipo: 'booleano' },
   { campo: 'reportes_para_pausar', tipo: 'entero', min: 1, max: 20 },
+  { campo: 'tiendas_habilitadas', tipo: 'booleano' },
 ];
 
 /** Lista de identificadores ordenada y sin repetidos, como la guarda la API. */
@@ -25,7 +26,7 @@ export function listaBloqueadas(ids: Iterable<string>): string[] {
 
 /**
  * Comercio vecinal: si se muestran los emprendimientos de los vecinos, cuántos reportes los
- * pausan y qué tiendas cercanas no quiere ver el conjunto. Todo pasa por el consejo.
+ * pausan, si se muestra la publicidad de tiendas cercanas y cuáles no quiere ver el conjunto. Todo pasa por el consejo.
  */
 @Component({
   selector: 'tc-seccion-comercio',
