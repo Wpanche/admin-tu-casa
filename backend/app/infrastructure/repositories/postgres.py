@@ -64,6 +64,7 @@ from app.infrastructure.repositories.configuracion import (
 from app.infrastructure.repositories.contabilidad import RepositorioContabilidadPostgres
 from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
+from app.infrastructure.repositories.domicilios import RepositorioDomiciliosPostgres
 from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
 from app.infrastructure.repositories.fraude import RepositorioFraudePostgres
 from app.infrastructure.repositories.informes import RepositorioInformesPostgres
@@ -746,6 +747,7 @@ class UnidadDeTrabajoPostgres:
         self.radicacion = RepositorioRadicacionPostgres(conexion)
         self.asambleas = RepositorioAsambleasPostgres(conexion)
         self.comercio = RepositorioComercioPostgres(conexion)
+        self.domicilios = RepositorioDomiciliosPostgres(conexion)
         self.alertas = RepositorioAlertasPostgres(conexion)
         self.auditores = RepositorioAuditoresPostgres(conexion)
         self.hallazgos = RepositorioHallazgosPostgres(conexion)

@@ -99,3 +99,4 @@ jobs:
         run: |
           bash -n infra/desplegar.sh
           bash -n infra/escribir-config.sh
+          bash -n infra/credenciales.sh

@@ -255,6 +255,7 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/wompi/*"
                   - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/factus/*"
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:tucasa/${Ambiente}/domicilios/*"
         # Salas de audio de las llamadas de portería. CreateMeeting no admite permisos por
         # recurso; el resto se limita a las reuniones de esta cuenta y región.
         - PolicyName: llamadas-porteria

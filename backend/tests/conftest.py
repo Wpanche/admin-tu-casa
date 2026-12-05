@@ -14,6 +14,7 @@ import pytest
 
 from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
 from app.application.avisos import Avisos
+from app.application.domicilios import ParametrosEnvioDomicilios
 from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.tiempo_real import Difusion
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
@@ -21,12 +22,14 @@ from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import Pool, crear_pool
+from app.infrastructure.domicilios.contrato_estandar import ContratoEstandar
 from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.reloj import RelojSistema
 from app.main import crear_app
 from tests.dobles import (
     AlmacenEnMemoria,
     AlmacenSecretosEnMemoria,
+    AppDomiciliosEnMemoria,
     CanalPushEnMemoria,
     EmisorTokens,
     EnviadorEnMemoria,
@@ -121,6 +124,11 @@ def facturador() -> ProveedorFacturacionEnMemoria:
 
 
 @pytest.fixture
+def app_domicilios() -> AppDomiciliosEnMemoria:
+    return AppDomiciliosEnMemoria()
+
+
+@pytest.fixture
 def wompi() -> PasarelaWompiEnMemoria:
     return PasarelaWompiEnMemoria()
 
@@ -151,6 +159,7 @@ def dependencias(
     secretos: AlmacenSecretosEnMemoria,
     wompi: PasarelaWompiEnMemoria,
     facturador: ProveedorFacturacionEnMemoria,
+    app_domicilios: AppDomiciliosEnMemoria,
     dsn: str,
 ) -> Dependencias:
     difusion = Difusion()
@@ -181,6 +190,10 @@ def dependencias(
         mfa_cache_segundos=0,
         facturador=facturador,
         envio_facturas=ParametrosEnvio(minutos_abandono=10, max_minutos_reintento=60),
+        domicilios=ContratoEstandar(5, transporte=app_domicilios.transporte()),
+        envio_domicilios=ParametrosEnvioDomicilios(
+            minutos_abandono=10, max_intentos=3, max_minutos_reintento=60
+        ),
     )
 
 

@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -469,3 +470,19 @@ class AnalizadorIAEnMemoria:
         if isinstance(siguiente, ErrorIA):
             raise siguiente
         return siguiente
+
+
+class AppDomiciliosEnMemoria:
+    """App de domicilios del otro lado del contrato estándar: guarda cada petición que le
+    envía tuCasa y responde con ``estado`` (la prueba lo cambia para simular caídas)."""
+
+    def __init__(self) -> None:
+        self.recibidas: list[httpx.Request] = []
+        self.estado = 200
+
+    def atender(self, peticion: httpx.Request) -> httpx.Response:
+        self.recibidas.append(peticion)
+        return httpx.Response(self.estado, json={})
+
+    def transporte(self) -> httpx.MockTransport:
+        return httpx.MockTransport(self.atender)

@@ -15,6 +15,7 @@ from app.infrastructure.aws.cola_sqs import ColaSqs, MensajeCola, trabajo_de_jso
 from app.main import (
     despachar_cola,
     en_transaccion,
+    enviar_avisos_domicilios,
     enviar_facturas_electronicas,
     procesar_revision_ia,
     relevar_documentos,
@@ -71,6 +72,7 @@ async def ejecutar_worker(
             relevar_documentos,
             despachar_cola,
             enviar_facturas_electronicas,
+            enviar_avisos_domicilios,
             procesar_revision_ia,
         ):
             try:

@@ -89,6 +89,7 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   AUDITORIA: 'Auditoría y control',
   CONTABILIDAD: 'Contabilidad',
   COMERCIO: 'Comercio vecinal',
+  DOMICILIOS: 'Domicilios',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
@@ -113,6 +114,7 @@ export const NOMBRE_METODO: Record<MetodoValidacion, string> = {
   BUSQUEDA_UNIDAD: 'Búsqueda por unidad',
   APROBACION_RESIDENTE: 'Aprobación del residente',
   PROTOCOLO_CONJUNTO: 'Protocolo del conjunto',
+  DOMICILIO_ESPERADO: 'Domicilio esperado',
 };
 
 export const NOMBRE_TIPO_ACCESO: Record<TipoAcceso, string> = {

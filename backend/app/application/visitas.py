@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from app.application.eventos_domicilios import encolar_aviso
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.registros import normalizar_placa
 from app.core.errores import (
@@ -29,6 +30,7 @@ from app.domain.enums import (
     OrigenVisita,
     Rol,
     TipoAcceso,
+    TipoEventoDomicilios,
 )
 from app.domain.porteria import (
     AutorizacionVisita,
@@ -568,10 +570,15 @@ async def registrar_salida(
         raise Conflicto(
             "PARQUEADERO_OCUPADO", "Registra la salida del vehículo desde el mapa de parqueaderos"
         )
+    ahora = reloj.ahora()
     if not await uow.accesos.registrar_salida(
-        contexto.conjunto_id, registro_id, contexto.usuario.id, reloj.ahora()
+        contexto.conjunto_id, registro_id, contexto.usuario.id, ahora
     ):
         raise Conflicto("SALIDA_YA_REGISTRADA", "La salida ya estaba registrada")
+    # Si entró como domicilio esperado, se cierra y se avisa a la app (Fase 18).
+    domicilio = await uow.domicilios.salida_de_acceso(contexto.conjunto_id, registro_id)
+    if domicilio is not None:
+        await encolar_aviso(uow, domicilio, TipoEventoDomicilios.SALIDA, ahora)
     actualizado = await uow.accesos.por_id(contexto.conjunto_id, registro_id)
     if actualizado is None:
         raise NoEncontrado("REGISTRO_NO_ENCONTRADO", "El registro no existe")
@@ -606,7 +613,8 @@ async def vencer_visitas(uow: UnidadDeTrabajo, ahora: datetime) -> int:
 
 
 async def anonimizar_visitantes(uow: UnidadDeTrabajo, ahora: datetime) -> int:
-    """Borra los datos personales de visitantes y personal de trasteos fuera de la retención."""
+    """Borra los datos personales de visitantes, domiciliarios y personal de trasteos fuera de la
+    retención."""
     total = 0
     for configuracion in await uow.configuracion_porteria.todas():
         limite = restar_meses(ahora, configuracion.meses_retencion_visitantes)
@@ -614,4 +622,5 @@ async def anonimizar_visitantes(uow: UnidadDeTrabajo, ahora: datetime) -> int:
         total += await uow.visitas.anonimizar(conjunto, limite, ahora)
         total += await uow.accesos.anonimizar(conjunto, limite, ahora)
         total += await uow.trasteos.anonimizar(conjunto, limite.date(), ahora)
+        total += await uow.domicilios.anonimizar(conjunto, limite, ahora)
     return total

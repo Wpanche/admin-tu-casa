@@ -71,6 +71,7 @@ class SeccionConfiguracion(StrEnum):
     AUDITORIA = "AUDITORIA"
     CONTABILIDAD = "CONTABILIDAD"
     COMERCIO = "COMERCIO"
+    DOMICILIOS = "DOMICILIOS"
 
 
 class TipoSolicitud(StrEnum):
@@ -131,6 +132,8 @@ class MetodoValidacion(StrEnum):
     BUSQUEDA_UNIDAD = "BUSQUEDA_UNIDAD"
     APROBACION_RESIDENTE = "APROBACION_RESIDENTE"
     PROTOCOLO_CONJUNTO = "PROTOCOLO_CONJUNTO"
+    # Domicilio anunciado por una app integrada o por el residente (Fase 18).
+    DOMICILIO_ESPERADO = "DOMICILIO_ESPERADO"
 
 
 class TipoCorrespondencia(StrEnum):
@@ -900,3 +903,47 @@ class EstadoReporte(StrEnum):
     ABIERTO = "ABIERTO"
     ATENDIDO = "ATENDIDO"
     DESCARTADO = "DESCARTADO"
+
+
+# -- integración abierta de domicilios (Fase 18) ------------------------------------------
+
+
+class EstadoAppDomicilios(StrEnum):
+    ACTIVO = "ACTIVO"
+    SUSPENDIDO = "SUSPENDIDO"
+
+
+class OrigenDomicilio(StrEnum):
+    # Lo anuncia una app integrada con el evento ``pedido.en_camino``.
+    INTEGRACION = "INTEGRACION"
+    # Lo marca el residente («Espero un domicilio»), sirve con cualquier app.
+    MANUAL = "MANUAL"
+
+
+class EstadoDomicilio(StrEnum):
+    ESPERADO = "ESPERADO"
+    INGRESO = "INGRESO"
+    SALIDA = "SALIDA"
+    CANCELADO = "CANCELADO"
+    VENCIDO = "VENCIDO"
+
+
+class DireccionEvento(StrEnum):
+    ENTRANTE = "ENTRANTE"
+    SALIENTE = "SALIENTE"
+
+
+class EstadoEventoDomicilios(StrEnum):
+    RECIBIDO = "RECIBIDO"
+    PROCESADO = "PROCESADO"
+    RECHAZADO = "RECHAZADO"
+    PENDIENTE_ENVIO = "PENDIENTE_ENVIO"
+    ENVIADO = "ENVIADO"
+    FALLIDO = "FALLIDO"
+
+
+class TipoEventoDomicilios(StrEnum):
+    EN_CAMINO = "pedido.en_camino"
+    CANCELADO = "pedido.cancelado"
+    INGRESO = "domicilio.ingreso"
+    SALIDA = "domicilio.salida"

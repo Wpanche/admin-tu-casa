@@ -6,14 +6,17 @@
 # Stacks, en orden: network, data, identity, ci, messaging, compute, edge.
 # Los parámetros se leen de infra/parametros/<ambiente>.json (no versionado; ver
 # ambiente.example.json). El stack compute requiere ETIQUETA_IMAGEN con la etiqueta
-# de una imagen ya publicada en ECR.
+# de una imagen ya publicada en ECR. Las credenciales salen del perfil de AWS CLI del
+# ambiente (dev → zentro-dev; ver credenciales.sh).
 set -euo pipefail
 
 AMBIENTE="${1:?Indica el ambiente (dev | prod)}"
 STACK="${2:?Indica el stack (network | data | identity | ci | messaging | compute | edge)}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PARAMETROS="$DIR/parametros/$AMBIENTE.json"
-REGION="${AWS_REGION:?Define AWS_REGION}"
+# shellcheck source=credenciales.sh
+source "$DIR/credenciales.sh"
+REGION="$AWS_REGION"
 NOMBRE="tucasa-$AMBIENTE-$STACK"
 
 [[ -f "$PARAMETROS" ]] || { echo "No existe $PARAMETROS" >&2; exit 1; }

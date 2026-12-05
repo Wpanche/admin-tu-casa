@@ -92,6 +92,12 @@ class Settings(SettingsFactus):
     factus_minutos_abandono: int = Field(default=10, gt=0)
     # Espera máxima entre reintentos de una factura que no se pudo enviar.
     factus_max_minutos_reintento: int = Field(default=360, gt=0)
+    # Domicilios: espera de cada aviso a la app, intentos antes de darlo por fallido, espera
+    # máxima entre reintentos y minutos tras los cuales un envío tomado se da por abandonado.
+    domicilios_timeout_segundos: float = Field(default=10, gt=0)
+    domicilios_max_intentos: int = Field(default=10, gt=0)
+    domicilios_max_minutos_reintento: int = Field(default=60, gt=0)
+    domicilios_minutos_abandono: int = Field(default=10, gt=0)
     # Minutos que dura el enlace de pago de Wompi que muestra la tablet.
     wompi_minutos_enlace: int = Field(default=30, gt=0)
     # Segundos entre mensajes de mantenimiento del flujo SSE (el ALB corta a los 60 s).

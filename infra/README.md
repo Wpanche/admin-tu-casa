@@ -12,6 +12,25 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 | `tucasa-<amb>-compute` | `compute.yaml` | ECS Fargate, ALB HTTPS, WAF regional, tarea periódica programada con EventBridge Scheduler |
 | `tucasa-<amb>-edge` | `edge.yaml` | S3 + CloudFront del frontend, WAF global, registros DNS |
 
+## Credenciales
+
+Los scripts de `infra/` toman las credenciales del perfil de AWS CLI del ambiente:
+
+| Ambiente | Perfil |
+|---|---|
+| `dev` | `zentro-dev` |
+
+Antes de desplegar, inicia sesión con ese perfil (si es SSO) y comprueba la cuenta:
+
+```bash
+aws sso login --profile zentro-dev
+aws sts get-caller-identity --profile zentro-dev
+```
+
+Cada script imprime la cuenta, la región y el perfil antes de tocar nada. La región sale de
+`AWS_REGION` o, si no está, de la del perfil. Para usar otro perfil, exporta `AWS_PROFILE`. En
+GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` por OIDC.
+
 ## Primer despliegue
 
 1. Copia `parametros/ambiente.example.json` como `parametros/<amb>.json` y completa los valores
@@ -29,7 +48,7 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 2. Despliega en orden:
 
    ```bash
-   export AWS_REGION=us-east-1 BUCKET_ARTEFACTOS=<bucket>
+   export AWS_REGION=us-east-1 BUCKET_ARTEFACTOS=<bucket>   # perfil zentro-dev por defecto en dev
    infra/desplegar.sh dev network
    infra/desplegar.sh dev data
    infra/desplegar.sh dev identity
@@ -37,7 +56,9 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
    ```
 
 3. Publica la primera imagen del backend en ECR (lo hace el flujo de despliegue de GitHub Actions o
-   `docker build` + `docker push`) y despliega el cómputo y el borde:
+   `docker build` + `docker push`; para iniciar sesión en ECR desde tu equipo:
+   `aws ecr get-login-password --profile zentro-dev --region us-east-1 | docker login --username AWS --password-stdin <cuenta>.dkr.ecr.us-east-1.amazonaws.com`)
+   y despliega el cómputo y el borde:
 
    ```bash
    ETIQUETA_IMAGEN=<sha> infra/desplegar.sh dev compute
@@ -87,6 +108,23 @@ El mapa de portería y "Mi parqueadero" se actualizan con Server-Sent Events
 (`GET /api/v1/eventos`). La API publica con `pg_notify` y cada tarea de ECS escucha con una
 conexión propia; el ALB tiene 60 s de inactividad máxima y el flujo envía un mantenimiento
 cada 15 s (`SSE_KEEPALIVE_SEGUNDOS`).
+
+## Integración abierta de domicilios
+
+El SUPER_ADMIN registra cada app de domicilios en la consola de plataforma con su URL de
+eventos (https). La API genera el secreto de firma, lo guarda en Secrets Manager bajo
+`tucasa/<amb>/domicilios/…` y lo muestra una sola vez; la base de datos guarda solo su
+referencia. La app llama sin sesión a:
+
+```
+https://<DominioApi>/api/v1/integraciones/domicilios/<id de la app>/vinculaciones
+https://<DominioApi>/api/v1/integraciones/domicilios/<id de la app>/eventos
+```
+
+Cada petición, en las dos direcciones, lleva `X-TuCasa-Marca` (segundos Unix) y
+`X-TuCasa-Firma: sha256=<HMAC-SHA256(secreto, "<marca>.<cuerpo>")>`; se rechaza una marca con
+más de 5 minutos de diferencia. El worker envía los avisos `domicilio.ingreso` y
+`domicilio.salida` con reintentos (`DOMICILIOS_MAX_INTENTOS`, `DOMICILIOS_MAX_MINUTOS_REINTENTO`).
 
 ## Llamadas de portería
 

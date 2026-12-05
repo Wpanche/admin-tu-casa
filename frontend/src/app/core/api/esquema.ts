@@ -5705,6 +5705,271 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/domicilios/apps': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Apps */
+    get: operations['apps_api_v1_plataforma_domicilios_apps_get'];
+    put?: never;
+    /** Crear App */
+    post: operations['crear_app_api_v1_plataforma_domicilios_apps_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/domicilios/apps/{app_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar App */
+    put: operations['actualizar_app_api_v1_plataforma_domicilios_apps__app_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/domicilios/apps/{app_id}/suspension': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Suspender App */
+    post: operations['suspender_app_api_v1_plataforma_domicilios_apps__app_id__suspension_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/domicilios/apps/{app_id}/activacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Activar App */
+    post: operations['activar_app_api_v1_plataforma_domicilios_apps__app_id__activacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/domicilios/apps/{app_id}/secreto': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rotar Secreto */
+    post: operations['rotar_secreto_api_v1_plataforma_domicilios_apps__app_id__secreto_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/domicilios/eventos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Eventos */
+    get: operations['eventos_api_v1_plataforma_domicilios_eventos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/apps': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Apps Del Conjunto */
+    get: operations['apps_del_conjunto_api_v1_domicilios_apps_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/vinculaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Vinculaciones */
+    get: operations['vinculaciones_api_v1_domicilios_vinculaciones_get'];
+    put?: never;
+    /** Vincular */
+    post: operations['vincular_api_v1_domicilios_vinculaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/vinculaciones/{vinculacion_id}/revocacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Desvincular */
+    post: operations['desvincular_api_v1_domicilios_vinculaciones__vinculacion_id__revocacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/esperados': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Esperados */
+    get: operations['esperados_api_v1_domicilios_esperados_get'];
+    put?: never;
+    /** Esperar */
+    post: operations['esperar_api_v1_domicilios_esperados_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/esperados/{domicilio_id}/cancelacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_domicilios_esperados__domicilio_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/esperados/{domicilio_id}/ingreso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Ingreso */
+    post: operations['registrar_ingreso_api_v1_domicilios_esperados__domicilio_id__ingreso_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/domicilios/esperados/{domicilio_id}/salida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Salida */
+    post: operations['registrar_salida_api_v1_domicilios_esperados__domicilio_id__salida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/integraciones/domicilios/{app_id}/vinculaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Canjear
+     * @description Sin sesión: la autenticidad se verifica con la firma HMAC del cuerpo.
+     */
+    post: operations['canjear_api_v1_integraciones_domicilios__app_id__vinculaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/integraciones/domicilios/{app_id}/eventos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Recibir Evento
+     * @description Sin sesión: la autenticidad se verifica con la firma HMAC del cuerpo. Un evento repetido
+     *     responde ``EVENTO_REPETIDO`` sin efectos.
+     */
+    post: operations['recibir_evento_api_v1_integraciones_domicilios__app_id__eventos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/eventos': {
     parameters: {
       query?: never;
@@ -5956,6 +6221,51 @@ export interface components {
        * Format: date
        */
       fecha: string;
+    };
+    /** AppConSecretoSalida */
+    AppConSecretoSalida: {
+      app: components['schemas']['AppDomiciliosSalida'];
+      /** Secreto */
+      secreto: string;
+    };
+    /** AppDomiciliosEntrada */
+    AppDomiciliosEntrada: {
+      /** Nombre */
+      nombre: string;
+      /** Urleventos */
+      urlEventos: string;
+    };
+    /** AppDomiciliosSalida */
+    AppDomiciliosSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Urleventos */
+      urlEventos: string;
+      /** Secretopista */
+      secretoPista: string;
+      estado: components['schemas']['EstadoAppDomicilios'];
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+    };
+    /** AppEnConjuntoSalida */
+    AppEnConjuntoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Aceptada */
+      aceptada: boolean;
     };
     /** AprobacionEnPorteriaEntrada */
     AprobacionEnPorteriaEntrada: {
@@ -6692,6 +7002,11 @@ export interface components {
       /** Desempate */
       desempate: string;
     };
+    /** CanjeSalida */
+    CanjeSalida: {
+      /** Identificadorentrega */
+      identificadorEntrega: string;
+    };
     /**
      * CategoriaComunicado
      * @enum {string}
@@ -6895,6 +7210,12 @@ export interface components {
       tokenComprobante: string;
       /** Ensalida */
       enSalida: boolean;
+    };
+    /** CodigoVinculacionSalida */
+    CodigoVinculacionSalida: {
+      vinculacion: components['schemas']['VinculacionSalida'];
+      /** Codigo */
+      codigo: string;
     };
     /** ComprobanteSalida */
     ComprobanteSalida: {
@@ -7471,6 +7792,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /**
+     * DireccionEvento
+     * @enum {string}
+     */
+    DireccionEvento: 'ENTRANTE' | 'SALIENTE';
     /** DisponibilidadComercioSalida */
     DisponibilidadComercioSalida: {
       /** Emprendimientos */
@@ -7538,6 +7864,47 @@ export interface components {
        */
       creadoEn: string;
       archivo: components['schemas']['ArchivoSalida'];
+    };
+    /** DomicilioSalida */
+    DomicilioSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      origen: components['schemas']['OrigenDomicilio'];
+      /** Aplicacion */
+      aplicacion: string | null;
+      /** Comercio */
+      comercio: string | null;
+      /** Domiciliarionombre */
+      domiciliarioNombre: string | null;
+      /** Domiciliariodocumento */
+      domiciliarioDocumento: string | null;
+      /** Placa */
+      placa: string | null;
+      /** Llegadaestimada */
+      llegadaEstimada: string | null;
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Venceen
+       * Format: date-time
+       */
+      venceEn: string;
+      estado: components['schemas']['EstadoDomicilio'];
+      /** Registroaccesoid */
+      registroAccesoId: string | null;
     };
     /** EfectivoEntrada */
     EfectivoEntrada: {
@@ -7875,6 +8242,28 @@ export interface components {
       /** Habilitados */
       habilitados: number;
     };
+    /** EsperaEntrada */
+    EsperaEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Aplicacion */
+      aplicacion?: string | null;
+      /** Comercio */
+      comercio?: string | null;
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+    };
     /** EstadisticaSalida */
     EstadisticaSalida: {
       /** Mes */
@@ -7891,6 +8280,11 @@ export interface components {
       /** Clicscontacto */
       clicsContacto: number;
     };
+    /**
+     * EstadoAppDomicilios
+     * @enum {string}
+     */
+    EstadoAppDomicilios: 'ACTIVO' | 'SUSPENDIDO';
     /**
      * EstadoAsamblea
      * @enum {string}
@@ -7969,6 +8363,11 @@ export interface components {
       mfa: boolean;
     };
     /**
+     * EstadoDomicilio
+     * @enum {string}
+     */
+    EstadoDomicilio: 'ESPERADO' | 'INGRESO' | 'SALIDA' | 'CANCELADO' | 'VENCIDO';
+    /**
      * EstadoEgreso
      * @enum {string}
      */
@@ -7987,6 +8386,12 @@ export interface components {
      * @enum {string}
      */
     EstadoEmprendimiento: 'PENDIENTE' | 'PUBLICADO' | 'RECHAZADO' | 'PAUSADO' | 'RETIRADO';
+    /**
+     * EstadoEventoDomicilios
+     * @enum {string}
+     */
+    EstadoEventoDomicilios:
+      'RECIBIDO' | 'PROCESADO' | 'RECHAZADO' | 'PENDIENTE_ENVIO' | 'ENVIADO' | 'FALLIDO';
     /**
      * EstadoFactura
      * @enum {string}
@@ -8131,6 +8536,41 @@ export interface components {
      * @enum {string}
      */
     EtapaConjunto: 'CONFIGURACION_INICIAL' | 'EN_OPERACION';
+    /** EventoDomiciliosSalida */
+    EventoDomiciliosSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Appid
+       * Format: uuid
+       */
+      appId: string;
+      /** Appnombre */
+      appNombre: string;
+      direccion: components['schemas']['DireccionEvento'];
+      /** Eventoid */
+      eventoId: string;
+      /** Tipo */
+      tipo: string;
+      estado: components['schemas']['EstadoEventoDomicilios'];
+      /** Intentos */
+      intentos: number;
+      /** Error */
+      error: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      /**
+       * Actualizadoen
+       * Format: date-time
+       */
+      actualizadoEn: string;
+    };
     /** EvidenciaEsquema */
     EvidenciaEsquema: {
       tipo: components['schemas']['TipoEvidencia'];
@@ -8619,6 +9059,17 @@ export interface components {
       /** Enviadoapropietarios */
       enviadoAPropietarios: boolean;
     };
+    /** IngresoDomicilioEntrada */
+    IngresoDomicilioEntrada: {
+      /** Documentoverificado */
+      documentoVerificado: boolean;
+      /** Nombre */
+      nombre?: string | null;
+      /** Documento */
+      documento?: string | null;
+      /** Placa */
+      placa?: string | null;
+    };
     /** IngresoEntrada */
     IngresoEntrada: {
       metodo: components['schemas']['MetodoValidacion'];
@@ -9077,7 +9528,8 @@ export interface components {
       | 'DOCUMENTO'
       | 'BUSQUEDA_UNIDAD'
       | 'APROBACION_RESIDENTE'
-      | 'PROTOCOLO_CONJUNTO';
+      | 'PROTOCOLO_CONJUNTO'
+      | 'DOMICILIO_ESPERADO';
     /** MetricasSalida */
     MetricasSalida: {
       /** Conjuntosactivos */
@@ -9443,6 +9895,11 @@ export interface components {
      * @enum {string}
      */
     OrigenAsignacion: 'PROPIEDAD' | 'ASIGNACION_ADMIN' | 'SORTEO';
+    /**
+     * OrigenDomicilio
+     * @enum {string}
+     */
+    OrigenDomicilio: 'INTEGRACION' | 'MANUAL';
     /**
      * OrigenEmprendimiento
      * @enum {string}
@@ -10632,6 +11089,13 @@ export interface components {
       visita: components['schemas']['VisitaPorteriaSalida'];
       metodo: components['schemas']['MetodoValidacion'];
     };
+    /** ResultadoEventoSalida */
+    ResultadoEventoSalida: {
+      /** Resultado */
+      resultado: string;
+      /** Motivo */
+      motivo: string | null;
+    };
     /** ResultadoImportacionSalida */
     ResultadoImportacionSalida: {
       importacion: components['schemas']['ImportacionExtractoSalida'];
@@ -10821,7 +11285,8 @@ export interface components {
       | 'EGRESOS'
       | 'AUDITORIA'
       | 'CONTABILIDAD'
-      | 'COMERCIO';
+      | 'COMERCIO'
+      | 'DOMICILIOS';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -11939,6 +12404,52 @@ export interface components {
        * Format: date-time
        */
       aprobadoEn: string;
+    };
+    /** VinculacionEntrada */
+    VinculacionEntrada: {
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /**
+       * Appid
+       * Format: uuid
+       */
+      appId: string;
+      /** Consentimiento */
+      consentimiento: boolean;
+    };
+    /** VinculacionSalida */
+    VinculacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /**
+       * Appid
+       * Format: uuid
+       */
+      appId: string;
+      /** Appnombre */
+      appNombre: string;
+      /**
+       * Estado
+       * @enum {string}
+       */
+      estado: 'PENDIENTE' | 'VINCULADA';
+      /** Codigovenceen */
+      codigoVenceEn: string | null;
+      /** Vinculadaen */
+      vinculadaEn: string | null;
     };
     /** VisitaEntrada */
     VisitaEntrada: {
@@ -25216,6 +25727,577 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReporteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  apps_api_v1_plataforma_domicilios_apps_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppDomiciliosSalida'][];
+        };
+      };
+    };
+  };
+  crear_app_api_v1_plataforma_domicilios_apps_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppDomiciliosEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppConSecretoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_app_api_v1_plataforma_domicilios_apps__app_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppDomiciliosEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppDomiciliosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  suspender_app_api_v1_plataforma_domicilios_apps__app_id__suspension_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppDomiciliosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  activar_app_api_v1_plataforma_domicilios_apps__app_id__activacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppDomiciliosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rotar_secreto_api_v1_plataforma_domicilios_apps__app_id__secreto_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppConSecretoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  eventos_api_v1_plataforma_domicilios_eventos_get: {
+    parameters: {
+      query?: {
+        appId?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EventoDomiciliosSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  apps_del_conjunto_api_v1_domicilios_apps_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppEnConjuntoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  vinculaciones_api_v1_domicilios_vinculaciones_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VinculacionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  vincular_api_v1_domicilios_vinculaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VinculacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodigoVinculacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  desvincular_api_v1_domicilios_vinculaciones__vinculacion_id__revocacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vinculacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  esperados_api_v1_domicilios_esperados_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomicilioSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  esperar_api_v1_domicilios_esperados_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EsperaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomicilioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_domicilios_esperados__domicilio_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        domicilio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomicilioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_ingreso_api_v1_domicilios_esperados__domicilio_id__ingreso_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        domicilio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['IngresoDomicilioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomicilioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_salida_api_v1_domicilios_esperados__domicilio_id__salida_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        domicilio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomicilioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  canjear_api_v1_integraciones_domicilios__app_id__vinculaciones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CanjeSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  recibir_evento_api_v1_integraciones_domicilios__app_id__eventos_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultadoEventoSalida'];
         };
       };
       /** @description Validation Error */
