@@ -6,6 +6,9 @@ Parámetros:
                                           por eso empieza apagada y la enciende el consejo.
     comercio.reportes_para_pausar         reportes abiertos de usuarios distintos que pausan una
                                           publicación en el conjunto (1 a 20)
+    comercio.tiendas_habilitadas          (sí/no) muestra la publicidad de tiendas cercanas.
+                                          Encendida por defecto; apagada, ninguna tienda
+                                          aparece en el conjunto
     comercio.tiendas_bloqueadas           tiendas cercanas que el conjunto no quiere mostrar
                                           (lista de identificadores; el motivo va en la solicitud)
 
@@ -32,9 +35,11 @@ from app.domain.puertos import Reloj, UnidadDeTrabajo
 _PREFIJO = "comercio."
 _LIMITES_REPORTES = (1, 20)
 _MAX_BLOQUEOS = 500
+_BOOLEANOS = frozenset({"emprendimientos_habilitados", "tiendas_habilitadas"})
 _ETIQUETAS = {
     "emprendimientos_habilitados": "Mostrar la sección de emprendimientos",
     "reportes_para_pausar": "Reportes que pausan una publicación",
+    "tiendas_habilitadas": "Mostrar la publicidad de tiendas cercanas",
     "tiendas_bloqueadas": "Tiendas cercanas bloqueadas en el conjunto",
 }
 
@@ -47,7 +52,7 @@ def _valor(configuracion: ConfiguracionComercio, campo: str) -> object:
 
 
 async def _nuevo(uow: UnidadDeTrabajo, parametro: str, campo: str, valor: object) -> object:
-    if campo == "emprendimientos_habilitados":
+    if campo in _BOOLEANOS:
         return booleano(parametro, valor)
     if campo == "reportes_para_pausar":
         return entero(parametro, valor, *_LIMITES_REPORTES)
@@ -64,6 +69,8 @@ async def _nuevo(uow: UnidadDeTrabajo, parametro: str, campo: str, valor: object
 def _con(configuracion: ConfiguracionComercio, campo: str, valor: object) -> ConfiguracionComercio:
     if campo == "emprendimientos_habilitados":
         return replace(configuracion, emprendimientos_habilitados=bool(valor))
+    if campo == "tiendas_habilitadas":
+        return replace(configuracion, tiendas_habilitadas=bool(valor))
     if campo == "reportes_para_pausar":
         return replace(configuracion, reportes_para_pausar=int(str(valor)))
     lista = valor if isinstance(valor, list) else []

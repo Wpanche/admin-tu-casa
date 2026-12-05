@@ -43,6 +43,8 @@ class ConfiguracionComercio:
     emprendimientos_habilitados: bool
     reportes_para_pausar: int
     tiendas_bloqueadas: tuple[UUID, ...]
+    # Apagada, ninguna tienda cercana aparece en el conjunto (la decide el consejo).
+    tiendas_habilitadas: bool = True
 
 
 @dataclass(frozen=True, slots=True)
