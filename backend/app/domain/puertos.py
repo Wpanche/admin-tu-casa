@@ -148,6 +148,7 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
+from app.domain.puertos_domicilios import RepositorioDomicilios
 from app.domain.puertos_fraude import RepositorioFraude
 from app.domain.puertos_presupuesto import RepositorioPresupuestos
 from app.domain.puertos_radicacion import RepositorioRadicacion
@@ -1907,6 +1908,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def comercio(self) -> RepositorioComercio: ...
+
+    @property
+    def domicilios(self) -> RepositorioDomicilios: ...
 
     @property
     def alertas(self) -> RepositorioAlertas: ...

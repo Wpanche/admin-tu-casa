@@ -88,6 +88,23 @@ El mapa de portería y "Mi parqueadero" se actualizan con Server-Sent Events
 conexión propia; el ALB tiene 60 s de inactividad máxima y el flujo envía un mantenimiento
 cada 15 s (`SSE_KEEPALIVE_SEGUNDOS`).
 
+## Integración abierta de domicilios
+
+El SUPER_ADMIN registra cada app de domicilios en la consola de plataforma con su URL de
+eventos (https). La API genera el secreto de firma, lo guarda en Secrets Manager bajo
+`tucasa/<amb>/domicilios/…` y lo muestra una sola vez; la base de datos guarda solo su
+referencia. La app llama sin sesión a:
+
+```
+https://<DominioApi>/api/v1/integraciones/domicilios/<id de la app>/vinculaciones
+https://<DominioApi>/api/v1/integraciones/domicilios/<id de la app>/eventos
+```
+
+Cada petición, en las dos direcciones, lleva `X-TuCasa-Marca` (segundos Unix) y
+`X-TuCasa-Firma: sha256=<HMAC-SHA256(secreto, "<marca>.<cuerpo>")>`; se rechaza una marca con
+más de 5 minutos de diferencia. El worker envía los avisos `domicilio.ingreso` y
+`domicilio.salida` con reintentos (`DOMICILIOS_MAX_INTENTOS`, `DOMICILIOS_MAX_MINUTOS_REINTENTO`).
+
 ## Llamadas de portería
 
 Las llamadas de audio usan Amazon Chime SDK Meetings en la región del stack (el rol de la

@@ -25,6 +25,7 @@ from app.application.configuracion.coeficientes import SeccionCoeficientes
 from app.application.configuracion.comercio import SeccionComercio
 from app.application.configuracion.contabilidad import SeccionContabilidad
 from app.application.configuracion.convivencia import SeccionConvivencia
+from app.application.configuracion.domicilios import SeccionDomicilios
 from app.application.configuracion.egresos import SeccionEgresos
 from app.application.configuracion.general import SeccionGeneral
 from app.application.configuracion.motor import MotorConfiguracion
@@ -33,6 +34,7 @@ from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
 from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
+from app.application.domicilios import ParametrosEnvioDomicilios
 from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
@@ -57,6 +59,7 @@ from app.domain.puertos import (
     UnidadDeTrabajo,
     VerificadorTokens,
 )
+from app.domain.puertos_domicilios import ProveedorDomicilios
 from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.domain.puertos_fraude import AnalizadorIA
 from app.infrastructure.contabilidad import escritores
@@ -148,6 +151,9 @@ class Dependencias:
     # Proveedor tecnológico de facturación electrónica (Factus) y su ciclo de envío.
     facturador: ProveedorFacturacion | None = None
     envio_facturas: ParametrosEnvio | None = None
+    # Contrato con las apps de domicilios y el ciclo de envío de sus avisos.
+    domicilios: ProveedorDomicilios | None = None
+    envio_domicilios: ParametrosEnvioDomicilios | None = None
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
@@ -165,6 +171,7 @@ class Dependencias:
                 SeccionEgresos(),
                 SeccionAuditoria(),
                 SeccionComercio(self.reloj),
+                SeccionDomicilios(self.reloj),
                 SeccionContabilidad(self.reloj, self.secretos, self.facturador),
             ],
             self.avisos,

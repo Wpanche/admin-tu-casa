@@ -24,6 +24,7 @@ from app.api.v1 import (
     conjunto,
     contabilidad,
     cuenta,
+    domicilios,
     eventos,
     gestion,
     informes,
@@ -44,6 +45,7 @@ from app.api.v1 import (
 from app.api.v1 import (
     fraude as fraude_api,
 )
+from app.application import domicilios as domicilios_casos
 from app.application import facturacion_electronica as facturacion
 from app.application import fraude
 from app.application.alertas import revisar_controles
@@ -78,8 +80,10 @@ from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
 from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
+from app.domain.domicilios import EnvioPendiente
 from app.domain.enums import GRUPO_SUPER_ADMIN
 from app.domain.puertos import UnidadDeTrabajo
+from app.domain.puertos_domicilios import ProveedorDomicilios
 from app.domain.puertos_facturacion import ProveedorFacturacion
 from app.infrastructure.aws.almacen_s3 import AlmacenS3
 from app.infrastructure.aws.cola_sqs import ColaSqs, ColaTrabajosSqs
@@ -93,6 +97,7 @@ from app.infrastructure.cognito.verificador import (
 )
 from app.infrastructure.db.oyente import OyenteEventosPostgres
 from app.infrastructure.db.pool import crear_pool
+from app.infrastructure.domicilios.contrato_estandar import ContratoEstandar
 from app.infrastructure.facturacion.factus import ProveedorFactus
 from app.infrastructure.ia.bedrock import AnalizadorBedrock
 from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
@@ -218,6 +223,12 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             minutos_abandono=settings.factus_minutos_abandono,
             max_minutos_reintento=settings.factus_max_minutos_reintento,
         ),
+        domicilios=ContratoEstandar(settings.domicilios_timeout_segundos),
+        envio_domicilios=domicilios_casos.ParametrosEnvioDomicilios(
+            minutos_abandono=settings.domicilios_minutos_abandono,
+            max_intentos=settings.domicilios_max_intentos,
+            max_minutos_reintento=settings.domicilios_max_minutos_reintento,
+        ),
     )
 
 
@@ -301,6 +312,48 @@ async def enviar_facturas_electronicas(dependencias: Dependencias) -> int:
     return enviados
 
 
+async def _enviar_un_aviso_domicilio(
+    dependencias: Dependencias,
+    proveedor: ProveedorDomicilios,
+    parametros: domicilios_casos.ParametrosEnvioDomicilios,
+) -> bool:
+    """Toma un aviso en una transacción, lo envía sin transacción abierta y guarda el
+    resultado en otra. Falso si no había nada por enviar."""
+    tomados: list[EnvioPendiente] = []
+
+    async def tomar(uow: UnidadDeTrabajo) -> int:
+        envio = await domicilios_casos.tomar_envio(uow, dependencias.reloj.ahora(), parametros)
+        tomados.extend([envio] if envio else [])
+        return len(tomados)
+
+    if not await en_transaccion(dependencias, tomar):
+        return False
+    envio = tomados[0]
+    resultado = await domicilios_casos.enviar(envio, proveedor, dependencias.secretos)
+
+    async def cerrar(uow: UnidadDeTrabajo) -> int:
+        await domicilios_casos.cerrar_envio(
+            uow, envio, resultado, dependencias.reloj.ahora(), parametros
+        )
+        return 1
+
+    await en_transaccion(dependencias, cerrar)
+    return True
+
+
+async def enviar_avisos_domicilios(dependencias: Dependencias) -> int:
+    """Envía a las apps de domicilios, uno por uno, los avisos de entrada y salida."""
+    proveedor, parametros = dependencias.domicilios, dependencias.envio_domicilios
+    if proveedor is None or parametros is None:
+        return 0
+    enviados = 0
+    while enviados < dependencias.lote_documentos and await _enviar_un_aviso_domicilio(
+        dependencias, proveedor, parametros
+    ):
+        enviados += 1
+    return enviados
+
+
 async def procesar_revision_ia(dependencias: Dependencias) -> int:
     """Toma una revisión de fraude en una transacción, la analiza sin transacción abierta (la
     IA tarda) y guarda el resultado en otra."""
@@ -373,6 +426,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.avisos, ahora.date()
         ),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
+        "domiciliosVencidos": lambda uow: domicilios_casos.vencer(uow, ahora),
         "datosVisitantesAnonimizados": lambda uow: anonimizar_visitantes(uow, ahora),
         "tiemposExcedidos": lambda uow: alertar_tiempos_excedidos(
             uow, dependencias.notificaciones, ahora
@@ -540,6 +594,7 @@ def _construir(app: FastAPI) -> FastAPI:
         suscripciones.router,
         fraude_api.router,
         comercio.router,
+        domicilios.router,
         eventos.router,
     ):
         app.include_router(router, prefix="/api/v1")
