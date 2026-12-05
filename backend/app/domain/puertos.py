@@ -136,6 +136,7 @@ from app.domain.porteria import (
     Trasteo,
 )
 from app.domain.puertos_asambleas import RepositorioAsambleas
+from app.domain.puertos_comercio import RepositorioComercio
 from app.domain.puertos_comunidad import (
     RepositorioComunicados,
     RepositorioContratos,
@@ -1903,6 +1904,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def asambleas(self) -> RepositorioAsambleas: ...
+
+    @property
+    def comercio(self) -> RepositorioComercio: ...
 
     @property
     def alertas(self) -> RepositorioAlertas: ...

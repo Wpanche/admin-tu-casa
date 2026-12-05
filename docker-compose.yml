@@ -1,6 +1,10 @@
-# Servicios locales de desarrollo. Las credenciales se leen de un archivo .env en la
-# raíz (no versionado; ver .env.example). Sin datos semilla: la base arranca vacía y se
-# prepara con `uv run python -m app.cli migrar`.
+# Entorno local completo: PostgreSQL, almacenamiento S3 (LocalStack), backend y frontend.
+#
+#   cp .env.example .env   # una sola vez; .env no se versiona
+#   docker compose up -d
+#
+# Todos los valores salen del .env (ver .env.example). Sin datos semilla: la base arranca
+# vacía y el API aplica las migraciones al arrancar.
 name: tucasa
 
 services:
@@ -20,20 +24,100 @@ services:
       interval: 5s
       retries: 10
 
-  # Almacenamiento compatible con S3 para los archivos (soportes, documentos).
-  minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+  # Emulador de S3 (y de Secrets Manager) para los archivos: soportes, actas, documentos.
+  # El script de infra/local/localstack crea el bucket S3_BUCKET cuando el servicio queda listo.
+  localstack:
+    image: localstack/localstack:4.9
     restart: unless-stopped
-    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Define MINIO_ROOT_USER en .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Define MINIO_ROOT_PASSWORD en .env}
+      SERVICES: s3,secretsmanager
+      AWS_DEFAULT_REGION: ${AWS_REGION:?Define AWS_REGION en .env}
+      S3_BUCKET: ${S3_BUCKET:?Define S3_BUCKET en .env}
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${LOCALSTACK_PUERTO:-4566}:4566"
     volumes:
-      - minio:/data
+      - ./infra/local/localstack/crear-bucket.sh:/etc/localstack/init/ready.d/crear-bucket.sh:ro
+      - localstack:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket \"$$S3_BUCKET\""]
+      interval: 5s
+      retries: 20
+
+  # API (backend/Dockerfile). Aplica las migraciones y luego arranca uvicorn.
+  api:
+    build: ./backend
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - python -m app.cli migrar && exec uvicorn app.main:crear_app_de_produccion --factory --host 0.0.0.0 --port 8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      # Conexión por el nombre del servicio, sin SSL (DB_HOST/DB_* exigen SSL, son para RDS).
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      AWS_REGION: ${AWS_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Define AWS_ACCESS_KEY_ID en .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Define AWS_SECRET_ACCESS_KEY en .env}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ENDPOINT_URL: http://localstack:4566
+      S3_ENDPOINT_PUBLICO_URL: http://localhost:${LOCALSTACK_PUERTO:-4566}
+      SECRETOS_ENDPOINT_URL: http://localstack:4566
+      SECRETOS_PREFIJO: ${SECRETOS_PREFIJO:?Define SECRETOS_PREFIJO en .env}
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:?Define COGNITO_USER_POOL_ID en .env}
+      COGNITO_APP_CLIENT_ID: ${COGNITO_APP_CLIENT_ID:?Define COGNITO_APP_CLIENT_ID en .env}
+      SES_REMITENTE: ${SES_REMITENTE:?Define SES_REMITENTE en .env}
+      DESPACHAR_CORREOS: ${DESPACHAR_CORREOS:-false}
+      VAPID_LLAVE_PUBLICA: ${VAPID_LLAVE_PUBLICA:?Define VAPID_LLAVE_PUBLICA en .env}
+      VAPID_LLAVE_PRIVADA: ${VAPID_LLAVE_PRIVADA:?Define VAPID_LLAVE_PRIVADA en .env}
+      VAPID_CONTACTO: ${VAPID_CONTACTO:?Define VAPID_CONTACTO en .env}
+      APP_URL: http://localhost:${FRONTEND_PUERTO:-4200}
+      CORS_ORIGINS: http://localhost:${FRONTEND_PUERTO:-4200}
+    ports:
+      - "127.0.0.1:${API_PUERTO:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)
+      interval: 5s
+      retries: 30
+
+  # Angular de desarrollo con recarga en caliente sobre el código de frontend/.
+  # frontend/proxy.conf.mjs reenvía /api al servicio "api" y arma /config.json con estas
+  # variables. node_modules vive en un volumen para no mezclarse con el de tu máquina.
+  frontend:
+    image: node:22-bookworm-slim
+    restart: unless-stopped
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - >-
+        if ! cmp -s package-lock.json node_modules/.instalado.json; then
+        npm ci && cp package-lock.json node_modules/.instalado.json; fi &&
+        exec npx ng serve --host 0.0.0.0 --port 4200 --proxy-config proxy.conf.mjs
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NG_CLI_ANALYTICS: "false"
+      API_URL_INTERNA: http://api:8000
+      FRONTEND_API_URL: http://localhost:${FRONTEND_PUERTO:-4200}/api/v1
+      COGNITO_REGION: ${AWS_REGION}
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID}
+      COGNITO_APP_CLIENT_ID: ${COGNITO_APP_CLIENT_ID}
+    ports:
+      - "127.0.0.1:${FRONTEND_PUERTO:-4200}:4200"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
 
 volumes:
   postgres:
-  minio:
+  localstack:
+  frontend_node_modules:

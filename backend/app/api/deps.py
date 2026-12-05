@@ -22,6 +22,7 @@ from app.application.configuracion.administradores import SeccionAdministradores
 from app.application.configuracion.auditoria import SeccionAuditoria
 from app.application.configuracion.cartera import SeccionCartera
 from app.application.configuracion.coeficientes import SeccionCoeficientes
+from app.application.configuracion.comercio import SeccionComercio
 from app.application.configuracion.contabilidad import SeccionContabilidad
 from app.application.configuracion.convivencia import SeccionConvivencia
 from app.application.configuracion.egresos import SeccionEgresos
@@ -163,6 +164,7 @@ class Dependencias:
                 SeccionConvivencia(),
                 SeccionEgresos(),
                 SeccionAuditoria(),
+                SeccionComercio(self.reloj),
                 SeccionContabilidad(self.reloj, self.secretos, self.facturador),
             ],
             self.avisos,

@@ -11,13 +11,32 @@ from botocore.exceptions import ClientError
 from app.core.errores import ServicioNoDisponible
 
 
+def _cliente(region: str, endpoint_url: str | None) -> Any:
+    return boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=endpoint_url,
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"})
+        if endpoint_url
+        else Config(signature_version="s3v4"),
+    )
+
+
 class AlmacenS3:
-    def __init__(self, region: str, bucket: str, endpoint_url: str | None = None) -> None:
-        self._cliente: Any = boto3.client(
-            "s3",
-            region_name=region,
-            endpoint_url=endpoint_url,
-            config=Config(signature_version="s3v4"),
+    """En AWS basta la región. En local, ``endpoint_url`` es la dirección del emulador dentro de
+    la red de los contenedores y ``endpoint_publico_url`` la que abre el navegador: la URL
+    firmada de descarga lleva el host en la firma, así que se firma con el cliente público."""
+
+    def __init__(
+        self,
+        region: str,
+        bucket: str,
+        endpoint_url: str | None = None,
+        endpoint_publico_url: str | None = None,
+    ) -> None:
+        self._cliente: Any = _cliente(region, endpoint_url)
+        self._firmador: Any = (
+            _cliente(region, endpoint_publico_url) if endpoint_publico_url else self._cliente
         )
         self._bucket = bucket
 
@@ -47,7 +66,7 @@ class AlmacenS3:
     async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
         disposicion = f"attachment; filename*=UTF-8''{quote(nombre)}"
         url: str = await asyncio.to_thread(
-            self._cliente.generate_presigned_url,
+            self._firmador.generate_presigned_url,
             "get_object",
             Params={
                 "Bucket": self._bucket,
