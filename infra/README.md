@@ -8,7 +8,7 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 | `tucasa-<amb>-network` | `network.yaml` | VPC, subredes públicas y privadas en 2 zonas, NAT (opcional en dev), endpoint de S3 |
 | `tucasa-<amb>-data` | `data.yaml` | RDS PostgreSQL 16 (contraseña administrada en Secrets Manager, TLS obligatorio), bucket de archivos |
 | `tucasa-<amb>-identity` | `identity.yaml` | User Pool de Cognito (solo invitación, MFA TOTP, correos por SES en español), cliente SPA, grupo `super-admin` |
-| `tucasa-<amb>-ci` | `ci.yaml` | Repositorio ECR y rol de GitHub Actions por OIDC |
+| `tucasa-<amb>-ci` | `ci.yaml` | Repositorio ECR, bucket de artefactos, roles de GitHub Actions por OIDC (aplicación e infraestructura) y rol de servicio de CloudFormation |
 | `tucasa-<amb>-compute` | `compute.yaml` | ECS Fargate, ALB HTTPS, WAF regional, tarea periódica programada con EventBridge Scheduler |
 | `tucasa-<amb>-edge` | `edge.yaml` | S3 + CloudFront del frontend, WAF global, registros DNS |
 
@@ -48,11 +48,12 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
 2. Despliega en orden:
 
    ```bash
-   export AWS_REGION=us-east-1 BUCKET_ARTEFACTOS=<bucket>   # perfil zentro-dev por defecto en dev
+   export AWS_REGION=us-east-1   # perfil zentro-dev por defecto en dev
+   infra/desplegar.sh dev ci
+   export BUCKET_ARTEFACTOS=tucasa-dev-artefactos-<cuenta>   # salida BucketArtefactos de ci
    infra/desplegar.sh dev network
    infra/desplegar.sh dev data
    infra/desplegar.sh dev identity
-   infra/desplegar.sh dev ci
    ```
 
 3. Publica la primera imagen del backend en ECR (lo hace el flujo de despliegue de GitHub Actions o
@@ -130,13 +131,14 @@ Para desplegarlo todo de una vez:
 
 ```bash
 cp infra/parametros/dev-minimo.example.json infra/parametros/dev.json   # y completa los <>
-export AWS_REGION=us-east-1 BUCKET_ARTEFACTOS=<bucket>                    # perfil zentro-dev
+export AWS_REGION=us-east-1                                               # perfil zentro-dev
 infra/desplegar-todo.sh dev
 ```
 
 El script hace, en orden:
 
-1. despliega `network`, `data`, `identity`, `ci` y `messaging`;
+1. despliega `ci` (que crea el bucket de artefactos), `network`, `data`, `identity` y
+   `messaging`;
 2. construye y publica en ECR la imagen del commit actual para linux/arm64, salvo que se pase
    `ETIQUETA_IMAGEN`;
 3. despliega `compute` y `edge`;
@@ -147,9 +149,65 @@ Al terminar, imprime la URL de la aplicación y los valores de `AWS_ROLE_ARN` y 
 el environment de GitHub. Luego, el flujo «Desplegar» publica el frontend y las versiones
 siguientes.
 
+Si un stack falla al crearse queda en `ROLLBACK_COMPLETE`, sin recursos. `desplegar.sh` lo borra
+en el siguiente intento y, cuando un despliegue falla, imprime el motivo de cada recurso que
+falló.
+
 En un ambiente que ya existía, vuelve a desplegar primero `network`, porque exporta las subredes,
 la IP pública de las tareas y el CIDR de la VPC. Después despliega `compute` antes que
 `identity`, porque `compute` deja de importar la URL de la aplicación desde `identity`.
+
+## Despliegue con GitHub Actions
+
+El flujo **Infraestructura** (`.github/workflows/infraestructura.yml`) despliega los stacks a
+demanda: Actions → Infraestructura → *Run workflow*. Con `todo` corre `desplegar-todo.sh`. Con un
+stack, solo ese; en el caso de `compute`, la imagen del commit ya debe estar en ECR. Al terminar
+con éxito, el flujo **Desplegar** publica el backend y el frontend.
+
+Seguridad:
+
+- GitHub asume `tucasa-<amb>-github-infraestructura` por OIDC, sin llaves guardadas. Ese rol solo
+  puede crear y ejecutar *change sets* de los stacks `tucasa-<amb>-*`, pasar el rol de servicio a
+  CloudFormation, subir artefactos al bucket del stack `ci` y publicar la aplicación.
+- Los recursos los crea CloudFormation con el rol de servicio `tucasa-<amb>-cloudformation`
+  (`AdministratorAccess`, solo lo asume `cloudformation.amazonaws.com`). Quien puede ejecutar el
+  flujo en el environment puede cambiar cualquier recurso de la cuenta mediante las plantillas:
+  protege el environment.
+
+### Configuración (una sola vez)
+
+1. **Crea el stack `ci` desde tu equipo.** GitHub todavía no tiene cómo entrar a la cuenta:
+
+   ```bash
+   cp infra/parametros/dev-minimo.example.json infra/parametros/dev.json   # completa los <>
+   AWS_REGION=us-east-1 infra/desplegar.sh dev ci
+   aws cloudformation describe-stacks --stack-name tucasa-dev-ci --profile zentro-dev \
+     --query "Stacks[0].Outputs" --output table
+   ```
+
+   Si la cuenta ya tiene el proveedor OIDC de GitHub (`token.actions.githubusercontent.com`),
+   pon su ARN en `ci.ProveedorOidcExistente`. Si no, déjalo vacío.
+
+2. **Crea el environment `dev` en GitHub** (Settings → Environments → New environment). En
+   *Deployment branches and tags* elige *Selected branches* → `main`. Opcional: *Required
+   reviewers* para aprobar cada despliegue.
+
+3. **Agrega las variables del environment `dev`** (pestaña *Environment variables*; no son
+   secretos):
+
+   | Variable | Valor |
+   |---|---|
+   | `AWS_REGION` | `us-east-1` |
+   | `AWS_ROLE_INFRA_ARN` | salida `RolInfraestructura` del stack `ci` |
+   | `AWS_ROLE_ARN` | salida `RolDespliegue` del stack `ci` |
+   | `PARAMETROS_INFRA` | el contenido completo de tu `infra/parametros/dev.json` |
+
+   `dev.json` no lleva secretos: solo ARN, correos, la llave pública VAPID y tamaños. La llave
+   privada VAPID y las credenciales de la base de datos viven en Secrets Manager.
+
+4. **Ejecuta Actions → Infraestructura → Run workflow** con `todo`.
+
+Para cambiar un parámetro, actualiza `PARAMETROS_INFRA` y vuelve a ejecutar el flujo.
 
 ## Tareas periódicas
 

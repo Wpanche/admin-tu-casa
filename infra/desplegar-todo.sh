@@ -3,13 +3,14 @@
 #
 #   infra/desplegar-todo.sh <ambiente>
 #
-# Orden: network, data, identity, ci, messaging, imagen del backend en ECR, compute, edge y
+# Orden: ci, network, data, identity, messaging, imagen del backend en ECR, compute, edge y
 # migración de la base de datos con una tarea puntual de ECS. Cada stack se despliega con
 # desplegar.sh y los parámetros de infra/parametros/<ambiente>.json (para dev con recursos
 # mínimos, parte de parametros/dev-minimo.example.json).
 #
 # Variables:
-#   BUCKET_ARTEFACTOS  bucket para empaquetar la Lambda del stack identity (obligatoria).
+#   BUCKET_ARTEFACTOS  bucket para empaquetar la Lambda del stack identity. Si no se define,
+#                      se usa el que crea el stack ci (salida BucketArtefactos).
 #   ETIQUETA_IMAGEN    imagen ya publicada en ECR. Si no se define, se construye la del commit
 #                      actual para linux/arm64 y se publica (requiere docker con buildx; en un
 #                      equipo x86 también QEMU).
@@ -21,7 +22,6 @@ set -euo pipefail
 AMBIENTE="${1:?Indica el ambiente (dev | prod)}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="$(cd "$DIR/.." && pwd)"
-: "${BUCKET_ARTEFACTOS:?Define BUCKET_ARTEFACTOS para empaquetar la Lambda de mensajes}"
 # shellcheck source=credenciales.sh
 source "$DIR/credenciales.sh"
 REGION="$AWS_REGION"
@@ -31,7 +31,14 @@ salida() {
     --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
 }
 
-for STACK in network data identity ci messaging; do
+echo "==> ci" >&2
+"$DIR/desplegar.sh" "$AMBIENTE" ci
+if [[ -z "${BUCKET_ARTEFACTOS:-}" ]]; then
+  BUCKET_ARTEFACTOS="$(salida ci BucketArtefactos "$REGION")"
+fi
+export BUCKET_ARTEFACTOS
+
+for STACK in network data identity messaging; do
   echo "==> $STACK" >&2
   "$DIR/desplegar.sh" "$AMBIENTE" "$STACK"
 done
@@ -85,7 +92,8 @@ CODIGO="$(aws ecs describe-tasks --region "$REGION" --cluster "$CLUSTER" --tasks
 cat >&2 <<FIN
 Listo. Aplicación: $(salida edge UrlApp us-east-1)  API: $(salida edge UrlApi us-east-1)/api/v1
 Siguientes pasos:
-  1. En GitHub, environment $AMBIENTE: AWS_ROLE_ARN=$(salida ci RolDespliegue "$REGION") y AWS_REGION=$REGION.
-  2. Ejecuta el flujo «Desplegar» (workflow_dispatch) para publicar el frontend.
+  1. En GitHub, environment $AMBIENTE (si aún no están): AWS_ROLE_ARN=$(salida ci RolDespliegue "$REGION"),
+     AWS_ROLE_INFRA_ARN=$(salida ci RolInfraestructura "$REGION") y AWS_REGION=$REGION.
+  2. El flujo «Desplegar» publica el frontend (corre solo después de «Infraestructura»).
   3. Crea el primer SUPER_ADMIN con una tarea puntual (python -m app.cli crear-super-admin).
 FIN
