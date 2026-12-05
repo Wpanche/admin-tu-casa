@@ -1,13 +1,13 @@
 name: Desplegar
 
 # Despliega la aplicación (no la infraestructura) en el ambiente `dev` con cada cambio en
-# main que pase la CI. La infraestructura se despliega con infra/desplegar.sh.
+# main que pase la CI y después de cada ejecución exitosa del flujo «Infraestructura».
 #
 # Configuración del environment `dev` en GitHub (Settings → Environments):
 #   variables: AWS_ROLE_ARN (salida RolDespliegue del stack ci), AWS_REGION
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Infraestructura]
     types: [completed]
     branches: [main]
   workflow_dispatch:
