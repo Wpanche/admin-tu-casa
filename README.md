@@ -1007,6 +1007,16 @@ Los egresos no se borran: solo se anulan con motivo, y la anulación aparece en 
   - el ADMIN recibe aviso de cada cambio y puede hacer lo mismo;
   - al terminar un arriendo (`fecha_fin`), el arrendatario y su hogar pierden el acceso a la unidad, y sus autorizaciones de visita futuras se cancelan.
 - **Asambleas:** solo los propietarios y sus apoderados participan y votan, con el sistema del reglamento (coeficiente o unidad). Los arrendatarios y familiares no ven las asambleas (Fase 15).
+- **Historial de PQRS, reservas y procesos:** el propietario lo ve completo; el arrendatario, desde el inicio de su arriendo; el familiar hereda la fecha del titular de su hogar (completo en el hogar del propietario, desde el inicio del arriendo en el del arrendatario), no la de su propia membresía.
+
+#### Residencia
+
+- `membresias.reside_en_unidad` dice si la persona vive hoy en la unidad; `residencias_membresia` (migración 0037) guarda su historial: periodos `desde`/`hasta` por membresía y unidad, con `origen` (REGISTRO, ADMIN, ARRIENDO, HOGAR) y motivo.
+- **Cambiar residencia** (solo ADMIN, `PUT /ocupantes/{id}/residencia`): marca si el propietario vive o no en la unidad, con motivo obligatorio y fecha efectiva (no futura ni anterior al periodo vigente). Queda en la auditoría (`CAMBIAR_RESIDENCIA`, antes y después) y en el historial. Al arrendatario y al familiar no aplica (`409 RESIDENCIA_SOLO_PROPIETARIO`): siempre viven en la unidad.
+- **Arriendo ⇒ propietario no residente:** al registrarse un arriendo vigente, los propietarios que residían pasan a no residentes (`RESIDENCIA_POR_ARRIENDO`); si el arriendo empieza después, lo aplica la tarea periódica ese día (`arriendosAplicados`). Cada arriendo cambia a cada propietario una sola vez.
+- **Fin del arriendo:** no se revierte solo. El ADMIN recibe un correo y la ficha de la unidad muestra la residencia «por confirmar» hasta que use «Cambiar residencia» (también para confirmar que sigue sin vivir ahí).
+- Los familiares siguen la residencia del titular de su hogar (origen HOGAR).
+- La **ficha de la unidad** (`GET /unidades/{id}/residencia`, ADMIN y propietarios de la unidad) muestra quién vive ahora, lo que está por confirmar y el historial (quién, desde, hasta, motivo).
 
 ### 6.17 Revisión de fraude con inteligencia artificial
 

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
 import type {
+  CambioResidencia,
   Conjunto,
   EstadoCuenta,
   Importacion,
@@ -11,6 +12,7 @@ import type {
   InvitacionResidente,
   Miembro,
   Ocupante,
+  ResidenciaUnidad,
   Torre,
   Unidad,
   UnidadEdicion,
@@ -89,6 +91,20 @@ export class ConjuntoApi {
   terminarOcupante(membresiaId: string): Promise<void> {
     return firstValueFrom(
       this.http.post<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/terminar`, null),
+    );
+  }
+
+  /** Quién vive hoy en la unidad, qué está por confirmar y el historial de residencia. */
+  residencia(unidadId: string): Promise<ResidenciaUnidad> {
+    return firstValueFrom(
+      this.http.get<ResidenciaUnidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/residencia`),
+    );
+  }
+
+  /** «Cambiar residencia» del propietario (solo la administración). */
+  cambiarResidencia(membresiaId: string, entrada: CambioResidencia): Promise<void> {
+    return firstValueFrom(
+      this.http.put<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/residencia`, entrada),
     );
   }
 
