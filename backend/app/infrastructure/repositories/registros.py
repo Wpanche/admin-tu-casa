@@ -82,6 +82,15 @@ class RepositorioArchivosPostgres(RepositorioBase):
         )
         return _archivo(fila) if fila else None
 
+    async def eliminar(self, conjunto_id: UUID, archivo_ids: Sequence[UUID]) -> Sequence[str]:
+        if not archivo_ids:
+            return []
+        filas = await self._todos(
+            "DELETE FROM archivos WHERE conjunto_id = %s AND id = ANY(%s) RETURNING llave",
+            (conjunto_id, list(archivo_ids)),
+        )
+        return [f["llave"] for f in filas]
+
 
 _CONSULTA_DOCUMENTOS = f"""
     SELECT d.id, d.conjunto_id, d.titulo, d.categoria, d.visible_para_residentes, d.creado_en,

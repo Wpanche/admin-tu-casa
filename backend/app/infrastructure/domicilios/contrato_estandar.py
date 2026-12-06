@@ -97,6 +97,19 @@ def _placa(datos: Mapping[str, Any]) -> str | None:
     return limpia
 
 
+def _encabezados(encabezados: Mapping[str, str], ahora: datetime) -> tuple[str, int]:
+    """Firma y marca de tiempo de la petición; la marca debe estar dentro de la tolerancia."""
+    normalizados = {k.lower(): v for k, v in encabezados.items()}
+    firma = normalizados.get(ENCABEZADO_FIRMA.lower(), "")
+    marca_texto = normalizados.get(ENCABEZADO_MARCA.lower(), "")
+    if not marca_texto.isdigit() or not firma.startswith(_PREFIJO_FIRMA):
+        raise NoAutenticado("FIRMA_INVALIDA", "Faltan la firma o la marca de tiempo")
+    marca = int(marca_texto)
+    if abs(ahora.timestamp() - marca) > TOLERANCIA_SEGUNDOS:
+        raise NoAutenticado("MARCA_VENCIDA", "La marca de tiempo está fuera de la tolerancia")
+    return firma, marca
+
+
 class ContratoEstandar:
     def __init__(
         self, timeout_segundos: float, transporte: httpx.AsyncBaseTransport | None = None
@@ -104,17 +117,13 @@ class ContratoEstandar:
         self._timeout = timeout_segundos
         self._transporte = transporte
 
+    def verificar_encabezados(self, encabezados: Mapping[str, str], ahora: datetime) -> None:
+        _encabezados(encabezados, ahora)
+
     def autenticar(
         self, secreto: str, encabezados: Mapping[str, str], cuerpo: bytes, ahora: datetime
     ) -> Mapping[str, Any]:
-        normalizados = {k.lower(): v for k, v in encabezados.items()}
-        firma = normalizados.get(ENCABEZADO_FIRMA.lower(), "")
-        marca_texto = normalizados.get(ENCABEZADO_MARCA.lower(), "")
-        if not marca_texto.isdigit() or not firma.startswith(_PREFIJO_FIRMA):
-            raise NoAutenticado("FIRMA_INVALIDA", "Faltan la firma o la marca de tiempo")
-        marca = int(marca_texto)
-        if abs(ahora.timestamp() - marca) > TOLERANCIA_SEGUNDOS:
-            raise NoAutenticado("MARCA_VENCIDA", "La marca de tiempo está fuera de la tolerancia")
+        firma, marca = _encabezados(encabezados, ahora)
         if not hmac.compare_digest(firmar(secreto, marca, cuerpo), firma.lower()):
             raise NoAutenticado("FIRMA_INVALIDA", "La firma no coincide")
         try:

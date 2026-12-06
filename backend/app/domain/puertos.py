@@ -231,6 +231,20 @@ class AlmacenArchivos(Protocol):
         """URL temporal y firmada para descargar el archivo."""
         ...
 
+    async def eliminar(self, llave: str) -> None:
+        """Borra el objeto. No falla si ya no existe."""
+        ...
+
+
+class LimpiadorImagenes(Protocol):
+    """Quita los metadatos (EXIF con la ubicación GPS, textos incrustados) de una foto antes de
+    publicarla."""
+
+    def sin_metadatos(self, contenido: bytes, tipo_contenido: str) -> bytes:
+        """La misma imagen re-codificada sin metadatos y con la orientación aplicada. Lanza
+        ``DatosInvalidos`` si no es una imagen válida."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class Adjunto:
@@ -478,6 +492,10 @@ class RepositorioArchivos(Protocol):
     async def crear(self, nuevo: NuevoArchivo) -> Archivo: ...
 
     async def por_id(self, conjunto_id: UUID, archivo_id: UUID) -> Archivo | None: ...
+
+    async def eliminar(self, conjunto_id: UUID, archivo_ids: Sequence[UUID]) -> Sequence[str]:
+        """Borra los registros de esos archivos y devuelve sus llaves en el almacén."""
+        ...
 
 
 class RepositorioDocumentos(Protocol):

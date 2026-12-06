@@ -21,6 +21,13 @@ from app.domain.enums import (
     TipoPublicacion,
 )
 
+# Máximo de fotos de un emprendimiento.
+MAX_FOTOS_EMPRENDIMIENTO = 5
+# Días que un emprendimiento rechazado o retirado conserva sus canales de contacto y sus fotos
+# (para que el autor o la administración aclaren la decisión). Después se borran; se conservan
+# el nombre, la categoría, el estado y el motivo como historia de la publicación.
+DIAS_RETENCION_EMPRENDIMIENTO_CERRADO = 90
+
 
 @dataclass(frozen=True, slots=True)
 class Coordenadas:

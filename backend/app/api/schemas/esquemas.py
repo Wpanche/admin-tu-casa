@@ -47,7 +47,8 @@ class MembresiaSalida(Esquema):
     unidad_id: UUID | None
     unidad: str | None
     tipo_residente: TipoResidente | None
-    # Si vive en la unidad (el propietario no residente no reserva ni autoriza visitas).
+    # Si vive en la unidad: el propietario no residente no reserva, no autoriza visitas,
+    # no recibe domicilios ni publica emprendimientos del conjunto.
     reside_en_unidad: bool
     fecha_fin: date | None
 

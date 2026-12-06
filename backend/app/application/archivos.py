@@ -1,5 +1,6 @@
 """Validación y almacenamiento de archivos subidos por los usuarios."""
 
+import asyncio
 import hashlib
 import uuid
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ from uuid import UUID
 
 from app.core.errores import DatosInvalidos, NoEncontrado
 from app.domain.entidades import Archivo, NuevoArchivo
-from app.domain.puertos import AlmacenArchivos, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, LimpiadorImagenes, UnidadDeTrabajo
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +57,10 @@ async def guardar_archivo(
     contenido: bytes,
     permitidos: tuple[TipoArchivo, ...],
     max_bytes: int,
+    limpiador: LimpiadorImagenes | None = None,
 ) -> Archivo:
+    """Con ``limpiador``, las fotos JPG y PNG se guardan sin metadatos (EXIF, GPS, textos): es
+    para las que se publican a otros usuarios."""
     if not contenido:
         raise DatosInvalidos("ARCHIVO_VACIO", "El archivo está vacío")
     if len(contenido) > max_bytes:
@@ -64,6 +68,9 @@ async def guardar_archivo(
             "ARCHIVO_MUY_GRANDE", f"El archivo supera el máximo de {max_bytes // 1_000_000} MB"
         )
     tipo = _detectar(contenido, permitidos)
+    if limpiador is not None and tipo in (JPEG, PNG):
+        # Decodificar y re-codificar la foto ocupa la CPU: se hace fuera del bucle de eventos.
+        contenido = await asyncio.to_thread(limpiador.sin_metadatos, contenido, tipo.tipo_contenido)
     llave = f"conjuntos/{conjunto_id}/{carpeta}/{uuid.uuid4()}.{tipo.extension}"
     await almacen.guardar(llave, contenido, tipo.tipo_contenido)
     return await uow.archivos.crear(

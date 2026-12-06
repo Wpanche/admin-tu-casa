@@ -36,3 +36,7 @@ class DemasiadosIntentos(ErrorDominio):
 
 class ServicioNoDisponible(ErrorDominio):
     estado_http = 503
+
+
+class CuerpoDemasiadoGrande(ErrorDominio):
+    estado_http = 413

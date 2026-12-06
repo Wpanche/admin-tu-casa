@@ -7,6 +7,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from app.domain.domicilios import (
+    ActualizacionPedido,
     AppDomicilios,
     AppEnConjunto,
     ConfiguracionDomicilios,
@@ -381,20 +382,102 @@ class RepositorioDomiciliosPostgres(RepositorioBase):
         return _domicilio(f) if f else None
 
     async def vigentes(
-        self, conjunto_id: UUID, ahora: datetime, unidades: Sequence[UUID] | None
+        self,
+        conjunto_id: UUID,
+        ahora: datetime,
+        unidades: Sequence[UUID] | None,
+        *,
+        incluir_futuros: bool,
+        adentro_desde: datetime,
     ) -> Sequence[DomicilioEsperado]:
         filtro_unidades = "" if unidades is None else " AND d.unidad_id = ANY(%(unidades)s)"
         filas = await self._todos(
             f"""
             {_DOMICILIO}
              WHERE d.conjunto_id = %(conjunto)s
-               AND ((d.estado = 'ESPERADO' AND d.vence_en > %(ahora)s) OR d.estado = 'INGRESO')
+               AND ((d.estado = 'ESPERADO' AND d.vence_en > %(ahora)s
+                     AND (%(futuros)s OR d.desde <= %(ahora)s))
+                    OR (d.estado = 'INGRESO' AND EXISTS (
+                            SELECT 1 FROM registros_acceso r
+                             WHERE r.id = d.registro_acceso_id
+                               AND r.hora_entrada > %(adentro)s)))
                {filtro_unidades}
              ORDER BY d.estado DESC, COALESCE(d.llegada_estimada, d.desde), d.creado_en
             """,
-            {"conjunto": conjunto_id, "ahora": ahora, "unidades": list(unidades or [])},
+            {
+                "conjunto": conjunto_id,
+                "ahora": ahora,
+                "futuros": incluir_futuros,
+                "adentro": adentro_desde,
+                "unidades": list(unidades or []),
+            },
         )
         return [_domicilio(f) for f in filas]
+
+    async def domicilio_de_pedido(
+        self, app_id: UUID, referencia: str, bloquear: bool = False
+    ) -> DomicilioEsperado | None:
+        bloqueo = " FOR UPDATE OF d" if bloquear else ""
+        f = await self._uno(
+            f"""
+            {_DOMICILIO}
+             WHERE d.proveedor_id = %s AND d.referencia_pedido = %s
+               AND d.origen = 'INTEGRACION'{bloqueo}
+            """,
+            (app_id, referencia),
+        )
+        return _domicilio(f) if f else None
+
+    async def actualizar_pedido(self, domicilio_id: UUID, datos: ActualizacionPedido) -> None:
+        await self._ejecutar(
+            """
+            UPDATE domicilios_esperados
+               SET comercio = %s, domiciliario_nombre = %s, domiciliario_documento = %s,
+                   placa = %s, llegada_estimada = %s, vence_en = %s
+             WHERE id = %s AND estado = 'ESPERADO'
+            """,
+            (
+                datos.comercio,
+                datos.domiciliario_nombre,
+                datos.domiciliario_documento,
+                datos.placa,
+                datos.llegada_estimada,
+                datos.vence_en,
+                domicilio_id,
+            ),
+        )
+
+    async def marcar_cancelado(
+        self, app_id: UUID, referencia: str, vinculacion_id: UUID, ahora: datetime
+    ) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO pedidos_domicilios_cancelados
+                   (proveedor_id, referencia_pedido, vinculacion_id, cancelado_en)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (proveedor_id, referencia_pedido) DO NOTHING
+            """,
+            (app_id, referencia, vinculacion_id, ahora),
+        )
+
+    async def pedido_cancelado(self, app_id: UUID, referencia: str) -> bool:
+        f = await self._uno(
+            """
+            SELECT 1 FROM pedidos_domicilios_cancelados
+             WHERE proveedor_id = %s AND referencia_pedido = %s
+            """,
+            (app_id, referencia),
+        )
+        return f is not None
+
+    async def cancelar_de_vinculacion(self, vinculacion_id: UUID) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE domicilios_esperados SET estado = 'CANCELADO'
+             WHERE vinculacion_id = %s AND estado = 'ESPERADO'
+            """,
+            (vinculacion_id,),
+        )
 
     async def cancelar_pedido(self, vinculacion_id: UUID, referencia: str) -> int:
         return await self._ejecutar(
@@ -442,6 +525,17 @@ class RepositorioDomiciliosPostgres(RepositorioBase):
             (ahora,),
         )
 
+    async def cerrar_adentro(self, entrada_hasta: datetime) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE domicilios_esperados d SET estado = 'SALIDA'
+              FROM registros_acceso r
+             WHERE r.id = d.registro_acceso_id AND d.estado = 'INGRESO'
+               AND r.hora_entrada <= %s
+            """,
+            (entrada_hasta,),
+        )
+
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, ahora: datetime) -> int:
         return await self._ejecutar(
             """
@@ -449,7 +543,7 @@ class RepositorioDomiciliosPostgres(RepositorioBase):
                SET domiciliario_nombre = NULL, domiciliario_documento = NULL, placa = NULL,
                    anonimizado_en = %s
              WHERE conjunto_id = %s AND creado_en < %s AND anonimizado_en IS NULL
-               AND estado NOT IN ('ESPERADO', 'INGRESO')
+               AND estado <> 'ESPERADO'
             """,
             (ahora, conjunto_id, antes_de),
         )
@@ -502,19 +596,47 @@ class RepositorioDomiciliosPostgres(RepositorioBase):
             ),
         )
 
+    async def descartar_envios_suspendidas(self, ahora: datetime, motivo: str) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE eventos_domicilios e
+               SET estado = 'FALLIDO', error = %s, proximo_intento = NULL, tomado_en = NULL,
+                   actualizado_en = %s
+              FROM proveedores_domicilios p
+             WHERE p.id = e.proveedor_id AND p.estado <> 'ACTIVO'
+               AND e.estado = 'PENDIENTE_ENVIO'
+            """,
+            (motivo, ahora),
+        )
+
+    async def descartar_envios_de(
+        self, app_id: UUID, identificador: str, motivo: str, ahora: datetime
+    ) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE eventos_domicilios
+               SET estado = 'FALLIDO', error = %s, proximo_intento = NULL, tomado_en = NULL,
+                   actualizado_en = %s
+             WHERE proveedor_id = %s AND direccion = 'SALIENTE' AND estado = 'PENDIENTE_ENVIO'
+               AND cuerpo -> 'datos' ->> 'identificadorEntrega' = %s
+            """,
+            (motivo, ahora, app_id, identificador),
+        )
+
     async def tomar_envio(self, ahora: datetime, minutos_abandono: int) -> EnvioPendiente | None:
         f = await self._uno(
             """
             UPDATE eventos_domicilios e SET tomado_en = %(ahora)s
               FROM proveedores_domicilios p
              WHERE e.id = (
-                   SELECT id FROM eventos_domicilios
-                    WHERE estado = 'PENDIENTE_ENVIO' AND proximo_intento <= %(ahora)s
-                      AND (tomado_en IS NULL OR tomado_en < %(abandono)s)
-                    ORDER BY proximo_intento
+                   SELECT c.id FROM eventos_domicilios c
+                     JOIN proveedores_domicilios a ON a.id = c.proveedor_id AND a.estado = 'ACTIVO'
+                    WHERE c.estado = 'PENDIENTE_ENVIO' AND c.proximo_intento <= %(ahora)s
+                      AND (c.tomado_en IS NULL OR c.tomado_en < %(abandono)s)
+                    ORDER BY c.proximo_intento
                     LIMIT 1
-                    FOR UPDATE SKIP LOCKED)
-               AND p.id = e.proveedor_id
+                    FOR UPDATE OF c SKIP LOCKED)
+               AND p.id = e.proveedor_id AND p.estado = 'ACTIVO'
             RETURNING e.id, e.proveedor_id, e.cuerpo, e.intentos, p.url_eventos, p.secreto_ref
             """,
             {"ahora": ahora, "abandono": ahora - timedelta(minutes=minutos_abandono)},
@@ -547,6 +669,24 @@ class RepositorioDomiciliosPostgres(RepositorioBase):
             """,
             (estado.value, error, proximo_intento, ahora, registro_id),
         )
+
+    async def purgar(self, app_id: UUID, antes_de: datetime) -> int:
+        eventos = await self._ejecutar(
+            """
+            DELETE FROM eventos_domicilios
+             WHERE proveedor_id = %s AND actualizado_en < %s
+               AND estado IN ('PROCESADO', 'RECHAZADO', 'ENVIADO', 'FALLIDO')
+            """,
+            (app_id, antes_de),
+        )
+        cancelados = await self._ejecutar(
+            """
+            DELETE FROM pedidos_domicilios_cancelados
+             WHERE proveedor_id = %s AND cancelado_en < %s
+            """,
+            (app_id, antes_de),
+        )
+        return eventos + cancelados
 
     async def eventos(self, app_id: UUID | None, limite: int) -> Sequence[EventoDomicilios]:
         filas = await self._todos(

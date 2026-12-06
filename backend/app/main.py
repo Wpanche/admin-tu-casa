@@ -59,6 +59,7 @@ from app.application.cartera import (
     liquidar_intereses,
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
+from app.application.comercio import anonimizar_emprendimientos
 from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
@@ -337,7 +338,7 @@ async def _enviar_un_aviso_domicilio(
     if not await en_transaccion(dependencias, tomar):
         return False
     envio = tomados[0]
-    resultado = await domicilios_casos.enviar(envio, proveedor, dependencias.secretos)
+    resultado = await domicilios_casos.enviar(envio, proveedor, dependencias.firmas_domicilios)
 
     async def cerrar(uow: UnidadDeTrabajo) -> int:
         await domicilios_casos.cerrar_envio(
@@ -496,6 +497,10 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.llamadas, ahora, dependencias.porteria.timbre_segundos
         ),
         "domiciliosVencidos": lambda uow: domicilios_casos.vencer(uow, ahora),
+        "eventosDomiciliosPurgados": lambda uow: domicilios_casos.purgar_eventos(uow, ahora),
+        "emprendimientosAnonimizados": lambda uow: anonimizar_emprendimientos(
+            uow, dependencias.almacen, ahora
+        ),
         "secretosReemplazados": lambda uow: limpiar_reemplazados(
             uow, dependencias.secretos, ahora, dependencias.dias_recuperacion_secretos
         ),

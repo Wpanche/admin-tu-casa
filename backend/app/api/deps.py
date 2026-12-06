@@ -34,7 +34,7 @@ from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
 from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
-from app.application.domicilios import ParametrosEnvioDomicilios
+from app.application.domicilios import CacheSecretosFirma, ParametrosEnvioDomicilios
 from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
 from app.application.notificaciones import ServicioNotificaciones
@@ -51,6 +51,7 @@ from app.domain.puertos import (
     EnviadorCorreo,
     FuenteTasaReferencia,
     GeneradorPdf,
+    LimpiadorImagenes,
     OyenteEventos,
     PasarelaWompi,
     ProveedorIdentidad,
@@ -65,6 +66,7 @@ from app.domain.puertos_fraude import AnalizadorIA
 from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
 from app.infrastructure.facturacion.lector_dian import LectorFacturaDian
+from app.infrastructure.imagenes import LimpiadorImagenesPillow
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
 _MAX_CUENTAS_EN_CACHE = 10_000
@@ -170,6 +172,10 @@ class Dependencias:
     # Días de recuperación de los secretos reemplazados que se programan para borrado.
     dias_recuperacion_secretos: int = 7
     envio_domicilios: ParametrosEnvioDomicilios | None = None
+    # Caché corta de los secretos de firma de las apps de domicilios.
+    firmas_domicilios: CacheSecretosFirma = field(init=False)
+    # Quita los metadatos (EXIF, GPS) de las fotos que se publican.
+    imagenes: LimpiadorImagenes = field(init=False)
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
@@ -199,6 +205,8 @@ class Dependencias:
         )
         self.escritores_contables = escritores()
         self.lector_factura = LectorFacturaDian(self.archivo_max_bytes)
+        self.firmas_domicilios = CacheSecretosFirma(self.secretos)
+        self.imagenes = LimpiadorImagenesPillow()
 
     def hoy(self) -> date:
         """Fecha de hoy en la zona horaria de operación."""

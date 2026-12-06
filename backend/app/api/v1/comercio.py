@@ -345,6 +345,8 @@ async def publicar_emprendimiento(
     mostrar_unidad: Annotated[bool, Form(alias="mostrarUnidad")] = False,
     fotos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> EmprendimientoSalida:
+    # Se cuentan antes de leerlas: no se leen cientos de fotos para rechazarlas después.
+    comercio.exigir_maximo_fotos(len(fotos or []))
     leidas = [
         (f.filename or "foto", await leer_limitado(f, deps.archivo_max_bytes)) for f in fotos or []
     ]
@@ -352,6 +354,7 @@ async def publicar_emprendimiento(
         uow,
         deps.almacen,
         deps.notificaciones,
+        deps.imagenes,
         contexto,
         DatosEmprendimiento(
             origen=origen,

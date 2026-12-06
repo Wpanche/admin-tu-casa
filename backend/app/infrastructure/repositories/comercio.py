@@ -774,6 +774,60 @@ class RepositorioComercioPostgres(RepositorioBase):
             ),
         )
 
+    async def retirar_sin_residencia(
+        self, conjunto_id: UUID, usuario_id: UUID, hoy: date, ahora: datetime
+    ) -> Sequence[UUID]:
+        filas = await self._todos(
+            """
+            UPDATE emprendimientos e SET estado = 'RETIRADO', actualizado_en = %(ahora)s
+             WHERE e.conjunto_id = %(conjunto)s AND e.usuario_id = %(usuario)s
+               AND e.estado IN ('PENDIENTE', 'PUBLICADO', 'PAUSADO')
+               AND NOT EXISTS (
+                   SELECT 1 FROM membresias m
+                    WHERE m.usuario_id = e.usuario_id AND m.conjunto_id = e.conjunto_id
+                      AND m.rol = 'RESIDENT' AND m.activo
+                      AND m.fecha_inicio <= %(hoy)s
+                      AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(hoy)s)
+                      AND (e.unidad_id IS NULL
+                           OR (m.unidad_id = e.unidad_id AND m.reside_en_unidad)))
+            RETURNING e.id
+            """,
+            {"ahora": ahora, "conjunto": conjunto_id, "usuario": usuario_id, "hoy": hoy},
+        )
+        return [f["id"] for f in filas]
+
+    async def conjuntos_con_cerrados(self, antes_de: datetime) -> Sequence[UUID]:
+        filas = await self._todos(
+            """
+            SELECT DISTINCT conjunto_id FROM emprendimientos
+             WHERE anonimizado_en IS NULL AND estado IN ('RECHAZADO', 'RETIRADO')
+               AND actualizado_en < %s
+            """,
+            (antes_de,),
+        )
+        return [f["conjunto_id"] for f in filas]
+
+    async def anonimizar_cerrados(
+        self, conjunto_id: UUID, antes_de: datetime, ahora: datetime
+    ) -> Sequence[Sequence[UUID]]:
+        filas = await self._todos(
+            """
+            WITH objetivo AS (
+                SELECT id, foto_ids FROM emprendimientos
+                 WHERE conjunto_id = %(conjunto)s AND anonimizado_en IS NULL
+                   AND estado IN ('RECHAZADO', 'RETIRADO') AND actualizado_en < %(antes)s
+                   FOR UPDATE)
+            UPDATE emprendimientos e
+               SET whatsapp = NULL, telefono = NULL, sitio_web = NULL, foto_ids = '{}',
+                   anonimizado_en = %(ahora)s
+              FROM objetivo o
+             WHERE e.id = o.id
+            RETURNING o.foto_ids
+            """,
+            {"conjunto": conjunto_id, "antes": antes_de, "ahora": ahora},
+        )
+        return [tuple(f["foto_ids"]) for f in filas]
+
     # -- reportes ---------------------------------------------------------------------------
 
     async def crear_reporte(self, nuevo: NuevoReporte) -> bool:

@@ -23,7 +23,7 @@ from app.api.schemas.domicilios import (
     VinculacionSalida,
 )
 from app.application import domicilios
-from app.core.errores import ServicioNoDisponible
+from app.core.errores import CuerpoDemasiadoGrande, ServicioNoDisponible
 from app.domain.domicilios import DomicilioEsperado
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import EstadoAppDomicilios
@@ -33,6 +33,8 @@ router = APIRouter(tags=["domicilios"])
 
 _PLATAFORMA = "/plataforma/domicilios"
 _INTEGRACION = "/integraciones/domicilios"
+# Tamaño máximo del cuerpo de una petición firmada de una app (README, contrato estándar).
+MAX_BYTES_EVENTO = 64 * 1024
 
 
 def _proveedor(deps: Deps) -> ProveedorDomicilios:
@@ -41,6 +43,25 @@ def _proveedor(deps: Deps) -> ProveedorDomicilios:
             "DOMICILIOS_NO_CONFIGURADO", "La integración de domicilios no está disponible"
         )
     return deps.domicilios
+
+
+def _demasiado_grande() -> CuerpoDemasiadoGrande:
+    return CuerpoDemasiadoGrande(
+        "CUERPO_DEMASIADO_GRANDE", f"El cuerpo supera el máximo de {MAX_BYTES_EVENTO} bytes"
+    )
+
+
+async def _cuerpo_limitado(request: Request) -> bytes:
+    """Lee el cuerpo por partes y corta en cuanto pasa del máximo, sin cargarlo completo."""
+    declarado = request.headers.get("content-length", "")
+    if declarado.isdigit() and int(declarado) > MAX_BYTES_EVENTO:
+        raise _demasiado_grande()
+    partes = bytearray()
+    async for parte in request.stream():
+        partes.extend(parte)
+        if len(partes) > MAX_BYTES_EVENTO:
+            raise _demasiado_grande()
+    return bytes(partes)
 
 
 def _salida(d: DomicilioEsperado, contexto: ContextoConjunto) -> DomicilioSalida:
@@ -103,7 +124,9 @@ async def rotar_secreto(
     app_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin
 ) -> AppConSecretoSalida:
     return AppConSecretoSalida.desde(
-        await domicilios.rotar_secreto(uow, deps.secretos, super_admin, app_id)
+        await domicilios.rotar_secreto(
+            uow, deps.secretos, deps.firmas_domicilios, super_admin, app_id
+        )
     )
 
 
@@ -195,10 +218,10 @@ async def canjear(app_id: UUID, request: Request, uow: Uow, deps: Deps) -> Canje
     identificador = await domicilios.canjear(
         uow,
         _proveedor(deps),
-        deps.secretos,
+        deps.firmas_domicilios,
         app_id,
         dict(request.headers),
-        await request.body(),
+        await _cuerpo_limitado(request),
         deps.reloj.ahora(),
     )
     return CanjeSalida(identificador_entrega=identificador)
@@ -214,11 +237,11 @@ async def recibir_evento(
         await domicilios.recibir_evento(
             uow,
             _proveedor(deps),
-            deps.secretos,
+            deps.firmas_domicilios,
             deps.notificaciones,
             app_id,
             dict(request.headers),
-            await request.body(),
+            await _cuerpo_limitado(request),
             deps.reloj.ahora(),
         )
     )

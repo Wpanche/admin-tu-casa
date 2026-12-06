@@ -175,6 +175,26 @@ class RepositorioComercio(Protocol):
         ahora: datetime,
     ) -> None: ...
 
+    async def retirar_sin_residencia(
+        self, conjunto_id: UUID, usuario_id: UUID, hoy: date, ahora: datetime
+    ) -> Sequence[UUID]:
+        """Retira los emprendimientos activos (pendientes, publicados o pausados) del autor en el
+        conjunto si ya no es residente: los del conjunto, si ya no vive en su unidad; los del
+        vecindario, si ya no tiene ninguna residencia en el conjunto. Devuelve los retirados."""
+        ...
+
+    async def conjuntos_con_cerrados(self, antes_de: datetime) -> Sequence[UUID]:
+        """Conjuntos con emprendimientos rechazados o retirados antes de ``antes_de`` y aún sin
+        anonimizar."""
+        ...
+
+    async def anonimizar_cerrados(
+        self, conjunto_id: UUID, antes_de: datetime, ahora: datetime
+    ) -> Sequence[Sequence[UUID]]:
+        """Borra los canales de contacto y las fotos de esos emprendimientos; devuelve las fotos
+        que tenía cada uno para borrarlas del almacén."""
+        ...
+
     # -- reportes ---------------------------------------------------------------------------
 
     async def crear_reporte(self, nuevo: NuevoReporte) -> bool:

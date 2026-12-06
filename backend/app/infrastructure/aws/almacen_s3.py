@@ -63,6 +63,13 @@ class AlmacenS3:
             raise ServicioNoDisponible("ALMACENAMIENTO", "No se pudo leer el archivo") from error
         return contenido
 
+    async def eliminar(self, llave: str) -> None:
+        # S3 responde con éxito aunque el objeto ya no exista: borrar es idempotente.
+        try:
+            await asyncio.to_thread(self._cliente.delete_object, Bucket=self._bucket, Key=llave)
+        except ClientError as error:
+            raise ServicioNoDisponible("ALMACENAMIENTO", "No se pudo borrar el archivo") from error
+
     async def url_descarga(self, llave: str, nombre: str, segundos: int) -> str:
         disposicion = f"attachment; filename*=UTF-8''{quote(nombre)}"
         url: str = await asyncio.to_thread(

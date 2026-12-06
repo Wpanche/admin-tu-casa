@@ -6,6 +6,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from app.domain.domicilios import (
+    ActualizacionPedido,
     AppDomicilios,
     AppEnConjunto,
     ConfiguracionDomicilios,
@@ -26,6 +27,12 @@ from app.domain.enums import EstadoAppDomicilios, EstadoDomicilio, EstadoEventoD
 class ProveedorDomicilios(Protocol):
     """Contrato con las apps de domicilios. Una app con su propia API se suma con otro
     adaptador sin tocar los casos de uso."""
+
+    def verificar_encabezados(self, encabezados: Mapping[str, str], ahora: datetime) -> None:
+        """Revisa que vengan la firma y la marca de tiempo y que la marca esté dentro de la
+        tolerancia, sin el secreto. Lanza ``NoAutenticado``. Se llama antes de leer el secreto
+        para no consultar Secrets Manager con peticiones que ya se sabe que no valen."""
+        ...
 
     def autenticar(
         self, secreto: str, encabezados: Mapping[str, str], cuerpo: bytes, ahora: datetime
@@ -125,13 +132,42 @@ class RepositorioDomicilios(Protocol):
     ) -> DomicilioEsperado | None: ...
 
     async def vigentes(
-        self, conjunto_id: UUID, ahora: datetime, unidades: Sequence[UUID] | None
+        self,
+        conjunto_id: UUID,
+        ahora: datetime,
+        unidades: Sequence[UUID] | None,
+        *,
+        incluir_futuros: bool,
+        adentro_desde: datetime,
     ) -> Sequence[DomicilioEsperado]:
-        """Esperados sin vencer y los que ya entraron y no han salido. Con ``unidades``, solo
+        """Esperados sin vencer (sin ``incluir_futuros``, solo los que ya empezaron su franja) y
+        los que entraron después de ``adentro_desde`` y no han salido. Con ``unidades``, solo
         los de esas unidades."""
         ...
 
+    async def domicilio_de_pedido(
+        self, app_id: UUID, referencia: str, bloquear: bool = False
+    ) -> DomicilioEsperado | None:
+        """Domicilio que la app anunció con esa referencia, en cualquier estado."""
+        ...
+
+    async def actualizar_pedido(self, domicilio_id: UUID, datos: ActualizacionPedido) -> None:
+        """Corrige los datos de un domicilio integrado que sigue esperado."""
+        ...
+
+    async def marcar_cancelado(
+        self, app_id: UUID, referencia: str, vinculacion_id: UUID, ahora: datetime
+    ) -> None:
+        """Recuerda que la app canceló el pedido (aunque aún no lo hubiera anunciado)."""
+        ...
+
+    async def pedido_cancelado(self, app_id: UUID, referencia: str) -> bool: ...
+
     async def cancelar_pedido(self, vinculacion_id: UUID, referencia: str) -> int: ...
+
+    async def cancelar_de_vinculacion(self, vinculacion_id: UUID) -> int:
+        """Cancela los domicilios esperados que anunció la app con esa vinculación."""
+        ...
 
     async def cambiar_estado(
         self,
@@ -147,6 +183,11 @@ class RepositorioDomicilios(Protocol):
         ...
 
     async def vencer(self, ahora: datetime) -> int: ...
+
+    async def cerrar_adentro(self, entrada_hasta: datetime) -> int:
+        """Cierra como SALIDA (sin aviso) los domicilios que entraron hasta esa hora y siguen
+        adentro."""
+        ...
 
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, ahora: datetime) -> int: ...
 
@@ -164,9 +205,19 @@ class RepositorioDomicilios(Protocol):
 
     async def encolar(self, app_id: UUID, evento: EventoSaliente, ahora: datetime) -> None: ...
 
-    async def tomar_envio(
-        self, ahora: datetime, minutos_abandono: int
-    ) -> EnvioPendiente | None: ...
+    async def descartar_envios_suspendidas(self, ahora: datetime, motivo: str) -> int:
+        """Cierra como FALLIDO, con ese motivo, los avisos pendientes de apps no activas."""
+        ...
+
+    async def descartar_envios_de(
+        self, app_id: UUID, identificador: str, motivo: str, ahora: datetime
+    ) -> int:
+        """Cierra como FALLIDO, con ese motivo, los avisos pendientes para ese identificador."""
+        ...
+
+    async def tomar_envio(self, ahora: datetime, minutos_abandono: int) -> EnvioPendiente | None:
+        """Toma el siguiente aviso pendiente de una app activa."""
+        ...
 
     async def cerrar_envio(
         self,
@@ -176,5 +227,10 @@ class RepositorioDomicilios(Protocol):
         proximo_intento: datetime | None,
         ahora: datetime,
     ) -> None: ...
+
+    async def purgar(self, app_id: UUID, antes_de: datetime) -> int:
+        """Borra los eventos cerrados de la app y las marcas de pedidos cancelados anteriores a
+        ``antes_de``."""
+        ...
 
     async def eventos(self, app_id: UUID | None, limite: int) -> Sequence[EventoDomicilios]: ...

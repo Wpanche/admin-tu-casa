@@ -24,7 +24,12 @@ async def encolar_aviso(
     ):
         return False
     vinculacion = await uow.domicilios.vinculacion(domicilio.vinculacion_id)
-    if vinculacion is None or vinculacion.identificador_entrega is None:
+    # Desvinculada la app, no recibe nada más de ese residente (ni de lo que ya estaba adentro).
+    if (
+        vinculacion is None
+        or vinculacion.identificador_entrega is None
+        or vinculacion.revocada_en is not None
+    ):
         return False
     await uow.domicilios.encolar(
         domicilio.app_id,

@@ -206,6 +206,45 @@ test('un residente publica un emprendimiento y la administración lo aprueba', a
   await expect(page.getByRole('article', { name: 'Tortas de la torre 1' })).toBeVisible();
 });
 
+test('el propietario que no vive en la unidad solo recomienda emprendimientos del vecindario', async ({
+  page,
+}) => {
+  const base = perfil('Propietario no residente', ['RESIDENT']);
+  const noResidente = {
+    ...base,
+    membresias: base.membresias.map((m) => ({ ...m, resideEnUnidad: false })),
+  };
+  const e = new Escenario(page, noResidente);
+  e.en('GET', '/comercio/disponibilidad', () => disponible({ tiendas: false }))
+    .en('GET', '/comercio/categorias', () => [CATEGORIA])
+    .en('GET', '/comercio/emprendimientos', () => [])
+    .en('GET', '/comercio/emprendimientos/mios', () => [])
+    .en('POST', '/comercio/emprendimientos', () =>
+      emprendimiento({ origen: 'VECINDARIO', propio: true }),
+    );
+  await e.iniciar('/comercio/emprendimientos');
+
+  await page.getByRole('button', { name: /Publicar emprendimiento/ }).click();
+  await expect(page.getByRole('combobox', { name: 'Origen' })).toContainText('vecindario');
+  await expect(page.getByRole('combobox', { name: 'Unidad' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Origen' }).click();
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Nombre del emprendimiento').fill('Panadería del barrio');
+  await page.getByRole('combobox', { name: 'Categoría' }).click();
+  await page.getByRole('option', { name: 'Panaderías' }).click();
+  await page.getByLabel('Qué ofreces').fill('Pan artesanal todos los días.');
+  await page.getByLabel('WhatsApp').fill('3009876543');
+  await page.getByRole('checkbox', { name: /Autorizo publicar/ }).check();
+  await page.getByRole('checkbox', { name: /Declaro que el emprendimiento/ }).check();
+  await page.getByRole('button', { name: 'Enviar a revisión' }).click();
+
+  await expect(page.getByText(/La administración lo revisa antes de publicarlo/)).toBeVisible();
+  const envio = e.enviadas('POST', '/comercio/emprendimientos')[0].cuerpo as Record<string, string>;
+  expect(envio['origen']).toBe('VECINDARIO');
+  expect(envio['unidadId']).toBeUndefined();
+});
+
 test('el conjunto apaga la publicidad de tiendas cercanas con aprobación del consejo', async ({
   page,
 }) => {

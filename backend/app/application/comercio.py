@@ -9,11 +9,15 @@
   no existe para el conjunto. El ADMIN aprueba, rechaza o pausa cada publicación.
 - **Reportes:** al llegar al umbral del conjunto, la publicación se pausa en ese conjunto
   hasta que se atiende (el ADMIN los de emprendimientos, el SUPER_ADMIN los de tiendas).
+- **Salida del autor:** cuando termina su residencia, sus emprendimientos activos en el conjunto
+  se retiran. Los rechazados y retirados pierden sus canales de contacto y sus fotos pasados
+  ``DIAS_RETENCION_EMPRENDIMIENTO_CERRADO`` días.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
@@ -21,6 +25,8 @@ from app.application.archivos import JPEG, PNG, guardar_archivo, url_de
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comercio import (
+    DIAS_RETENCION_EMPRENDIMIENTO_CERRADO,
+    MAX_FOTOS_EMPRENDIMIENTO,
     Categoria,
     Contacto,
     Coordenadas,
@@ -51,10 +57,15 @@ from app.domain.enums import (
     Rol,
     TipoPublicacion,
 )
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import (
+    AlmacenArchivos,
+    AvisoInmediato,
+    LimpiadorImagenes,
+    UnidadDeTrabajo,
+)
 from app.domain.suscripciones import sumar_meses
 
-_MAX_FOTOS = 5
+_log = logging.getLogger(__name__)
 # Tiendas de la tarjeta del inicio del residente.
 _TIENDAS_TARJETA = 3
 _MESES_ESTADISTICAS = (1, 24)
@@ -627,6 +638,7 @@ async def publicar_emprendimiento(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
     notificaciones: ServicioNotificaciones,
+    imagenes: LimpiadorImagenes,
     contexto: ContextoConjunto,
     datos: DatosEmprendimiento,
     fotos: Sequence[tuple[str, bytes]],
@@ -646,14 +658,15 @@ async def publicar_emprendimiento(
     _exigir_contacto(datos.contacto)
     await _exigir_categoria_activa(uow, datos.categoria_id)
     if datos.origen == OrigenEmprendimiento.CONJUNTO:
-        if datos.unidad_id is None or not contexto.residencias(datos.unidad_id):
-            raise DatosInvalidos("UNIDAD_INVALIDA", "Elige una de tus unidades")
+        # Un emprendimiento del conjunto es de quien vive en la unidad; el propietario que no
+        # reside puede postular uno del vecindario.
+        if datos.unidad_id is None or not contexto.habita(datos.unidad_id):
+            raise DatosInvalidos("UNIDAD_INVALIDA", "Elige una de las unidades donde vives")
     elif datos.unidad_id is not None or datos.mostrar_unidad:
         raise DatosInvalidos(
             "UNIDAD_INVALIDA", "Un emprendimiento del vecindario no se liga a una unidad"
         )
-    if len(fotos) > _MAX_FOTOS:
-        raise DatosInvalidos("DEMASIADAS_FOTOS", f"Máximo {_MAX_FOTOS} fotos")
+    exigir_maximo_fotos(len(fotos))
     foto_ids: list[UUID] = []
     for nombre, contenido in fotos:
         archivo = await guardar_archivo(
@@ -666,6 +679,7 @@ async def publicar_emprendimiento(
             contenido,
             _FOTOS,
             max_bytes,
+            imagenes,
         )
         foto_ids.append(archivo.id)
     emprendimiento_id = await uow.comercio.crear_emprendimiento(
@@ -699,6 +713,11 @@ async def publicar_emprendimiento(
         ),
     )
     return await _emprendimiento(uow, contexto, emprendimiento_id, bloquear=False)
+
+
+def exigir_maximo_fotos(cantidad: int) -> None:
+    if cantidad > MAX_FOTOS_EMPRENDIMIENTO:
+        raise DatosInvalidos("DEMASIADAS_FOTOS", f"Máximo {MAX_FOTOS_EMPRENDIMIENTO} fotos")
 
 
 async def _avisar_autor(
@@ -879,6 +898,70 @@ async def foto_emprendimiento(
     if foto_id not in encontrado.foto_ids:
         raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
     return await url_de(almacen, await uow.archivos.por_id(contexto.conjunto_id, foto_id))
+
+
+# -- salida del autor y retención ---------------------------------------------------------
+
+
+async def retirar_de_autor_sin_residencia(
+    uow: UnidadDeTrabajo,
+    actor_id: UUID | None,
+    conjunto_id: UUID,
+    usuario_id: UUID,
+    hoy: date,
+    ahora: datetime,
+) -> int:
+    """Al terminar la residencia del autor, sus emprendimientos activos en el conjunto dejan de
+    publicarse: los del conjunto si ya no vive en su unidad, los del vecindario si ya no reside
+    en el conjunto. Se retiran (no vuelven a publicarse) y queda en la auditoría."""
+    retirados = await uow.comercio.retirar_sin_residencia(conjunto_id, usuario_id, hoy, ahora)
+    for emprendimiento_id in retirados:
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="EMPRENDIMIENTO_RETIRADO_POR_SALIDA",
+                entidad="emprendimiento",
+                entidad_id=str(emprendimiento_id),
+                usuario_id=actor_id,
+                conjunto_id=conjunto_id,
+                datos={"autorId": str(usuario_id)},
+            )
+        )
+    return len(retirados)
+
+
+async def _anonimizar_conjunto(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    conjunto_id: UUID,
+    antes_de: datetime,
+    ahora: datetime,
+) -> int:
+    fotos_por_emprendimiento = await uow.comercio.anonimizar_cerrados(conjunto_id, antes_de, ahora)
+    fotos = [f for grupo in fotos_por_emprendimiento for f in grupo]
+    for llave in await uow.archivos.eliminar(conjunto_id, fotos):
+        # Si el almacén falla se revierte el conjunto completo y se reintenta en la próxima
+        # ronda (borrar un objeto que ya no existe no es un error).
+        await almacen.eliminar(llave)
+    return len(fotos_por_emprendimiento)
+
+
+async def anonimizar_emprendimientos(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, ahora: datetime
+) -> int:
+    """Tarea periódica: borra los canales de contacto y las fotos de los emprendimientos
+    rechazados o retirados hace más de ``DIAS_RETENCION_EMPRENDIMIENTO_CERRADO`` días. Cada
+    conjunto va en su propio punto de guardado: si uno falla, los demás conservan lo hecho."""
+    antes_de = ahora - timedelta(days=DIAS_RETENCION_EMPRENDIMIENTO_CERRADO)
+    total = 0
+    for conjunto_id in await uow.comercio.conjuntos_con_cerrados(antes_de):
+        try:
+            async with uow.punto_de_guardado():
+                total += await _anonimizar_conjunto(uow, almacen, conjunto_id, antes_de, ahora)
+        except Exception:
+            _log.exception(
+                "No se pudieron anonimizar los emprendimientos del conjunto %s", conjunto_id
+            )
+    return total
 
 
 # -- reportes (usuarios del conjunto y ADMIN) ---------------------------------------------
