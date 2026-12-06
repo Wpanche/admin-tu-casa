@@ -424,8 +424,9 @@ async def programar(
     siguen."""
     encoladas = 0
     mes_desde, mes_hasta = rango_del_mes(hoy, zona)
+    activos = {c.id for c in await uow.conjuntos.activos()}
     for habilitacion in await uow.fraude.habilitaciones():
-        if not habilitacion.habilitada:
+        if not habilitacion.habilitada or habilitacion.conjunto_id not in activos:
             continue
         try:
             async with uow.punto_de_guardado():

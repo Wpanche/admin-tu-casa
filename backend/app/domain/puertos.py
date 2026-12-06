@@ -354,9 +354,17 @@ class RepositorioConjuntos(Protocol):
 
     async def por_id(self, conjunto_id: UUID) -> Conjunto | None: ...
 
-    async def por_nit(self, nit: str) -> Conjunto | None: ...
+    async def por_nit(self, nit: str) -> Conjunto | None:
+        """Conjunto con el mismo NIT sin dígito de verificación ni ceros a la izquierda."""
+        ...
 
     async def listar(self) -> Sequence[Conjunto]: ...
+
+    async def activos(self) -> Sequence[Conjunto]:
+        """Conjuntos activos: los que recorren las tareas periódicas."""
+        ...
+
+    async def cambiar_activo(self, conjunto_id: UUID, activo: bool) -> None: ...
 
     async def bloquear(self, conjunto_id: UUID) -> Conjunto | None:
         """Lee el conjunto bloqueándolo hasta el fin de la transacción."""
@@ -412,6 +420,11 @@ class RepositorioMembresias(Protocol):
     async def activas_en_conjunto(
         self, usuario_id: UUID, conjunto_id: UUID
     ) -> Sequence[Membresia]: ...
+
+    async def vigente_en_conjunto_inactivo(self, usuario_id: UUID, conjunto_id: UUID) -> bool:
+        """Si la persona tiene una membresía vigente en el conjunto aunque esté inactivo (para
+        explicarle que la suscripción se canceló)."""
+        ...
 
     async def por_id(self, conjunto_id: UUID, membresia_id: UUID) -> Membresia | None: ...
 

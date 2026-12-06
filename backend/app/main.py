@@ -5,6 +5,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -79,6 +80,7 @@ from app.application.registros import recordar_vencimientos
 from app.application.reservas import vencer_pendientes as vencer_reservas_pendientes
 from app.application.residentes import cerrar_arriendos_vencidos
 from app.application.secretos import limpiar_reemplazados
+from app.application.suscripciones import avisar_cambios as avisar_cambios_suscripcion
 from app.application.suscripciones import facturar_suscripciones
 from app.application.tiempo_real import Difusion
 from app.application.visitas import anonimizar_visitantes, vencer_visitas
@@ -440,6 +442,26 @@ def _pasarela(dependencias: Dependencias) -> Pasarela:
     )
 
 
+async def facturar_y_avisar_suscripciones(
+    dependencias: Dependencias, hoy: date, ahora: datetime
+) -> int:
+    """Revisa las suscripciones en una transacción y, ya confirmada, avisa los cambios de
+    estado en otra: un aviso nunca sale por un cambio que luego se revirtió."""
+    async with dependencias.pool.connection() as conexion, conexion.transaction():
+        resultado = await facturar_suscripciones(UnidadDeTrabajoPostgres(conexion), hoy, ahora)
+    if resultado.avisos:
+        try:
+            async with dependencias.pool.connection() as conexion, conexion.transaction():
+                await avisar_cambios_suscripcion(
+                    UnidadDeTrabajoPostgres(conexion),
+                    dependencias.notificaciones,
+                    resultado.avisos,
+                )
+        except Exception:
+            _log.exception("No se pudieron enviar los avisos de las suscripciones")
+    return resultado.emitidas
+
+
 async def _entregar_diferidos(
     dependencias: Dependencias, nombre: str, avisos: AvisosDiferidos
 ) -> None:
@@ -543,10 +565,6 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "informesTransparencia": lambda uow: publicar_mensuales(
             uow, dependencias.documentos, ahora, hoy
         ),
-        # Plataforma: facturas de suscripción, vencimientos y estado de cada conjunto.
-        "suscripciones": lambda uow: facturar_suscripciones(
-            uow, dependencias.notificaciones, hoy, ahora
-        ),
         # Encola la revisión de fraude del último periodo; el worker la procesa.
         "revisionesFraude": lambda uow: fraude.programar(
             uow,
@@ -571,6 +589,12 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             continue
         if diferidos.get(nombre):
             await _entregar_diferidos(dependencias, nombre, diferidos[nombre])
+    # Plataforma: facturas de suscripción, vencimientos y estado de cada conjunto.
+    try:
+        resultado["suscripciones"] = await facturar_y_avisar_suscripciones(dependencias, hoy, ahora)
+    except Exception:
+        _log.exception("Falló la tarea periódica suscripciones")
+        resultado["suscripciones"] = -1
     try:
         resultado["documentosRelevados"] = await relevar_documentos(dependencias)
     except Exception:

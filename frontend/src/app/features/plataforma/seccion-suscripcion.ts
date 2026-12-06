@@ -28,7 +28,7 @@ import {
   NOMBRE_TIPO_CONDICION,
 } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
-import { formatearPesos } from '../parqueaderos/residente-formato';
+import { pesos } from '../../shared/formato';
 import { VALIDACION } from '../../shared/validacion';
 
 const TIPOS_CONDICION = Object.keys(NOMBRE_TIPO_CONDICION) as TipoCondicion[];
@@ -127,9 +127,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
               <input matInput type="date" formControlName="vigenteHasta" [min]="hoy" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Terminar condición
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Terminar condición</button>
             <button mat-button type="button" (click)="condicionATerminar.set(null)">
               Cancelar
             </button>
@@ -228,26 +226,31 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             <h4 id="factura-detalle" class="m-0 text-base font-medium">
               Factura {{ f.numero }} · {{ nombresEstadoFactura[f.estado] }}
             </h4>
-            <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Facturas de la suscripción" tabindex="0">
-            <table class="tc-tabla w-full">
-              <tbody>
-                @for (p of f.pasos; track $index) {
+            <div
+              class="tc-tabla-contenedor mt-2"
+              role="region"
+              aria-label="Facturas de la suscripción"
+              tabindex="0"
+            >
+              <table class="tc-tabla w-full">
+                <tbody>
+                  @for (p of f.pasos; track $index) {
+                    <tr>
+                      <td>
+                        {{ p.concepto }}
+                        @if (p.negociado) {
+                          <span class="tc-pastilla">negociado</span>
+                        }
+                      </td>
+                      <td class="tc-num">{{ pesos(p.valor) }}</td>
+                    </tr>
+                  }
                   <tr>
-                    <td>
-                      {{ p.concepto }}
-                      @if (p.negociado) {
-                        <span class="tc-pastilla">negociado</span>
-                      }
-                    </td>
-                    <td class="tc-num">{{ pesos(p.valor) }}</td>
+                    <th scope="row">Total</th>
+                    <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
                   </tr>
-                }
-                <tr>
-                  <th scope="row">Total</th>
-                  <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
-                </tr>
-              </tbody>
-            </table>
+                </tbody>
+              </table>
             </div>
             @if (f.motivoAnulacion) {
               <p>Anulada: {{ f.motivoAnulacion }}</p>
@@ -311,7 +314,9 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
           </article>
         }
       } @else if (cargada()) {
-        <p>Este conjunto aún no tiene suscripción.</p>
+        <p class="tc-aviso" role="note">
+          Este conjunto aún no tiene suscripción: usa tuCasa con acceso completo y sin cobro.
+        </p>
         <form
           [formGroup]="nueva"
           class="flex max-w-xl flex-wrap items-center gap-2"
@@ -331,9 +336,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             <input matInput type="date" formControlName="fechaInicio" [min]="hoy" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="ocupado()">
-            Crear suscripción
-          </button>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Crear suscripción</button>
         </form>
       }
     </section>
@@ -347,7 +350,7 @@ export class SeccionSuscripcion {
   private readonly dialogo = inject(MatDialog);
   private readonly fb = inject(NonNullableFormBuilder);
 
-  protected readonly pesos = formatearPesos;
+  protected readonly pesos = pesos;
   protected readonly hoy = aFechaLocal(new Date());
   protected readonly tiposCondicion = TIPOS_CONDICION;
   protected readonly periodicidades = PERIODICIDADES;
@@ -491,10 +494,20 @@ export class SeccionSuscripcion {
 
   protected async registrarPago(factura: FacturaSuscripcion): Promise<void> {
     const v = this.pago.getRawValue();
-    await this.accion(
+    const ok = await this.accion(
       () => this.api.registrarPago(factura.id, { ...v, referencia: v.referencia.trim() }),
       'Pago registrado.',
     );
+    // Limpia la referencia para que un segundo envío no repita el mismo pago; el monto queda
+    // en el nuevo saldo de la factura.
+    if (ok) {
+      this.pago.reset({
+        monto: this.factura()?.factura.saldo ?? 0,
+        metodo: v.metodo,
+        referencia: '',
+        fechaPago: this.hoy,
+      });
+    }
   }
 
   protected async anular(factura: FacturaSuscripcion): Promise<void> {

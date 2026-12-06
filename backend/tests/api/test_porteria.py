@@ -25,9 +25,13 @@ class _RelojFijo:
 
 @pytest.fixture
 def mediodia(dependencias: Dependencias, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fija el reloj al mediodía local de hoy: las franjas de trasteo no dependen de la hora."""
-    hoy = dependencias.hoy()
-    instante = datetime.combine(hoy, time(12), dependencias.zona_horaria).astimezone(UTC)
+    """Fija el reloj al mediodía local de mañana: las franjas de trasteo no dependen de la hora.
+
+    Mañana y no hoy: lo que la prueba crea con la hora real (la política de datos publicada,
+    por ejemplo) debe quedar antes del instante fijado, aunque la prueba corra por la tarde.
+    """
+    manana = dependencias.hoy() + timedelta(days=1)
+    instante = datetime.combine(manana, time(12), dependencias.zona_horaria).astimezone(UTC)
     monkeypatch.setattr(dependencias, "reloj", _RelojFijo(instante))
 
 

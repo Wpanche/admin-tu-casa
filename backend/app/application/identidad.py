@@ -4,7 +4,7 @@ from uuid import UUID
 
 from app.core.errores import AccesoDenegado, NoEncontrado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
-from app.domain.enums import GRUPO_SUPER_ADMIN
+from app.domain.enums import GRUPO_SUPER_ADMIN, EstadoSuscripcion
 from app.domain.puertos import UnidadDeTrabajo
 
 
@@ -26,6 +26,15 @@ async def contexto_en_conjunto(
 ) -> ContextoConjunto:
     membresias = await uow.membresias.activas_en_conjunto(usuario.id, conjunto_id)
     if not membresias:
+        # Al cancelar la suscripción el conjunto queda inactivo: a quien pertenecía se le
+        # explica el motivo; a los demás, el mismo error que si no existiera.
+        if (
+            await uow.membresias.vigente_en_conjunto_inactivo(usuario.id, conjunto_id)
+            and await uow.suscripciones.estado_de(conjunto_id) == EstadoSuscripcion.CANCELADA
+        ):
+            raise AccesoDenegado(
+                "SUSCRIPCION_CANCELADA", "La suscripción de este conjunto a tuCasa está cancelada"
+            )
         # Mismo error si el conjunto no existe o si no pertenece a él:
         # no revela qué conjuntos existen.
         raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "No tienes acceso a este conjunto")

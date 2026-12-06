@@ -8,7 +8,7 @@ import { SuscripcionesApi } from '../../core/api/suscripciones-api';
 import type { EstadoSuscripcion, MetricasPlataforma, Suscripcion } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_SUSCRIPCION, NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
-import { formatearPesos } from '../parqueaderos/residente-formato';
+import { pesos } from '../../shared/formato';
 
 const ESTADOS: readonly EstadoSuscripcion[] = [
   'PRUEBA',
@@ -59,9 +59,27 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
             @for (e of estados; track e) {
               <li>{{ nombresEstado[e] }}: {{ m.suscripciones[e] ?? 0 }}</li>
             }
+            <li data-metrica="sin-suscripcion">Sin suscripción: {{ m.sinSuscripcion.length }}</li>
           </ul>
         </article>
       </section>
+
+      @if (m.sinSuscripcion.length > 0) {
+        <section class="mt-6" aria-labelledby="sin-suscripcion">
+          <h2 id="sin-suscripcion" class="text-lg">Conjuntos sin suscripción</h2>
+          <p class="text-sm">
+            Estos conjuntos usan tuCasa con acceso completo y sin cobro. Crea su suscripción desde
+            el conjunto.
+          </p>
+          <ul class="m-0 list-none p-0">
+            @for (c of m.sinSuscripcion; track c.id) {
+              <li>
+                <a mat-button [routerLink]="['/plataforma/conjuntos', c.id]">{{ c.nombre }}</a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
     }
 
     <section class="mt-6" aria-labelledby="lista-suscripciones">
@@ -107,7 +125,7 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
 })
 export class Suscripciones implements OnInit {
   private readonly api = inject(SuscripcionesApi);
-  protected readonly pesos = formatearPesos;
+  protected readonly pesos = pesos;
   protected readonly estados = ESTADOS;
   protected readonly nombresEstado = NOMBRE_ESTADO_SUSCRIPCION;
   protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;

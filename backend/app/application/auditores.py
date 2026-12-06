@@ -613,7 +613,7 @@ async def gestionar_turnos(
         except Exception:
             _log.exception("No se pudo revalidar el turno de auditoría %s", turno.id)
     periodo = periodo_objetivo(hoy)
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION:
             continue
         try:

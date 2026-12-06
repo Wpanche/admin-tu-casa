@@ -149,7 +149,7 @@ async def registrar_tasa_referencia(
             },
         )
     )
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         vigente = await uow.configuracion_cartera.tasa_mora_en(conjunto.id, tasa.vigente_desde)
         if vigente is not None and vigente.tasa_mensual > tope:
             await avisos.tasa_mora_sobre_tope(uow, conjunto, vigente.tasa_mensual, tasa)
@@ -387,7 +387,7 @@ async def facturacion_automatica(uow: UnidadDeTrabajo, reloj: Reloj, hoy: date) 
     día de emisión. Si los coeficientes no suman 100 no fuerza nada: el admin lo resuelve."""
     creadas = 0
     periodo = periodo_de(hoy)
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         if not conjunto.activo or conjunto.etapa != EtapaConjunto.EN_OPERACION:
             continue
         configuracion = await uow.configuracion_cartera.obtener(conjunto.id)
@@ -523,7 +523,7 @@ async def liquidar_intereses(
     Corre una vez al día por conjunto; ``forzar`` la repite (comando de operación)."""
     ahora = reloj.ahora()
     cuentas_actualizadas = 0
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         configuracion = await uow.configuracion_cartera.obtener(conjunto.id)
         if (
             not forzar

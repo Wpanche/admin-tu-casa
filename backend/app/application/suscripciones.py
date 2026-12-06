@@ -7,7 +7,7 @@ tarea diaria emite las facturas de cada periodo, las vence y mueve el estado de 
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -191,17 +191,40 @@ async def guardar_datos_facturacion(
         email=datos.email.strip(),
         instrucciones_pago=datos.instrucciones_pago.strip(),
     )
+    anterior = await uow.suscripciones.datos_facturacion()
     await uow.suscripciones.guardar_datos_facturacion(limpios, super_admin.id, reloj.ahora())
+    antes = _campos_facturacion(anterior)
+    despues = _campos_facturacion(limpios)
     await uow.auditoria.registrar(
         EventoAuditoria(
             accion="DATOS_FACTURACION_PLATAFORMA",
             entidad="datos_facturacion_plataforma",
             entidad_id=None,
             usuario_id=super_admin.id,
-            datos={"razonSocial": limpios.razon_social, "nit": limpios.nit},
+            datos={
+                "antes": antes,
+                "despues": despues,
+                "cambios": sorted(c for c, v in despues.items() if antes.get(c) != v),
+            },
         )
     )
     return limpios
+
+
+def _campos_facturacion(datos: DatosFacturacion | None) -> dict[str, str | None]:
+    """Todos los campos de los datos del emisor, para auditar el antes y el después (las
+    instrucciones de pago incluyen la cuenta a la que los conjuntos consignan)."""
+    if datos is None:
+        return {}
+    return {
+        "razonSocial": datos.razon_social,
+        "nit": datos.nit,
+        "direccion": datos.direccion,
+        "ciudad": datos.ciudad,
+        "telefono": datos.telefono,
+        "email": datos.email,
+        "instruccionesPago": datos.instrucciones_pago,
+    }
 
 
 # -- suscripciones -----------------------------------------------------------------------------
@@ -254,6 +277,7 @@ async def crear_suscripcion(
 ) -> Suscripcion:
     """La suscripción empieza en prueba si la tarifa vigente da días de prueba; si no, se
     factura desde el primer día."""
+    await uow.suscripciones.bloquear_facturacion()
     conjunto = await uow.conjuntos.por_id(conjunto_id)
     if conjunto is None:
         raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
@@ -294,7 +318,7 @@ async def crear_suscripcion(
             "finPrueba": fin.isoformat() if fin else None,
         },
     )
-    await revisar(uow, None, suscripcion.id, hoy, reloj.ahora())
+    await revisar(uow, suscripcion.id, hoy, reloj.ahora())
     return await _suscripcion(uow, suscripcion.id)
 
 
@@ -321,10 +345,14 @@ async def cambiar_periodicidad(
 async def cancelar(
     uow: UnidadDeTrabajo, reloj: Reloj, super_admin: Usuario, suscripcion_id: UUID, motivo: str
 ) -> Suscripcion:
-    """Sin acceso para el conjunto; los datos se conservan y no se emiten más facturas."""
+    """Sin acceso para el conjunto; los datos se conservan y no se emiten más facturas. El
+    conjunto queda inactivo en la misma transacción: las tareas periódicas (facturación de
+    cuotas, intereses, facturación electrónica, informes, documentos y correos) lo saltan y
+    las métricas dejan de contarlo. La cancelación es definitiva: no hay flujo de reactivación."""
     suscripcion = await _suscripcion(uow, suscripcion_id, bloquear=True)
     _abierta(suscripcion)
     await uow.suscripciones.cancelar(suscripcion.id, motivo.strip(), reloj.ahora())
+    await uow.conjuntos.cambiar_activo(suscripcion.conjunto_id, False)
     await _auditar(
         uow,
         "CANCELAR_SUSCRIPCION",
@@ -363,7 +391,9 @@ async def registrar_condicion(
 ) -> CondicionNegociada:
     """Una condición negociada reemplaza el valor de la tarifa base mientras está vigente; no
     cambia las facturas ya emitidas. Los días de prueba solo se negocian durante la prueba y
-    recalculan su fin desde el inicio de la suscripción."""
+    recalculan su fin desde el inicio de la suscripción; no pueden dejar el inicio del cobro
+    antes de hoy (facturaría periodos pasados)."""
+    await uow.suscripciones.bloquear_facturacion()
     suscripcion = await _suscripcion(uow, suscripcion_id, bloquear=True)
     _abierta(suscripcion)
     problema = problema_condicion(datos.tipo, datos.valor)
@@ -373,10 +403,20 @@ async def registrar_condicion(
         raise DatosInvalidos("VIGENCIA_PASADA", "La condición no puede empezar antes de hoy")
     if datos.vigente_hasta is not None and datos.vigente_hasta < datos.vigente_desde:
         raise DatosInvalidos("VIGENCIA_INVALIDA", "La condición termina antes de empezar")
-    if datos.tipo == TipoCondicion.DIAS_PRUEBA and suscripcion.estado != EstadoSuscripcion.PRUEBA:
-        raise Conflicto(
-            "PRUEBA_TERMINADA", "Los días de prueba solo se negocian mientras dura la prueba"
-        )
+    nuevo_fin: date | None = None
+    if datos.tipo == TipoCondicion.DIAS_PRUEBA:
+        if suscripcion.estado != EstadoSuscripcion.PRUEBA:
+            raise Conflicto(
+                "PRUEBA_TERMINADA", "Los días de prueba solo se negocian mientras dura la prueba"
+            )
+        nuevo_fin = fin_de_prueba(suscripcion.fecha_inicio, int(datos.valor))
+        inicio_cobro = nuevo_fin + timedelta(days=1) if nuevo_fin else suscripcion.fecha_inicio
+        if inicio_cobro < hoy:
+            raise DatosInvalidos(
+                "PRUEBA_RETROACTIVA",
+                "Con esos días la prueba habría terminado antes de ayer y se facturarían "
+                "periodos pasados; negocia al menos los días que ya transcurrieron",
+            )
     existentes = await uow.suscripciones.condiciones(suscripcion.id)
     if any(
         c.tipo == datos.tipo
@@ -400,9 +440,7 @@ async def registrar_condicion(
         )
     )
     if datos.tipo == TipoCondicion.DIAS_PRUEBA:
-        await uow.suscripciones.fijar_fin_prueba(
-            suscripcion.id, fin_de_prueba(suscripcion.fecha_inicio, int(datos.valor))
-        )
+        await uow.suscripciones.fijar_fin_prueba(suscripcion.id, nuevo_fin)
     await _auditar(
         uow,
         "REGISTRAR_CONDICION_NEGOCIADA",
@@ -418,7 +456,7 @@ async def registrar_condicion(
             "motivo": condicion.motivo,
         },
     )
-    await revisar(uow, None, suscripcion.id, hoy, reloj.ahora())
+    await revisar(uow, suscripcion.id, hoy, reloj.ahora())
     return condicion
 
 
@@ -508,9 +546,13 @@ async def registrar_pago(
     hoy: date,
 ) -> DetalleFactura:
     """Pago por transferencia o consignación que el SUPER_ADMIN verificó en la cuenta de
-    tuCasa. Admite abonos; al quedar al día, la suscripción vuelve a ACTIVA."""
+    tuCasa. Admite abonos; al quedar al día, la suscripción vuelve a ACTIVA. Una referencia
+    ya registrada con el mismo método responde ``409 PAGO_DUPLICADO`` (reintentos o doble
+    clic no duplican el pago)."""
     previa = await _factura(uow, factura_id)
-    # Primero la suscripción y luego la factura, en el mismo orden que la tarea diaria.
+    # Candado del consecutivo, luego la suscripción y luego la factura: el mismo orden que la
+    # tarea diaria, para no interbloquearse con ella.
+    await uow.suscripciones.bloquear_facturacion()
     await _suscripcion(uow, previa.suscripcion_id, bloquear=True)
     factura = await _factura(uow, factura_id, bloquear=True)
     if factura.estado not in _FACTURAS_ABIERTAS:
@@ -521,6 +563,10 @@ async def registrar_pago(
         )
     if datos.fecha_pago > hoy:
         raise DatosInvalidos("FECHA_FUTURA", "La fecha del pago no puede ser futura")
+    if await uow.suscripciones.referencia_usada(datos.metodo, datos.referencia.strip()):
+        raise Conflicto(
+            "PAGO_DUPLICADO", "Ya hay un pago registrado con ese método y esa referencia"
+        )
     pago = await uow.suscripciones.crear_pago(
         NuevoPagoSuscripcion(
             factura_id=factura.id,
@@ -547,7 +593,9 @@ async def registrar_pago(
             "referencia": pago.referencia,
         },
     )
-    await revisar(uow, notificaciones, factura.suscripcion_id, hoy, reloj.ahora())
+    resultado = await revisar(uow, factura.suscripcion_id, hoy, reloj.ahora())
+    if resultado.aviso is not None:
+        await avisar_cambios(uow, notificaciones, (resultado.aviso,))
     return await detalle_factura(uow, factura.id)
 
 
@@ -560,9 +608,13 @@ async def anular_factura(
     motivo: str,
     hoy: date,
 ) -> DetalleFactura:
-    """Corrige una factura sin pagos: se anula y el periodo se factura de nuevo con los datos
-    vigentes (la anulada queda como evidencia)."""
+    """Corrige una factura sin pagos: se anula y el mismo periodo se factura de nuevo con los
+    datos vigentes (la anulada queda como evidencia), aunque no sea la última.
+
+    Si al anular la suscripción queda al día no se avisa «Registramos el pago»: no hubo pago.
+    Los demás cambios de estado sí se avisan."""
     previa = await _factura(uow, factura_id)
+    await uow.suscripciones.bloquear_facturacion()
     await _suscripcion(uow, previa.suscripcion_id, bloquear=True)
     factura = await _factura(uow, factura_id, bloquear=True)
     if factura.estado not in _FACTURAS_ABIERTAS or factura.valor_pagado > 0:
@@ -577,7 +629,10 @@ async def anular_factura(
         factura.conjunto_id,
         {"factura": factura.numero, "motivo": motivo.strip()},
     )
-    await revisar(uow, notificaciones, factura.suscripcion_id, hoy, reloj.ahora())
+    resultado = await revisar(uow, factura.suscripcion_id, hoy, reloj.ahora())
+    aviso = resultado.aviso
+    if aviso is not None and aviso.estado != EstadoSuscripcion.ACTIVA:
+        await avisar_cambios(uow, notificaciones, (aviso,))
     return await detalle_factura(uow, factura.id)
 
 
@@ -602,41 +657,110 @@ _AVISO_ESTADO = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class AvisoEstado:
+    """Cambio de estado de una suscripción que se avisa a la administración del conjunto."""
+
+    suscripcion_id: UUID
+    conjunto_id: UUID
+    estado: EstadoSuscripcion
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoRevision:
+    emitidas: int
+    aviso: AvisoEstado | None
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoFacturacion:
+    emitidas: int
+    # Avisos que se envían después de confirmar la transacción de la tarea.
+    avisos: tuple[AvisoEstado, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Periodo:
+    desde: date
+    hasta: date
+    periodicidad: Periodicidad
+
+
+def _periodos_sin_factura(
+    suscripcion: Suscripcion, facturas: Sequence[FacturaSuscripcion], hoy: date
+) -> Iterator[_Periodo]:
+    """Periodos que ya empezaron y no tienen factura vigente, desde el inicio del cobro.
+
+    Recorre la cadena de periodos: el que tiene factura vigente se salta; el que solo tiene
+    una anulada se factura de nuevo con exactamente las mismas fechas y periodicidad (aunque
+    no sea el último); los demás se arman con la periodicidad actual, sin pisar el siguiente
+    periodo ya facturado."""
+    vigentes = sorted(
+        (f for f in facturas if f.estado != EstadoFacturaSuscripcion.ANULADA),
+        key=lambda f: f.periodo_desde,
+    )
+    anuladas = {
+        f.periodo_desde: f
+        for f in sorted(facturas, key=lambda f: f.emitida_en)
+        if f.estado == EstadoFacturaSuscripcion.ANULADA
+    }
+    inicio = suscripcion.inicio_cobro
+    while inicio <= hoy:
+        cubre = next((f for f in vigentes if f.periodo_desde <= inicio <= f.periodo_hasta), None)
+        if cubre is not None:
+            inicio = cubre.periodo_hasta + timedelta(days=1)
+            continue
+        anulada = anuladas.get(inicio)
+        if anulada is not None:
+            periodo = _Periodo(inicio, anulada.periodo_hasta, anulada.periodicidad)
+        else:
+            hasta = fin_de_periodo(inicio, suscripcion.periodicidad, suscripcion.inicio_cobro)
+            siguiente = next((f for f in vigentes if f.periodo_desde > inicio), None)
+            if siguiente is not None and siguiente.periodo_desde <= hasta:
+                hasta = siguiente.periodo_desde - timedelta(days=1)
+            periodo = _Periodo(inicio, hasta, suscripcion.periodicidad)
+        yield periodo
+        inicio = periodo.hasta + timedelta(days=1)
+
+
 async def _emitir_pendientes(
     uow: UnidadDeTrabajo,
     suscripcion: Suscripcion,
+    emisor: DatosFacturacion,
     planes: Sequence[PlanTarifario],
     condiciones: Sequence[CondicionNegociada],
     hoy: date,
     ahora: datetime,
 ) -> int:
-    """Emite las facturas de los periodos que ya empezaron y aún no tienen factura."""
-    ultima = await uow.suscripciones.ultima_factura(suscripcion.id)
-    inicio = ultima.periodo_hasta + timedelta(days=1) if ultima else suscripcion.inicio_cobro
+    """Emite las facturas de los periodos que ya empezaron y no tienen factura vigente,
+    incluidos los huecos que deja una anulación."""
+    facturas = await uow.suscripciones.facturas(suscripcion_id=suscripcion.id)
     emitidas = 0
-    while inicio <= hoy and emitidas < _MAX_PERIODOS_POR_REVISION:
-        plan = plan_vigente(planes, inicio)
+    for periodo in _periodos_sin_factura(suscripcion, facturas, hoy):
+        if emitidas >= _MAX_PERIODOS_POR_REVISION:
+            break
+        plan = plan_vigente(planes, periodo.desde)
         if plan is None:
             _log.warning("Sin tarifa base vigente para facturar la suscripción %s", suscripcion.id)
             break
-        hasta = fin_de_periodo(inicio, suscripcion.periodicidad, suscripcion.inicio_cobro)
         liquidacion = liquidar(
             await uow.suscripciones.viviendas_activas(suscripcion.conjunto_id),
             plan,
-            vigentes_en(condiciones, inicio),
-            suscripcion.periodicidad,
+            vigentes_en(condiciones, periodo.desde),
+            periodo.periodicidad,
         )
         factura = await uow.suscripciones.crear_factura(
             NuevaFacturaSuscripcion(
                 suscripcion_id=suscripcion.id,
                 conjunto_id=suscripcion.conjunto_id,
-                periodo_desde=inicio,
-                periodo_hasta=hasta,
-                periodicidad=suscripcion.periodicidad,
+                periodo_desde=periodo.desde,
+                periodo_hasta=periodo.hasta,
+                periodicidad=periodo.periodicidad,
                 liquidacion=liquidacion,
                 fecha_emision=hoy,
                 fecha_vencimiento=hoy + timedelta(days=plan.dias_pago),
                 emitida_en=ahora,
+                emisor=emisor,
             )
         )
         await uow.documentos_generados.encolar_trabajo(
@@ -647,52 +771,59 @@ async def _emitir_pendientes(
             ahora,
         )
         emitidas += 1
-        inicio = hasta + timedelta(days=1)
     return emitidas
 
 
-async def _avisar_estado(
+async def avisar_cambios(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
-    suscripcion: Suscripcion,
-    estado: EstadoSuscripcion,
-) -> None:
-    aviso = _AVISO_ESTADO.get(estado)
-    if aviso is None:
-        return
-    administradores = [
-        m.usuario for m in await uow.membresias.buscar(suscripcion.conjunto_id, rol=Rol.ADMIN)
-    ]
-    await notificaciones.notificar(
-        uow,
-        suscripcion.conjunto_id,
-        administradores,
-        AvisoInmediato(
-            tipo="SUSCRIPCION",
-            titulo=aviso[0],
-            cuerpo=aviso[1],
-            ruta="/suscripcion",
-            etiqueta=f"suscripcion-{suscripcion.id}",
-        ),
-    )
+    avisos: Sequence[AvisoEstado],
+) -> int:
+    """Avisa a los ADMIN de cada conjunto el nuevo estado de su suscripción. Cada aviso va en
+    su propio punto de guardado: si uno falla, se registra y los demás salen."""
+    enviados = 0
+    for aviso in avisos:
+        texto = _AVISO_ESTADO.get(aviso.estado)
+        if texto is None:
+            continue
+        try:
+            async with uow.punto_de_guardado():
+                administradores = [
+                    m.usuario for m in await uow.membresias.buscar(aviso.conjunto_id, rol=Rol.ADMIN)
+                ]
+                await notificaciones.notificar(
+                    uow,
+                    aviso.conjunto_id,
+                    administradores,
+                    AvisoInmediato(
+                        tipo="SUSCRIPCION",
+                        titulo=texto[0],
+                        cuerpo=texto[1],
+                        ruta="/suscripcion",
+                        etiqueta=f"suscripcion-{aviso.suscripcion_id}",
+                    ),
+                )
+            enviados += 1
+        except Exception:
+            _log.exception("No se pudo avisar el estado de la suscripción %s", aviso.suscripcion_id)
+    return enviados
 
 
 async def revisar(
-    uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones | None,
-    suscripcion_id: UUID,
-    hoy: date,
-    ahora: datetime,
-) -> int:
+    uow: UnidadDeTrabajo, suscripcion_id: UUID, hoy: date, ahora: datetime
+) -> ResultadoRevision:
     """Termina la prueba si ya pasó, emite las facturas pendientes, vence las que pasaron su
-    fecha y ajusta el estado. Devuelve cuántas facturas emitió. Avisa a la administración
-    cuando el estado cambia (si recibe el servicio de notificaciones)."""
+    fecha y ajusta el estado. Devuelve cuántas facturas emitió y, si el estado cambió, el aviso
+    para la administración (lo envía quien llama, cuando corresponde).
+
+    Quien llama debe haber tomado antes ``bloquear_facturacion`` si puede haber otra
+    transacción emitiendo (orden de candados: consecutivo, suscripción, facturas)."""
     suscripcion = await _suscripcion(uow, suscripcion_id, bloquear=True)
     if suscripcion.estado == EstadoSuscripcion.CANCELADA:
-        return 0
+        return ResultadoRevision(0, None)
     if suscripcion.estado == EstadoSuscripcion.PRUEBA:
         if suscripcion.fin_prueba is not None and hoy <= suscripcion.fin_prueba:
-            return 0
+            return ResultadoRevision(0, None)
         await uow.suscripciones.cambiar_estado(suscripcion.id, EstadoSuscripcion.ACTIVA)
         await _auditar(
             uow,
@@ -707,11 +838,12 @@ async def revisar(
     planes_tarifa = await uow.suscripciones.planes()
     condiciones = await uow.suscripciones.condiciones(suscripcion.id)
     emitidas = 0
-    if await uow.suscripciones.datos_facturacion() is None:
+    emisor = await uow.suscripciones.datos_facturacion()
+    if emisor is None:
         _log.warning("Sin datos de facturación de la plataforma: no se emiten facturas")
     else:
         emitidas = await _emitir_pendientes(
-            uow, suscripcion, planes_tarifa, condiciones, hoy, ahora
+            uow, suscripcion, emisor, planes_tarifa, condiciones, hoy, ahora
         )
     await uow.suscripciones.vencer_facturas(suscripcion.id, hoy)
     plan = plan_vigente(planes_tarifa, hoy)
@@ -724,30 +856,44 @@ async def revisar(
         hoy,
         dias_gracia,
     )
-    if nuevo != suscripcion.estado:
-        await uow.suscripciones.cambiar_estado(suscripcion.id, nuevo)
-        await _auditar(
-            uow,
-            "CAMBIO_ESTADO_SUSCRIPCION",
-            "suscripcion",
-            suscripcion.id,
-            None,
-            suscripcion.conjunto_id,
-            {"anterior": suscripcion.estado.value, "nuevo": nuevo.value},
-        )
-        if notificaciones is not None:
-            await _avisar_estado(uow, notificaciones, suscripcion, nuevo)
-    return emitidas
+    if nuevo == suscripcion.estado:
+        return ResultadoRevision(emitidas, None)
+    await uow.suscripciones.cambiar_estado(suscripcion.id, nuevo)
+    await _auditar(
+        uow,
+        "CAMBIO_ESTADO_SUSCRIPCION",
+        "suscripcion",
+        suscripcion.id,
+        None,
+        suscripcion.conjunto_id,
+        {"anterior": suscripcion.estado.value, "nuevo": nuevo.value},
+    )
+    return ResultadoRevision(emitidas, AvisoEstado(suscripcion.id, suscripcion.conjunto_id, nuevo))
 
 
 async def facturar_suscripciones(
-    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
-) -> int:
-    """Tarea diaria sobre todas las suscripciones no canceladas."""
+    uow: UnidadDeTrabajo, hoy: date, ahora: datetime
+) -> ResultadoFacturacion:
+    """Tarea diaria sobre todas las suscripciones no canceladas.
+
+    Toma primero el candado del consecutivo (el mismo orden que el registro de pagos y las
+    anulaciones). Cada suscripción va en su propio punto de guardado: si una falla, se
+    registra y las demás conservan lo hecho. No envía avisos: los devuelve para enviarlos
+    después de confirmar la transacción."""
+    await uow.suscripciones.bloquear_facturacion()
     emitidas = 0
+    avisos: list[AvisoEstado] = []
     for suscripcion_id in await uow.suscripciones.cobrables():
-        emitidas += await revisar(uow, notificaciones, suscripcion_id, hoy, ahora)
-    return emitidas
+        try:
+            async with uow.punto_de_guardado():
+                resultado = await revisar(uow, suscripcion_id, hoy, ahora)
+        except Exception:
+            _log.exception("No se pudo revisar la suscripción %s", suscripcion_id)
+            continue
+        emitidas += resultado.emitidas
+        if resultado.aviso is not None:
+            avisos.append(resultado.aviso)
+    return ResultadoFacturacion(emitidas, tuple(avisos))
 
 
 # -- métricas y vista del conjunto ---------------------------------------------------------------

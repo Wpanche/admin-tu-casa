@@ -164,6 +164,11 @@ class ServicioDocumentos:
         conjunto = await uow.conjuntos.por_id(trabajo.conjunto_id)
         if conjunto is None:
             return None
+        # Un conjunto inactivo (suscripción cancelada) no genera ni envía documentos, salvo
+        # las facturas de suscripción que tuCasa aún le cobra.
+        if not conjunto.activo and trabajo.tipo != TipoDocumentoGenerado.FACTURA_SUSCRIPCION:
+            _log.info("Trabajo %s omitido: el conjunto %s está inactivo", trabajo.id, conjunto.id)
+            return None
         contenido = await self._contenido(uow, conjunto, trabajo.tipo, trabajo.entidad_id)
         if contenido is None:
             _log.warning("Trabajo %s sin entidad: %s", trabajo.id, trabajo.entidad_id)
@@ -243,9 +248,14 @@ class ServicioDocumentos:
         self, uow: UnidadDeTrabajo, conjunto: Conjunto, factura_id: UUID
     ) -> Contenido | None:
         """La factura va al correo de la administración del conjunto o, si no lo tiene, a sus
-        administradores."""
+        administradores. Los datos de tuCasa salen de la foto guardada al emitir (aunque el PDF
+        se regenere después de cambiarlos); solo una factura sin foto usa los actuales."""
         factura = await uow.suscripciones.factura(factura_id)
-        emisor = await uow.suscripciones.datos_facturacion()
+        emisor = (
+            factura.emisor
+            if factura is not None and factura.emisor is not None
+            else await uow.suscripciones.datos_facturacion()
+        )
         if factura is None or factura.conjunto_id != conjunto.id or emisor is None:
             return None
         if conjunto.email_administracion:
@@ -759,7 +769,7 @@ async def informe_recaudo(
     periodo = periodo_de(hoy - timedelta(days=1))
     desde = inicio_periodo(periodo)
     enviados = 0
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION or not conjunto.activo:
             continue
         entidad = entidad_informe(conjunto.id, periodo)
