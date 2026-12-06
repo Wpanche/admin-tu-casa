@@ -16,6 +16,7 @@ from app.api.schemas.asambleas import (
     DetalleAsambleaSalida,
     PoderEntrada,
     PoderSalida,
+    RetiroAsistenciaEntrada,
     VotacionEntrada,
     VotacionSalida,
     VotoEntrada,
@@ -25,6 +26,7 @@ from app.api.schemas.asambleas import (
 from app.api.schemas.registros import DescargaSalida
 from app.application import asambleas
 from app.application.asambleas import Apoderado, DatosConvocatoria
+from app.domain.enums import Rol
 
 router = APIRouter(tags=["asambleas"])
 
@@ -34,7 +36,7 @@ async def _votacion_salida(
 ) -> VotacionSalida:
     """La votación con su resultado y el quórum actual, como la ve el detalle."""
     detalle = await asambleas.detalle(uow, contexto, asamblea_id)
-    total = float(detalle.quorum.coeficiente_total)
+    total = detalle.quorum.coeficiente_total
     return next(
         VotacionSalida.desde(v, total) for v in detalle.votaciones if v.votacion.id == votacion_id
     )
@@ -153,7 +155,8 @@ async def otorgar_poder(
         ),
         deps.reloj.ahora(),
     )
-    return PoderSalida.desde(poder)
+    # Si el apoderado tiene cuenta solo lo sabe la administración.
+    return PoderSalida.desde(poder, ver_cuenta=contexto.tiene_rol(Rol.ADMIN))
 
 
 @router.post(
@@ -181,7 +184,7 @@ async def registrar_poder(
         deps.archivo_max_bytes,
         deps.reloj.ahora(),
     )
-    return PoderSalida.desde(poder)
+    return PoderSalida.desde(poder, ver_cuenta=True)
 
 
 @router.delete("/asambleas/{asamblea_id}/poderes/{poder_id}", status_code=204)
@@ -196,7 +199,9 @@ async def revocar_poder(
 async def documento_poder(
     asamblea_id: UUID, poder_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
 ) -> DescargaSalida:
-    url = await asambleas.url_poder(uow, deps.almacen, contexto, asamblea_id, poder_id)
+    url = await asambleas.url_poder(
+        uow, deps.almacen, contexto, asamblea_id, poder_id, deps.reloj.ahora()
+    )
     return DescargaSalida(url=url)
 
 
@@ -230,16 +235,30 @@ async def registrar_asistencia(
     asamblea_id: UUID, entrada: AsistenciaEntrada, uow: Uow, deps: Deps, contexto: Contexto
 ) -> AsistenciaSalida:
     asistencia = await asambleas.registrar_asistencia(
-        uow, contexto, asamblea_id, entrada.unidad_id, entrada.representacion, deps.reloj.ahora()
+        uow,
+        contexto,
+        asamblea_id,
+        entrada.unidad_id,
+        entrada.representacion,
+        deps.reloj.ahora(),
+        entrada.asistente_documento,
     )
     return AsistenciaSalida.desde(asistencia)
 
 
-@router.delete("/asambleas/{asamblea_id}/asistencias/{unidad_id}", status_code=204)
+@router.post("/asambleas/{asamblea_id}/asistencias/{unidad_id}/retiro", status_code=204)
 async def retirar_asistencia(
-    asamblea_id: UUID, unidad_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+    asamblea_id: UUID,
+    unidad_id: UUID,
+    entrada: RetiroAsistenciaEntrada,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
 ) -> Response:
-    await asambleas.retirar_asistencia(uow, contexto, asamblea_id, unidad_id, deps.reloj.ahora())
+    """La mesa registra un retiro; el de una asistencia hecha desde la app exige motivo."""
+    await asambleas.retirar_asistencia(
+        uow, contexto, asamblea_id, unidad_id, entrada.motivo, deps.reloj.ahora()
+    )
     return Response(status_code=204)
 
 

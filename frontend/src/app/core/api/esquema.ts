@@ -4328,7 +4328,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/asambleas/{asamblea_id}/asistencias/{unidad_id}': {
+  '/api/v1/asambleas/{asamblea_id}/asistencias/{unidad_id}/retiro': {
     parameters: {
       query?: never;
       header?: never;
@@ -4337,9 +4337,12 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post?: never;
-    /** Retirar Asistencia */
-    delete: operations['retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__delete'];
+    /**
+     * Retirar Asistencia
+     * @description La mesa registra un retiro; el de una asistencia hecha desde la app exige motivo.
+     */
+    post: operations['retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__retiro_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -6528,6 +6531,8 @@ export interface components {
        */
       unidadId: string;
       representacion: components['schemas']['Representacion'];
+      /** Asistentedocumento */
+      asistenteDocumento?: string | null;
     };
     /** AsistenciaSalida */
     AsistenciaSalida: {
@@ -6544,6 +6549,7 @@ export interface components {
       /** Unidad */
       unidad: string;
       representacion: components['schemas']['Representacion'];
+      origen: components['schemas']['OrigenAsistencia'];
       /** Asistente */
       asistente: string | null;
       /** Coeficiente */
@@ -6555,6 +6561,9 @@ export interface components {
       llegadaEn: string;
       /** Retiroen */
       retiroEn: string | null;
+      retiradaPor: components['schemas']['RetiroAsistencia'] | null;
+      /** Motivoretiro */
+      motivoRetiro: string | null;
     };
     /** AtencionReporteEntrada */
     AtencionReporteEntrada: {
@@ -7624,14 +7633,19 @@ export interface components {
      * @enum {string}
      */
     Convocatoria: 'PRIMERA' | 'SEGUNDA';
-    /** ConvocatoriaEntrada */
+    /**
+     * ConvocatoriaEntrada
+     * @description En la segunda convocatoria (``asambleaPreviaId``) el tipo, el orden del día, el sistema
+     *     de votación y el límite de poderes se copian de la primera: lo que se envíe se ignora.
+     *     En la primera son obligatorios (``400 DATO_REQUERIDO`` u ``ORDEN_DEL_DIA_VACIO``).
+     */
     ConvocatoriaEntrada: {
-      tipo: components['schemas']['TipoAsamblea'];
+      tipo?: components['schemas']['TipoAsamblea'] | null;
       modalidad: components['schemas']['ModalidadAsamblea'];
       /** Titulo */
       titulo: string;
       /** Ordendeldia */
-      ordenDelDia: string[];
+      ordenDelDia?: string[] | null;
       /**
        * Fechahora
        * Format: date-time
@@ -7641,7 +7655,7 @@ export interface components {
       lugar?: string | null;
       /** Enlacereunion */
       enlaceReunion?: string | null;
-      sistemaVotacion: components['schemas']['SistemaVotacion'];
+      sistemaVotacion?: components['schemas']['SistemaVotacion'] | null;
       /** Maxpoderes */
       maxPoderes?: number | null;
       /** Asambleapreviaid */
@@ -9702,6 +9716,7 @@ export interface components {
       poderOtorgadoA: string | null;
       /** Presente */
       presente: boolean;
+      origen: components['schemas']['OrigenAsistencia'] | null;
     };
     /** MiVisitanteSalida */
     MiVisitanteSalida: {
@@ -10000,6 +10015,11 @@ export interface components {
      * @enum {string}
      */
     OrigenAsignacion: 'PROPIEDAD' | 'ASIGNACION_ADMIN' | 'SORTEO';
+    /**
+     * OrigenAsistencia
+     * @enum {string}
+     */
+    OrigenAsistencia: 'APP' | 'MESA';
     /**
      * OrigenDomicilio
      * @enum {string}
@@ -10523,7 +10543,7 @@ export interface components {
       /** Apoderadodocumento */
       apoderadoDocumento: string;
       /** Apoderadotienecuenta */
-      apoderadoTieneCuenta: boolean;
+      apoderadoTieneCuenta: boolean | null;
       /** Enpapel */
       enPapel: boolean;
       /**
@@ -10857,6 +10877,8 @@ export interface components {
       porcentaje: number;
       /** Deliberatorio */
       deliberatorio: boolean;
+      /** Representantes */
+      representantes: number;
     };
     /** RadicadoConEgresoSalida */
     RadicadoConEgresoSalida: {
@@ -11292,6 +11314,17 @@ export interface components {
       totalCargadoAUnidades: number;
       /** Totalexonerado */
       totalExonerado: number;
+    };
+    /**
+     * RetiroAsistencia
+     * @description Quién cerró la asistencia.
+     * @enum {string}
+     */
+    RetiroAsistencia: 'ASISTENTE' | 'MESA' | 'CIERRE';
+    /** RetiroAsistenciaEntrada */
+    RetiroAsistenciaEntrada: {
+      /** Motivo */
+      motivo?: string | null;
     };
     /**
      * RevisionIASalida
@@ -12765,6 +12798,8 @@ export interface components {
       quorumApertura: number | null;
       /** Quorumcierre */
       quorumCierre: number | null;
+      /** Sinquorumalcierre */
+      sinQuorumAlCierre: boolean;
       /** Conteo */
       conteo: components['schemas']['ConteoSalida'][];
       /** Votosemitidos */
@@ -22815,7 +22850,7 @@ export interface operations {
       };
     };
   };
-  retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__delete: {
+  retirar_asistencia_api_v1_asambleas__asamblea_id__asistencias__unidad_id__retiro_post: {
     parameters: {
       query?: never;
       header: {
@@ -22827,7 +22862,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetiroAsistenciaEntrada'];
+      };
+    };
     responses: {
       /** @description Successful Response */
       204: {

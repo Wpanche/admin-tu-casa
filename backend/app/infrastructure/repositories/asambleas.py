@@ -1,7 +1,7 @@
 """Repositorio PostgreSQL de las asambleas: poderes, asistencia, votaciones y votos."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -16,6 +16,7 @@ from app.domain.asambleas import (
     NuevoPoder,
     NuevoVoto,
     Poder,
+    Quorum,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -26,7 +27,9 @@ from app.domain.enums import (
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
+    OrigenAsistencia,
     Representacion,
+    RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
 )
@@ -45,9 +48,25 @@ _CONSULTA_PODERES = f"""
       LEFT JOIN usuarios o ON o.id = p.otorgado_por_id
 """
 
+# Documento solo con letras y números, en mayúsculas (igual que la vigilancia antifraude).
+_DOCUMENTO = "nullif(upper(regexp_replace({}, '[^0-9A-Za-z]', '', 'g')), '')"
+
+# ``representante`` identifica a la persona que representa la unidad: quien se conectó desde
+# la app (por su documento si lo tiene, o su cuenta) o, en el salón, el documento del
+# apoderado o del asistente. Así la segunda convocatoria cuenta personas, no unidades.
 _CONSULTA_ASISTENCIAS = f"""
     SELECT s.*, {ETIQUETA_UNIDAD},
-           coalesce(u.nombre_completo, p.apoderado_nombre) AS asistente_nombre
+           coalesce(u.nombre_completo, p.apoderado_nombre) AS asistente_nombre,
+           CASE
+               WHEN s.origen = 'APP' AND s.usuario_id IS NOT NULL
+                   THEN coalesce('D:' || {_DOCUMENTO.format("u.documento_identidad")},
+                                 'U:' || s.usuario_id::text)
+               WHEN s.poder_id IS NOT NULL
+                   THEN 'D:' || {_DOCUMENTO.format("p.apoderado_documento")}
+               WHEN s.asistente_documento IS NOT NULL THEN 'D:' || s.asistente_documento
+               WHEN s.usuario_id IS NOT NULL THEN 'U:' || s.usuario_id::text
+               ELSE 'A:' || s.id::text
+           END AS representante
       FROM asistencias_asamblea s
       JOIN unidades un ON un.id = s.unidad_id
       LEFT JOIN usuarios u ON u.id = s.usuario_id
@@ -125,6 +144,10 @@ def _asistencia(f: Fila) -> Asistencia:
         coeficiente=Decimal(f["coeficiente"]),
         llegada_en=f["llegada_en"],
         retiro_en=f["retiro_en"],
+        origen=OrigenAsistencia(f["origen"]),
+        representante=f["representante"],
+        retirada_por=RetiroAsistencia(f["retirada_por"]) if f["retirada_por"] else None,
+        motivo_retiro=f["motivo_retiro"],
     )
 
 
@@ -151,6 +174,11 @@ def _votacion(f: Fila) -> Votacion:
             ConteoOpcion(unidades=int(u), peso=Decimal(str(p)))
             for u, p in zip(f["conteo_unidades"], f["conteo_peso"], strict=True)
         ),
+        unidades_total_apertura=f["unidades_total_apertura"],
+        coeficiente_total_apertura=_decimal(f["coeficiente_total_apertura"]),
+        unidades_total_cierre=f["unidades_total_cierre"],
+        coeficiente_total_cierre=_decimal(f["coeficiente_total_cierre"]),
+        sin_quorum_al_cierre=f["sin_quorum_al_cierre"],
     )
 
 
@@ -239,23 +267,33 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             (str(estado), cuando, motivo, asamblea_id),
         )
 
-    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> None:
-        await self._ejecutar(
-            "UPDATE asambleas SET acta_archivo_id = %s WHERE id = %s", (archivo_id, asamblea_id)
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> bool:
+        f = await self._uno(
+            "UPDATE asambleas SET acta_archivo_id = %s "
+            "WHERE id = %s AND acta_archivo_id IS NULL RETURNING id",
+            (archivo_id, asamblea_id),
         )
+        return f is not None
 
-    async def por_recordar(self, desde: datetime, hasta: datetime) -> Sequence[Asamblea]:
+    async def por_recordar(
+        self, desde: datetime, hasta: datetime, antelacion_minima: timedelta
+    ) -> Sequence[Asamblea]:
         filas = await self._todos(
             f"{_CONSULTA_ASAMBLEAS} WHERE a.estado = 'CONVOCADA' AND a.recordada_en IS NULL "
-            "AND a.fecha_hora > %s AND a.fecha_hora <= %s ORDER BY a.fecha_hora",
-            (desde, hasta),
+            "AND a.fecha_hora > %s AND a.fecha_hora <= %s "
+            "AND a.fecha_hora - a.convocada_en >= %s "
+            "ORDER BY a.fecha_hora FOR UPDATE OF a SKIP LOCKED",
+            (desde, hasta, antelacion_minima),
         )
         return [_asamblea(f) for f in filas]
 
-    async def marcar_recordada(self, asamblea_id: UUID, cuando: datetime) -> None:
-        await self._ejecutar(
-            "UPDATE asambleas SET recordada_en = %s WHERE id = %s", (cuando, asamblea_id)
+    async def marcar_recordada(self, asamblea_id: UUID, cuando: datetime) -> bool:
+        f = await self._uno(
+            "UPDATE asambleas SET recordada_en = %s "
+            "WHERE id = %s AND recordada_en IS NULL AND estado = 'CONVOCADA' RETURNING id",
+            (cuando, asamblea_id),
         )
+        return f is not None
 
     async def unidades(self, conjunto_id: UUID) -> Sequence[UnidadAsamblea]:
         filas = await self._todos(
@@ -336,7 +374,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             """
             SELECT count(*) AS total FROM poderes_asamblea
              WHERE asamblea_id = %s AND revocado_en IS NULL
-               AND (upper(apoderado_documento) = upper(%s)
+               AND (upper(regexp_replace(apoderado_documento, '[^0-9A-Za-z]', '', 'g'))
+                        = upper(regexp_replace(%s, '[^0-9A-Za-z]', '', 'g'))
                     OR (%s::uuid IS NOT NULL AND apoderado_usuario_id = %s::uuid))
             """,
             (asamblea_id, documento, usuario_id, usuario_id),
@@ -350,8 +389,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             """
             INSERT INTO asistencias_asamblea (conjunto_id, asamblea_id, unidad_id,
                 representacion, poder_id, usuario_id, coeficiente, registrada_por_id,
-                llegada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                llegada_en, origen, asistente_documento)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -364,6 +403,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
                 nueva.coeficiente,
                 nueva.registrada_por_id,
                 nueva.llegada_en,
+                str(nueva.origen),
+                nueva.asistente_documento,
             ),
         )
         fila = await self._uno_obligatorio(f"{_CONSULTA_ASISTENCIAS} WHERE s.id = %s", (f["id"],))
@@ -384,15 +425,22 @@ class RepositorioAsambleasPostgres(RepositorioBase):
         )
         return [_asistencia(f) for f in filas]
 
-    async def retirar(self, asistencia_id: UUID, cuando: datetime) -> None:
+    async def retirar(
+        self,
+        asistencia_id: UUID,
+        cuando: datetime,
+        retirada_por: RetiroAsistencia,
+        motivo: str | None = None,
+    ) -> None:
         await self._ejecutar(
-            "UPDATE asistencias_asamblea SET retiro_en = %s WHERE id = %s AND retiro_en IS NULL",
-            (cuando, asistencia_id),
+            "UPDATE asistencias_asamblea SET retiro_en = %s, retirada_por = %s, "
+            "motivo_retiro = %s WHERE id = %s AND retiro_en IS NULL",
+            (cuando, str(retirada_por), motivo, asistencia_id),
         )
 
     async def retirar_todas(self, asamblea_id: UUID, cuando: datetime) -> None:
         await self._ejecutar(
-            "UPDATE asistencias_asamblea SET retiro_en = %s "
+            "UPDATE asistencias_asamblea SET retiro_en = %s, retirada_por = 'CIERRE' "
             "WHERE asamblea_id = %s AND retiro_en IS NULL",
             (cuando, asamblea_id),
         )
@@ -437,22 +485,38 @@ class RepositorioAsambleasPostgres(RepositorioBase):
         )
         return _votacion(f) if f else None
 
-    async def abrir_votacion(
-        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
-    ) -> None:
+    async def abrir_votacion(self, votacion_id: UUID, cuando: datetime, quorum: Quorum) -> None:
         await self._ejecutar(
             "UPDATE votaciones_asamblea SET estado = 'ABIERTA', abierta_en = %s, "
-            "presentes_apertura = %s, peso_apertura = %s WHERE id = %s",
-            (cuando, presentes, peso, votacion_id),
+            "presentes_apertura = %s, peso_apertura = %s, unidades_total_apertura = %s, "
+            "coeficiente_total_apertura = %s WHERE id = %s AND estado = 'PREPARADA'",
+            (
+                cuando,
+                quorum.unidades_presentes,
+                quorum.coeficiente_presente,
+                quorum.unidades_total,
+                quorum.coeficiente_total,
+                votacion_id,
+            ),
         )
 
     async def cerrar_votacion(
-        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
+        self, votacion_id: UUID, cuando: datetime, quorum: Quorum, sin_quorum: bool
     ) -> None:
         await self._ejecutar(
             "UPDATE votaciones_asamblea SET estado = 'CERRADA', cerrada_en = %s, "
-            "presentes_cierre = %s, peso_cierre = %s WHERE id = %s",
-            (cuando, presentes, peso, votacion_id),
+            "presentes_cierre = %s, peso_cierre = %s, unidades_total_cierre = %s, "
+            "coeficiente_total_cierre = %s, sin_quorum_al_cierre = %s "
+            "WHERE id = %s AND estado = 'ABIERTA'",
+            (
+                cuando,
+                quorum.unidades_presentes,
+                quorum.coeficiente_presente,
+                quorum.unidades_total,
+                quorum.coeficiente_total,
+                sin_quorum,
+                votacion_id,
+            ),
         )
 
     async def votar(self, nuevo: NuevoVoto) -> None:

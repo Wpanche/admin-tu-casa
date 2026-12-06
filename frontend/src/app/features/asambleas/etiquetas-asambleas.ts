@@ -3,7 +3,9 @@ import type {
   EstadoVotacion,
   MayoriaVotacion,
   ModalidadAsamblea,
+  OrigenAsistencia,
   Representacion,
+  RetiroAsistencia,
   SistemaVotacion,
   TipoAsamblea,
 } from '../../core/api/tipos';
@@ -54,6 +56,17 @@ export const NOMBRE_ESTADO_VOTACION: Record<EstadoVotacion, string> = {
 export const NOMBRE_REPRESENTACION: Record<Representacion, string> = {
   PROPIETARIO: 'Propietario',
   APODERADO: 'Apoderado',
+};
+
+export const NOMBRE_ORIGEN: Record<OrigenAsistencia, string> = {
+  APP: 'Desde la app',
+  MESA: 'En el salón',
+};
+
+export const NOMBRE_RETIRO: Record<RetiroAsistencia, string> = {
+  ASISTENTE: 'se retiró',
+  MESA: 'la mesa registró su retiro',
+  CIERRE: 'cierre de la asamblea',
 };
 
 const NUMERO = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });

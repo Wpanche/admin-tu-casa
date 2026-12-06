@@ -4,20 +4,23 @@ Los coeficientes y pesos salen como número con cuatro decimales; el porcentaje,
 """
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import Field
 
 from app.api.schemas.base import Esquema
 from app.application.asambleas import DetalleAsamblea, MiUnidad, VotacionConResultado
-from app.domain.asambleas import Asamblea, Asistencia, Poder, Quorum, Voto
+from app.domain.asambleas import Asamblea, Asistencia, Poder, Quorum, Voto, porcentaje
 from app.domain.enums import (
     Convocatoria,
     EstadoAsamblea,
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
+    OrigenAsistencia,
     Representacion,
+    RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
 )
@@ -71,14 +74,18 @@ class AsambleaSalida(Esquema):
 
 
 class ConvocatoriaEntrada(Esquema):
-    tipo: TipoAsamblea
+    """En la segunda convocatoria (``asambleaPreviaId``) el tipo, el orden del día, el sistema
+    de votación y el límite de poderes se copian de la primera: lo que se envíe se ignora.
+    En la primera son obligatorios (``400 DATO_REQUERIDO`` u ``ORDEN_DEL_DIA_VACIO``)."""
+
+    tipo: TipoAsamblea | None = None
     modalidad: ModalidadAsamblea
     titulo: str = Field(min_length=1, max_length=200)
-    orden_del_dia: list[str] = Field(min_length=1, max_length=40)
+    orden_del_dia: list[str] | None = Field(default=None, max_length=40)
     fecha_hora: datetime
     lugar: str | None = Field(default=None, max_length=300)
     enlace_reunion: str | None = Field(default=None, max_length=500)
-    sistema_votacion: SistemaVotacion
+    sistema_votacion: SistemaVotacion | None = None
     max_poderes: int | None = Field(default=None, ge=1, le=100)
     # Solo para convocar la segunda reunión de una asamblea sin quórum.
     asamblea_previa_id: UUID | None = None
@@ -95,6 +102,9 @@ class QuorumSalida(Esquema):
     coeficiente_total: float
     porcentaje: float
     deliberatorio: bool
+    # Personas distintas (propietarios o apoderados) presentes: la segunda convocatoria
+    # decide con al menos dos (art. 41).
+    representantes: int
 
     @classmethod
     def desde(cls, q: Quorum) -> "QuorumSalida":
@@ -105,6 +115,7 @@ class QuorumSalida(Esquema):
             coeficiente_total=float(q.coeficiente_total),
             porcentaje=float(q.porcentaje),
             deliberatorio=q.deliberatorio,
+            representantes=q.representantes,
         )
 
 
@@ -115,12 +126,14 @@ class PoderSalida(Esquema):
     otorgado_por: str | None
     apoderado_nombre: str
     apoderado_documento: str
-    apoderado_tiene_cuenta: bool
+    # Solo para la administración (``null`` para los demás): no se revela a un propietario
+    # si un correo tiene cuenta en tuCasa.
+    apoderado_tiene_cuenta: bool | None
     en_papel: bool
     registrado_en: datetime
 
     @classmethod
-    def desde(cls, p: Poder) -> "PoderSalida":
+    def desde(cls, p: Poder, *, ver_cuenta: bool) -> "PoderSalida":
         return cls(
             id=p.id,
             unidad_id=p.unidad_id,
@@ -128,7 +141,7 @@ class PoderSalida(Esquema):
             otorgado_por=p.otorgado_por_nombre,
             apoderado_nombre=p.apoderado_nombre,
             apoderado_documento=p.apoderado_documento,
-            apoderado_tiene_cuenta=p.apoderado_usuario_id is not None,
+            apoderado_tiene_cuenta=p.apoderado_usuario_id is not None if ver_cuenta else None,
             en_papel=p.documento_archivo_id is not None,
             registrado_en=p.registrado_en,
         )
@@ -146,10 +159,15 @@ class AsistenciaSalida(Esquema):
     unidad_id: UUID
     unidad: str
     representacion: Representacion
+    # APP: la registró el asistente desde la app (vota desde la app). MESA: la registró la
+    # mesa en el salón (la mesa registra sus votos).
+    origen: OrigenAsistencia
     asistente: str | None
     coeficiente: float
     llegada_en: datetime
     retiro_en: datetime | None
+    retirada_por: RetiroAsistencia | None
+    motivo_retiro: str | None
 
     @classmethod
     def desde(cls, a: Asistencia) -> "AsistenciaSalida":
@@ -158,16 +176,26 @@ class AsistenciaSalida(Esquema):
             unidad_id=a.unidad_id,
             unidad=a.unidad_etiqueta,
             representacion=a.representacion,
+            origen=a.origen,
             asistente=a.asistente_nombre,
             coeficiente=float(a.coeficiente),
             llegada_en=a.llegada_en,
             retiro_en=a.retiro_en,
+            retirada_por=a.retirada_por,
+            motivo_retiro=a.motivo_retiro,
         )
 
 
 class AsistenciaEntrada(Esquema):
     unidad_id: UUID
     representacion: Representacion
+    # Documento de quien llega por su unidad (obligatorio en segunda convocatoria).
+    asistente_documento: str | None = Field(default=None, max_length=30)
+
+
+class RetiroAsistenciaEntrada(Esquema):
+    # Obligatorio si la asistencia se registró desde la app.
+    motivo: str | None = Field(default=None, max_length=1000)
 
 
 class MiUnidadSalida(Esquema):
@@ -179,6 +207,8 @@ class MiUnidadSalida(Esquema):
     poder_otorgado_id: UUID | None
     poder_otorgado_a: str | None
     presente: bool
+    # Cómo se registró la asistencia de la unidad: «Retirarme» solo aplica a la de la app.
+    origen: OrigenAsistencia | None
 
     @classmethod
     def desde(cls, m: MiUnidad) -> "MiUnidadSalida":
@@ -190,6 +220,7 @@ class MiUnidadSalida(Esquema):
             poder_otorgado_id=m.poder_otorgado.id if m.poder_otorgado else None,
             poder_otorgado_a=m.poder_otorgado.apoderado_nombre if m.poder_otorgado else None,
             presente=m.asistencia is not None,
+            origen=m.asistencia.origen if m.asistencia else None,
         )
 
 
@@ -211,6 +242,8 @@ class VotacionSalida(Esquema):
     # Quórum (porcentaje del coeficiente) al abrir y al cerrar: constancia para el acta.
     quorum_apertura: float | None
     quorum_cierre: float | None
+    # Al cerrar no había quórum para decidir: no se adoptó decisión.
+    sin_quorum_al_cierre: bool
     conteo: list[ConteoSalida]
     votos_emitidos: int
     # Base de la mayoría (lo representado o el total) y el mínimo que exigía.
@@ -222,13 +255,15 @@ class VotacionSalida(Esquema):
     mis_votos: dict[str, int]
 
     @classmethod
-    def desde(cls, v: VotacionConResultado, coeficiente_total: float) -> "VotacionSalida":
+    def desde(cls, v: VotacionConResultado, coeficiente_actual: Decimal) -> "VotacionSalida":
+        """Los porcentajes de quórum usan el total guardado al abrir y al cerrar la votación."""
         votacion = v.votacion
 
-        def quorum(peso: object) -> float | None:
-            if peso is None or coeficiente_total <= 0:
+        def quorum(peso: Decimal | None, total: Decimal | None) -> float | None:
+            base = coeficiente_actual if total is None else total
+            if peso is None or base <= 0:
                 return None
-            return round(float(str(peso)) * 100 / coeficiente_total, 2)
+            return float(porcentaje(peso, base))
 
         return cls(
             id=votacion.id,
@@ -239,8 +274,9 @@ class VotacionSalida(Esquema):
             estado=votacion.estado,
             abierta_en=votacion.abierta_en,
             cerrada_en=votacion.cerrada_en,
-            quorum_apertura=quorum(votacion.peso_apertura),
-            quorum_cierre=quorum(votacion.peso_cierre),
+            quorum_apertura=quorum(votacion.peso_apertura, votacion.coeficiente_total_apertura),
+            quorum_cierre=quorum(votacion.peso_cierre, votacion.coeficiente_total_cierre),
+            sin_quorum_al_cierre=votacion.sin_quorum_al_cierre,
             conteo=[
                 ConteoSalida(opcion=o, unidades=c.unidades, peso=float(c.peso))
                 for o, c in zip(votacion.opciones, votacion.conteo, strict=True)
@@ -312,13 +348,13 @@ class DetalleAsambleaSalida(Esquema):
 
     @classmethod
     def desde(cls, d: DetalleAsamblea) -> "DetalleAsambleaSalida":
-        total = float(d.quorum.coeficiente_total)
+        total = d.quorum.coeficiente_total
         return cls(
             asamblea=AsambleaSalida.desde(d.asamblea),
             quorum=QuorumSalida.desde(d.quorum),
             es_control=d.es_control,
             mis_unidades=[MiUnidadSalida.desde(m) for m in d.mis_unidades],
-            poderes=[PoderSalida.desde(p) for p in d.poderes],
+            poderes=[PoderSalida.desde(p, ver_cuenta=d.es_admin) for p in d.poderes],
             asistencias=[AsistenciaSalida.desde(a) for a in d.asistencias],
             votaciones=[VotacionSalida.desde(v, total) for v in d.votaciones],
             votos=[VotoSalida.desde(v) for v in d.votos],

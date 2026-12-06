@@ -113,21 +113,29 @@ export class AsambleasApi {
     return firstValueFrom(this.http.delete<void>(`${this.api}/${id}/mi-asistencia`));
   }
 
+  /** La mesa registra a quien llega al salón (con su documento en segunda convocatoria). */
   registrarAsistencia(
     id: string,
     unidadId: string,
     representacion: Representacion,
+    asistenteDocumento?: string,
   ): Promise<AsistenciaAsamblea> {
     return firstValueFrom(
       this.http.post<AsistenciaAsamblea>(`${this.api}/${id}/asistencias`, {
         unidadId,
         representacion,
+        asistenteDocumento: asistenteDocumento?.trim() || null,
       }),
     );
   }
 
-  retirarAsistencia(id: string, unidadId: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.api}/${id}/asistencias/${unidadId}`));
+  /** La mesa registra un retiro; el de una asistencia hecha desde la app lleva motivo. */
+  retirarAsistencia(id: string, unidadId: string, motivo?: string): Promise<void> {
+    return firstValueFrom(
+      this.http.post<void>(`${this.api}/${id}/asistencias/${unidadId}/retiro`, {
+        motivo: motivo?.trim() || null,
+      }),
+    );
   }
 
   // -- votaciones -------------------------------------------------------------------------

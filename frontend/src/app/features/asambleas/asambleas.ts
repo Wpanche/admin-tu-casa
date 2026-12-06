@@ -6,6 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
 import { AsambleasApi } from '../../core/api/asambleas-api';
+import { ErrorApi } from '../../core/api/tipos';
 import type { Asamblea, ConvocatoriaAsamblea } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
@@ -152,7 +153,11 @@ export class Asambleas {
     try {
       this.asambleas.set(await this.api.listar());
     } catch (error) {
-      this.error.set(mensajeDeError(error));
+      this.error.set(
+        error instanceof ErrorApi && error.estado === 403
+          ? 'Las asambleas son para los propietarios y sus apoderados.'
+          : mensajeDeError(error),
+      );
     } finally {
       this.cargando.set(false);
     }

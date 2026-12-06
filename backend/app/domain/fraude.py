@@ -462,6 +462,9 @@ class AsistenciaRevisada:
     asamblea_id: UUID
     llegada: datetime
     retiro: datetime | None
+    # El retiro lo marcó el cierre de la asamblea (o la declaratoria sin quórum), no la
+    # persona: no cuenta como «se fue justo después de votar».
+    por_cierre: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1032,6 +1035,7 @@ def _votaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]
             1
             for asistencia in a.asistencias
             if asistencia.retiro is not None
+            and not asistencia.por_cierre
             and any(
                 v.cerrada_en is not None
                 and v.abierta_en - ventana <= asistencia.llegada <= v.abierta_en

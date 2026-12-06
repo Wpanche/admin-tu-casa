@@ -961,7 +961,8 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                 {"c": conjunto_id, "a": a["id"], "roles": _ROLES_ADMINISTRACION, "desde": desde},
             )
             asistencias = await self._todos(
-                "SELECT llegada_en, retiro_en FROM asistencias_asamblea WHERE asamblea_id = %s",
+                "SELECT llegada_en, retiro_en, coalesce(retirada_por = 'CIERRE', false) "
+                "AS por_cierre FROM asistencias_asamblea WHERE asamblea_id = %s",
                 (a["id"],),
             )
             votaciones = await self._todos(
@@ -1000,7 +1001,9 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                         for f in poderes
                     ),
                     asistencias=tuple(
-                        AsistenciaRevisada(a["id"], f["llegada_en"], f["retiro_en"])
+                        AsistenciaRevisada(
+                            a["id"], f["llegada_en"], f["retiro_en"], f["por_cierre"]
+                        )
                         for f in asistencias
                     ),
                     votaciones=tuple(

@@ -1,14 +1,18 @@
 """Quórum y mayorías de las asambleas (Ley 675, arts. 41, 45 y 46)."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
+from app.application.evaluacion_fraude import cargar_casos
 from app.domain.asambleas import (
     Asistencia,
     ConteoOpcion,
     UnidadAsamblea,
     Votacion,
+    normalizar_documento,
     peso_de,
     quorum,
     resultado,
@@ -19,8 +23,17 @@ from app.domain.enums import (
     MayoriaVotacion,
     Representacion,
     SistemaVotacion,
+    TipoSenal,
+)
+from app.domain.fraude import (
+    AsambleaRevisada,
+    AsistenciaRevisada,
+    DatosRevision,
+    VotacionRevisada,
+    analizar,
 )
 
+CASOS = Path(__file__).resolve().parent.parent / "casos_fraude" / "casos.json"
 AHORA = datetime(2026, 3, 15, 19, 0, tzinfo=UTC)
 
 
@@ -126,3 +139,96 @@ def test_empate_o_sin_votos_no_adopta_decision() -> None:
     assert (empate.opcion_ganadora, empate.decision_adoptada) == (None, False)
     vacia = resultado(_votacion(MayoriaVotacion.SIMPLE, "0", "0"), Decimal(0), Decimal(100))
     assert (vacia.opcion_ganadora, vacia.decision_adoptada) == (None, False)
+
+
+def test_segunda_convocatoria_cuenta_personas_distintas_no_unidades() -> None:
+    unidades = _unidades("10", "10", "80")
+    # La misma persona (un apoderado) representa dos unidades: no es un número plural.
+    misma = [replace(a, representante="D:1020304050") for a in _presentes(unidades[:2])]
+    una_persona = quorum(misma, unidades)
+    assert (una_persona.unidades_presentes, una_persona.representantes) == (2, 1)
+    assert not una_persona.permite_decidir(Convocatoria.SEGUNDA)
+    otra = replace(_presentes(unidades[2:])[0], representante="U:otra-cuenta")
+    assert quorum([*misma, otra], unidades).permite_decidir(Convocatoria.SEGUNDA)
+
+
+def test_votacion_sin_quorum_al_cierre_no_adopta_decision() -> None:
+    sin_quorum = replace(_votacion(MayoriaVotacion.SIMPLE, "35", "5"), sin_quorum_al_cierre=True)
+    final = resultado(sin_quorum, Decimal(40), Decimal(100))
+    # Hay una opción con más votos, pero no hubo quórum al cerrar.
+    assert (final.opcion_ganadora, final.decision_adoptada) == (0, False)
+
+
+def test_la_base_no_es_menor_que_el_peso_de_los_votos_emitidos() -> None:
+    # Votaron 60 y al cerrar quedaban 30 representados (los demás se retiraron).
+    simple = resultado(_votacion(MayoriaVotacion.SIMPLE, "20", "40"), Decimal(30), Decimal(100))
+    assert simple.base == Decimal(60)
+    assert (simple.opcion_ganadora, simple.decision_adoptada) == (1, True)
+    # Sin el ajuste, 25 votos superarían la mitad de 30 y la opción 2 parecería adoptada.
+    minoria = resultado(
+        _votacion(MayoriaVotacion.SIMPLE, "20", "15", "25"), Decimal(30), Decimal(100)
+    )
+    assert minoria.base == Decimal(60)
+    assert (minoria.opcion_ganadora, minoria.decision_adoptada) == (2, False)
+    calificada = resultado(
+        _votacion(MayoriaVotacion.CALIFICADA_70, "70", "40"), Decimal(110), Decimal(100)
+    )
+    assert calificada.base == Decimal(110)
+    assert not calificada.decision_adoptada
+
+
+def test_pesos_al_cierre_usan_lo_guardado() -> None:
+    votacion = replace(
+        _votacion(MayoriaVotacion.SIMPLE, "10"),
+        presentes_cierre=3,
+        peso_cierre=Decimal("55.5"),
+        unidades_total_cierre=8,
+        coeficiente_total_cierre=Decimal(100),
+    )
+    assert votacion.pesos_al_cierre(SistemaVotacion.COEFICIENTE) == (Decimal("55.5"), Decimal(100))
+    assert votacion.pesos_al_cierre(SistemaVotacion.UNIDAD) == (Decimal(3), Decimal(8))
+
+
+def test_el_retiro_por_cierre_no_es_quorum_de_paso() -> None:
+    """Al cerrar la asamblea se marca el retiro de todos: no es «llegó y se fue»."""
+    parametros, _ = cargar_casos(CASOS.read_text(encoding="utf-8"), CASOS.parent)
+    asamblea_id = uuid4()
+    abierta = datetime(2026, 11, 10, 19, 0, tzinfo=UTC)
+    cerrada = abierta + timedelta(minutes=20)
+    llegadas = [abierta - timedelta(minutes=5)] * parametros.min_repeticiones
+
+    def datos(por_cierre: bool) -> DatosRevision:
+        return DatosRevision(
+            desde=date(2026, 11, 1),
+            hasta=date(2026, 11, 30),
+            egresos=(),
+            pagos=(),
+            cobros=(),
+            turnos=(),
+            umbral_unanimidad=100_000_000,
+            asambleas=(
+                AsambleaRevisada(
+                    id=asamblea_id,
+                    fecha=abierta.date(),
+                    titulo="Asamblea extraordinaria",
+                    asistencias=tuple(
+                        AsistenciaRevisada(
+                            asamblea_id, llegada, cerrada + timedelta(minutes=1), por_cierre
+                        )
+                        for llegada in llegadas
+                    ),
+                    votaciones=(VotacionRevisada(asamblea_id, abierta, cerrada, 1, 0, 0),),
+                ),
+            ),
+        )
+
+    def atipicas(d: DatosRevision) -> list[TipoSenal]:
+        return [s.tipo for s in analizar(d, parametros) if s.tipo == TipoSenal.VOTACION_ATIPICA]
+
+    assert atipicas(datos(por_cierre=False)) == [TipoSenal.VOTACION_ATIPICA]
+    assert atipicas(datos(por_cierre=True)) == []
+
+
+def test_documento_normalizado_a_letras_y_numeros() -> None:
+    assert normalizar_documento(" 1.020-304 050 ") == "1020304050"
+    assert normalizar_documento("pa-12ab") == "PA12AB"
