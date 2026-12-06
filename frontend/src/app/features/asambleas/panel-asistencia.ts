@@ -1,8 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AsambleasApi } from '../../core/api/asambleas-api';
@@ -12,14 +15,22 @@ import type {
   Representacion,
   Unidad,
 } from '../../core/api/tipos';
+import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
-import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asambleas';
+import {
+  NOMBRE_ORIGEN,
+  NOMBRE_REPRESENTACION,
+  NOMBRE_RETIRO,
+  formatearPorcentaje,
+} from './etiquetas-asambleas';
 
 /**
  * Asistencia de la asamblea. La mesa (administración) registra a quien llega al salón y a
  * quien se retira; la historia completa de llegadas y retiros es la constancia del quórum.
+ * En una reunión virtual cada asistente se registra desde la app y la mesa no registra
+ * llegadas. Retirar a alguien que se registró desde la app exige un motivo.
  */
 @Component({
   selector: 'tc-panel-asistencia',
@@ -28,13 +39,14 @@ import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asamblea
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatInputModule,
     MatSelectModule,
     Vacio,
     VALIDACION,
   ],
   template: `
     @let d = detalle();
-    @if (esAdmin() && d.asamblea.estado === 'EN_CURSO') {
+    @if (esAdmin() && d.asamblea.estado === 'EN_CURSO' && d.asamblea.modalidad !== 'VIRTUAL') {
       <section class="max-w-3xl" aria-labelledby="titulo-mesa">
         <h3 id="titulo-mesa" class="tc-titulo-seccion mt-0">Registrar llegada en el salón</h3>
         <form [formGroup]="llegada" (ngSubmit)="registrar()" class="flex flex-wrap gap-x-3">
@@ -56,6 +68,18 @@ import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asamblea
             </mat-select>
             <mat-hint>Apoderado: la unidad debe tener poder registrado</mat-hint>
           </mat-form-field>
+          @if (representacion() === 'PROPIETARIO') {
+            <mat-form-field class="min-w-40 flex-1">
+              <mat-label>Documento de quien asiste</mat-label>
+              <input matInput formControlName="asistenteDocumento" maxlength="30" />
+              @if (esSegunda()) {
+                <mat-hint>Obligatorio en segunda convocatoria</mat-hint>
+              } @else {
+                <mat-hint>Opcional</mat-hint>
+              }
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+          }
           <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar llegada</button>
         </form>
       </section>
@@ -84,7 +108,7 @@ import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asamblea
                 <tr>
                   <td>{{ a.unidad }}</td>
                   <td>
-                    {{ nombresRepresentacion[a.representacion] }}
+                    {{ nombresRepresentacion[a.representacion] }} · {{ origenes[a.origen] }}
                     @if (a.asistente) {
                       <br /><span class="tc-secundario text-sm">{{ a.asistente }}</span>
                     }
@@ -118,8 +142,14 @@ import { NOMBRE_REPRESENTACION, formatearPorcentaje } from './etiquetas-asamblea
         <ul class="m-0 list-none p-0 text-sm">
           @for (a of retiros(); track a.id) {
             <li>
-              {{ a.unidad }}: llegó a las {{ a.llegadaEn | date: 'HH:mm' }} y se retiró a las
+              {{ a.unidad }}: llegó a las {{ a.llegadaEn | date: 'HH:mm' }} y salió a las
               {{ a.retiroEn | date: 'HH:mm' }}
+              @if (a.retiradaPor) {
+                <span class="tc-secundario">· {{ nombresRetiro[a.retiradaPor] }}</span>
+              }
+              @if (a.motivoRetiro) {
+                <span class="tc-secundario">· Motivo: {{ a.motivoRetiro }}</span>
+              }
             </li>
           }
         </ul>
@@ -135,12 +165,15 @@ export class PanelAsistencia {
 
   private readonly api = inject(AsambleasApi);
   private readonly aviso = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
 
   protected readonly representaciones = Object.entries(NOMBRE_REPRESENTACION) as [
     Representacion,
     string,
   ][];
   protected readonly nombresRepresentacion = NOMBRE_REPRESENTACION;
+  protected readonly origenes = NOMBRE_ORIGEN;
+  protected readonly nombresRetiro = NOMBRE_RETIRO;
   protected readonly porcentaje = formatearPorcentaje;
   protected readonly ocupado = signal(false);
 
@@ -154,10 +187,15 @@ export class PanelAsistencia {
     const presentes = new Set(this.presentes().map((a) => a.unidadId));
     return this.unidades().filter((u) => u.activa && !presentes.has(u.id));
   });
+  protected readonly esSegunda = computed(() => this.detalle().asamblea.convocatoria === 'SEGUNDA');
 
   protected readonly llegada = inject(NonNullableFormBuilder).group({
     unidadId: ['', Validators.required],
     representacion: ['PROPIETARIO' as Representacion],
+    asistenteDocumento: ['', [Validators.maxLength(30), Validators.pattern(/^[0-9A-Za-z.\- ]*$/)]],
+  });
+  protected readonly representacion = toSignal(this.llegada.controls.representacion.valueChanges, {
+    initialValue: this.llegada.controls.representacion.value,
   });
 
   protected etiqueta(u: Unidad): string {
@@ -180,18 +218,44 @@ export class PanelAsistencia {
   }
 
   protected async registrar(): Promise<void> {
+    const { unidadId, representacion, asistenteDocumento } = this.llegada.getRawValue();
+    const documento = representacion === 'PROPIETARIO' ? asistenteDocumento.trim() : '';
+    if (this.esSegunda() && representacion === 'PROPIETARIO' && !documento) {
+      this.llegada.controls.asistenteDocumento.setErrors({ required: true });
+    }
+    this.llegada.markAllAsTouched();
     if (this.llegada.invalid) return;
-    const { unidadId, representacion } = this.llegada.getRawValue();
     const listo = await this.ejecutar(
-      () => this.api.registrarAsistencia(this.detalle().asamblea.id, unidadId, representacion),
+      () =>
+        this.api.registrarAsistencia(
+          this.detalle().asamblea.id,
+          unidadId,
+          representacion,
+          documento || undefined,
+        ),
       'Llegada registrada',
     );
-    if (listo) this.llegada.reset({ unidadId: '', representacion: 'PROPIETARIO' });
+    if (listo) {
+      this.llegada.reset({ unidadId: '', representacion: 'PROPIETARIO', asistenteDocumento: '' });
+    }
   }
 
-  protected retirar(a: AsistenciaAsamblea): Promise<boolean> {
-    return this.ejecutar(
-      () => this.api.retirarAsistencia(this.detalle().asamblea.id, a.unidadId),
+  protected async retirar(a: AsistenciaAsamblea): Promise<void> {
+    let motivo: string | undefined;
+    if (a.origen === 'APP') {
+      const texto = await pedirTexto(this.dialogo, {
+        titulo: `Retirar la unidad ${a.unidad}`,
+        etiqueta: 'Motivo',
+        descripcion:
+          'Esta unidad registró su asistencia desde la app. El motivo queda en la historia ' +
+          'de la asamblea y en la auditoría.',
+        accion: 'Registrar retiro',
+      });
+      if (!texto) return;
+      motivo = texto;
+    }
+    await this.ejecutar(
+      () => this.api.retirarAsistencia(this.detalle().asamblea.id, a.unidadId, motivo),
       `Retiro de la unidad ${a.unidad} registrado`,
     );
   }

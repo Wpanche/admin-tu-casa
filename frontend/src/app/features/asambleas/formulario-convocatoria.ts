@@ -42,21 +42,24 @@ const DIAS_ORDINARIA = 15;
       @if (previaId()) {
         <p class="tc-aviso mt-0">
           Segunda convocatoria: la reunión decide con cualquier número plural de propietarios, sin
-          importar el coeficiente que representen (Ley 675, art. 41).
+          importar el coeficiente que representen (Ley 675, art. 41). El tipo, el orden del día, el
+          sistema de votación y el límite de poderes son los de la primera convocatoria.
         </p>
       }
       <div class="flex flex-wrap gap-x-3">
-        <mat-form-field class="min-w-48 flex-1">
-          <mat-label>Tipo de asamblea</mat-label>
-          <mat-select formControlName="tipo">
-            @for (t of tipos; track t[0]) {
-              <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
+        @if (!previaId()) {
+          <mat-form-field class="min-w-48 flex-1">
+            <mat-label>Tipo de asamblea</mat-label>
+            <mat-select formControlName="tipo">
+              @for (t of tipos; track t[0]) {
+                <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
+              }
+            </mat-select>
+            @if (esOrdinaria()) {
+              <mat-hint>Se convoca con {{ diasOrdinaria }} días calendario de antelación.</mat-hint>
             }
-          </mat-select>
-          @if (esOrdinaria() && !previaId()) {
-            <mat-hint>Se convoca con {{ diasOrdinaria }} días calendario de antelación.</mat-hint>
-          }
-        </mat-form-field>
+          </mat-form-field>
+        }
         <mat-form-field class="min-w-48 flex-1">
           <mat-label>Modalidad</mat-label>
           <mat-select formControlName="modalidad">
@@ -77,20 +80,22 @@ const DIAS_ORDINARIA = 15;
           <input matInput type="datetime-local" formControlName="fechaHora" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
-        <mat-form-field class="min-w-56 flex-1">
-          <mat-label>Sistema de votación del reglamento</mat-label>
-          <mat-select formControlName="sistemaVotacion">
-            @for (s of sistemas; track s[0]) {
-              <mat-option [value]="s[0]">{{ s[1] }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field class="w-44">
-          <mat-label>Poderes por persona</mat-label>
-          <input matInput type="number" min="1" max="100" formControlName="maxPoderes" />
-          <mat-hint>Vacío: sin límite</mat-hint>
-          <mat-error tcErrorCampo></mat-error>
-        </mat-form-field>
+        @if (!previaId()) {
+          <mat-form-field class="min-w-56 flex-1">
+            <mat-label>Sistema de votación del reglamento</mat-label>
+            <mat-select formControlName="sistemaVotacion">
+              @for (s of sistemas; track s[0]) {
+                <mat-option [value]="s[0]">{{ s[1] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="w-44">
+            <mat-label>Poderes por persona</mat-label>
+            <input matInput type="number" min="1" max="100" formControlName="maxPoderes" />
+            <mat-hint>Vacío: sin límite</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+        }
       </div>
       @if (modalidad() !== 'VIRTUAL') {
         <mat-form-field>
@@ -107,12 +112,14 @@ const DIAS_ORDINARIA = 15;
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       }
-      <mat-form-field>
-        <mat-label>Orden del día</mat-label>
-        <textarea matInput formControlName="ordenDelDia" rows="5"></textarea>
-        <mat-hint>Un punto por línea</mat-hint>
-        <mat-error tcErrorCampo></mat-error>
-      </mat-form-field>
+      @if (!previaId()) {
+        <mat-form-field>
+          <mat-label>Orden del día</mat-label>
+          <textarea matInput formControlName="ordenDelDia" rows="5"></textarea>
+          <mat-hint>Un punto por línea</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
+      }
       <div class="mt-2 flex flex-wrap justify-end gap-2">
         <button mat-button type="button" (click)="cancelar.emit()">Cancelar</button>
         <button mat-flat-button type="submit" [disabled]="ocupado()">Convocar</button>
@@ -144,7 +151,8 @@ export class FormularioConvocatoria {
     maxPoderes: [null as number | null, [Validators.min(1), Validators.max(100)]],
     lugar: ['', Validators.maxLength(300)],
     enlaceReunion: ['', [Validators.maxLength(500), Validators.pattern(/^https:\/\/\S+$/)]],
-    ordenDelDia: ['', Validators.required],
+    // Obligatorio solo en la primera convocatoria (la segunda copia el de la primera).
+    ordenDelDia: [''],
   });
 
   private readonly valores = toSignal(this.formulario.valueChanges, {
@@ -163,19 +171,25 @@ export class FormularioConvocatoria {
     if (v.modalidad !== 'PRESENCIAL' && !enlace) {
       this.formulario.controls.enlaceReunion.setErrors({ required: true });
     }
+    const previa = this.previaId();
+    const puntos = puntosDelOrden(v.ordenDelDia);
+    if (!previa && puntos.length === 0) {
+      this.formulario.controls.ordenDelDia.setErrors({ required: true });
+    }
     this.formulario.markAllAsTouched();
     if (this.formulario.invalid) return;
+    // La segunda convocatoria no envía lo que copia de la primera.
     this.enviar.emit({
-      tipo: v.tipo,
+      tipo: previa ? null : v.tipo,
       modalidad: v.modalidad,
       titulo: v.titulo.trim(),
-      ordenDelDia: puntosDelOrden(v.ordenDelDia),
+      ordenDelDia: previa ? null : puntos,
       fechaHora: desdeFechaHoraLocal(v.fechaHora),
       lugar,
       enlaceReunion: enlace,
-      sistemaVotacion: v.sistemaVotacion,
-      maxPoderes: v.maxPoderes || null,
-      asambleaPreviaId: this.previaId(),
+      sistemaVotacion: previa ? null : v.sistemaVotacion,
+      maxPoderes: previa ? null : v.maxPoderes || null,
+      asambleaPreviaId: previa,
     });
   }
 }

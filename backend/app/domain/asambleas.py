@@ -4,11 +4,17 @@ Reglas de la Ley 675 de 2001 que aplica el dominio:
 
 - **Quórum deliberatorio (art. 45):** más de la mitad de los coeficientes de copropiedad.
   Se mide siempre por coeficiente, aunque el reglamento disponga votar por unidad.
-- **Segunda convocatoria (art. 41):** decide con cualquier número plural de propietarios.
+- **Segunda convocatoria (art. 41):** decide con cualquier número plural de propietarios:
+  al menos dos personas distintas (propietarios o apoderados), no dos unidades de la misma
+  persona.
 - **Mayoría simple (art. 45):** la mitad más uno de lo representado en la sesión.
 - **Mayoría calificada (art. 46):** el 70 % del total de la copropiedad.
+
+Si al cerrar una votación no hay quórum para decidir, la votación queda «sin quórum al
+cierre» y no adopta decisión, aunque una opción tenga más votos.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,7 +27,9 @@ from app.domain.enums import (
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
+    OrigenAsistencia,
     Representacion,
+    RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
 )
@@ -29,8 +37,17 @@ from app.domain.enums import (
 CIEN = Decimal(100)
 # Porcentaje del total que exige la mayoría calificada (art. 46).
 PORCENTAJE_CALIFICADA = Decimal(70)
-# Un número plural: al menos dos unidades representadas (art. 41).
+# Un número plural: al menos dos personas distintas representando unidades (art. 41).
 MINIMO_PLURAL = 2
+_NO_ALFANUMERICO = re.compile(r"[^0-9A-Za-z]")
+
+
+def normalizar_documento(documento: str) -> str:
+    """Documento de identidad solo con letras y números, en mayúsculas.
+
+    Es la misma normalización que usa la vigilancia antifraude para agrupar apoderados:
+    «1.020-304» y «1020304» son la misma persona."""
+    return _NO_ALFANUMERICO.sub("", documento).upper()
 
 
 def peso_de(sistema: SistemaVotacion, coeficiente: Decimal) -> Decimal:
@@ -140,6 +157,9 @@ class NuevaAsistencia:
     coeficiente: Decimal
     registrada_por_id: UUID
     llegada_en: datetime
+    origen: OrigenAsistencia
+    # Documento de quien llega al salón por su unidad (solo las que registra la mesa).
+    asistente_documento: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +176,12 @@ class Asistencia:
     coeficiente: Decimal
     llegada_en: datetime
     retiro_en: datetime | None
+    origen: OrigenAsistencia = OrigenAsistencia.APP
+    # Clave de la persona que representa la unidad (su cuenta o su documento): distingue
+    # cuántas personas distintas hay en la sesión. Nunca sale de la aplicación.
+    representante: str = ""
+    retirada_por: RetiroAsistencia | None = None
+    motivo_retiro: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +192,8 @@ class Quorum:
     coeficiente_presente: Decimal
     unidades_total: int
     coeficiente_total: Decimal
+    # Personas distintas que representan las unidades presentes.
+    representantes: int = 0
 
     @property
     def porcentaje(self) -> Decimal:
@@ -188,7 +216,7 @@ class Quorum:
 
     def permite_decidir(self, convocatoria: Convocatoria) -> bool:
         if convocatoria == Convocatoria.SEGUNDA:
-            return self.unidades_presentes >= MINIMO_PLURAL
+            return self.representantes >= MINIMO_PLURAL
         return self.deliberatorio
 
 
@@ -198,6 +226,8 @@ def quorum(presentes: Sequence[Asistencia], unidades: Sequence[UnidadAsamblea]) 
         coeficiente_presente=sum((a.coeficiente for a in presentes), Decimal(0)),
         unidades_total=len(unidades),
         coeficiente_total=sum((u.coeficiente for u in unidades), Decimal(0)),
+        # Una asistencia sin clave (no debería ocurrir) cuenta como persona aparte.
+        representantes=len({a.representante or f"asistencia:{a.id}" for a in presentes}),
     )
 
 
@@ -235,6 +265,23 @@ class Votacion:
     peso_cierre: Decimal | None
     # Conteo por opción, en el mismo orden de ``opciones``.
     conteo: tuple[ConteoOpcion, ...]
+    # Total de la copropiedad (unidades y coeficientes) al abrir y al cerrar: los resultados
+    # de una votación cerrada no cambian si después se editan las unidades.
+    unidades_total_apertura: int | None = None
+    coeficiente_total_apertura: Decimal | None = None
+    unidades_total_cierre: int | None = None
+    coeficiente_total_cierre: Decimal | None = None
+    # Al cerrar no había quórum para decidir: no se adopta decisión.
+    sin_quorum_al_cierre: bool = False
+
+    def pesos_al_cierre(self, sistema: SistemaVotacion) -> tuple[Decimal, Decimal]:
+        """Lo representado y el total guardados al cerrar, en la unidad del sistema."""
+        if sistema == SistemaVotacion.COEFICIENTE:
+            return (self.peso_cierre or Decimal(0), self.coeficiente_total_cierre or Decimal(0))
+        return (
+            Decimal(self.presentes_cierre or 0),
+            Decimal(self.unidades_total_cierre or 0),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,14 +331,19 @@ def resultado(
     Mayoría simple: más de la mitad de lo representado en la sesión. Calificada: al menos
     el 70 % del total de la copropiedad. Los pesos vienen ya según el sistema de votación
     (coeficientes o unidades).
+
+    La base nunca es menor que el peso de los votos emitidos: un voto queda aunque su unidad
+    se retire antes del cierre, y no puede pesar más que la base sobre la que se decide.
+    Una votación cerrada sin quórum para decidir no adopta decisión.
     """
+    pesos = [c.peso for c in votacion.conteo]
+    emitido = sum(pesos, Decimal(0))
     if votacion.mayoria == MayoriaVotacion.SIMPLE:
-        base = peso_presente
+        base = max(peso_presente, emitido)
         umbral = base / 2
     else:
-        base = peso_total
+        base = max(peso_total, emitido)
         umbral = base * PORCENTAJE_CALIFICADA / CIEN
-    pesos = [c.peso for c in votacion.conteo]
     maximo = max(pesos, default=Decimal(0))
     ganadoras = [i for i, p in enumerate(pesos) if p == maximo and p > 0]
     if len(ganadoras) != 1:
@@ -299,4 +351,5 @@ def resultado(
     # La simple exige superar la mitad; la calificada, alcanzar el 70 %.
     simple = votacion.mayoria == MayoriaVotacion.SIMPLE
     adoptada = maximo > umbral if simple else maximo >= umbral
-    return Resultado(ganadoras[0], adoptada and base > 0, base, umbral)
+    sin_quorum = votacion.estado == EstadoVotacion.CERRADA and votacion.sin_quorum_al_cierre
+    return Resultado(ganadoras[0], adoptada and base > 0 and not sin_quorum, base, umbral)
