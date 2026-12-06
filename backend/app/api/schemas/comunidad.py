@@ -82,6 +82,10 @@ class ReservaSalida(Esquema):
     estado: EstadoReserva
     motivo: str | None
     creada_en: datetime
+    # Recaudo del alquiler y su devolución, si la reserva se canceló después de pagada.
+    pagada_en: datetime | None
+    reembolsada_en: datetime | None
+    reembolso_valor: int | None
 
     @classmethod
     def desde(cls, r: Reserva) -> "ReservaSalida":
@@ -101,6 +105,36 @@ class ReservaSalida(Esquema):
             estado=r.estado,
             motivo=r.motivo,
             creada_en=r.creada_en,
+            pagada_en=r.pagada_en,
+            reembolsada_en=r.reembolsada_en,
+            reembolso_valor=r.reembolso_valor,
+        )
+
+
+class ReservaPorteriaSalida(Esquema):
+    """Lo que portería necesita para permitir el uso de la zona: sin valor, observaciones ni
+    nombre de quien reservó."""
+
+    id: UUID
+    zona_nombre: str
+    unidad_etiqueta: str
+    fecha: date
+    hora_inicio: time
+    hora_fin: time
+    asistentes: int
+    estado: EstadoReserva
+
+    @classmethod
+    def desde(cls, r: Reserva) -> "ReservaPorteriaSalida":
+        return cls(
+            id=r.id,
+            zona_nombre=r.zona_nombre,
+            unidad_etiqueta=r.unidad_etiqueta,
+            fecha=r.fecha,
+            hora_inicio=r.hora_inicio,
+            hora_fin=r.hora_fin,
+            asistentes=r.asistentes,
+            estado=r.estado,
         )
 
 
@@ -223,12 +257,15 @@ class MensajePqrsSalida(Esquema):
 class DetallePqrsSalida(Esquema):
     pqrs: PqrsSalida
     mensajes: list[MensajePqrsSalida]
+    # La administración, quien la radicó o su hogar vigente: escriben en el hilo y la cierran.
+    puedo_responder: bool
 
     @classmethod
     def desde(cls, d: DetallePqrs) -> "DetallePqrsSalida":
         return cls(
             pqrs=PqrsSalida.desde(d.pqrs),
             mensajes=[MensajePqrsSalida.desde(m) for m in d.mensajes],
+            puedo_responder=d.puedo_responder,
         )
 
 

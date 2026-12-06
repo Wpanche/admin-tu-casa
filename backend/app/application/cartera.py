@@ -270,7 +270,9 @@ async def _registrar_cuenta(
         if linea.cobro_parqueadero_id is not None:
             await uow.cuentas_cobro.incluir_cargo(linea.cobro_parqueadero_id, cuenta.id)
         if linea.proceso_sancion_id is not None:
-            await uow.convivencia.incluir_multa(linea.proceso_sancion_id, cuenta.id)
+            await uow.convivencia.incluir_multa(
+                nueva.conjunto_id, linea.proceso_sancion_id, cuenta.id
+            )
     aporte = sum(r.valor for r in nueva.lineas if fondo_id and r.concepto_id == fondo_id)
     if aporte > 0:
         await uow.fondo.crear(

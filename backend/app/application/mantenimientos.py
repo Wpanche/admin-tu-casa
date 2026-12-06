@@ -7,22 +7,30 @@ ejecución debe traer el certificado y su vencimiento.
 
 Alertas (tarea diaria):
     - Pólizas: a 60, 30 y 7 días del vencimiento y al vencer, a la administración y al consejo.
-      Una póliza renovada (otra del mismo tipo que vence después) deja de alertar.
+      Una póliza renovada (otra la reemplaza, ``reemplaza_a_id``) deja de alertar y de contar
+      en el tablero. La renovación puede conservar el número con otra vigencia.
     - Contratos: una vez, al entrar en la ventana de aviso definida para el contrato.
     - Mantenimientos: a la administración al entrar en la ventana de aviso del plan y al
       consejo si la fecha programada pasa sin ejecución.
+  Cada alerta va en su punto de guardado: si una falla, las demás se marcan y se envían.
+
+Cambios a planes y activos: quedan en la auditoría con el valor anterior y el nuevo. Aplazar la
+próxima fecha, desactivar un plan o quitarle a un activo la exigencia de certificación pide un
+motivo; si el plan aplazado o desactivado ya estaba vencido o dentro de su ventana de aviso, se
+avisa al consejo.
 
 El consejo, el auditor y el revisor fiscal consultan todo en modo lectura.
 """
 
+import logging
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import fields, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, SOLO_PDF, guardar_archivo, url_de
-from app.application.notificaciones import ServicioNotificaciones
+from app.application.notificaciones import AvisosDiferidos, Notificador
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import (
     ActivoMantenimiento,
@@ -42,6 +50,7 @@ from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import Rol
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
 
+_log = logging.getLogger(__name__)
 ROLES_LECTURA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
 UMBRALES_POLIZA = (60, 30, 7, 0)
 _NIT = re.compile(r"^[0-9]{5,15}(-[0-9])?$")
@@ -92,6 +101,33 @@ async def _auditar(
             datos=datos,
         )
     )
+
+
+def _valor_auditable(valor: object) -> object:
+    if isinstance(valor, date | UUID):
+        return str(valor)
+    return valor
+
+
+def diferencias(anterior: object, nuevo: object) -> dict[str, object]:
+    """Campos que cambian entre dos versiones de un dataclass, con el valor anterior y el nuevo
+    (para la auditoría)."""
+    cambios: dict[str, object] = {}
+    for campo in fields(anterior):  # type: ignore[arg-type]
+        antes, despues = getattr(anterior, campo.name), getattr(nuevo, campo.name)
+        if antes != despues:
+            cambios[campo.name] = {
+                "anterior": _valor_auditable(antes),
+                "nuevo": _valor_auditable(despues),
+            }
+    return cambios
+
+
+def _motivo(motivo: str | None, exigido: bool, que: str) -> str | None:
+    limpio = _texto(motivo, "El motivo", 1000, obligatorio=False)
+    if exigido and limpio is None:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", f"Indica el motivo para {que}")
+    return limpio
 
 
 async def _guardar(
@@ -271,6 +307,20 @@ async def crear_poliza(
         raise DatosInvalidos("FECHAS_INVALIDAS", "El vencimiento debe ser posterior al inicio")
     if datos.valor_asegurado <= 0:
         raise DatosInvalidos("VALOR_INVALIDO", "El valor asegurado debe ser positivo")
+    if datos.reemplaza_a_id is not None:
+        anterior = await uow.polizas.por_id(
+            contexto.conjunto_id, datos.reemplaza_a_id, bloquear=True
+        )
+        if anterior is None:
+            raise DatosInvalidos("POLIZA_INVALIDA", "La póliza que se renueva no existe")
+        if anterior.renovada:
+            raise Conflicto("POLIZA_YA_RENOVADA", "Esa póliza ya fue renovada")
+        if anterior.datos.tipo != datos.tipo:
+            raise DatosInvalidos("TIPO_DISTINTO", "La renovación debe ser del mismo tipo de póliza")
+        if datos.vence <= anterior.datos.vence:
+            raise DatosInvalidos(
+                "VIGENCIA_INVALIDA", "La renovación debe vencer después de la póliza que reemplaza"
+            )
     limpio = replace(
         datos,
         aseguradora=_texto(datos.aseguradora, "La aseguradora", 150) or "",
@@ -281,10 +331,14 @@ async def crear_poliza(
     await _auditar(
         uow,
         contexto,
-        "POLIZA_REGISTRADA",
+        "POLIZA_RENOVADA" if datos.reemplaza_a_id else "POLIZA_REGISTRADA",
         "poliza",
         poliza.id,
-        {"tipo": datos.tipo, "vence": datos.vence.isoformat()},
+        {
+            "tipo": datos.tipo,
+            "vence": datos.vence.isoformat(),
+            "reemplazaA": str(datos.reemplaza_a_id) if datos.reemplaza_a_id else None,
+        },
     )
     return poliza
 
@@ -328,14 +382,34 @@ async def crear_activo(
 
 
 async def actualizar_activo(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, activo_id: UUID, datos: DatosActivo
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    activo_id: UUID,
+    datos: DatosActivo,
+    motivo: str | None = None,
 ) -> ActivoMantenimiento:
+    """Quitar la exigencia de certificación pide motivo; el cambio queda auditado."""
     exigir_admin(contexto)
-    if await uow.mantenimiento.activo(contexto.conjunto_id, activo_id) is None:
+    anterior = await uow.mantenimiento.activo(contexto.conjunto_id, activo_id)
+    if anterior is None:
         raise NoEncontrado("ACTIVO_NO_ENCONTRADO", "El activo no existe")
-    await uow.mantenimiento.actualizar_activo(
-        contexto.conjunto_id, activo_id, _limpiar_activo(datos)
+    limpio = _limpiar_activo(datos)
+    detalle = _motivo(
+        motivo,
+        anterior.datos.requiere_certificacion and not limpio.requiere_certificacion,
+        "quitar la exigencia de certificación",
     )
+    cambios = diferencias(anterior.datos, limpio)
+    await uow.mantenimiento.actualizar_activo(contexto.conjunto_id, activo_id, limpio)
+    if cambios:
+        await _auditar(
+            uow,
+            contexto,
+            "ACTIVO_ACTUALIZADO",
+            "activo_mantenimiento",
+            activo_id,
+            {"cambios": cambios, "motivo": detalle},
+        )
     return _existe(
         await uow.mantenimiento.activo(contexto.conjunto_id, activo_id),
         "ACTIVO_NO_ENCONTRADO",
@@ -371,15 +445,63 @@ async def crear_plan(
     return plan
 
 
+def _en_aviso(plan: PlanMantenimiento, hoy: date) -> bool:
+    """Si el plan está vencido o dentro de su ventana de aviso."""
+    return plan.datos.proxima_fecha - timedelta(days=plan.datos.dias_alerta) <= hoy
+
+
 async def actualizar_plan(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, plan_id: UUID, datos: DatosPlan
+    uow: UnidadDeTrabajo,
+    notificaciones: Notificador,
+    contexto: ContextoConjunto,
+    plan_id: UUID,
+    datos: DatosPlan,
+    motivo: str | None,
+    hoy: date,
 ) -> PlanMantenimiento:
+    """Aplazar la próxima fecha o desactivar el plan pide motivo. Si el plan ya estaba vencido
+    o en su ventana de aviso, se avisa al consejo. El cambio queda auditado."""
     exigir_admin(contexto)
-    if await uow.mantenimiento.plan(contexto.conjunto_id, plan_id, bloquear=True) is None:
+    anterior = await uow.mantenimiento.plan(contexto.conjunto_id, plan_id, bloquear=True)
+    if anterior is None:
         raise NoEncontrado("PLAN_NO_ENCONTRADO", "El plan de mantenimiento no existe")
-    await uow.mantenimiento.actualizar_plan(
-        contexto.conjunto_id, plan_id, await _validar_plan(uow, contexto.conjunto_id, datos)
+    nuevo = await _validar_plan(uow, contexto.conjunto_id, datos)
+    aplaza = nuevo.proxima_fecha > anterior.datos.proxima_fecha
+    desactiva = anterior.datos.activo and not nuevo.activo
+    detalle = _motivo(
+        motivo,
+        aplaza or desactiva,
+        "aplazar el mantenimiento" if aplaza else "desactivar el plan",
     )
+    cambios = diferencias(anterior.datos, nuevo)
+    await uow.mantenimiento.actualizar_plan(contexto.conjunto_id, plan_id, nuevo)
+    if cambios:
+        await _auditar(
+            uow,
+            contexto,
+            "PLAN_MANTENIMIENTO_ACTUALIZADO",
+            "plan_mantenimiento",
+            plan_id,
+            {"cambios": cambios, "motivo": detalle},
+        )
+    if (aplaza or desactiva) and anterior.datos.activo and _en_aviso(anterior, hoy):
+        programado = anterior.datos.proxima_fecha
+        accion = (
+            f"se aplazó al {nuevo.proxima_fecha:%d/%m/%Y}" if aplaza else "se desactivó el plan"
+        )
+        await notificaciones.notificar(
+            uow,
+            contexto.conjunto_id,
+            await _personas(uow, contexto.conjunto_id, Rol.CONSEJO),
+            AvisoInmediato(
+                tipo="MANTENIMIENTO_APLAZADO",
+                titulo="Mantenimiento aplazado" if aplaza else "Plan de mantenimiento desactivado",
+                cuerpo=f"{anterior.datos.actividad} · {anterior.activo_nombre}: estaba "
+                f"programado para el {programado:%d/%m/%Y} y {accion}. Motivo: {detalle}",
+                ruta="/mantenimientos",
+                etiqueta=f"plan-{plan_id}",
+            ),
+        )
     return _existe(
         await uow.mantenimiento.plan(contexto.conjunto_id, plan_id),
         "PLAN_NO_ENCONTRADO",
@@ -515,101 +637,150 @@ def umbral_poliza(dias_restantes: int) -> int | None:
     return vigentes[-1] if vigentes else None
 
 
-async def alertar_vencimientos(
-    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
+async def _alertar_poliza(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, poliza: Poliza, hoy: date
 ) -> int:
-    """Tarea diaria: avisos de pólizas, contratos y mantenimientos. Devuelve cuántos envió."""
+    dias = (poliza.datos.vence - hoy).days
+    umbral = umbral_poliza(dias)
+    anterior = poliza.ultima_alerta_dias
+    if umbral is None or (anterior is not None and umbral >= anterior):
+        return 0
+    cuerpo = f"La póliza {poliza.datos.numero} de {poliza.datos.aseguradora} " + (
+        f"vence el {poliza.datos.vence:%d/%m/%Y} ({dias} días)."
+        if dias > 0
+        else f"venció el {poliza.datos.vence:%d/%m/%Y}. Renuévala cuanto antes."
+    )
+    await notificaciones.notificar(
+        uow,
+        poliza.conjunto_id,
+        await _personas(uow, poliza.conjunto_id, Rol.ADMIN, Rol.CONSEJO),
+        AvisoInmediato(
+            tipo="POLIZA_POR_VENCER",
+            titulo="Póliza vencida" if dias <= 0 else "Póliza por vencer",
+            cuerpo=cuerpo,
+            ruta="/mantenimientos",
+            etiqueta=f"poliza-{poliza.id}",
+        ),
+    )
+    await uow.polizas.marcar_alerta(poliza.conjunto_id, poliza.id, umbral)
+    return 1
+
+
+async def _alertar_contrato(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, contrato: Contrato, ahora: datetime
+) -> int:
+    await notificaciones.notificar(
+        uow,
+        contrato.conjunto_id,
+        await _personas(uow, contrato.conjunto_id, Rol.ADMIN),
+        AvisoInmediato(
+            tipo="CONTRATO_POR_VENCER",
+            titulo=f"Contrato por vencer: {contrato.proveedor_nombre}",
+            cuerpo=(
+                f"El contrato «{contrato.datos.objeto}» vence el "
+                f"{contrato.datos.fin:%d/%m/%Y}"
+                + (
+                    " y se renueva automáticamente."
+                    if contrato.datos.renovacion_automatica
+                    else ". Decide si se renueva."
+                )
+            ),
+            ruta="/mantenimientos",
+            etiqueta=f"contrato-{contrato.id}",
+        ),
+    )
+    await uow.contratos.marcar_alerta(contrato.conjunto_id, contrato.id, ahora)
+    return 1
+
+
+async def _cada_uno[T](
+    uow: UnidadDeTrabajo,
+    notificaciones: Notificador,
+    items: Sequence[T],
+    alertar: Callable[[Notificador, T], Awaitable[int]],
+    que: str,
+) -> int:
+    """Alerta cada ítem en su punto de guardado (si falla, se registra y se sigue con los
+    demás) y entrega sus avisos solo si quedó marcado."""
     enviados = 0
-    for poliza in await uow.polizas.vigentes_o_recientes(hoy):
-        dias = (poliza.datos.vence - hoy).days
-        umbral = umbral_poliza(dias)
-        anterior = poliza.ultima_alerta_dias
-        if umbral is None or (anterior is not None and umbral >= anterior):
+    for item in items:
+        avisos = AvisosDiferidos()
+        try:
+            async with uow.punto_de_guardado():
+                n = await alertar(avisos, item)
+        except Exception:
+            _log.exception("No se pudo enviar la alerta de %s %s", que, getattr(item, "id", ""))
             continue
-        cuerpo = f"La póliza {poliza.datos.numero} de {poliza.datos.aseguradora} " + (
-            f"vence el {poliza.datos.vence:%d/%m/%Y} ({dias} días)."
-            if dias > 0
-            else f"venció el {poliza.datos.vence:%d/%m/%Y}. Renuévala cuanto antes."
-        )
-        await notificaciones.notificar(
-            uow,
-            poliza.conjunto_id,
-            await _personas(uow, poliza.conjunto_id, Rol.ADMIN, Rol.CONSEJO),
-            AvisoInmediato(
-                tipo="POLIZA_POR_VENCER",
-                titulo="Póliza vencida" if dias <= 0 else "Póliza por vencer",
-                cuerpo=cuerpo,
-                ruta="/mantenimientos",
-                etiqueta=f"poliza-{poliza.id}",
-            ),
-        )
-        await uow.polizas.marcar_alerta(poliza.id, umbral)
-        enviados += 1
-    for contrato in await uow.contratos.por_alertar(hoy):
-        await notificaciones.notificar(
-            uow,
-            contrato.conjunto_id,
-            await _personas(uow, contrato.conjunto_id, Rol.ADMIN),
-            AvisoInmediato(
-                tipo="CONTRATO_POR_VENCER",
-                titulo=f"Contrato por vencer: {contrato.proveedor_nombre}",
-                cuerpo=(
-                    f"El contrato «{contrato.datos.objeto}» vence el "
-                    f"{contrato.datos.fin:%d/%m/%Y}"
-                    + (
-                        " y se renueva automáticamente."
-                        if contrato.datos.renovacion_automatica
-                        else ". Decide si se renueva."
-                    )
-                ),
-                ruta="/mantenimientos",
-                etiqueta=f"contrato-{contrato.id}",
-            ),
-        )
-        await uow.contratos.marcar_alerta(contrato.id, ahora)
-        enviados += 1
-    enviados += await _alertar_planes(uow, notificaciones, hoy)
+        enviados += n
+        await avisos.entregar(uow, notificaciones)
     return enviados
 
 
-async def _alertar_planes(
-    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date
+async def alertar_vencimientos(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, hoy: date, ahora: datetime
+) -> int:
+    """Tarea diaria: avisos de pólizas, contratos y mantenimientos. Devuelve cuántos envió."""
+    enviados = await _cada_uno(
+        uow,
+        notificaciones,
+        await uow.polizas.vigentes_o_recientes(hoy),
+        lambda avisos, poliza: _alertar_poliza(uow, avisos, poliza, hoy),
+        "la póliza",
+    )
+    enviados += await _cada_uno(
+        uow,
+        notificaciones,
+        await uow.contratos.por_alertar(hoy),
+        lambda avisos, contrato: _alertar_contrato(uow, avisos, contrato, ahora),
+        "el contrato",
+    )
+    enviados += await _cada_uno(
+        uow,
+        notificaciones,
+        await uow.mantenimiento.por_alertar(hoy),
+        lambda avisos, plan: _alertar_plan(uow, avisos, plan, hoy),
+        "el plan",
+    )
+    return enviados
+
+
+async def _alertar_plan(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, plan: PlanMantenimiento, hoy: date
 ) -> int:
     enviados = 0
-    for plan in await uow.mantenimiento.por_alertar(hoy):
-        proxima = plan.datos.proxima_fecha
-        admin_para, consejo_para = plan.alerta_admin_para, plan.alerta_consejo_para
-        descripcion = f"{plan.datos.actividad} · {plan.activo_nombre}"
-        if admin_para != proxima and proxima - timedelta(days=plan.datos.dias_alerta) <= hoy:
-            await notificaciones.notificar(
-                uow,
-                plan.conjunto_id,
-                await _personas(uow, plan.conjunto_id, Rol.ADMIN),
-                AvisoInmediato(
-                    tipo="MANTENIMIENTO_PROGRAMADO",
-                    titulo="Mantenimiento programado",
-                    cuerpo=f"{descripcion}: programado para el {proxima:%d/%m/%Y}.",
-                    ruta="/mantenimientos",
-                    etiqueta=f"plan-{plan.id}",
-                ),
-            )
-            admin_para = proxima
-            enviados += 1
-        if consejo_para != proxima and proxima < hoy:
-            await notificaciones.notificar(
-                uow,
-                plan.conjunto_id,
-                await _personas(uow, plan.conjunto_id, Rol.ADMIN, Rol.CONSEJO),
-                AvisoInmediato(
-                    tipo="MANTENIMIENTO_VENCIDO",
-                    titulo="Mantenimiento vencido",
-                    cuerpo=f"{descripcion}: estaba programado para el {proxima:%d/%m/%Y} y no "
-                    "se ha registrado su ejecución.",
-                    ruta="/mantenimientos",
-                    etiqueta=f"plan-{plan.id}",
-                ),
-            )
-            consejo_para = proxima
-            enviados += 1
-        await uow.mantenimiento.marcar_alerta(plan.id, admin_para, consejo_para)
+    proxima = plan.datos.proxima_fecha
+    admin_para, consejo_para = plan.alerta_admin_para, plan.alerta_consejo_para
+    descripcion = f"{plan.datos.actividad} · {plan.activo_nombre}"
+    if admin_para != proxima and proxima - timedelta(days=plan.datos.dias_alerta) <= hoy:
+        await notificaciones.notificar(
+            uow,
+            plan.conjunto_id,
+            await _personas(uow, plan.conjunto_id, Rol.ADMIN),
+            AvisoInmediato(
+                tipo="MANTENIMIENTO_PROGRAMADO",
+                titulo="Mantenimiento programado",
+                cuerpo=f"{descripcion}: programado para el {proxima:%d/%m/%Y}.",
+                ruta="/mantenimientos",
+                etiqueta=f"plan-{plan.id}",
+            ),
+        )
+        admin_para = proxima
+        enviados += 1
+    if consejo_para != proxima and proxima < hoy:
+        await notificaciones.notificar(
+            uow,
+            plan.conjunto_id,
+            await _personas(uow, plan.conjunto_id, Rol.ADMIN, Rol.CONSEJO),
+            AvisoInmediato(
+                tipo="MANTENIMIENTO_VENCIDO",
+                titulo="Mantenimiento vencido",
+                cuerpo=f"{descripcion}: estaba programado para el {proxima:%d/%m/%Y} y no "
+                "se ha registrado su ejecución.",
+                ruta="/mantenimientos",
+                etiqueta=f"plan-{plan.id}",
+            ),
+        )
+        consejo_para = proxima
+        enviados += 1
+    await uow.mantenimiento.marcar_alerta(plan.conjunto_id, plan.id, admin_para, consejo_para)
     return enviados

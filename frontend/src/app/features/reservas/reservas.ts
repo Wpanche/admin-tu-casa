@@ -16,6 +16,7 @@ import type {
   EstadoReserva,
   FranjaOcupada,
   Reserva,
+  ReservaPorteria,
   RestriccionZonas,
   ZonaComun,
 } from '../../core/api/tipos';
@@ -25,7 +26,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
-import { unidadesPropias } from '../visitas/unidades-propias';
+import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 
 /** Días que muestra el calendario de ocupación de una zona. */
@@ -92,7 +93,7 @@ interface DiaOcupacion {
               <strong>{{ r.zonaNombre }}</strong> · {{ r.horaInicio.slice(0, 5) }}–{{
                 r.horaFin.slice(0, 5)
               }}
-              · {{ r.unidadEtiqueta }} ({{ r.solicitanteNombre }}) · {{ r.asistentes }} asistentes
+              · {{ r.unidadEtiqueta }} · {{ r.asistentes }} asistentes
             </li>
           } @empty {
             <li>No hay reservas confirmadas para hoy.</li>
@@ -253,7 +254,15 @@ interface DiaOcupacion {
                     >{{ r.solicitanteNombre }} · {{ r.asistentes }} asistentes</span
                   >
                 </td>
-                <td>{{ r.valor > 0 ? pesos(r.valor) : '—' }}</td>
+                <td>
+                  {{ r.valor > 0 ? pesos(r.valor) : '—' }}
+                  @if (r.reembolsoValor) {
+                    <br /><span class="text-sm"
+                      >Reembolso de {{ pesos(r.reembolsoValor) }} el
+                      {{ r.reembolsadaEn | date: 'dd/MM/yyyy' }}</span
+                    >
+                  }
+                </td>
                 <td>
                   {{ estados[r.estado] }}
                   @if (r.motivo) {
@@ -309,12 +318,14 @@ export class Reservas {
   protected readonly listaEstados = Object.keys(NOMBRE_ESTADO_RESERVA) as EstadoReserva[];
   protected readonly pesos = pesos;
   protected readonly hoy = aFechaLocal(new Date());
-  protected readonly unidades = unidadesPropias();
+  /** Reserva y cancela quien vive en la unidad; el propietario no residente solo consulta. */
+  protected readonly unidades = unidadesHabitadas();
+  private readonly propias = unidadesPropias();
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly esGuarda = computed(() => this.sesion.tieneRol('GUARD'));
   protected readonly veTodas = computed(() => this.sesion.tieneRol('ADMIN', 'CONSEJO'));
   /** La administración y el consejo ven todas las reservas; los demás, solo las de sus unidades. */
-  protected readonly puedeListar = computed(() => this.veTodas() || this.unidades().length > 0);
+  protected readonly puedeListar = computed(() => this.veTodas() || this.propias().length > 0);
 
   protected readonly zonas = signal<ZonaComun[]>([]);
   protected readonly restricciones = signal<RestriccionZonas[]>([]);
@@ -325,7 +336,7 @@ export class Reservas {
   protected readonly ocupacion = signal<FranjaOcupada[]>([]);
   protected readonly filtroEstado = signal<EstadoReserva | null>(null);
   protected readonly listado = signal<Reserva[]>([]);
-  protected readonly delDia = signal<Reserva[]>([]);
+  protected readonly delDia = signal<ReservaPorteria[]>([]);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -466,7 +477,9 @@ export class Reservas {
 
   protected async cancelar(r: Reserva): Promise<void> {
     const motivo = await pedirTexto(this.dialogo, {
-      titulo: 'Cancelar reserva',
+      titulo: r.pagadaEn
+        ? `Cancelar reserva (se registra el reembolso de ${this.pesos(r.valor)})`
+        : 'Cancelar reserva',
       etiqueta: this.esAdmin() ? 'Motivo (se envía al residente)' : 'Motivo (opcional)',
       accion: 'Cancelar reserva',
       obligatorio: this.esAdmin(),

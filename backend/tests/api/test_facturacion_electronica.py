@@ -75,9 +75,9 @@ async def _con_facturas(
             escenario.consultar(
                 "INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id, "
                 "fecha_reserva, hora_inicio, hora_fin, asistentes, valor, estado, "
-                "acepto_reglamento, actualizada_en) VALUES (%s, %s, %s, %s, current_date + %s, "
-                "'10:00', '14:00', 20, 119000, 'CONFIRMADA', true, "
-                "now() + interval '1 second') RETURNING id",
+                "acepto_reglamento, actualizada_en, pagada_en) VALUES (%s, %s, %s, %s, "
+                "current_date + %s, '10:00', '14:00', 20, 119000, 'CONFIRMADA', true, "
+                "now() + interval '1 second', now() + interval '1 second') RETURNING id",
                 (d.conjunto, zona, unidad, d.propietario.id, 10 + i),
             )
         )

@@ -1,6 +1,8 @@
 """Utilidades comunes de los repositorios PostgreSQL."""
 
 from collections.abc import Mapping, Sequence
+from datetime import date
+from uuid import UUID
 
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
@@ -22,6 +24,22 @@ class Filtros:
     def y(self, condicion: str, *parametros: object) -> None:
         self.condiciones.append(condicion)
         self.parametros.extend(parametros)
+
+    def historial(
+        self, columna_unidad: str, columna_fecha: str, desde: Mapping[UUID, date | None]
+    ) -> None:
+        """Solo filas de las unidades dadas creadas desde su fecha (``None``: sin límite).
+
+        ``columna_fecha`` es un ``timestamptz``: la fecha se compara a la medianoche en la zona
+        horaria de la sesión, que es la del conjunto."""
+        unidades = list(desde)
+        self.y(
+            f"EXISTS (SELECT 1 FROM unnest(%s::uuid[], %s::date[]) AS h(unidad_id, desde) "
+            f"WHERE h.unidad_id = {columna_unidad} "
+            f"AND (h.desde IS NULL OR {columna_fecha} >= h.desde))",
+            unidades,
+            [desde[u] for u in unidades],
+        )
 
     @property
     def sql(self) -> str:
