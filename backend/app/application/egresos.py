@@ -18,9 +18,10 @@ cuentan aunque quien votó haya salido. Una tarea periódica recuerda a quienes 
 decide las votaciones que quedaron definidas por la salida de un consejero.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from uuid import UUID
 
 from app.application import alertas, presupuesto
@@ -52,6 +53,7 @@ from app.domain.transparencia import (
     regla_para,
 )
 
+_log = logging.getLogger(__name__)
 ROLES_LECTURA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
 DIAS_ACUMULADO = 30
 _MAX_DESCRIPCION = 1000
@@ -80,6 +82,7 @@ class DetalleEgreso:
 class DatosPago:
     fecha_pago: date
     movimiento_bancario_id: UUID | None
+    retenciones: int = 0
 
 
 # -- utilidades ------------------------------------------------------------------------------
@@ -314,8 +317,13 @@ async def _crear(
     return egreso
 
 
-async def _consejeros(uow: UnidadDeTrabajo, conjunto_id: UUID) -> list[Usuario]:
-    consejeros = await _usuarios(uow, conjunto_id, Rol.CONSEJO)
+async def _consejeros(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, excluidos: set[UUID]
+) -> list[Usuario]:
+    """Consejeros que votan el egreso, sin quien lo registró o lo pagó."""
+    consejeros = [
+        c for c in await _usuarios(uow, conjunto_id, Rol.CONSEJO) if c.id not in excluidos
+    ]
     if not consejeros:
         raise Conflicto("SIN_CONSEJO", "El conjunto no tiene consejeros activos para aprobar")
     return consejeros
@@ -371,7 +379,7 @@ async def enviar(
     egreso = await _egreso(uow, contexto, egreso_id, bloquear=True)
     if egreso.estado != EstadoEgreso.BORRADOR:
         raise Conflicto("ESTADO_INVALIDO", "Solo se envía a aprobación un egreso en borrador")
-    consejeros = await _consejeros(uow, egreso.conjunto_id)
+    consejeros = await _consejeros(uow, egreso.conjunto_id, {egreso.registrado_por_id})
     envio = await _envio(uow, egreso, consejeros, EstadoEgreso.PENDIENTE_APROBACION, None, ahora)
     await uow.egresos.enviar(egreso.conjunto_id, egreso.id, envio)
     await _auditar(
@@ -419,8 +427,25 @@ async def pagar_urgente(
             "SUPERA_TOPE_URGENTE",
             f"Un pago urgente no puede superar {_pesos(configuracion.tope_urgente)}",
         )
+    # El tope cubre lo pagado con urgencia al mismo proveedor en la ventana: partir una compra
+    # en varios urgentes no lo evade.
+    previos = await uow.egresos.urgentes_proveedor(
+        egreso.conjunto_id,
+        egreso.datos.proveedor_id,
+        pago.fecha_pago - timedelta(days=DIAS_ACUMULADO),
+        egreso.id,
+    )
+    if previos and egreso.datos.valor + previos > configuracion.tope_urgente:
+        raise Conflicto(
+            "SUPERA_TOPE_URGENTE",
+            f"Con este pago, los urgentes a {egreso.proveedor_nombre} en {DIAS_ACUMULADO} días "
+            f"suman {_pesos(egreso.datos.valor + previos)}; el tope es "
+            f"{_pesos(configuracion.tope_urgente)}. Envíalo a aprobación del consejo.",
+        )
     motivo_limpio = _texto(motivo, "El motivo de la urgencia", _MAX_DESCRIPCION) or ""
-    consejeros = await _consejeros(uow, egreso.conjunto_id)
+    consejeros = await _consejeros(
+        uow, egreso.conjunto_id, {egreso.registrado_por_id, contexto.usuario.id}
+    )
     await _registrar_pago(
         uow, almacen, contexto, egreso, EstadoEgreso.BORRADOR, pago, comprobante, max_bytes, hoy,
         ahora,
@@ -454,11 +479,39 @@ async def pagar_urgente(
 # -- votación --------------------------------------------------------------------------------
 
 
+def _interesados(egreso: Egreso) -> set[UUID]:
+    """Quien registró o pagó el egreso no lo aprueba ni lo ratifica, aunque sea consejero."""
+    return {egreso.registrado_por_id} | (
+        {egreso.pagado_por_id} if egreso.pagado_por_id is not None else set()
+    )
+
+
+def _sin_interesados(egreso: Egreso, consejeros: Sequence[Usuario]) -> list[Usuario]:
+    excluidos = _interesados(egreso)
+    return [c for c in consejeros if c.id not in excluidos]
+
+
+async def _convocados(uow: UnidadDeTrabajo, egreso: Egreso, votaron: set[UUID]) -> set[UUID]:
+    """Consejeros que pueden votar el egreso ahora.
+
+    Son los convocados al enviarlo que siguen en el consejo. Si ya no queda ninguno y nadie
+    votó (el consejo cambió completo), la votación pasa al consejo vigente: si no, el egreso
+    quedaría en votación para siempre.
+    """
+    activos = {
+        u.id
+        for u in _sin_interesados(egreso, await _usuarios(uow, egreso.conjunto_id, Rol.CONSEJO))
+    }
+    convocados = set(egreso.aprobadores_requeridos) & activos
+    if not convocados and not votaron:
+        return activos
+    return convocados
+
+
 async def _escrutinio(uow: UnidadDeTrabajo, egreso: Egreso) -> tuple[Escrutinio, list[VotoEgreso]]:
     votos = list(await uow.egresos.votos(egreso.id))
-    activos = {u.id for u in await _usuarios(uow, egreso.conjunto_id, Rol.CONSEJO)}
     votaron = {v.consejero_id for v in votos}
-    habilitados = votaron | (set(egreso.aprobadores_requeridos) & activos)
+    habilitados = votaron | await _convocados(uow, egreso, votaron)
     regla = egreso.regla_aprobacion or ReglaAprobacion.MAYORIA
     return escrutar(regla, votos, habilitados), votos
 
@@ -482,6 +535,10 @@ async def _evaluar(
     else:
         estado = EstadoEgreso.APROBADO if escrutinio.aprobado else EstadoEgreso.RECHAZADO
     await uow.egresos.resolver(egreso.conjunto_id, egreso.id, estado, ahora)
+    if estado == EstadoEgreso.RECHAZADO:
+        # El documento radicado vuelve a la bandeja: la administración lo devuelve al proveedor
+        # con el motivo o lo usa en otro egreso; si no, quedaría «en trámite» para siempre.
+        await uow.radicacion.liberar_egreso(egreso.conjunto_id, egreso.id)
     resumen = (
         f"{escrutinio.a_favor} a favor y {escrutinio.en_contra} en contra, de "
         f"{escrutinio.habilitados} consejeros habilitados."
@@ -529,7 +586,12 @@ async def votar(
     egreso = await _egreso(uow, contexto, egreso_id, bloquear=True)
     if egreso.estado not in _EN_VOTACION:
         raise Conflicto("SIN_VOTACION", "El egreso no está en votación")
-    if contexto.usuario.id not in egreso.aprobadores_requeridos:
+    if contexto.usuario.id in _interesados(egreso):
+        raise AccesoDenegado(
+            "VOTO_INTERESADO", "No puedes votar un egreso que registraste o pagaste"
+        )
+    votaron = {v.consejero_id for v in await uow.egresos.votos(egreso.id)}
+    if contexto.usuario.id not in await _convocados(uow, egreso, votaron):
         raise AccesoDenegado("NO_CONVOCADO", "No estabas en el consejo al enviar este egreso")
     detalle_voto = _texto(comentario, "El comentario", _MAX_COMENTARIO, obligatorio=False)
     if decision == DecisionVoto.RECHAZAR and detalle_voto is None:
@@ -545,14 +607,21 @@ async def votar(
 # -- pago, débitos y anulación ---------------------------------------------------------------
 
 
-async def _validar_movimiento(uow: UnidadDeTrabajo, egreso: Egreso, movimiento_id: UUID) -> None:
+async def _validar_movimiento(
+    uow: UnidadDeTrabajo, egreso: Egreso, movimiento_id: UUID, retenciones: int
+) -> None:
     movimiento = await uow.extractos.por_id(egreso.conjunto_id, movimiento_id, bloquear=True)
     if movimiento is None:
         raise NoEncontrado("MOVIMIENTO_NO_ENCONTRADO", "El movimiento bancario no existe")
     if movimiento.naturaleza != NaturalezaMovimiento.DEBITO:
         raise Conflicto("MOVIMIENTO_CREDITO", "Un egreso solo se liga a un débito del extracto")
-    if movimiento.valor != egreso.datos.valor:
-        raise Conflicto("VALOR_NO_COINCIDE", "El valor del débito no coincide con el egreso")
+    neto = egreso.datos.valor - retenciones
+    if movimiento.valor != neto:
+        raise Conflicto(
+            "VALOR_NO_COINCIDE",
+            f"El débito es de {_pesos(movimiento.valor)} y el egreso, menos retenciones, es de "
+            f"{_pesos(neto)}",
+        )
     ligado = await uow.egresos.con_movimiento(egreso.conjunto_id, movimiento_id)
     if ligado is not None and ligado.id != egreso.id:
         raise Conflicto("MOVIMIENTO_LIGADO", f"El débito ya está ligado a {_rotulo(ligado)}")
@@ -572,8 +641,12 @@ async def _registrar_pago(
 ) -> None:
     if pago.fecha_pago > hoy:
         raise DatosInvalidos("FECHA_FUTURA", "La fecha de pago no puede ser futura")
+    if not 0 <= pago.retenciones < egreso.datos.valor:
+        raise DatosInvalidos(
+            "RETENCIONES_INVALIDAS", "Las retenciones van de cero a menos que el valor del egreso"
+        )
     if pago.movimiento_bancario_id is not None:
-        await _validar_movimiento(uow, egreso, pago.movimiento_bancario_id)
+        await _validar_movimiento(uow, egreso, pago.movimiento_bancario_id, pago.retenciones)
     comprobante_id = await _guardar(uow, almacen, contexto, comprobante, max_bytes)
     await uow.egresos.pagar(
         egreso.conjunto_id,
@@ -583,6 +656,7 @@ async def _registrar_pago(
             fecha_pago=pago.fecha_pago,
             comprobante_archivo_id=comprobante_id,
             movimiento_bancario_id=pago.movimiento_bancario_id,
+            retenciones=pago.retenciones,
             pagado_por_id=contexto.usuario.id,
             cuando=ahora,
         ),
@@ -602,11 +676,22 @@ async def pagar(
     max_bytes: int,
     hoy: date,
     ahora: datetime,
+    zona: tzinfo,
 ) -> DetalleEgreso:
     _exigir_admin(contexto)
     egreso = await _egreso(uow, contexto, egreso_id, bloquear=True)
     if egreso.estado != EstadoEgreso.APROBADO:
         raise Conflicto("NO_APROBADO", "Solo se paga un egreso aprobado por el consejo")
+    # Lo pagado antes de la aprobación es un pago urgente (con tope y ratificación), no uno
+    # ordinario: la fecha de pago no puede ser anterior al día en que el consejo aprobó.
+    if egreso.resuelto_en is not None:
+        aprobado_el = egreso.resuelto_en.astimezone(zona).date()
+        if pago.fecha_pago < aprobado_el:
+            raise DatosInvalidos(
+                "PAGO_ANTES_DE_APROBAR",
+                f"El consejo aprobó el egreso el {aprobado_el.isoformat()}; la fecha de pago no "
+                "puede ser anterior.",
+            )
     await _registrar_pago(
         uow, almacen, contexto, egreso, EstadoEgreso.PAGADO, pago, comprobante, max_bytes, hoy,
         ahora,
@@ -635,7 +720,7 @@ async def ligar_movimiento(
         raise Conflicto("NO_PAGADO", "Solo se liga el débito de un egreso pagado")
     if egreso.movimiento_bancario_id is not None:
         raise Conflicto("YA_LIGADO", "El egreso ya tiene su débito ligado")
-    await _validar_movimiento(uow, egreso, movimiento_id)
+    await _validar_movimiento(uow, egreso, movimiento_id, egreso.retenciones)
     await uow.egresos.ligar_movimiento(egreso.conjunto_id, egreso.id, movimiento_id)
     await uow.extractos.marcar_conciliado(egreso.conjunto_id, movimiento_id)
     await _auditar(
@@ -689,11 +774,12 @@ async def detalle(
         return DetalleEgreso(egreso=egreso, votos=(), escrutinio=None, puedo_votar=False)
     escrutinio, votos = await _escrutinio(uow, egreso)
     usuario_id = contexto.usuario.id
+    votaron = {v.consejero_id for v in votos}
     puedo_votar = (
         egreso.estado in _EN_VOTACION
         and contexto.tiene_rol(Rol.CONSEJO)
-        and usuario_id in egreso.aprobadores_requeridos
-        and not any(v.consejero_id == usuario_id for v in votos)
+        and usuario_id not in votaron
+        and usuario_id in await _convocados(uow, egreso, votaron)
     )
     return DetalleEgreso(egreso=egreso, votos=votos, escrutinio=escrutinio, puedo_votar=puedo_votar)
 
@@ -726,6 +812,42 @@ async def url_archivo(
 # -- tarea periódica -------------------------------------------------------------------------
 
 
+async def _revisar_votacion(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    pendiente: Egreso,
+    hoy: date,
+    ahora: datetime,
+) -> bool:
+    """Decide o recuerda la votación de un egreso. Devuelve si envió un recordatorio."""
+    egreso = await uow.egresos.por_id(pendiente.conjunto_id, pendiente.id, bloquear=True)
+    if egreso is None or await _evaluar(uow, notificaciones, egreso, hoy, ahora):
+        return False
+    configuracion = await uow.egresos.configuracion(egreso.conjunto_id)
+    ultimo = egreso.recordado_en or egreso.enviado_en
+    if ultimo is None or ahora - ultimo < timedelta(days=configuracion.dias_recordatorio):
+        return False
+    votaron = {v.consejero_id for v in await uow.egresos.votos(egreso.id)}
+    convocados = await _convocados(uow, egreso, votaron)
+    faltan = [
+        u
+        for u in await _usuarios(uow, egreso.conjunto_id, Rol.CONSEJO)
+        if u.id in convocados and u.id not in votaron
+    ]
+    if not faltan:
+        return False
+    await _avisar(
+        uow,
+        notificaciones,
+        egreso,
+        faltan,
+        f"Recordatorio: egreso {_rotulo(egreso)} sin tu voto",
+        f"{egreso.proveedor_nombre}: {_pesos(egreso.datos.valor)}.",
+    )
+    await uow.egresos.marcar_recordado(egreso.id, ahora)
+    return True
+
+
 async def revisar_votaciones(
     uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
 ) -> int:
@@ -733,29 +855,12 @@ async def revisar_votaciones(
     han votado cada ``dias_recordatorio`` días. Devuelve cuántos recordatorios envió."""
     recordados = 0
     for pendiente in await uow.egresos.en_votacion():
-        egreso = await uow.egresos.por_id(pendiente.conjunto_id, pendiente.id, bloquear=True)
-        if egreso is None or await _evaluar(uow, notificaciones, egreso, hoy, ahora):
-            continue
-        configuracion = await uow.egresos.configuracion(egreso.conjunto_id)
-        ultimo = egreso.recordado_en or egreso.enviado_en
-        if ultimo is None or ahora - ultimo < timedelta(days=configuracion.dias_recordatorio):
-            continue
-        votaron = {v.consejero_id for v in await uow.egresos.votos(egreso.id)}
-        faltan = [
-            u
-            for u in await _usuarios(uow, egreso.conjunto_id, Rol.CONSEJO)
-            if u.id in egreso.aprobadores_requeridos and u.id not in votaron
-        ]
-        if not faltan:
-            continue
-        await _avisar(
-            uow,
-            notificaciones,
-            egreso,
-            faltan,
-            f"Recordatorio: egreso {_rotulo(egreso)} sin tu voto",
-            f"{egreso.proveedor_nombre}: {_pesos(egreso.datos.valor)}.",
-        )
-        await uow.egresos.marcar_recordado(egreso.id, ahora)
-        recordados += 1
+        # Cada egreso en su propio punto de guardado: si uno falla, los demás conservan su
+        # decisión y su recordatorio, y la próxima corrida no los vuelve a avisar.
+        try:
+            async with uow.punto_de_guardado():
+                if await _revisar_votacion(uow, notificaciones, pendiente, hoy, ahora):
+                    recordados += 1
+        except Exception:
+            _log.exception("No se pudo revisar la votación del egreso %s", pendiente.id)
     return recordados

@@ -63,7 +63,10 @@ class RepositorioRadicacion(Protocol):
         """Un radicado no devuelto con el mismo número del proveedor o el mismo CUFE."""
         ...
 
-    async def contar_de_enlace(self, enlace_id: UUID, desde: datetime) -> int: ...
+    async def contar_de_enlace(self, enlace_id: UUID, desde: datetime) -> int:
+        """Radicados del enlace desde ``desde``. Bloquea el enlace hasta el fin de la
+        transacción, para que el límite diario no se pase con peticiones simultáneas."""
+        ...
 
     async def marcar_en_egreso(
         self, conjunto_id: UUID, radicado_id: UUID, egreso_id: UUID, por_id: UUID, ahora: datetime

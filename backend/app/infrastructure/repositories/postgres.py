@@ -4,7 +4,8 @@ Todas las consultas son parametrizadas. Los métodos sobre datos de un
 conjunto reciben siempre ``conjunto_id`` y lo usan en el ``WHERE``.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -765,3 +766,9 @@ class UnidadDeTrabajoPostgres:
         self.informes = RepositorioInformesPostgres(conexion)
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
         self.fraude = RepositorioFraudePostgres(conexion)
+        self._conexion = conexion
+
+    @asynccontextmanager
+    async def punto_de_guardado(self) -> AsyncIterator[None]:
+        async with self._conexion.transaction():
+            yield

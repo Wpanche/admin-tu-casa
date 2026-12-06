@@ -46,6 +46,9 @@ class FacturaLeida:
     valor: int
     iva: int
     concepto: str
+    # True si vino en el ``AttachedDocument`` con la respuesta de la DIAN que la valida; el
+    # ``Invoice`` suelto no trae esa prueba.
+    validada_dian: bool = False
 
 
 @dataclass(frozen=True, slots=True)

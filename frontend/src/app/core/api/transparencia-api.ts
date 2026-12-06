@@ -54,6 +54,8 @@ export interface DatosPagoEgreso {
   readonly fechaPago: string;
   readonly comprobante: File;
   readonly movimientoId: string | null;
+  /** Solo si el conjunto retuvo algo al pagar. */
+  readonly retenciones: number | null;
 }
 
 /** Egresos, alertas de control, propietarios auditores, hallazgos, contabilidad e informes. */

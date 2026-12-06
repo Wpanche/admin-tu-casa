@@ -73,6 +73,8 @@ def _egreso(f: Fila) -> Egreso:
         resuelto_en=f["resuelto_en"],
         fecha_pago=f["fecha_pago"],
         pagado_en=f["pagado_en"],
+        pagado_por_id=f["pagado_por_id"],
+        retenciones=int(f["retenciones"]),
         motivo_anulacion=f["motivo_anulacion"],
         anulado_en=f["anulado_en"],
         registrado_por_id=f["registrado_por_id"],
@@ -279,6 +281,24 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
         )
         return int(f["total"])
 
+    async def urgentes_proveedor(
+        self, conjunto_id: UUID, proveedor_id: UUID, pagados_desde: date, excluir: UUID
+    ) -> int:
+        await self._uno_obligatorio(
+            "SELECT id FROM proveedores WHERE conjunto_id = %s AND id = %s FOR UPDATE",
+            (conjunto_id, proveedor_id),
+        )
+        f = await self._uno_obligatorio(
+            """
+            SELECT coalesce(sum(valor), 0) AS total FROM egresos
+             WHERE conjunto_id = %s AND proveedor_id = %s AND id <> %s AND urgente
+               AND estado IN ('PENDIENTE_RATIFICACION', 'RATIFICADO', 'NO_RATIFICADO')
+               AND fecha_pago >= %s
+            """,
+            (conjunto_id, proveedor_id, excluir, pagados_desde),
+        )
+        return int(f["total"])
+
     async def enviar(self, conjunto_id: UUID, egreso_id: UUID, envio: EnvioEgreso) -> None:
         await self._ejecutar(
             """
@@ -318,8 +338,8 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
             """
             UPDATE egresos
                SET estado = %s, fecha_pago = %s, comprobante_archivo_id = %s,
-                   movimiento_bancario_id = %s, pagado_por_id = %s, pagado_en = %s,
-                   actualizado_en = %s
+                   movimiento_bancario_id = %s, retenciones = %s, pagado_por_id = %s,
+                   pagado_en = %s, actualizado_en = %s
              WHERE id = %s AND conjunto_id = %s
             """,
             (
@@ -327,6 +347,7 @@ class RepositorioEgresosPostgres(RepositorioConConsecutivos):
                 pago.fecha_pago,
                 pago.comprobante_archivo_id,
                 pago.movimiento_bancario_id,
+                pago.retenciones,
                 pago.pagado_por_id,
                 pago.cuando,
                 pago.cuando,

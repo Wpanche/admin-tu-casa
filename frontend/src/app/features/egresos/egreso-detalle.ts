@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -116,6 +117,14 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
             <dt class="text-sm">Pagado</dt>
             <dd class="m-0">{{ e.fechaPago | date: 'dd/MM/yyyy' }}</dd>
           </div>
+          @if (e.retenciones > 0) {
+            <div>
+              <dt class="text-sm">Retenciones</dt>
+              <dd class="m-0">
+                {{ pesos(e.retenciones) }} (neto pagado: {{ pesos(e.valor - e.retenciones) }})
+              </dd>
+            </div>
+          }
           <div>
             <dt class="text-sm">Débito bancario</dt>
             <dd class="m-0">{{ e.movimientoBancarioId ? 'Ligado al extracto' : 'Sin ligar' }}</dd>
@@ -205,10 +214,16 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
             </p>
           }
           <form [formGroup]="pago" (ngSubmit)="pagar()" class="flex flex-col gap-1">
-            <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
               <mat-form-field>
                 <mat-label>Fecha del pago</mat-label>
                 <input matInput type="date" formControlName="fechaPago" />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Retenciones (opcional)</mat-label>
+                <input matInput type="number" min="0" step="1" formControlName="retenciones" />
+                <mat-hint>El banco debita el valor menos las retenciones</mat-hint>
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
@@ -238,10 +253,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
               />
             </label>
             <div>
-              <button
-                mat-flat-button
-                type="submit"
-                [disabled]="!comprobante() || ocupado()">
+              <button mat-flat-button type="submit" [disabled]="!comprobante() || ocupado()">
                 Registrar pago
               </button>
             </div>
@@ -253,7 +265,10 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
         <section aria-labelledby="debito" class="mb-6 max-w-3xl">
           <h2 id="debito" class="text-lg">Ligar el débito bancario</h2>
           @if (debitosDelValor().length === 0) {
-            <p>No hay débitos sin ligar por {{ pesos(e.valor) }} en los extractos cargados.</p>
+            <p>
+              No hay débitos sin ligar por {{ pesos(e.valor - e.retenciones) }} en los extractos
+              cargados.
+            </p>
           } @else {
             <div class="flex flex-wrap items-center gap-2">
               <mat-form-field subscriptSizing="dynamic" class="min-w-72">
@@ -297,9 +312,13 @@ export class EgresoDetalle {
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly detalle = signal<DetalleEgreso | null>(null);
   private readonly debitos = signal<MovimientoBancario[]>([]);
+  /** Débitos por el neto del egreso: su valor menos las retenciones del pago (las ya
+   * registradas o, antes de pagar, las que se escriben en el formulario). */
   protected readonly debitosDelValor = computed(() => {
-    const valor = this.detalle()?.egreso.valor;
-    return this.debitos().filter((m) => m.valor === valor);
+    const e = this.detalle()?.egreso;
+    if (!e) return [];
+    const retenciones = e.fechaPago ? e.retenciones : Number(this.retencionesEscritas()) || 0;
+    return this.debitos().filter((m) => m.valor === e.valor - retenciones);
   });
   protected readonly debitoElegido = signal<string | null>(null);
   protected readonly comprobante = signal<File | null>(null);
@@ -314,7 +333,11 @@ export class EgresoDetalle {
   protected readonly pago = inject(NonNullableFormBuilder).group({
     fechaPago: [aFechaLocal(new Date()), Validators.required],
     movimientoId: [''],
+    retenciones: [0, Validators.min(0)],
     motivo: [''],
+  });
+  protected readonly retencionesEscritas = toSignal(this.pago.controls.retenciones.valueChanges, {
+    initialValue: 0,
   });
 
   constructor() {
@@ -398,7 +421,12 @@ export class EgresoDetalle {
     const detalle = this.detalle();
     if (!comprobante || !detalle) return;
     const v = this.pago.getRawValue();
-    const datos = { fechaPago: v.fechaPago, comprobante, movimientoId: v.movimientoId || null };
+    const datos = {
+      fechaPago: v.fechaPago,
+      comprobante,
+      movimientoId: v.movimientoId || null,
+      retenciones: Number(v.retenciones) || null,
+    };
     const urgente = detalle.egreso.estado === 'BORRADOR';
     await this.ejecutar(
       () =>

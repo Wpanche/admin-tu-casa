@@ -39,6 +39,7 @@ function egreso(cambios: Partial<Egreso> = {}): Egreso {
     enviadoEn: new Date().toISOString(),
     resueltoEn: null,
     fechaPago: null,
+    retenciones: 0,
     motivoAnulacion: null,
     registradoPorNombre: 'Ana Administradora',
     registradoEn: new Date().toISOString(),
@@ -134,12 +135,14 @@ test.describe('Transparencia y control', () => {
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4'),
     });
+    await page.getByLabel('Retenciones (opcional)').fill('24000');
     await page.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(page.getByRole('button', { name: 'Ver comprobante de pago' })).toBeVisible();
     await expect(page.getByText('No hay débitos sin ligar')).toBeVisible();
     expect(e.enviadas('POST', `${ruta}/pago`)[0].cuerpo).toEqual({
       fechaPago: fechaEn(0),
       comprobante: 'comprobante.pdf',
+      retenciones: '24000',
     });
   });
 

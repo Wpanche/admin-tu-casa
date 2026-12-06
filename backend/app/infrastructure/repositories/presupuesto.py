@@ -122,7 +122,7 @@ class RepositorioPresupuestosPostgres(RepositorioBase):
         return _version(creada)
 
     async def movimientos(
-        self, conjunto_id: UUID, anio: int, hasta: date
+        self, conjunto_id: UUID, anio: int, hasta: date, anio_en_curso: int
     ) -> Mapping[UUID, MovimientosCategoria]:
         filas = await self._todos(
             """
@@ -147,13 +147,14 @@ class RepositorioPresupuestosPostgres(RepositorioBase):
                            sum(valor) FILTER (WHERE estado = 'PENDIENTE_APROBACION')
                                AS en_tramite
                       FROM egresos
-                     WHERE conjunto_id = %(conjunto)s AND extract(year FROM fecha) = %(anio)s
+                     WHERE conjunto_id = %(conjunto)s
+                       AND greatest(extract(year FROM fecha)::int, %(en_curso)s) = %(anio)s
                      GROUP BY categoria_id
               ) o ON o.categoria_id = c.id
              WHERE c.conjunto_id = %(conjunto)s
              GROUP BY c.id, c.nombre
             """,
-            {"conjunto": conjunto_id, "anio": anio, "hasta": hasta},
+            {"conjunto": conjunto_id, "anio": anio, "hasta": hasta, "en_curso": anio_en_curso},
         )
         return {
             f["id"]: MovimientosCategoria(
@@ -164,3 +165,9 @@ class RepositorioPresupuestosPostgres(RepositorioBase):
             )
             for f in filas
         }
+
+    async def bloquear_categoria(self, conjunto_id: UUID, categoria_id: UUID) -> None:
+        await self._uno_obligatorio(
+            "SELECT id FROM categorias_egreso WHERE conjunto_id = %s AND id = %s FOR UPDATE",
+            (conjunto_id, categoria_id),
+        )

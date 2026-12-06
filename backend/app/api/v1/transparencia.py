@@ -143,6 +143,7 @@ async def pagar(
     fecha_pago: Annotated[date, Form(alias="fechaPago")],
     comprobante: Annotated[UploadFile, File()],
     movimiento_id: Annotated[UUID | None, Form(alias="movimientoId")] = None,
+    retenciones: Annotated[int, Form(ge=0)] = 0,
 ) -> DetalleEgresoSalida:
     resultado = await egresos.pagar(
         uow,
@@ -150,11 +151,14 @@ async def pagar(
         deps.notificaciones,
         contexto,
         egreso_id,
-        DatosPago(fecha_pago=fecha_pago, movimiento_bancario_id=movimiento_id),
+        DatosPago(
+            fecha_pago=fecha_pago, movimiento_bancario_id=movimiento_id, retenciones=retenciones
+        ),
         await _archivo(comprobante, deps.archivo_max_bytes),
         deps.archivo_max_bytes,
         deps.hoy(),
         deps.reloj.ahora(),
+        deps.zona_horaria,
     )
     return DetalleEgresoSalida.desde(resultado)
 
@@ -169,6 +173,7 @@ async def pagar_urgente(
     fecha_pago: Annotated[date, Form(alias="fechaPago")],
     comprobante: Annotated[UploadFile, File()],
     movimiento_id: Annotated[UUID | None, Form(alias="movimientoId")] = None,
+    retenciones: Annotated[int, Form(ge=0)] = 0,
 ) -> DetalleEgresoSalida:
     resultado = await egresos.pagar_urgente(
         uow,
@@ -177,7 +182,9 @@ async def pagar_urgente(
         contexto,
         egreso_id,
         motivo,
-        DatosPago(fecha_pago=fecha_pago, movimiento_bancario_id=movimiento_id),
+        DatosPago(
+            fecha_pago=fecha_pago, movimiento_bancario_id=movimiento_id, retenciones=retenciones
+        ),
         await _archivo(comprobante, deps.archivo_max_bytes),
         deps.archivo_max_bytes,
         deps.hoy(),

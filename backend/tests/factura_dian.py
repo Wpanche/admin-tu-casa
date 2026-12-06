@@ -81,18 +81,32 @@ def invoice(f: Factura) -> str:
     )
 
 
-def _respuesta(codigo: str) -> str:
+def _respuesta(codigo: str, cufe: str) -> str:
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<ApplicationResponse xmlns="urn:oasis:names:specification:ubl:schema:xsd:'
         f'ApplicationResponse-2" {_ESPACIOS}><cac:DocumentResponse><cac:Response>'
-        f"<cbc:ResponseCode>{codigo}</cbc:ResponseCode>"
-        "</cac:Response></cac:DocumentResponse></ApplicationResponse>"
+        f"<cbc:ResponseCode>{codigo}</cbc:ResponseCode></cac:Response>"
+        f"<cac:DocumentReference><cbc:UUID>{cufe}</cbc:UUID></cac:DocumentReference>"
+        "</cac:DocumentResponse></ApplicationResponse>"
     )
 
 
-def adjunto(f: Factura, codigo_dian: str = "02") -> bytes:
-    """``AttachedDocument`` con la factura y la respuesta de la DIAN en CDATA."""
+def adjunto(f: Factura, codigo_dian: str | None = "02", cufe_validado: str | None = None) -> bytes:
+    """``AttachedDocument`` con la factura y la respuesta de la DIAN en CDATA.
+
+    Sin ``codigo_dian`` no lleva respuesta; ``cufe_validado`` simula una respuesta de otra factura.
+    """
+    respuesta = (
+        ""
+        if codigo_dian is None
+        else "<cac:ParentDocumentLineReference><cac:DocumentReference>"
+        f"<cbc:ID>{f.numero}</cbc:ID>"
+        "<cac:Attachment><cac:ExternalReference><cbc:Description><![CDATA["
+        f"{_respuesta(codigo_dian, cufe_validado or f.cufe_calculado)}"
+        "]]></cbc:Description></cac:ExternalReference></cac:Attachment>"
+        "</cac:DocumentReference></cac:ParentDocumentLineReference>"
+    )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<AttachedDocument xmlns="urn:oasis:names:specification:ubl:schema:xsd:'
@@ -101,13 +115,7 @@ def adjunto(f: Factura, codigo_dian: str = "02") -> bytes:
         "<cac:Attachment><cac:ExternalReference><cbc:MimeCode>text/xml</cbc:MimeCode>"
         f"<cbc:Description><![CDATA[{invoice(f)}]]></cbc:Description>"
         "</cac:ExternalReference></cac:Attachment>"
-        "<cac:ParentDocumentLineReference><cac:DocumentReference>"
-        f"<cbc:ID>{f.numero}</cbc:ID>"
-        "<cac:Attachment><cac:ExternalReference>"
-        f"<cbc:Description><![CDATA[{_respuesta(codigo_dian)}]]></cbc:Description>"
-        "</cac:ExternalReference></cac:Attachment>"
-        "</cac:DocumentReference></cac:ParentDocumentLineReference>"
-        "</AttachedDocument>"
+        f"{respuesta}</AttachedDocument>"
     ).encode()
 
 

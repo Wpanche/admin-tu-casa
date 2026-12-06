@@ -6,6 +6,7 @@ Los casos de uso dependen de estas abstracciones; las implementaciones
 """
 
 from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -1792,6 +1793,10 @@ class RepositorioAuditoria(Protocol):
 
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios que comparten una transacción."""
+
+    def punto_de_guardado(self) -> AbstractAsyncContextManager[None]:
+        """Subtransacción: si el bloque falla, solo se deshace lo que hizo el bloque."""
+        ...
 
     @property
     def usuarios(self) -> RepositorioUsuarios: ...
