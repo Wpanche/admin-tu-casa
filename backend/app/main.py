@@ -100,6 +100,7 @@ from app.application.porteria import recordar_correspondencia
 from app.application.radicacion import avisar_vencimientos
 from app.application.registros import recordar_vencimientos
 from app.application.reservas import vencer_pendientes as vencer_reservas_pendientes
+from app.application.residencia import aplicar_arriendos_vigentes
 from app.application.residentes import cerrar_arriendos_vencidos
 from app.application.secretos import limpiar_reemplazados
 from app.application.suscripciones import avisar_cambios as avisar_cambios_suscripcion
@@ -561,6 +562,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "arriendosCerrados": lambda uow: cerrar_arriendos_vencidos(
             uow, dependencias.proveedor_identidad, motor, dependencias.avisos, hoy, ahora
         ),
+        "arriendosAplicados": lambda uow: aplicar_arriendos_vigentes(uow, hoy),
         "recordatoriosMascotas": lambda uow: recordar_vencimientos(uow, dependencias.avisos, hoy),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
         "llamadasNoContestadas": lambda uow: cerrar_no_contestadas(

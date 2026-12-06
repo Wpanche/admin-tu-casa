@@ -18,6 +18,8 @@ import { RegistrosApi } from '../../core/api/registros-api';
 import type {
   Mascota,
   Ocupante,
+  PeriodoResidencia,
+  ResidenciaUnidad,
   TipoAdjuntoMascota,
   TipoResidente,
   TipoVehiculo,
@@ -30,9 +32,11 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
 import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
+import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
+import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
-/** Una unidad: quién vive en ella, sus vehículos y sus mascotas. */
+/** Una unidad: sus ocupantes, quién vive en ella (con el historial), sus vehículos y sus mascotas. */
 @Component({
   selector: 'tc-unidad-detalle',
   imports: [
@@ -88,6 +92,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
                     @if (o.tipoResidente === 'PROPIETARIO' && !o.resideEnUnidad) {
                       (no reside)
                     }
+                    @if (periodoPorConfirmar(o.membresiaId)) {
+                      <span class="tc-pastilla tc-espera">Residencia por confirmar</span>
+                    }
                     @if (o.hogarDeId) {
                       <br /><span class="text-sm opacity-70">Hogar de {{ nombreTitular(o.hogarDeId) }}</span>
                     }
@@ -108,7 +115,10 @@ import { MatTooltipModule } from '@angular/material/tooltip';
                       />
                     }
                   </td>
-                  <td>
+                  <td class="whitespace-nowrap">
+                    @if (esAdmin() && o.tipoResidente === 'PROPIETARIO') {
+                      <button mat-button type="button" (click)="cambiarResidencia(o)">Cambiar residencia</button>
+                    }
                     @if (puedeTerminar(o)) {
                       <button mat-button type="button" (click)="terminar(o)">
                         {{ o.tipoResidente === 'ARRENDATARIO' ? 'Terminar arriendo' : 'Retirar' }}
@@ -121,6 +131,62 @@ import { MatTooltipModule } from '@angular/material/tooltip';
           </table>
         </div>
       </section>
+
+      @if (residencia(); as r) {
+        <section class="mt-6" aria-labelledby="residencia">
+          <h2 id="residencia" class="text-lg">Residencia</h2>
+          @for (p of r.porConfirmar; track p.id) {
+            <div class="tc-aviso mb-2 flex flex-wrap items-center justify-between gap-2" role="note">
+              <span>Terminó el arriendo: confirma si {{ p.nombreCompleto }} vuelve a vivir en la unidad.</span>
+              @if (esAdmin() && ocupantePorMembresia(p.membresiaId); as o) {
+                <button mat-stroked-button type="button" (click)="cambiarResidencia(o)">Confirmar residencia</button>
+              }
+            </div>
+          }
+          <h3 class="text-base">Viven ahora</h3>
+          <ul class="m-0 list-none p-0">
+            @for (o of r.residentes; track o.membresiaId) {
+              <li>
+                {{ o.nombreCompleto }} · {{ tiposResidente[o.tipoResidente!] }}
+                @if (o.hogarDeId) {
+                  <span class="text-sm opacity-70">(hogar de {{ nombreTitular(o.hogarDeId) }})</span>
+                }
+              </li>
+            } @empty {
+              <li>Nadie figura como residente.</li>
+            }
+          </ul>
+          <h3 class="mt-4 text-base">Historial de residencia</h3>
+          <div class="overflow-x-auto">
+            <table class="tc-tabla w-full">
+              <thead>
+                <tr>
+                  <th scope="col">Persona</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Desde</th>
+                  <th scope="col">Hasta</th>
+                  <th scope="col">Motivo</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of r.historial; track p.id) {
+                  <tr>
+                    <td>{{ p.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ tiposResidente[p.tipoResidente] }}</span></td>
+                    <td>{{ p.reside ? 'Vive en la unidad' : 'No reside' }}</td>
+                    <td>{{ p.desde | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ p.hasta ? (p.hasta | date: 'dd/MM/yyyy') : 'Vigente' }}</td>
+                    <td>{{ motivo(p) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5">Sin cambios de residencia registrados.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
 
       <section class="mt-6" aria-labelledby="vehiculos">
         <h2 id="vehiculos" class="text-lg">Vehículos</h2>
@@ -159,7 +225,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
               <mat-label>Marca y color</mat-label>
               <input matInput name="marcaColor" [(ngModel)]="nuevoVehiculo.marcaColor" maxlength="200" />
             </mat-form-field>
-            <button mat-stroked-button type="submit" class="mt-2">Registrar</button>
+            <button mat-stroked-button type="submit">Registrar</button>
           </form>
         }
       </section>
@@ -232,6 +298,8 @@ export class UnidadDetalle {
   protected readonly listaTiposVehiculo = Object.entries(NOMBRE_TIPO_VEHICULO) as [TipoVehiculo, string][];
   protected readonly unidad = signal<Unidad | null>(null);
   protected readonly ocupantes = signal<Ocupante[]>([]);
+  /** Solo para la administración y los propietarios de la unidad. */
+  protected readonly residencia = signal<ResidenciaUnidad | null>(null);
   protected readonly vehiculos = signal<Vehiculo[]>([]);
   protected readonly mascotas = signal<Mascota[]>([]);
   protected readonly cargando = signal(false);
@@ -242,7 +310,7 @@ export class UnidadDetalle {
     marcaColor: '',
   };
 
-  private readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   private readonly usuarioId = computed(() => this.sesion.perfil()?.usuario.id ?? null);
   /** Mis membresías de residente en esta unidad. */
   private readonly propias = computed(() => this.ocupantes().filter((o) => o.usuarioId === this.usuarioId()));
@@ -280,6 +348,9 @@ export class UnidadDetalle {
       ]);
       this.unidad.set(unidad);
       this.ocupantes.set(ocupantes);
+      const usuarioId = this.usuarioId();
+      const esPropietario = ocupantes.some((o) => o.usuarioId === usuarioId && o.tipoResidente === 'PROPIETARIO');
+      this.residencia.set(this.esAdmin() || esPropietario ? await this.conjuntoApi.residencia(unidadId) : null);
       this.vehiculos.set(vehiculos);
       this.mascotas.set(mascotas);
     } catch (error) {
@@ -295,6 +366,30 @@ export class UnidadDetalle {
 
   protected nombreTitular(membresiaId: string): string {
     return this.ocupantes().find((o) => o.membresiaId === membresiaId)?.nombreCompleto ?? '—';
+  }
+
+  protected ocupantePorMembresia(membresiaId: string): Ocupante | undefined {
+    return this.ocupantes().find((o) => o.membresiaId === membresiaId);
+  }
+
+  protected periodoPorConfirmar(membresiaId: string): boolean {
+    return this.residencia()?.porConfirmar.some((p) => p.membresiaId === membresiaId) ?? false;
+  }
+
+  protected motivo(p: PeriodoResidencia): string {
+    return motivoDePeriodo(p);
+  }
+
+  protected async cambiarResidencia(o: Ocupante): Promise<void> {
+    const periodoVigente = this.residencia()?.historial.find((p) => p.membresiaId === o.membresiaId && !p.hasta);
+    const ref = this.dialogo.open<DialogoResidencia, DatosDialogoResidencia, boolean>(DialogoResidencia, {
+      data: { propietario: o, periodoVigente },
+      width: '30rem',
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open('Residencia actualizada.', 'Cerrar', { duration: 4000 });
+      await this.recargar();
+    }
   }
 
   protected esTitularDe(o: Ocupante): boolean {

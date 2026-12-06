@@ -59,6 +59,7 @@ from app.domain.entidades import (
     NuevoConjunto,
     NuevoCorreo,
     NuevoUsuario,
+    PeriodoResidencia,
     PoliticaDatos,
     SolicitudCambio,
     Torre,
@@ -89,6 +90,7 @@ from app.domain.enums import (
     ModoWompi,
     MotivoSupresion,
     NaturalezaMovimiento,
+    OrigenResidencia,
     Rol,
     TipoCertificado,
     TipoCorrespondencia,
@@ -512,6 +514,43 @@ class RepositorioMembresias(Protocol):
 
     async def arriendos_vencidos(self, hoy: date) -> Sequence[Membresia]:
         """Arriendos activos (de todos los conjuntos) cuya fecha de fin ya pasó."""
+        ...
+
+    async def arriendos_por_aplicar(self, hoy: date) -> Sequence[Membresia]:
+        """Arriendos vigentes hoy (de todos los conjuntos) con algún propietario que aún reside
+        en la unidad y al que ese arriendo no ha pasado todavía a no residente."""
+        ...
+
+    async def historial_residencia(
+        self, conjunto_id: UUID, unidad_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        """Periodos de residencia de la unidad, el más reciente primero."""
+        ...
+
+    async def residencia_abierta(
+        self, conjunto_id: UUID, membresia_id: UUID
+    ) -> PeriodoResidencia | None:
+        """El periodo de residencia vigente de la membresía (sin fecha de fin)."""
+        ...
+
+    async def residencias_por_arriendo(
+        self, conjunto_id: UUID, arriendo_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        """Periodos que abrió ese arriendo (propietarios que dejaron de residir por él)."""
+        ...
+
+    async def cambiar_residencia(
+        self,
+        conjunto_id: UUID,
+        membresia_id: UUID,
+        reside: bool,
+        desde: date,
+        origen: OrigenResidencia,
+        motivo: str | None,
+        arriendo_id: UUID | None,
+        registrado_por_id: UUID | None,
+    ) -> None:
+        """Fija ``reside_en_unidad``, cierra el periodo abierto en ``desde`` y abre uno nuevo."""
         ...
 
 

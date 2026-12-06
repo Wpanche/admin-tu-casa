@@ -25,12 +25,20 @@ from app.domain.entidades import (
     NuevaUnidad,
     NuevoConjunto,
     NuevoUsuario,
+    PeriodoResidencia,
     PoliticaDatos,
     Torre,
     Unidad,
     Usuario,
 )
-from app.domain.enums import ROLES_DE_CONTROL, EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.domain.enums import (
+    ROLES_DE_CONTROL,
+    EtapaConjunto,
+    OrigenResidencia,
+    Rol,
+    TipoResidente,
+    TipoUnidad,
+)
 from app.infrastructure.repositories.asambleas import RepositorioAsambleasPostgres
 from app.infrastructure.repositories.auditoria_ph import (
     RepositorioAccesosSensiblesPostgres,
@@ -119,7 +127,9 @@ _COLUMNAS_UNIDAD = "id, conjunto_id, torre_bloque, numero, tipo, coeficiente, ac
 _COLUMNAS_MEMBRESIA = (
     "m.id, m.usuario_id, m.conjunto_id, m.unidad_id, m.rol, m.tipo_residente, "
     "m.reside_en_unidad, m.fecha_inicio, m.fecha_fin, m.activo, m.hogar_de_id, "
-    "m.acta_documento_id, m.ve_finanzas"
+    "m.acta_documento_id, m.ve_finanzas, "
+    "(SELECT t.tipo_residente FROM membresias t WHERE t.id = m.hogar_de_id) AS titular_tipo, "
+    "(SELECT t.fecha_inicio FROM membresias t WHERE t.id = m.hogar_de_id) AS titular_inicio"
 )
 
 
@@ -187,6 +197,8 @@ def _membresia(fila: Fila) -> Membresia:
         hogar_de_id=fila["hogar_de_id"],
         acta_documento_id=fila["acta_documento_id"],
         ve_finanzas=fila["ve_finanzas"],
+        titular_tipo=TipoResidente(fila["titular_tipo"]) if fila.get("titular_tipo") else None,
+        titular_inicio=fila.get("titular_inicio"),
     )
 
 
@@ -208,6 +220,35 @@ _CONSULTA_MIEMBROS = f"""
       JOIN usuarios us ON us.id = m.usuario_id
       LEFT JOIN unidades u ON u.id = m.unidad_id AND u.conjunto_id = m.conjunto_id
 """
+
+
+_CONSULTA_RESIDENCIAS = """
+    SELECT r.id, r.membresia_id, r.reside, r.desde, r.hasta, r.origen, r.motivo, r.arriendo_id,
+           m.usuario_id, m.tipo_residente, us.nombre_completo,
+           (r.hasta IS NULL AND r.origen = 'ARRIENDO' AND m.activo
+            AND NOT EXISTS (SELECT 1 FROM membresias a
+                             WHERE a.id = r.arriendo_id AND a.activo)) AS por_confirmar
+      FROM residencias_membresia r
+      JOIN membresias m ON m.id = r.membresia_id
+      JOIN usuarios us ON us.id = m.usuario_id
+"""
+
+
+def _periodo_residencia(fila: Fila) -> PeriodoResidencia:
+    return PeriodoResidencia(
+        id=fila["id"],
+        membresia_id=fila["membresia_id"],
+        usuario_id=fila["usuario_id"],
+        nombre_completo=fila["nombre_completo"],
+        tipo_residente=TipoResidente(fila["tipo_residente"]),
+        reside=fila["reside"],
+        desde=fila["desde"],
+        hasta=fila["hasta"],
+        origen=OrigenResidencia(fila["origen"]),
+        motivo=fila["motivo"],
+        arriendo_id=fila["arriendo_id"],
+        por_confirmar=fila["por_confirmar"],
+    )
 
 
 def _miembro(fila: Fila) -> MiembroConjunto:
@@ -561,7 +602,25 @@ class RepositorioMembresiasPostgres(RepositorioBase):
                 nueva.acta_documento_id,
             ),
         )
-        return _membresia(fila)
+        membresia = _membresia(fila)
+        if membresia.rol == Rol.RESIDENT and membresia.unidad_id is not None:
+            # El historial de residencia arranca con el estado con el que se registró.
+            await self._ejecutar(
+                """
+                INSERT INTO residencias_membresia (conjunto_id, unidad_id, membresia_id, reside,
+                                                   desde, origen, registrado_por_id)
+                VALUES (%s, %s, %s, %s, %s, 'REGISTRO', %s)
+                """,
+                (
+                    membresia.conjunto_id,
+                    membresia.unidad_id,
+                    membresia.id,
+                    membresia.reside_en_unidad,
+                    membresia.fecha_inicio,
+                    nueva.invitado_por_id,
+                ),
+            )
+        return membresia
 
     async def activas_de_usuario(self, usuario_id: UUID) -> Sequence[MembresiaDetallada]:
         filas = await self._todos(
@@ -720,6 +779,17 @@ class RepositorioMembresiasPostgres(RepositorioBase):
             """,
             (cuando, fecha_fin, fecha_fin, conjunto_id, membresia_id),
         )
+        # Su periodo de residencia se cierra en la misma fecha de fin.
+        await self._ejecutar(
+            """
+            UPDATE residencias_membresia r
+               SET hasta = greatest(r.desde, m.fecha_fin)
+              FROM membresias m
+             WHERE m.id = r.membresia_id AND r.conjunto_id = %s AND r.membresia_id = %s
+               AND r.hasta IS NULL
+            """,
+            (conjunto_id, membresia_id),
+        )
 
     async def cambiar_ve_finanzas(
         self, conjunto_id: UUID, membresia_id: UUID, ve_finanzas: bool
@@ -736,6 +806,98 @@ class RepositorioMembresiasPostgres(RepositorioBase):
             (hoy,),
         )
         return [_membresia(fila) for fila in filas]
+
+    async def arriendos_por_aplicar(self, hoy: date) -> Sequence[Membresia]:
+        filas = await self._todos(
+            f"""
+            SELECT {_COLUMNAS_MEMBRESIA}
+              FROM membresias m
+             WHERE m.activo AND m.tipo_residente = 'ARRENDATARIO'
+               AND m.fecha_inicio <= %s AND m.fecha_fin >= %s
+               AND EXISTS (
+                   SELECT 1 FROM membresias p
+                    WHERE p.conjunto_id = m.conjunto_id AND p.unidad_id = m.unidad_id
+                      AND p.activo AND p.tipo_residente = 'PROPIETARIO' AND p.reside_en_unidad
+                      AND NOT EXISTS (SELECT 1 FROM residencias_membresia r
+                                       WHERE r.membresia_id = p.id AND r.arriendo_id = m.id))
+             ORDER BY m.fecha_inicio, m.id
+            """,
+            (hoy, hoy),
+        )
+        return [_membresia(fila) for fila in filas]
+
+    async def historial_residencia(
+        self, conjunto_id: UUID, unidad_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        filas = await self._todos(
+            f"{_CONSULTA_RESIDENCIAS} WHERE r.conjunto_id = %s AND r.unidad_id = %s "
+            "ORDER BY r.desde DESC, r.registrado_en DESC, us.nombre_completo",
+            (conjunto_id, unidad_id),
+        )
+        return [_periodo_residencia(fila) for fila in filas]
+
+    async def residencia_abierta(
+        self, conjunto_id: UUID, membresia_id: UUID
+    ) -> PeriodoResidencia | None:
+        fila = await self._uno(
+            f"{_CONSULTA_RESIDENCIAS} WHERE r.conjunto_id = %s AND r.membresia_id = %s "
+            "AND r.hasta IS NULL",
+            (conjunto_id, membresia_id),
+        )
+        return _periodo_residencia(fila) if fila else None
+
+    async def residencias_por_arriendo(
+        self, conjunto_id: UUID, arriendo_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        filas = await self._todos(
+            f"{_CONSULTA_RESIDENCIAS} WHERE r.conjunto_id = %s AND r.arriendo_id = %s "
+            "ORDER BY us.nombre_completo",
+            (conjunto_id, arriendo_id),
+        )
+        return [_periodo_residencia(fila) for fila in filas]
+
+    async def cambiar_residencia(
+        self,
+        conjunto_id: UUID,
+        membresia_id: UUID,
+        reside: bool,
+        desde: date,
+        origen: OrigenResidencia,
+        motivo: str | None,
+        arriendo_id: UUID | None,
+        registrado_por_id: UUID | None,
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE membresias SET reside_en_unidad = %s WHERE conjunto_id = %s AND id = %s",
+            (reside, conjunto_id, membresia_id),
+        )
+        await self._ejecutar(
+            """
+            UPDATE residencias_membresia SET hasta = greatest(desde, %s)
+             WHERE conjunto_id = %s AND membresia_id = %s AND hasta IS NULL
+            """,
+            (desde, conjunto_id, membresia_id),
+        )
+        await self._ejecutar(
+            """
+            INSERT INTO residencias_membresia (conjunto_id, unidad_id, membresia_id, reside,
+                                               desde, origen, motivo, arriendo_id,
+                                               registrado_por_id)
+            SELECT m.conjunto_id, m.unidad_id, m.id, %s, %s, %s, %s, %s, %s
+              FROM membresias m
+             WHERE m.conjunto_id = %s AND m.id = %s
+            """,
+            (
+                reside,
+                desde,
+                str(origen),
+                motivo,
+                arriendo_id,
+                registrado_por_id,
+                conjunto_id,
+                membresia_id,
+            ),
+        )
 
 
 class RepositorioAuditoriaPostgres(RepositorioBase):

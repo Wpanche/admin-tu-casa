@@ -29,6 +29,15 @@ class TipoResidente(StrEnum):
     FAMILIAR = "FAMILIAR"
 
 
+class OrigenResidencia(StrEnum):
+    """Por qué empezó un periodo del historial de residencia."""
+
+    REGISTRO = "REGISTRO"
+    ADMIN = "ADMIN"
+    ARRIENDO = "ARRIENDO"
+    HOGAR = "HOGAR"
+
+
 class EtapaConjunto(StrEnum):
     CONFIGURACION_INICIAL = "CONFIGURACION_INICIAL"
     EN_OPERACION = "EN_OPERACION"
