@@ -7,19 +7,27 @@ Debido proceso:
     la sanción queda EN_FIRME (tarea programada).
 
 Decide el órgano que define el reglamento para la conducta: el consejo vota (mayoría de los
-consejeros activos al abrir la ronda) o la administración registra la decisión de la asamblea
-con el acta. La multa no supera dos veces la cuota ordinaria mensual de la unidad (Art. 59);
-si la conducta tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito. Una
-multa en firme se cobra en la siguiente cuenta de cobro de la unidad.
+consejeros activos al abrir la ronda, sin los que residen en la unidad del proceso, que quedan
+impedidos y así consta en el expediente) o la administración registra la decisión de la
+asamblea con el acta. La multa no supera dos veces la cuota ordinaria mensual de la unidad
+(Art. 59); si la conducta tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito.
+Una multa en firme se cobra en la siguiente cuenta de cobro de la unidad.
+
+La multa y los días de restricción son los de la conducta al abrir el proceso (se copian en
+él): editar la conducta después no cambia los procesos ya abiertos.
 
 Si la conducta acarrea restricción (Art. 59 num. 3), la decisión copia los días al proceso y la
 restricción corre desde el día en que la sanción queda en firme: mientras dure, la unidad no
 reserva zonas comunes no esenciales. Las reservas que ya tenía en ese periodo no se cancelan
 solas: se avisa a la administración para que decida.
 
+El propietario ve todos los procesos de su unidad; el arrendatario y el familiar, los abiertos
+desde el inicio de su membresía.
+
 Los plazos cuentan días hábiles de lunes a viernes; los festivos no se descuentan.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -27,7 +35,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
-from app.application.notificaciones import ServicioNotificaciones
+from app.application.notificaciones import AvisosDiferidos, Notificador, ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import lineas_por_concepto
 from app.domain.comunidad import (
@@ -55,6 +63,7 @@ from app.domain.enums import (
 )
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
 
+_log = logging.getLogger(__name__)
 _MAX_TEXTO = 5000
 _SABADO = 5
 _TOPE_CUOTAS = 2
@@ -143,7 +152,7 @@ def _texto_firmeza(cambio: CambioProceso, valor_multa: int | None) -> str:
 
 async def _avisar_reservas_en_restriccion(
     uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones,
+    notificaciones: Notificador,
     proceso: ProcesoSancion,
     cambio: CambioProceso,
 ) -> None:
@@ -190,7 +199,7 @@ async def _usuarios(
 
 async def _avisar(
     uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones,
+    notificaciones: Notificador,
     proceso: ProcesoSancion,
     usuarios: list[Usuario],
     titulo: str,
@@ -237,6 +246,7 @@ async def _actuar(
 ) -> Actuacion:
     return await uow.convivencia.agregar_actuacion(
         NuevaActuacion(
+            conjunto_id=proceso.conjunto_id,
             proceso_id=proceso.id,
             tipo=tipo,
             autor_id=autor_id,
@@ -277,7 +287,11 @@ async def _proceso(
 ) -> ProcesoSancion:
     proceso = await uow.convivencia.proceso(contexto.conjunto_id, proceso_id, bloquear=bloquear)
     visible = proceso is not None and (
-        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or proceso.unidad_id in contexto.unidad_ids
+        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO)
+        or (
+            proceso.unidad_id in contexto.unidad_ids
+            and contexto.ve_historial(proceso.unidad_id, proceso.abierto_en)
+        )
     )
     if proceso is None or not visible:
         raise NoEncontrado("PROCESO_NO_ENCONTRADO", "El proceso no existe")
@@ -395,9 +409,29 @@ async def _abrir_ronda(
     )
     consejeros: list[Usuario] = []
     if proceso.organo_decisor == OrganoDecisor.CONSEJO:
-        consejeros = await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)
+        # Quien reside en la unidad del proceso tiene interés en la decisión: no vota.
+        residentes = {
+            u.id for u in await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id)
+        }
+        todos = await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)
+        consejeros = [c for c in todos if c.id not in residentes]
+        impedidos = sorted({c.nombre_completo for c in todos if c.id in residentes})
         if not consejeros:
-            raise Conflicto("SIN_CONSEJO", "El conjunto no tiene consejeros activos para decidir")
+            raise Conflicto(
+                "SIN_CONSEJO",
+                "El conjunto no tiene consejeros activos que puedan decidir"
+                + (" (los demás residen en la unidad del proceso)" if impedidos else ""),
+            )
+        if impedidos:
+            await _actuar(
+                uow,
+                proceso,
+                TipoActuacion.IMPEDIMENTO,
+                None,
+                f"No votan en esta ronda por residir en {proceso.unidad_etiqueta}: "
+                f"{', '.join(impedidos)}.",
+                ahora,
+            )
     await uow.convivencia.actualizar_proceso(
         proceso.conjunto_id,
         proceso.id,
@@ -527,7 +561,13 @@ async def votar(
         raise AccesoDenegado("NO_CONVOCADO", "No estabas en el consejo al abrir esta votación")
     detalle = _texto(comentario, obligatorio=False) or None
     if not await uow.convivencia.votar(
-        proceso.id, proceso.ronda, contexto.usuario.id, sancionar, detalle, ahora
+        proceso.conjunto_id,
+        proceso.id,
+        proceso.ronda,
+        contexto.usuario.id,
+        sancionar,
+        detalle,
+        ahora,
     ):
         raise Conflicto("VOTO_REPETIDO", "Ya votaste en esta ronda")
     await _evaluar_ronda(uow, notificaciones, proceso, hoy, ahora)
@@ -549,7 +589,7 @@ async def _evaluar_ronda(
     """
     if proceso.ronda is None or proceso.organo_decisor != OrganoDecisor.CONSEJO:
         return False
-    votos = await uow.convivencia.votos(proceso.id, proceso.ronda)
+    votos = await uow.convivencia.votos(proceso.conjunto_id, proceso.id, proceso.ronda)
     activos = {u.id for u in await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)}
     votaron = {v.consejero_id for v in votos}
     habilitados = votaron | (set(proceso.consejeros_requeridos) & activos)
@@ -639,9 +679,9 @@ async def _resolver(
         cambio = _en_firme(proceso, hoy, ahora, ronda=None)
         titulo = "Sanción confirmada y en firme"
     else:
-        conducta = await uow.convivencia.conducta(conjunto_id, proceso.conducta_id)
-        valor = conducta.datos.valor_multa if conducta else 0
-        dias = conducta.datos.dias_restriccion if conducta else 0
+        # La copia de la conducta al abrir el proceso, no su valor actual.
+        valor = proceso.multa_conducta
+        dias = proceso.dias_restriccion_conducta
         if dias:
             texto = (
                 f"{texto} Además, la unidad no podrá reservar zonas comunes no esenciales "
@@ -748,35 +788,68 @@ async def archivar(
     return await expediente(uow, contexto, proceso.id)
 
 
-async def firmar_vencidos(
-    uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, hoy: date, ahora: datetime
-) -> int:
-    """Tarea diaria: las sanciones sin recurso quedan en firme al vencer el plazo."""
-    procesos = await uow.convivencia.por_firmar(hoy)
-    for proceso in procesos:
-        cambio = _en_firme(proceso, hoy, ahora)
-        await uow.convivencia.actualizar_proceso(proceso.conjunto_id, proceso.id, cambio, ahora)
-        await _actuar(
+async def _firmar(
+    uow: UnidadDeTrabajo,
+    notificaciones: Notificador,
+    pendiente: ProcesoSancion,
+    hoy: date,
+    ahora: datetime,
+) -> bool:
+    # Se vuelve a leer bloqueado: si mientras tanto se interpuso un recurso, ya no se firma.
+    proceso = await uow.convivencia.proceso(pendiente.conjunto_id, pendiente.id, bloquear=True)
+    if (
+        proceso is None
+        or proceso.estado != EstadoSancion.SANCIONADO
+        or proceso.plazo_recurso is None
+        or proceso.plazo_recurso >= hoy
+    ):
+        return False
+    cambio = _en_firme(proceso, hoy, ahora)
+    await uow.convivencia.actualizar_proceso(proceso.conjunto_id, proceso.id, cambio, ahora)
+    await _actuar(
+        uow,
+        proceso,
+        TipoActuacion.FIRMEZA,
+        None,
+        "La sanción quedó en firme: venció el plazo sin que se interpusiera recurso.",
+        ahora,
+    )
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_EN_FIRME", None)
+    cuerpo = _texto_firmeza(cambio, proceso.valor_multa)
+    if cuerpo:
+        await _avisar(
             uow,
+            notificaciones,
             proceso,
-            TipoActuacion.FIRMEZA,
-            None,
-            "La sanción quedó en firme: venció el plazo sin que se interpusiera recurso.",
-            ahora,
+            await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
+            f"Sanción en firme: {proceso.radicado}",
+            cuerpo,
         )
-        await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_EN_FIRME", None)
-        cuerpo = _texto_firmeza(cambio, proceso.valor_multa)
-        if cuerpo:
-            await _avisar(
-                uow,
-                notificaciones,
-                proceso,
-                await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
-                f"Sanción en firme: {proceso.radicado}",
-                cuerpo,
-            )
-        await _avisar_reservas_en_restriccion(uow, notificaciones, proceso, cambio)
-    return len(procesos)
+    await _avisar_reservas_en_restriccion(uow, notificaciones, proceso, cambio)
+    return True
+
+
+async def firmar_vencidos(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, hoy: date, ahora: datetime
+) -> int:
+    """Tarea diaria: las sanciones sin recurso quedan en firme al vencer el plazo.
+
+    Cada proceso va en su propio punto de guardado: si uno falla, los demás quedan en firme y
+    el fallido se reintenta en la siguiente corrida. Los avisos de un proceso salen solo si se
+    guardó (y, si ``notificaciones`` acumula, después de confirmar la transacción)."""
+    firmados = 0
+    for pendiente in await uow.convivencia.por_firmar(hoy):
+        avisos = AvisosDiferidos()
+        try:
+            async with uow.punto_de_guardado():
+                if not await _firmar(uow, avisos, pendiente, hoy, ahora):
+                    continue
+        except Exception:
+            _log.exception("No se pudo dejar en firme el proceso %s", pendiente.id)
+            continue
+        firmados += 1
+        await avisos.entregar(uow, notificaciones)
+    return firmados
 
 
 # -- consultas -------------------------------------------------------------------------------
@@ -790,7 +863,9 @@ async def listar(
         return await uow.convivencia.procesos(contexto.conjunto_id, None, estados)
     if not contexto.unidad_ids:
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
-    return await uow.convivencia.procesos(contexto.conjunto_id, contexto.unidad_ids, estados)
+    return await uow.convivencia.procesos(
+        contexto.conjunto_id, contexto.historial_por_unidad, estados
+    )
 
 
 async def expediente(
@@ -801,11 +876,13 @@ async def expediente(
     if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
         ronda = proceso.ronda
         if ronda is None:
-            tipos = {a.tipo for a in await uow.convivencia.actuaciones(proceso.id)}
+            tipos = {
+                a.tipo for a in await uow.convivencia.actuaciones(contexto.conjunto_id, proceso.id)
+            }
             ronda = (
                 RondaSancion.RECURSO if TipoActuacion.RECURSO in tipos else RondaSancion.DECISION
             )
-        votos = await uow.convivencia.votos(proceso.id, ronda)
+        votos = await uow.convivencia.votos(contexto.conjunto_id, proceso.id, ronda)
     usuario_id = contexto.usuario.id
     puedo_votar = (
         proceso.ronda is not None
@@ -816,7 +893,7 @@ async def expediente(
     )
     return Expediente(
         proceso=proceso,
-        actuaciones=await uow.convivencia.actuaciones(proceso.id),
+        actuaciones=await uow.convivencia.actuaciones(contexto.conjunto_id, proceso.id),
         votos=votos,
         puedo_votar=puedo_votar,
     )
@@ -830,7 +907,7 @@ async def adjunto_actuacion(
     actuacion_id: UUID,
 ) -> str:
     proceso = await _proceso(uow, contexto, proceso_id)
-    actuacion = await uow.convivencia.actuacion(proceso.id, actuacion_id)
+    actuacion = await uow.convivencia.actuacion(contexto.conjunto_id, proceso.id, actuacion_id)
     if actuacion is None or actuacion.adjunto_archivo_id is None:
         raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "La actuación no tiene adjunto")
     return await url_de(

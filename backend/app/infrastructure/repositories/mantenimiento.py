@@ -153,10 +153,11 @@ class RepositorioContratosPostgres(RepositorioBase):
         )
         return [_contrato(f) for f in filas]
 
-    async def marcar_alerta(self, contrato_id: UUID, cuando: datetime) -> None:
+    async def marcar_alerta(self, conjunto_id: UUID, contrato_id: UUID, cuando: datetime) -> None:
         await self._ejecutar(
-            "UPDATE contratos_proveedor SET alerta_enviada_en = %s WHERE id = %s",
-            (cuando, contrato_id),
+            "UPDATE contratos_proveedor SET alerta_enviada_en = %s "
+            "WHERE conjunto_id = %s AND id = %s",
+            (cuando, conjunto_id, contrato_id),
         )
 
 
@@ -171,22 +172,38 @@ def _poliza(f: Fila) -> Poliza:
             valor_asegurado=int(f["valor_asegurado"]),
             inicio=f["inicio"],
             vence=f["vence"],
+            reemplaza_a_id=f["reemplaza_a_id"],
         ),
         documento_archivo_id=f["documento_archivo_id"],
         ultima_alerta_dias=f["ultima_alerta_dias"],
+        reemplazada_por_id=f["reemplazada_por_id"],
     )
+
+
+# Una póliza está renovada cuando otra la reemplaza (``reemplaza_a_id``): la misma regla para
+# el tablero, la lista y las alertas.
+_CONSULTA_POLIZAS = """
+    SELECT p.*, r.id AS reemplazada_por_id
+      FROM polizas p
+      LEFT JOIN polizas r ON r.reemplaza_a_id = p.id AND r.conjunto_id = p.conjunto_id
+"""
 
 
 class RepositorioPolizasPostgres(RepositorioBase):
     async def listar(self, conjunto_id: UUID) -> Sequence[Poliza]:
         filas = await self._todos(
-            "SELECT * FROM polizas WHERE conjunto_id = %s ORDER BY vence DESC", (conjunto_id,)
+            f"{_CONSULTA_POLIZAS} WHERE p.conjunto_id = %s ORDER BY p.vence DESC, p.inicio DESC",
+            (conjunto_id,),
         )
         return [_poliza(f) for f in filas]
 
-    async def por_id(self, conjunto_id: UUID, poliza_id: UUID) -> Poliza | None:
+    async def por_id(
+        self, conjunto_id: UUID, poliza_id: UUID, *, bloquear: bool = False
+    ) -> Poliza | None:
+        bloqueo = " FOR UPDATE OF p" if bloquear else ""
         fila = await self._uno(
-            "SELECT * FROM polizas WHERE conjunto_id = %s AND id = %s", (conjunto_id, poliza_id)
+            f"{_CONSULTA_POLIZAS} WHERE p.conjunto_id = %s AND p.id = %s{bloqueo}",
+            (conjunto_id, poliza_id),
         )
         return _poliza(fila) if fila else None
 
@@ -196,8 +213,8 @@ class RepositorioPolizasPostgres(RepositorioBase):
         fila = await self._uno_obligatorio(
             """
             INSERT INTO polizas (conjunto_id, tipo, aseguradora, numero, valor_asegurado,
-                inicio, vence, documento_archivo_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *
+                inicio, vence, documento_archivo_id, reemplaza_a_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
             """,
             (
                 conjunto_id,
@@ -208,29 +225,31 @@ class RepositorioPolizasPostgres(RepositorioBase):
                 datos.inicio,
                 datos.vence,
                 documento_archivo_id,
+                datos.reemplaza_a_id,
             ),
         )
-        return _poliza(fila)
+        poliza = await self.por_id(conjunto_id, fila["id"])
+        if poliza is None:
+            raise LookupError("No se encontró la póliza recién registrada")
+        return poliza
 
     async def vigentes_o_recientes(self, hoy: date) -> Sequence[Poliza]:
-        # Una póliza renovada (otra del mismo tipo vence después) ya no genera avisos.
+        # Una póliza renovada (otra la reemplaza) ya no genera avisos.
         filas = await self._todos(
-            """
-            SELECT p.* FROM polizas p
+            f"""{_CONSULTA_POLIZAS}
              WHERE p.vence <= %s + 60
                AND (p.ultima_alerta_dias IS NULL OR p.ultima_alerta_dias > 0)
-               AND NOT EXISTS (SELECT 1 FROM polizas r
-                                WHERE r.conjunto_id = p.conjunto_id AND r.tipo = p.tipo
-                                  AND r.numero = p.numero AND r.vence > p.vence)
+               AND r.id IS NULL
              ORDER BY p.vence LIMIT 1000
             """,
             (hoy,),
         )
         return [_poliza(f) for f in filas]
 
-    async def marcar_alerta(self, poliza_id: UUID, dias: int) -> None:
+    async def marcar_alerta(self, conjunto_id: UUID, poliza_id: UUID, dias: int) -> None:
         await self._ejecutar(
-            "UPDATE polizas SET ultima_alerta_dias = %s WHERE id = %s", (dias, poliza_id)
+            "UPDATE polizas SET ultima_alerta_dias = %s WHERE conjunto_id = %s AND id = %s",
+            (dias, conjunto_id, poliza_id),
         )
 
 
@@ -406,7 +425,9 @@ class RepositorioMantenimientoPostgres(RepositorioBase):
                 nueva.registrado_en,
             ),
         )
-        filas = await self._consultar_ejecuciones("e.id = %s", fila["id"])
+        filas = await self._consultar_ejecuciones(
+            "e.conjunto_id = %s AND e.id = %s", nueva.conjunto_id, fila["id"]
+        )
         return filas[0]
 
     async def ejecuciones(self, conjunto_id: UUID, plan_id: UUID) -> Sequence[Ejecucion]:
@@ -457,10 +478,10 @@ class RepositorioMantenimientoPostgres(RepositorioBase):
         return [_plan(f) for f in filas]
 
     async def marcar_alerta(
-        self, plan_id: UUID, admin_para: date | None, consejo_para: date | None
+        self, conjunto_id: UUID, plan_id: UUID, admin_para: date | None, consejo_para: date | None
     ) -> None:
         await self._ejecutar(
             "UPDATE planes_mantenimiento SET alerta_admin_para = %s, alerta_consejo_para = %s "
-            "WHERE id = %s",
-            (admin_para, consejo_para, plan_id),
+            "WHERE conjunto_id = %s AND id = %s",
+            (admin_para, consejo_para, conjunto_id, plan_id),
         )

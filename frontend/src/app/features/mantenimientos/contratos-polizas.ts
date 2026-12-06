@@ -241,7 +241,10 @@ export class Contratos {
   }
 }
 
-/** Pólizas del conjunto (Ley 675 art. 15): una nueva por tipo reemplaza a la anterior al renovar. */
+/**
+ * Pólizas del conjunto (Ley 675 art. 15). La renovación es explícita: la nueva póliza indica a
+ * cuál reemplaza (del mismo tipo; puede conservar el número) y la anterior deja de alertar.
+ */
 @Component({
   selector: 'tc-polizas',
   imports: [
@@ -296,6 +299,17 @@ export class Contratos {
             <input matInput type="date" formControlName="vence" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
+          <mat-form-field class="flex-1">
+            <mat-label>Renueva a</mat-label>
+            <mat-select formControlName="reemplazaAId">
+              <mat-option value="">Ninguna (póliza nueva)</mat-option>
+              @for (p of renovables(); track p.id) {
+                <mat-option [value]="p.id"
+                  >{{ tipos[p.tipo] }} · {{ p.numero }} (vence {{ p.vence | date: 'dd/MM/yyyy' }})</mat-option
+                >
+              }
+            </mat-select>
+          </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <label class="text-sm">
@@ -338,7 +352,9 @@ export class Contratos {
             <td class="tc-num">{{ pesos(p.valorAsegurado) }}</td>
             <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
             <td>
-              @if (dias(p.vence) < 0) {
+              @if (p.reemplazadaPorId) {
+                Renovada
+              } @else if (dias(p.vence) < 0) {
                 <span class="tc-error">Vencida</span>
               } @else if (dias(p.vence) <= 60) {
                 <span class="tc-error">Vence en {{ dias(p.vence) }} días</span>
@@ -380,7 +396,10 @@ export class Polizas {
     valorAsegurado: [0, [Validators.required, Validators.min(1)]],
     inicio: ['', Validators.required],
     vence: ['', Validators.required],
+    reemplazaAId: [''],
   });
+  /** Pólizas que aún no se han renovado: la nueva las reemplaza (mismo tipo, vence después). */
+  protected readonly renovables = computed(() => this.polizas().filter((p) => !p.reemplazadaPorId));
 
   protected dias(fecha: string): number {
     return diasHasta(fecha, this.hoy);
@@ -402,6 +421,7 @@ export class Polizas {
           aseguradora: v.aseguradora.trim(),
           numero: v.numero.trim(),
           valorAsegurado: Number(v.valorAsegurado),
+          reemplazaAId: v.reemplazaAId || null,
         },
         documento,
       );

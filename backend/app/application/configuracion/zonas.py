@@ -1,6 +1,10 @@
 """Sección ZONAS_COMUNES: zonas reservables y sus reglas de uso.
 
 Parámetros:
+    zonas.horas_vencimiento_pendiente   horas (1 a 720) que una reserva puede esperar el pago o
+                                        la aprobación antes de vencerse (por defecto 48)
+    zonas.max_reservas_activas          reservas activas (1 a 50) que una unidad puede tener en
+                                        una misma zona (por defecto 2)
     zonas.zona.<id>             {nombre, descripcion, capacidad, valorAlquiler,
                                  requiereAprobacion, bloquearSiEnMora, horarioApertura,
                                  horarioCierre, maxHoras, anticipacionDias, activa,
@@ -15,6 +19,7 @@ marcada como esencial no se bloquea por mora ni se restringe por una sanción de
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import time
 from uuid import UUID
 
@@ -28,7 +33,7 @@ from app.application.configuracion.secciones import (
     texto,
     uuid_de,
 )
-from app.domain.comunidad import DatosZona, ZonaComun
+from app.domain.comunidad import ConfiguracionZonas, DatosZona, ZonaComun
 from app.domain.entidades import Cambio, Conjunto
 from app.domain.enums import SeccionConfiguracion
 from app.domain.puertos import UnidadDeTrabajo
@@ -38,6 +43,18 @@ _ZONA = "zonas.zona."
 _ZONA_NUEVA = "zonas.zona.nueva."
 _CLAVE = re.compile(r"^[a-z0-9-]{1,40}$")
 _HORA = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+# Reglas generales: etiqueta y rango de cada una.
+_REGLAS: dict[str, tuple[str, int, int]] = {
+    "horas_vencimiento_pendiente": ("Horas para confirmar una reserva pendiente", 1, 720),
+    "max_reservas_activas": ("Reservas activas por unidad en una misma zona", 1, 50),
+}
+
+
+def _regla(configuracion: ConfiguracionZonas, campo: str) -> int:
+    valor: int = getattr(configuracion, campo)
+    return valor
+
+
 _CAMPOS = frozenset(
     {
         "nombre",
@@ -124,11 +141,23 @@ class SeccionZonasComunes:
         self, uow: UnidadDeTrabajo, contexto: ContextoCambio, propuestas: Mapping[str, object]
     ) -> list[Cambio]:
         zonas = {z.id: z for z in await uow.zonas.listar(contexto.conjunto.id, False)}
+        actual = await uow.zonas.configuracion(contexto.conjunto.id)
         cambios: list[Cambio] = []
         for parametro, valor in propuestas.items():
-            if not parametro.startswith(_ZONA):
+            campo = parametro.removeprefix(_PREFIJO)
+            if campo in _REGLAS:
+                etiqueta, minimo, maximo = _REGLAS[campo]
+                nuevo = entero(parametro, valor, minimo, maximo)
+                anterior = _regla(actual, campo)
+                cambio = (
+                    Cambio(self.seccion, parametro, etiqueta, anterior, nuevo)
+                    if nuevo != anterior
+                    else None
+                )
+            elif parametro.startswith(_ZONA):
+                cambio = self._cambio(parametro, valor, zonas)
+            else:
                 raise invalido(parametro, "parámetro desconocido")
-            cambio = self._cambio(parametro, valor, zonas)
             if cambio is not None:
                 cambios.append(cambio)
         _validar_nombres(zonas.values(), cambios)
@@ -164,7 +193,19 @@ class SeccionZonasComunes:
         self, uow: UnidadDeTrabajo, contexto: ContextoCambio, cambios: Sequence[Cambio]
     ) -> None:
         conjunto_id = contexto.conjunto.id
+        configuracion = await uow.zonas.configuracion(conjunto_id)
+        reglas = False
         for cambio in cambios:
+            campo = cambio.parametro.removeprefix(_PREFIJO)
+            if campo in _REGLAS:
+                reglas = True
+                valor = int(str(cambio.nuevo))
+                configuracion = (
+                    replace(configuracion, horas_vencimiento_pendiente=valor)
+                    if campo == "horas_vencimiento_pendiente"
+                    else replace(configuracion, max_reservas_activas=valor)
+                )
+                continue
             datos = zona_de(cambio.parametro, cambio.nuevo)
             if cambio.parametro.startswith(_ZONA_NUEVA):
                 await uow.zonas.crear(conjunto_id, datos)
@@ -172,18 +213,27 @@ class SeccionZonasComunes:
                 await uow.zonas.actualizar(
                     conjunto_id, UUID(cambio.parametro.removeprefix(_ZONA)), datos
                 )
+        if reglas:
+            await uow.zonas.guardar_configuracion(configuracion)
 
     async def instantanea(self, uow: UnidadDeTrabajo, conjunto: Conjunto) -> list[Parametro]:
-        return [
+        actual = await uow.zonas.configuracion(conjunto.id)
+        parametros = [
+            Parametro(f"{_PREFIJO}{campo}", etiqueta, _regla(actual, campo))
+            for campo, (etiqueta, _, _) in _REGLAS.items()
+        ]
+        parametros.extend(
             Parametro(f"{_ZONA}{z.id}", f"Zona: {z.nombre}", zona_json(z.datos))
             for z in await uow.zonas.listar(conjunto.id, False)
-        ]
+        )
+        return parametros
 
 
 def _validar_nombres(zonas: Iterable[ZonaComun], cambios: Sequence[Cambio]) -> None:
     actuales = {f"{_ZONA}{z.id}": z.datos for z in zonas}
     for cambio in cambios:
-        actuales[cambio.parametro] = zona_de(cambio.parametro, cambio.nuevo)
+        if cambio.parametro.startswith(_ZONA):
+            actuales[cambio.parametro] = zona_de(cambio.parametro, cambio.nuevo)
     nombres: set[str] = set()
     for parametro, datos in actuales.items():
         if not datos.activa:

@@ -18,7 +18,7 @@ function perfilCon(conjuntoId: string): Perfil {
     usuario: { id: 'u1', email: 'persona@pruebas.example.com', nombreCompleto: 'Persona', telefono: null, documentoIdentidad: null },
     superAdmin: false,
     membresias: [
-      { id: 'm1', conjuntoId, conjuntoNombre: 'Conjunto', rol: 'ADMIN', unidadId: null, unidad: null, tipoResidente: null, fechaFin: null },
+      { id: 'm1', conjuntoId, conjuntoNombre: 'Conjunto', rol: 'ADMIN', unidadId: null, unidad: null, tipoResidente: null, resideEnUnidad: false, fechaFin: null },
     ],
     politicaDatosAceptada: true,
     politicaDatosPublicada: true,

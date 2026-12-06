@@ -77,3 +77,16 @@ test('una zona esencial no se bloquea por mora', async ({ page }) => {
     ],
   });
 });
+
+test('las reglas generales de reservas se proponen como cambio de la sección', async ({ page }) => {
+  const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+  e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
+  await e.iniciar('/admin/configuracion');
+  await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+  await expect(page.getByLabel('Horas para confirmar una reserva pendiente')).toHaveValue('48');
+  await page.getByLabel('Reservas activas por unidad en una zona').fill('3');
+  await enviar(page);
+  expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toMatchObject({
+    cambios: [{ parametro: 'zonas.max_reservas_activas', valor: 3 }],
+  });
+});

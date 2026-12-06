@@ -194,6 +194,7 @@ export class GestionApi {
       valorAsegurado: number;
       inicio: string;
       vence: string;
+      reemplazaAId: string | null;
     },
     documento: File,
   ): Promise<Poliza> {

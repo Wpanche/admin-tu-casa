@@ -122,16 +122,29 @@ _HECHOS = f"""
              ON f.origen = 'COBRO_PARQUEADERO' AND f.origen_id = cp.id AND f.total = pp.monto
      WHERE pp.conjunto_id = %(conjunto)s AND pp.estado = 'APROBADO'
        AND (pp.actualizado_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+    -- El alquiler entra en el mes en que se recaudó (``pagada_en``), aunque la reserva se
+    -- cancele después; la devolución sale en el mes de la cancelación (``reembolsada_en``).
     UNION ALL
-    SELECT 'RESERVA_ZONA', r.id, (r.actualizada_en AT TIME ZONE %(zona)s)::date,
+    SELECT 'RESERVA_ZONA', r.id, (r.pagada_en AT TIME ZONE %(zona)s)::date,
            'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'), r.valor,
            us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0, COALESCE(f.iva, 0)
       FROM reservas_zona r
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN usuarios us ON us.id = r.solicitante_id
       LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id
-     WHERE r.conjunto_id = %(conjunto)s AND r.estado = 'CONFIRMADA' AND r.valor > 0
-       AND (r.actualizada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+     WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en IS NOT NULL
+       AND (r.pagada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+    UNION ALL
+    SELECT 'REEMBOLSO_RESERVA', r.id, (r.reembolsada_en AT TIME ZONE %(zona)s)::date,
+           'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'),
+           r.reembolso_valor, us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0,
+           CASE WHEN r.reembolso_valor = r.valor THEN COALESCE(f.iva, 0) ELSE 0 END
+      FROM reservas_zona r
+      JOIN zonas_comunes z ON z.id = r.zona_comun_id
+      JOIN usuarios us ON us.id = r.solicitante_id
+      LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id
+     WHERE r.conjunto_id = %(conjunto)s AND r.reembolsada_en IS NOT NULL
+       AND (r.reembolsada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'EGRESO', e.id, e.fecha_pago,
            'Egreso ' || e.anio || '-' || e.numero || ' - ' || left(e.descripcion, 80), e.valor,
@@ -174,7 +187,7 @@ _INGRESOS_GRAVADOS = """
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN usuarios us ON us.id = r.solicitante_id
      WHERE %(zonas)s AND r.conjunto_id = %(conjunto)s AND r.estado = 'CONFIRMADA'
-       AND r.valor > 0 AND r.actualizada_en >= %(desde)s
+       AND r.pagada_en >= %(desde)s
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id)
 """

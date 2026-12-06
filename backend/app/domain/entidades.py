@@ -183,6 +183,30 @@ class ContextoConjunto:
         """Unidades en las que el usuario vive."""
         return frozenset(u for u in self.unidad_ids if self.habita(u))
 
+    def historial_desde(self, unidad_id: UUID) -> date | None:
+        """Desde qué fecha ve el historial de la unidad (PQRS, procesos, reservas).
+
+        El propietario lo ve completo (``None``); el arrendatario y el familiar, desde el inicio
+        de su membresía en la unidad: no ven lo que radicó o reservó el ocupante anterior.
+        """
+        residencias = self.residencias(unidad_id)
+        if not residencias:
+            return date.max
+        if any(m.tipo_residente == TipoResidente.PROPIETARIO for m in residencias):
+            return None
+        return min(m.fecha_inicio for m in residencias)
+
+    @property
+    def historial_por_unidad(self) -> dict[UUID, date | None]:
+        """``historial_desde`` de cada unidad del usuario."""
+        return {u: self.historial_desde(u) for u in self.unidad_ids}
+
+    def ve_historial(self, unidad_id: UUID, creado_en: datetime) -> bool:
+        """Si el registro de la unidad creado en ``creado_en`` (hora local del conjunto) es
+        visible para el usuario como residente."""
+        desde = self.historial_desde(unidad_id)
+        return desde is None or creado_en.date() >= desde
+
 
 @dataclass(frozen=True, slots=True)
 class EventoAuditoria:

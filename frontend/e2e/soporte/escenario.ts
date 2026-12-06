@@ -51,6 +51,7 @@ export function membresia(rol: Rol, indice = 0): Membresia {
     unidadId: conUnidad ? UNIDAD_ID : null,
     unidad: conUnidad ? 'Torre 1 101' : null,
     tipoResidente: conUnidad ? 'PROPIETARIO' : null,
+    resideEnUnidad: conUnidad,
     fechaFin: null,
   };
 }

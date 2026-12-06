@@ -6199,6 +6199,8 @@ export interface components {
        * @default true
        */
       activo: boolean;
+      /** Motivo */
+      motivo?: string | null;
     };
     /** ActivoSalida */
     ActivoSalida: {
@@ -6692,6 +6694,8 @@ export interface components {
       vence: string;
       /** Documento */
       documento: string;
+      /** Reemplazaaid */
+      reemplazaAId?: string | null;
     };
     /** Body_descargos_api_v1_convivencia_procesos__proceso_id__descargos_post */
     Body_descargos_api_v1_convivencia_procesos__proceso_id__descargos_post: {
@@ -7892,6 +7896,8 @@ export interface components {
       pqrs: components['schemas']['PqrsSalida'];
       /** Mensajes */
       mensajes: components['schemas']['MensajePqrsSalida'][];
+      /** Puedoresponder */
+      puedoResponder: boolean;
     };
     /** DetalleSuscripcionSalida */
     DetalleSuscripcionSalida: {
@@ -9581,6 +9587,8 @@ export interface components {
       /** Unidad */
       unidad: string | null;
       tipoResidente: components['schemas']['TipoResidente'] | null;
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
       /** Fechafin */
       fechaFin: string | null;
     };
@@ -10428,6 +10436,8 @@ export interface components {
        * @default true
        */
       activo: boolean;
+      /** Motivo */
+      motivo?: string | null;
     };
     /** PlanPublicidadEntrada */
     PlanPublicidadEntrada: {
@@ -10613,6 +10623,10 @@ export interface components {
        * Format: date
        */
       vence: string;
+      /** Reemplazaaid */
+      reemplazaAId: string | null;
+      /** Reemplazadaporid */
+      reemplazadaPorId: string | null;
     };
     /** PortalProveedorSalida */
     PortalProveedorSalida: {
@@ -11118,6 +11132,40 @@ export interface components {
       /** Aceptoreglamento */
       aceptoReglamento: boolean;
     };
+    /**
+     * ReservaPorteriaSalida
+     * @description Lo que portería necesita para permitir el uso de la zona: sin valor, observaciones ni
+     *     nombre de quien reservó.
+     */
+    ReservaPorteriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Zonanombre */
+      zonaNombre: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /**
+       * Horainicio
+       * Format: time
+       */
+      horaInicio: string;
+      /**
+       * Horafin
+       * Format: time
+       */
+      horaFin: string;
+      /** Asistentes */
+      asistentes: number;
+      estado: components['schemas']['EstadoReserva'];
+    };
     /** ReservaSalida */
     ReservaSalida: {
       /**
@@ -11170,6 +11218,12 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+      /** Pagadaen */
+      pagadaEn: string | null;
+      /** Reembolsadaen */
+      reembolsadaEn: string | null;
+      /** Reembolsovalor */
+      reembolsoValor: number | null;
     };
     /** ResidenteVisibleSalida */
     ResidenteVisibleSalida: {
@@ -11979,7 +12033,8 @@ export interface components {
       | 'RECURSO'
       | 'DECISION_RECURSO'
       | 'ARCHIVO'
-      | 'FIRMEZA';
+      | 'FIRMEZA'
+      | 'IMPEDIMENTO';
     /**
      * TipoAdquiriente
      * @enum {string}
@@ -19378,7 +19433,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ReservaSalida'][];
+          'application/json': components['schemas']['ReservaPorteriaSalida'][];
         };
       };
       /** @description Validation Error */

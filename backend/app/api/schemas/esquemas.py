@@ -47,6 +47,8 @@ class MembresiaSalida(Esquema):
     unidad_id: UUID | None
     unidad: str | None
     tipo_residente: TipoResidente | None
+    # Si vive en la unidad (el propietario no residente no reserva ni autoriza visitas).
+    reside_en_unidad: bool
     fecha_fin: date | None
 
     @classmethod
@@ -60,6 +62,7 @@ class MembresiaSalida(Esquema):
             unidad_id=m.unidad_id,
             unidad=detalle.unidad_etiqueta,
             tipo_residente=m.tipo_residente,
+            reside_en_unidad=m.reside_en_unidad,
             fecha_fin=m.fecha_fin,
         )
 
