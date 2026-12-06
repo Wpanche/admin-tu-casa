@@ -116,3 +116,10 @@ def test_evento_ses_por_sns() -> None:
     assert interpretar(cuerpo) == ("abc", EstadoCorreo.REBOTADO, "Permanent: 550 usuario no existe")
     assert interpretar(json.dumps({"eventType": "Open", "mail": {"messageId": "x"}})) is None
     assert interpretar("no es json") is None
+
+
+def test_asobancaria_sin_registro_de_control_se_rechaza() -> None:
+    sin_control = b"\n".join(_asobancaria(60_600_050, 60_600_050).split(b"\n")[:3])
+    with pytest.raises(DatosInvalidos) as error:
+        leer_asobancaria(sin_control)
+    assert error.value.codigo == "ARCHIVO_RECAUDO_INCOMPLETO"

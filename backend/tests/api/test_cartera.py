@@ -17,7 +17,7 @@ from app.domain.cartera import inicio_periodo, periodo_de
 from app.domain.enums import Rol, TipoResidente
 from app.domain.puertos import EstadoTransaccion, TransaccionWompi
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
-from app.main import relevar_documentos
+from app.main import ejecutar_tareas_periodicas, relevar_documentos
 from tests.conftest import Escenario, Persona
 from tests.dobles import AlmacenEnMemoria, EnviadorEnMemoria, PasarelaWompiEnMemoria, evento_wompi
 
@@ -140,7 +140,11 @@ async def _estado(cliente: httpx.AsyncClient, c: Conjunto, unidad: UUID) -> dict
 
 
 async def _comprobante(
-    cliente: httpx.AsyncClient, c: Conjunto, monto: int, referencia: str = "TRF-1"
+    cliente: httpx.AsyncClient,
+    c: Conjunto,
+    monto: int,
+    referencia: str = "TRF-1",
+    fecha: date | None = None,
 ) -> dict[str, object]:
     respuesta = await cliente.post(
         "/api/v1/cartera/pagos/comprobante",
@@ -148,7 +152,7 @@ async def _comprobante(
         data={
             "unidadId": str(c.unidad),
             "monto": str(monto),
-            "fechaPago": _hoy().isoformat(),
+            "fechaPago": (fecha or _hoy()).isoformat(),
             "metodo": "TRANSFERENCIA",
             "referencia": referencia,
         },
@@ -761,3 +765,153 @@ async def test_cuenta_de_cobro_llega_a_propietario_y_arrendatario_con_estado_de_
     assert set(envios) == {c.residente.email, arrendatario.email}
     assert {e["estado"] for e in envios.values()} == {"ENVIADO"}
     assert all(e["enviadoEn"] for e in envios.values())
+
+
+async def _cuenta_vencida(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    dias_vencida: int,
+) -> tuple[Conjunto, dict[str, object]]:
+    """Cuenta del residente vencida hace ``dias_vencida`` días, con 2 % mensual de mora y los
+    intereses ya liquidados por la tarea diaria."""
+    c = await _conjunto(cliente, escenario)
+    await _tasa_referencia(cliente, c.super_admin)
+    await _facturar(cliente, c)
+    hoy = _hoy()
+    escenario.consultar(
+        "WITH c AS (UPDATE cuentas_cobro SET fecha_emision = %s, fecha_vencimiento = %s "
+        "WHERE conjunto_id = %s RETURNING 1) SELECT count(*) FROM c",
+        (hoy - timedelta(days=dias_vencida + 10), hoy - timedelta(days=dias_vencida), c.id),
+    )
+    escenario.consultar(
+        "INSERT INTO tasas_mora (conjunto_id, tasa_mensual, vigente_desde, registrada_por_id) "
+        "VALUES (%s, 2.0, %s, %s) RETURNING id",
+        (c.id, inicio_periodo(periodo_de(hoy - timedelta(days=dias_vencida + 30))), c.admin.id),
+    )
+    await _liquidar(dependencias, hoy)
+    cuenta = (await _estado(cliente, c, c.unidad))["cuentas"][0]  # type: ignore[index]
+    assert cuenta["valorInteresMora"] > 0
+    return c, cuenta
+
+
+async def _aprobar(cliente: httpx.AsyncClient, c: Conjunto, pago_id: object) -> None:
+    respuesta = await cliente.post(
+        f"/api/v1/cartera/pagos/{pago_id}/aprobacion", headers=c.admin.encabezados(c.id), json={}
+    )
+    assert respuesta.status_code == 200, respuesta.text
+
+
+async def test_pago_a_tiempo_aprobado_tarde_no_cobra_mora(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c, cuenta = await _cuenta_vencida(cliente, escenario, dependencias, 20)
+    vencimiento = date.fromisoformat(str(cuenta["fechaVencimiento"]))
+    pago = await _comprobante(
+        cliente, c, int(cuenta["valorCapital"]), fecha=vencimiento - timedelta(days=2)
+    )
+    await _aprobar(cliente, c, pago["id"])
+    estado = await _estado(cliente, c, c.unidad)
+    assert estado["saldoPendiente"] == 0
+    [final] = estado["cuentas"]  # type: ignore[misc]
+    assert (final["estado"], final["valorInteresMora"]) == ("PAGADA", 0)
+
+
+async def test_pago_con_fecha_en_un_mes_cerrado_reduce_su_mora(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c, cuenta = await _cuenta_vencida(cliente, escenario, dependencias, 75)
+    capital = int(cuenta["valorCapital"])
+    vencimiento = date.fromisoformat(str(cuenta["fechaVencimiento"]))
+    # Pagó el capital 10 días después del vencimiento, en un mes que la tarea ya cerró.
+    pago = await _comprobante(
+        cliente, c, capital, fecha=vencimiento + timedelta(days=10), referencia="TRF-ATRASO"
+    )
+    await _aprobar(cliente, c, pago["id"])
+    [final] = (await _estado(cliente, c, c.unidad))["cuentas"]  # type: ignore[misc]
+    # Solo se causan los 10 días de mora (2 % mensual), no los 75.
+    assert 0 < final["valorInteresMora"] <= capital * 0.02 * 11 / 28
+    meses = await _intereses_por_mes(cliente, c, str(cuenta["id"]))
+    assert sum(int(m["valor"]) for m in meses.values()) == final["valorInteresMora"]  # type: ignore[call-overload]
+
+
+async def test_pago_wompi_en_curso_no_se_anula_al_vencer_el_enlace(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    wompi: PasarelaWompiEnMemoria,
+    dependencias: Dependencias,
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    await _facturar(cliente, c)
+    enlace = await cliente.post(
+        "/api/v1/cartera/pagos/wompi",
+        headers=c.residente.encabezados(c.id),
+        json={"unidadId": str(c.unidad)},
+    )
+    pago = enlace.json()["pago"]
+    referencia = str(
+        escenario.consultar(
+            "SELECT referencia_pasarela FROM pagos_cuota WHERE id = %s", (pago["id"],)
+        )
+    )
+    pendiente = TransaccionWompi(
+        id="tx-cuota-pse",
+        estado=EstadoTransaccion.PENDING,
+        referencia=referencia,
+        monto_centavos=60_600_000,
+        metodo="PSE",
+    )
+    wompi.transacciones[pendiente.id] = pendiente
+    respuesta = await cliente.post(
+        f"/api/v1/webhooks/wompi/{c.id}", json=evento_wompi(pendiente, SECRETOS["secretoEventos"])
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    # El enlace vence mientras el banco confirma: la tarea no anula el pago.
+    escenario.consultar(
+        "UPDATE pagos_cuota SET creado_en = now() - interval '2 days' WHERE id = %s RETURNING id",
+        (pago["id"],),
+    )
+    await ejecutar_tareas_periodicas(dependencias)
+    assert (
+        escenario.consultar("SELECT estado FROM pagos_cuota WHERE id = %s", (pago["id"],))
+        == "PENDIENTE_PASARELA"
+    )
+    aprobada = TransaccionWompi(
+        id=pendiente.id,
+        estado=EstadoTransaccion.APPROVED,
+        referencia=referencia,
+        monto_centavos=60_600_000,
+        metodo="PSE",
+    )
+    wompi.transacciones[aprobada.id] = aprobada
+    respuesta = await cliente.post(
+        f"/api/v1/webhooks/wompi/{c.id}", json=evento_wompi(aprobada, SECRETOS["secretoEventos"])
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert (await _estado(cliente, c, c.unidad))["saldoPendiente"] == 0
+
+
+async def test_tasa_de_referencia_que_contiene_otra_es_un_traslape(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    escenario.acepta(super_admin, escenario.politica(super_admin))
+    base = date(2031, 2, 1)
+
+    async def registrar(desde: date, hasta: date) -> httpx.Response:
+        return await cliente.post(
+            "/api/v1/plataforma/tasas-referencia",
+            headers=super_admin.encabezados(),
+            json={
+                "vigenteDesde": desde.isoformat(),
+                "vigenteHasta": hasta.isoformat(),
+                "interesBancarioCorrienteEa": "25.0",
+                "tasaUsuraEa": "37.5",
+                "fuente": "Certificación de pruebas",
+            },
+        )
+
+    assert (await registrar(base, date(2031, 2, 28))).status_code == 201
+    contiene = await registrar(date(2031, 1, 1), date(2031, 3, 31))
+    assert contiene.status_code == 409
+    assert contiene.json()["codigo"] == "VIGENCIA_TRASLAPADA"
