@@ -27,6 +27,7 @@ from app.domain.suscripciones import (
     DatosFacturacion,
     FacturaSuscripcion,
     PagoSuscripcion,
+    ParametrosSuscripcion,
     PlanTarifario,
     Suscripcion,
     Tramo,
@@ -131,6 +132,27 @@ class DatosFacturacionEsquema(Esquema):
         )
 
 
+class ParametrosSuscripcionEsquema(Esquema):
+    """Conjuntos sin suscripción: días de prueba cuando no había tarifa vigente al crearlos y
+    días de anticipación del aviso a la administración."""
+
+    dias_gracia_sin_suscripcion: Dias
+    dias_aviso_fin_gracia: int = Field(ge=1, le=60)
+
+    @classmethod
+    def desde(cls, p: ParametrosSuscripcion) -> "ParametrosSuscripcionEsquema":
+        return cls(
+            dias_gracia_sin_suscripcion=p.dias_gracia_sin_suscripcion,
+            dias_aviso_fin_gracia=p.dias_aviso_fin_gracia,
+        )
+
+    def a_parametros(self) -> ParametrosSuscripcion:
+        return ParametrosSuscripcion(
+            dias_gracia_sin_suscripcion=self.dias_gracia_sin_suscripcion,
+            dias_aviso_fin_gracia=self.dias_aviso_fin_gracia,
+        )
+
+
 # -- suscripciones ----------------------------------------------------------------------------
 
 
@@ -159,6 +181,9 @@ class SuscripcionSalida(Esquema):
     creada_en: datetime
     cancelada_en: datetime | None
     motivo_cancelacion: str | None
+    # Primer día que se cobra (después de la prueba o de la última reactivación).
+    inicio_cobro: date
+    reanudada_desde: date | None
 
     @classmethod
     def desde(cls, s: Suscripcion) -> "SuscripcionSalida":
@@ -173,6 +198,8 @@ class SuscripcionSalida(Esquema):
             creada_en=s.creada_en,
             cancelada_en=s.cancelada_en,
             motivo_cancelacion=s.motivo_cancelacion,
+            inicio_cobro=s.inicio_cobro,
+            reanudada_desde=s.reanudada_desde,
         )
 
 
@@ -329,6 +356,9 @@ class DetalleFacturaSalida(Esquema):
 class ConjuntoSinSuscripcionSalida(Esquema):
     id: UUID
     nombre: str
+    creado_el: date
+    # Último día con acceso completo; después, la administración queda en solo lectura.
+    gracia_hasta: date | None
 
 
 class MetricasSalida(Esquema):
@@ -338,7 +368,7 @@ class MetricasSalida(Esquema):
     ingresos_recurrentes_mensuales: int
     saldo_vencido: int
     recaudado_mes: int
-    # Conjuntos activos sin suscripción: operan con acceso total y sin cobro.
+    # Conjuntos activos sin suscripción: en prueba desde su creación hasta ``graciaHasta``.
     sin_suscripcion: list[ConjuntoSinSuscripcionSalida]
 
     @classmethod
@@ -351,7 +381,10 @@ class MetricasSalida(Esquema):
             saldo_vencido=m.saldo_vencido,
             recaudado_mes=m.recaudado_mes,
             sin_suscripcion=[
-                ConjuntoSinSuscripcionSalida(id=c.id, nombre=c.nombre) for c in m.sin_suscripcion
+                ConjuntoSinSuscripcionSalida(
+                    id=c.id, nombre=c.nombre, creado_el=c.creado_el, gracia_hasta=c.gracia_hasta
+                )
+                for c in m.sin_suscripcion
             ],
         )
 
@@ -363,6 +396,11 @@ class SuscripcionConjuntoSalida(Esquema):
     periodicidad: Periodicidad | None
     fin_prueba: date | None
     facturas: list[FacturaSuscripcionSalida]
+    # Sin suscripción: último día de la prueba contada desde la creación del conjunto, si ya
+    # hay que avisar que está por terminar y si terminó (administración en solo lectura).
+    gracia_hasta: date | None = None
+    gracia_por_vencer: bool = False
+    gracia_vencida: bool = False
 
     @classmethod
     def desde(cls, d: SuscripcionDelConjunto) -> "SuscripcionConjuntoSalida":
@@ -372,4 +410,7 @@ class SuscripcionConjuntoSalida(Esquema):
             periodicidad=s.periodicidad if s else None,
             fin_prueba=s.fin_prueba if s else None,
             facturas=[FacturaSuscripcionSalida.desde(f) for f in d.facturas],
+            gracia_hasta=d.gracia.hasta if d.gracia else None,
+            gracia_por_vencer=d.gracia_por_vencer,
+            gracia_vencida=d.gracia_vencida,
         )

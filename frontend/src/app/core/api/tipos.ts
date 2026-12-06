@@ -250,6 +250,7 @@ export type Tarifa = Esquema<'TarifaSalida'>;
 export type TarifaEntrada = Esquema<'TarifaEntrada'>;
 export type Tramo = Esquema<'TramoEsquema'>;
 export type DatosFacturacion = Esquema<'DatosFacturacionEsquema'>;
+export type ParametrosSuscripcion = Esquema<'ParametrosSuscripcionEsquema'>;
 export type Suscripcion = Esquema<'SuscripcionSalida'>;
 export type SuscripcionEntrada = Esquema<'SuscripcionEntrada'>;
 export type DetalleSuscripcion = Esquema<'DetalleSuscripcionSalida'>;
@@ -376,3 +377,15 @@ export type OrigenDomicilio = Esquema<'OrigenDomicilio'>;
 export type EstadoAppDomicilios = Esquema<'EstadoAppDomicilios'>;
 export type EstadoEventoDomicilios = Esquema<'EstadoEventoDomicilios'>;
 export type DireccionEventoDomicilios = Esquema<'DireccionEvento'>;
+
+// «Mis datos»: derechos de los titulares (Ley 1581 de 2012).
+export type MisDatos = Esquema<'MisDatosSalida'>;
+export type AmbitoTitular = Esquema<'AmbitoTitularSalida'>;
+export type CopiaDatos = Esquema<'CopiaDatosSalida'>;
+export type EstadoCopiaDatos = Esquema<'EstadoExportacion'>;
+export type SolicitudTitular = Esquema<'SolicitudTitularSalida'>;
+export type SolicitudTitularEntrada = Esquema<'SolicitudTitularEntrada'>;
+export type TipoSolicitudTitular = Esquema<'TipoSolicitudTitular'>;
+export type EstadoSolicitudTitular = Esquema<'EstadoSolicitudTitular'>;
+export type DetalleSolicitudTitular = Esquema<'DetalleSolicitudTitularSalida'>;
+export type RespuestaSolicitudTitular = Esquema<'RespuestaSolicitudEntrada'>;

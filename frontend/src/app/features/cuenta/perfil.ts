@@ -5,6 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
 import { CuentaApi } from '../../core/api/cuenta-api';
 import { CLIENTE_IDENTIDAD } from '../../core/auth/identidad';
 import { SesionService } from '../../core/sesion/sesion.service';
@@ -13,7 +14,7 @@ import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-perfil',
-  imports: [ReactiveFormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, VALIDACION],
+  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h1 class="text-2xl">Mi perfil</h1>
     <div class="flex max-w-xl flex-col gap-4">
@@ -72,6 +73,21 @@ import { VALIDACION } from '../../shared/validacion';
             </form>
           }
         </mat-card-content>
+      </mat-card>
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>Mis datos</mat-card-title>
+          <mat-card-subtitle>Ley 1581 de 2012 (habeas data)</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="!pt-2">
+          <p>
+            Descarga una copia de todo lo que guardamos de ti, o pide consultar, corregir o
+            suprimir tus datos y revocar tu autorización.
+          </p>
+        </mat-card-content>
+        <mat-card-actions>
+          <a mat-stroked-button routerLink="/cuenta/mis-datos">Ir a Mis datos</a>
+        </mat-card-actions>
       </mat-card>
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>

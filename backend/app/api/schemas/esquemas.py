@@ -14,7 +14,7 @@ from app.domain.entidades import (
     Unidad,
     Usuario,
 )
-from app.domain.enums import EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.domain.enums import EtapaConjunto, Periodicidad, Rol, TipoResidente, TipoUnidad
 from app.domain.mensajeria import normalizar_correo
 
 Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -126,12 +126,18 @@ class PoliticaEntrada(Esquema):
 
 
 class ConjuntoEntrada(Esquema):
+    """Alta de un conjunto: sus datos y la suscripción con la que empieza (en prueba con los
+    días de la tarifa elegida, que debe ser la vigente en la fecha de inicio)."""
+
     nombre: Texto
     nit: Nit
     direccion: Texto
     ciudad: Texto
     telefono: TextoOpcional = None
     email_administracion: EmailStr | None = None
+    tarifa_id: UUID
+    periodicidad: Periodicidad
+    fecha_inicio: date
 
 
 class ConjuntoSalida(Esquema):

@@ -15,7 +15,11 @@ from app.domain.enums import (
     Periodicidad,
     TipoCondicion,
 )
-from app.domain.puertos_suscripciones import ConjuntoSinSuscripcion, MetricasPlataforma
+from app.domain.puertos_suscripciones import (
+    ConjuntoSinSuscripcion,
+    MetricasPlataforma,
+    NuevaReactivacion,
+)
 from app.domain.suscripciones import (
     CondicionNegociada,
     DatosFacturacion,
@@ -26,6 +30,7 @@ from app.domain.suscripciones import (
     NuevoPagoSuscripcion,
     NuevoPlanTarifario,
     PagoSuscripcion,
+    ParametrosSuscripcion,
     PasoCalculo,
     PlanTarifario,
     Suscripcion,
@@ -86,6 +91,7 @@ def _suscripcion(f: Fila) -> Suscripcion:
         creada_en=f["creada_en"],
         cancelada_en=f["cancelada_en"],
         motivo_cancelacion=f["motivo_cancelacion"],
+        reanudada_desde=f["reanudada_desde"],
     )
 
 
@@ -329,11 +335,109 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             (cuando, motivo, suscripcion_id),
         )
 
+    async def reactivar(self, nueva: NuevaReactivacion) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO reactivaciones_suscripcion (suscripcion_id, cancelada_en,
+                   motivo_cancelacion, motivo, inicio_cobro, reactivada_por_id, reactivada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                nueva.suscripcion_id,
+                nueva.cancelada_en,
+                nueva.motivo_cancelacion,
+                nueva.motivo,
+                nueva.inicio_cobro,
+                nueva.reactivada_por_id,
+                nueva.reactivada_en,
+            ),
+        )
+        await self._ejecutar(
+            """
+            UPDATE suscripciones
+               SET estado = %s, cancelada_en = NULL, motivo_cancelacion = NULL,
+                   reanudada_desde = %s
+             WHERE id = %s
+            """,
+            (nueva.estado, nueva.reanudada_desde, nueva.suscripcion_id),
+        )
+
     async def cobrables(self) -> Sequence[UUID]:
         filas = await self._todos(
             "SELECT id FROM suscripciones WHERE estado <> 'CANCELADA' ORDER BY creada_en"
         )
         return [f["id"] for f in filas]
+
+    # -- conjuntos sin suscripción -------------------------------------------------------
+
+    async def parametros(self) -> ParametrosSuscripcion:
+        # Los valores por defecto son los de la tabla (migración 0032).
+        await self._ejecutar(
+            "INSERT INTO parametros_suscripcion DEFAULT VALUES ON CONFLICT (unica) DO NOTHING"
+        )
+        fila = await self._uno_obligatorio(
+            "SELECT dias_gracia_sin_suscripcion, dias_aviso_fin_gracia FROM parametros_suscripcion"
+        )
+        return ParametrosSuscripcion(**fila)
+
+    async def guardar_parametros(
+        self, parametros: ParametrosSuscripcion, usuario_id: UUID, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO parametros_suscripcion (dias_gracia_sin_suscripcion,
+                   dias_aviso_fin_gracia, actualizado_por_id, actualizado_en)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (unica) DO UPDATE SET
+                dias_gracia_sin_suscripcion = EXCLUDED.dias_gracia_sin_suscripcion,
+                dias_aviso_fin_gracia = EXCLUDED.dias_aviso_fin_gracia,
+                actualizado_por_id = EXCLUDED.actualizado_por_id,
+                actualizado_en = EXCLUDED.actualizado_en
+            """,
+            (
+                parametros.dias_gracia_sin_suscripcion,
+                parametros.dias_aviso_fin_gracia,
+                usuario_id,
+                cuando,
+            ),
+        )
+
+    async def creado_el(self, conjunto_id: UUID) -> date | None:
+        # La sesión usa la zona horaria de operación: el ``::date`` es la fecha local.
+        fila = await self._uno(
+            "SELECT creado_en::date AS creado_el FROM conjuntos WHERE id = %s", (conjunto_id,)
+        )
+        return fila["creado_el"] if fila else None
+
+    async def sin_suscripcion(self) -> Sequence[ConjuntoSinSuscripcion]:
+        filas = await self._todos(
+            """
+            SELECT c.id, c.nombre, c.creado_en::date AS creado_el FROM conjuntos c
+             WHERE c.activo
+               AND NOT EXISTS (SELECT 1 FROM suscripciones s WHERE s.conjunto_id = c.id)
+             ORDER BY c.nombre
+            """
+        )
+        return [
+            ConjuntoSinSuscripcion(id=f["id"], nombre=f["nombre"], creado_el=f["creado_el"])
+            for f in filas
+        ]
+
+    async def registrar_aviso_gracia(
+        self, conjunto_id: UUID, motivo: str, gracia_hasta: date, cuando: datetime
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                INSERT INTO avisos_gracia_suscripcion (conjunto_id, motivo, gracia_hasta,
+                       avisado_en)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT DO NOTHING
+                """,
+                (conjunto_id, motivo, gracia_hasta, cuando),
+            )
+            > 0
+        )
 
     # -- condiciones negociadas ----------------------------------------------------------
 
@@ -584,14 +688,7 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             """,
             {"desde": desde_mes, "hasta": hasta_mes, "recurrentes": list(_RECURRENTES)},
         )
-        sin_suscripcion = await self._todos(
-            """
-            SELECT c.id, c.nombre FROM conjuntos c
-             WHERE c.activo
-               AND NOT EXISTS (SELECT 1 FROM suscripciones s WHERE s.conjunto_id = c.id)
-             ORDER BY c.nombre
-            """
-        )
+        sin_suscripcion = await self.sin_suscripcion()
         por_estado = await self._todos(
             "SELECT estado, count(*) AS n FROM suscripciones GROUP BY estado"
         )
@@ -604,7 +701,5 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             ),
             saldo_vencido=int(totales["saldo_vencido"]),
             recaudado_mes=int(totales["recaudado_mes"]),
-            sin_suscripcion=tuple(
-                ConjuntoSinSuscripcion(id=f["id"], nombre=f["nombre"]) for f in sin_suscripcion
-            ),
+            sin_suscripcion=tuple(sin_suscripcion),
         )

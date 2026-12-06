@@ -1,5 +1,6 @@
 """Suscripciones SaaS: la plataforma (SUPER_ADMIN) y la vista de la administración del conjunto."""
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter
@@ -16,6 +17,7 @@ from app.api.schemas.suscripciones import (
     MetricasSalida,
     MotivoSuscripcionEntrada,
     PagoEntrada,
+    ParametrosSuscripcionEsquema,
     PeriodicidadEntrada,
     SuscripcionConjuntoSalida,
     SuscripcionEntrada,
@@ -28,6 +30,7 @@ from app.core.errores import NoEncontrado
 from app.domain.enums import TipoDocumentoGenerado
 
 router = APIRouter(tags=["suscripciones"])
+_log = logging.getLogger("tucasa.suscripciones")
 
 # -- tarifa base y emisor (SUPER_ADMIN) --------------------------------------------------------
 
@@ -73,6 +76,21 @@ async def guardar_datos_facturacion(
         uow, deps.reloj, super_admin, entrada.a_datos()
     )
     return DatosFacturacionEsquema.desde(datos)
+
+
+@router.get("/plataforma/parametros-suscripcion", response_model=ParametrosSuscripcionEsquema)
+async def obtener_parametros(uow: Uow, _: SuperAdmin) -> ParametrosSuscripcionEsquema:
+    return ParametrosSuscripcionEsquema.desde(await suscripciones.parametros(uow))
+
+
+@router.put("/plataforma/parametros-suscripcion", response_model=ParametrosSuscripcionEsquema)
+async def guardar_parametros(
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: ParametrosSuscripcionEsquema
+) -> ParametrosSuscripcionEsquema:
+    guardados = await suscripciones.guardar_parametros(
+        uow, deps.reloj, super_admin, entrada.a_parametros()
+    )
+    return ParametrosSuscripcionEsquema.desde(guardados)
 
 
 @router.get("/plataforma/metricas", response_model=MetricasSalida)
@@ -137,6 +155,30 @@ async def cancelar_suscripcion(
         uow, deps.reloj, super_admin, suscripcion_id, entrada.motivo
     )
     return SuscripcionSalida.desde(suscripcion)
+
+
+@router.post(
+    "/plataforma/suscripciones/{suscripcion_id}/reactivacion", response_model=SuscripcionSalida
+)
+async def reactivar_suscripcion(
+    suscripcion_id: UUID,
+    deps: Deps,
+    super_admin: SuperAdmin,
+    entrada: MotivoSuscripcionEntrada,
+) -> SuscripcionSalida:
+    """Reactiva una suscripción cancelada sin facturas vencidas con saldo
+    (``409 FACTURAS_PENDIENTES``). Va en su propia transacción y el aviso a la administración
+    sale en otra, después de confirmarla: un aviso nunca anuncia algo que se revirtió."""
+    async with deps.transaccion() as uow:
+        reactivacion = await suscripciones.reactivar(
+            uow, deps.reloj, super_admin, suscripcion_id, entrada.motivo, deps.hoy()
+        )
+    try:
+        async with deps.transaccion() as uow:
+            await suscripciones.avisar_cambios(uow, deps.notificaciones, (reactivacion.aviso,))
+    except Exception:
+        _log.exception("No se pudo avisar la reactivación de la suscripción %s", suscripcion_id)
+    return SuscripcionSalida.desde(reactivacion.suscripcion)
 
 
 @router.post(
@@ -260,8 +302,12 @@ async def pdf_factura_plataforma(
 
 
 @router.get("/suscripcion", response_model=SuscripcionConjuntoSalida)
-async def suscripcion_del_conjunto(uow: Uow, contexto: Contexto) -> SuscripcionConjuntoSalida:
-    return SuscripcionConjuntoSalida.desde(await suscripciones.del_conjunto(uow, contexto))
+async def suscripcion_del_conjunto(
+    uow: Uow, deps: Deps, contexto: Contexto
+) -> SuscripcionConjuntoSalida:
+    return SuscripcionConjuntoSalida.desde(
+        await suscripciones.del_conjunto(uow, contexto, deps.hoy())
+    )
 
 
 @router.get("/suscripcion/facturas/{factura_id}/pdf", response_model=DescargaSalida)
