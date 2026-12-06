@@ -24,6 +24,12 @@ import {
   puntosDelOrden,
 } from './etiquetas-asambleas';
 
+interface PropuestaVoto {
+  readonly votacionId: string;
+  readonly opcion: number;
+  readonly unidadIds: string[];
+}
+
 const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
   PREPARADA: 'tc-info',
   ABIERTA: 'tc-espera',
@@ -32,8 +38,9 @@ const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
 
 /**
  * Votaciones de la asamblea: la administración las prepara, las abre (si hay quórum) y las
- * cierra; cada propietario o apoderado presente vota por sus unidades; la mesa registra el
- * voto de quien está en el salón. El conteo se ve en vivo.
+ * cierra; cada propietario o apoderado presente vota por sus unidades (todas igual o distinto
+ * por unidad, siempre con confirmación); la mesa registra el voto de quien registró en el
+ * salón. El conteo se ve en vivo.
  */
 @Component({
   selector: 'tc-panel-votaciones',
@@ -102,7 +109,9 @@ const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
             <p class="m-0 mt-2 text-sm" role="status">
               {{ v.votosEmitidos }} {{ v.votosEmitidos === 1 ? 'voto' : 'votos' }}.
               @if (v.estado === 'CERRADA') {
-                @if (v.decisionAdoptada && v.opcionGanadora !== null) {
+                @if (v.sinQuorumAlCierre) {
+                  <strong>No se adoptó decisión: no había quórum al cerrar la votación.</strong>
+                } @else if (v.decisionAdoptada && v.opcionGanadora !== null) {
                   <strong>Decisión adoptada: {{ v.opciones[v.opcionGanadora] }}.</strong>
                 } @else {
                   <strong>No se adoptó decisión</strong>
@@ -118,20 +127,70 @@ const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
 
           @if (v.estado === 'ABIERTA') {
             @let pendientes = porVotar(v);
-            @if (pendientes.length > 0) {
-              <div class="mt-3 flex flex-wrap items-center gap-2">
-                <span class="text-sm">Tu voto ({{ etiquetas(pendientes) }}):</span>
-                @for (o of v.opciones; track $index) {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    [disabled]="ocupado()"
-                    (click)="votar(v, $index)"
-                  >
-                    {{ o }}
-                  </button>
-                }
+            @let p = propuesta();
+            @if (p && p.votacionId === v.id) {
+              <div
+                class="tc-aviso mt-3 flex flex-wrap items-center gap-2"
+                role="group"
+                [attr.aria-label]="'Confirmar el voto en ' + v.enunciado"
+              >
+                <span class="flex-1 text-sm"
+                  >Vas a votar «{{ v.opciones[p.opcion] }}» por {{ etiquetasDe(p.unidadIds) }}. El
+                  voto no se cambia.</span
+                >
+                <button mat-button type="button" [disabled]="ocupado()" (click)="descartar()">
+                  Volver
+                </button>
+                <button mat-flat-button type="button" [disabled]="ocupado()" (click)="confirmar(v)">
+                  Confirmar voto
+                </button>
               </div>
+            } @else if (pendientes.length > 0) {
+              @if (porUnidad() === v.id) {
+                <ul
+                  class="m-0 mt-3 flex list-none flex-col gap-2 p-0"
+                  [attr.aria-label]="'Voto por unidad en ' + v.enunciado"
+                >
+                  @for (m of pendientes; track m.unidadId) {
+                    <li class="flex flex-wrap items-center gap-2">
+                      <span class="min-w-24 text-sm">{{ m.unidad }}:</span>
+                      @for (o of v.opciones; track $index) {
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          [disabled]="ocupado()"
+                          [attr.aria-label]="o + ' por ' + m.unidad"
+                          (click)="proponer(v, $index, [m])"
+                        >
+                          {{ o }}
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+                <button mat-button type="button" class="mt-1" (click)="porUnidad.set(null)">
+                  Votar igual por todas
+                </button>
+              } @else {
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <span class="text-sm">Tu voto ({{ etiquetas(pendientes) }}):</span>
+                  @for (o of v.opciones; track $index) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [disabled]="ocupado()"
+                      (click)="proponer(v, $index, pendientes)"
+                    >
+                      {{ o }}
+                    </button>
+                  }
+                  @if (pendientes.length > 1) {
+                    <button mat-button type="button" (click)="porUnidad.set(v.id)">
+                      Votar distinto por unidad
+                    </button>
+                  }
+                </div>
+              }
             } @else if (votadas(v).length > 0) {
               <p class="tc-aviso m-0 mt-3 text-sm">
                 Votaste por {{ etiquetasVotadas(v) }}. El voto no se cambia.
@@ -257,6 +316,10 @@ export class PanelVotaciones {
   ][];
   protected readonly porcentaje = formatearPorcentaje;
   protected readonly ocupado = signal(false);
+  /** Voto elegido que espera confirmación (opción y unidades por las que se vota). */
+  protected readonly propuesta = signal<PropuestaVoto | null>(null);
+  /** Votación en la que el usuario vota distinto por cada unidad. */
+  protected readonly porUnidad = signal<string | null>(null);
 
   private readonly sistema = computed(() => this.detalle().asamblea.sistemaVotacion);
   /** Mis unidades presentes que no di en poder: con ellas voto. */
@@ -301,7 +364,15 @@ export class PanelVotaciones {
       .join(', ');
   }
 
-  /** Unidades presentes sin voto en esta votación (para la mesa). */
+  protected etiquetasDe(unidadIds: string[]): string {
+    const ids = new Set(unidadIds);
+    return this.etiquetas(this.misPresentes().filter((m) => ids.has(m.unidadId)));
+  }
+
+  /**
+   * Unidades presentes sin voto en esta votación que registró la mesa en el salón. Quien
+   * asiste desde la app vota desde la app: la mesa no vota por esa unidad.
+   */
   protected sinVoto(v: VotacionAsamblea): { unidadId: string; unidad: string }[] {
     const votaron = new Set(
       this.detalle()
@@ -309,7 +380,9 @@ export class PanelVotaciones {
         .map((x) => x.unidadId),
     );
     return this.detalle()
-      .asistencias.filter((a) => a.retiroEn === null && !votaron.has(a.unidadId))
+      .asistencias.filter(
+        (a) => a.retiroEn === null && a.origen === 'MESA' && !votaron.has(a.unidadId),
+      )
       .map((a) => ({ unidadId: a.unidadId, unidad: a.unidad }));
   }
 
@@ -357,11 +430,23 @@ export class PanelVotaciones {
     );
   }
 
-  protected votar(v: VotacionAsamblea, opcion: number): Promise<boolean> {
-    return this.ejecutar(
-      () => this.api.votar(this.detalle().asamblea.id, v.id, opcion),
-      `Voto registrado: ${v.opciones[opcion]}`,
+  /** Elegir una opción no vota: primero se confirma por cuáles unidades. */
+  protected proponer(v: VotacionAsamblea, opcion: number, unidades: MiUnidadAsamblea[]): void {
+    this.propuesta.set({ votacionId: v.id, opcion, unidadIds: unidades.map((m) => m.unidadId) });
+  }
+
+  protected descartar(): void {
+    this.propuesta.set(null);
+  }
+
+  protected async confirmar(v: VotacionAsamblea): Promise<void> {
+    const p = this.propuesta();
+    if (!p || p.votacionId !== v.id) return;
+    const listo = await this.ejecutar(
+      () => this.api.votar(this.detalle().asamblea.id, v.id, p.opcion, p.unidadIds),
+      `Voto registrado: ${v.opciones[p.opcion]}`,
     );
+    if (listo) this.propuesta.set(null);
   }
 
   protected async votoMesa(v: VotacionAsamblea): Promise<void> {

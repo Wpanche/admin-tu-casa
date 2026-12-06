@@ -47,6 +47,7 @@ function votacion(cambios: Partial<VotacionAsamblea> = {}): VotacionAsamblea {
     cerradaEn: null,
     quorumApertura: 55,
     quorumCierre: null,
+    sinQuorumAlCierre: false,
     conteo: [
       { opcion: 'Sí', unidades: 1, peso: 30 },
       { opcion: 'No', unidades: 0, peso: 0 },
@@ -71,6 +72,7 @@ function detalle(cambios: Partial<DetalleAsamblea> = {}): DetalleAsamblea {
       coeficienteTotal: 100,
       porcentaje: 0,
       deliberatorio: false,
+      representantes: 0,
     },
     esControl: false,
     misUnidades: [],
@@ -91,6 +93,7 @@ const MI_UNIDAD: MiUnidadAsamblea = {
   poderOtorgadoId: null,
   poderOtorgadoA: null,
   presente: false,
+  origen: null,
 };
 
 test.describe('Asambleas de copropietarios', () => {
@@ -163,13 +166,14 @@ test.describe('Asambleas de copropietarios', () => {
         coeficienteTotal: 100,
         porcentaje: 30,
         deliberatorio: false,
+        representantes: 2,
       },
     });
     e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
       .en('POST', `/asambleas/${ASAMBLEA_ID}/mi-asistencia`, () => {
         actual = {
           ...actual,
-          misUnidades: [{ ...MI_UNIDAD, presente: true }],
+          misUnidades: [{ ...MI_UNIDAD, presente: true, origen: 'APP' }],
           quorum: {
             ...actual.quorum,
             unidadesPresentes: 3,
@@ -209,12 +213,118 @@ test.describe('Asambleas de copropietarios', () => {
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retirarme' })).toBeVisible();
 
+    // Elegir la opción no vota: primero se confirma.
     await page.getByRole('button', { name: 'Sí', exact: true }).click();
+    await expect(
+      page.getByText('Vas a votar «Sí» por T1 101. El voto no se cambia.'),
+    ).toBeVisible();
+    expect(
+      e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`),
+    ).toHaveLength(0);
+    await page.getByRole('button', { name: 'Confirmar voto' }).click();
     await expect(page.getByText('Voto registrado: Sí')).toBeVisible();
     expect(
       e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`)[0].cuerpo,
-    ).toEqual({ opcion: 0, unidadIds: null });
+    ).toEqual({ opcion: 0, unidadIds: [UNIDAD_ID] });
     await expect(page.getByText('Votaste por T1 101: Sí. El voto no se cambia.')).toBeVisible();
+  });
+
+  test('un apoderado vota distinto por cada unidad que representa', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Apoderada', ['RESIDENT']));
+    const OTRA_ID = '00000000-0000-4000-8000-000000000b03';
+    const otra: MiUnidadAsamblea = {
+      ...MI_UNIDAD,
+      unidadId: OTRA_ID,
+      unidad: 'T1 102',
+      representacion: 'APODERADO',
+      presente: true,
+      origen: 'APP',
+    };
+    let actual = detalle({
+      asamblea: asamblea({ estado: 'EN_CURSO', iniciadaEn: new Date().toISOString() }),
+      misUnidades: [{ ...MI_UNIDAD, presente: true, origen: 'APP' }, otra],
+      votaciones: [votacion()],
+    });
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual).en(
+      'POST',
+      `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`,
+      () => {
+        actual = { ...actual, votaciones: [votacion({ misVotos: { [OTRA_ID]: 1 } })] };
+        return { votos: 1 };
+      },
+    );
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    await expect(page.getByText('Tu voto (T1 101, T1 102):')).toBeVisible();
+    await page.getByRole('button', { name: 'Votar distinto por unidad' }).click();
+    await page.getByRole('button', { name: 'No por T1 102' }).click();
+    await expect(
+      page.getByText('Vas a votar «No» por T1 102. El voto no se cambia.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar voto' }).click();
+    await expect(page.getByText('Voto registrado: No')).toBeVisible();
+    expect(
+      e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`)[0].cuerpo,
+    ).toEqual({ opcion: 1, unidadIds: [OTRA_ID] });
+    // Queda pendiente la otra unidad.
+    await expect(page.getByRole('button', { name: 'Sí por T1 101' })).toBeVisible();
+  });
+
+  test('la mesa solo registra votos de quien llegó al salón', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    const asistencia = (
+      unidadId: string,
+      unidad: string,
+      origen: 'APP' | 'MESA',
+    ): DetalleAsamblea['asistencias'][number] => ({
+      id: unidadId.replace('-000000000c', '-000000000d'),
+      unidadId,
+      unidad,
+      representacion: 'PROPIETARIO',
+      origen,
+      asistente: null,
+      coeficiente: 25,
+      llegadaEn: new Date().toISOString(),
+      retiroEn: null,
+      retiradaPor: null,
+      motivoRetiro: null,
+    });
+    const actual = detalle({
+      esControl: true,
+      asamblea: asamblea({ estado: 'EN_CURSO', iniciadaEn: new Date().toISOString() }),
+      votaciones: [votacion()],
+      asistencias: [
+        asistencia('00000000-0000-4000-8000-000000000c01', 'T1 101', 'APP'),
+        asistencia('00000000-0000-4000-8000-000000000c02', 'T1 102', 'MESA'),
+      ],
+    });
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
+      .en('GET', '/conjunto/unidades', () => [])
+      .en(
+        'POST',
+        `/asambleas/${ASAMBLEA_ID}/asistencias/00000000-0000-4000-8000-000000000c01/retiro`,
+        () => null,
+      );
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    const mesa = page.getByRole('form', { name: `Voto de la mesa en ${votacion().enunciado}` });
+    await mesa.getByLabel('Unidad presente').click();
+    await expect(page.getByRole('option', { name: 'T1 102' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'T1 101' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Retirar a quien se registró desde la app pide el motivo.
+    await page.getByRole('tab', { name: 'Asistencia' }).click();
+    await page.getByRole('button', { name: 'Registrar el retiro de la unidad T1 101' }).click();
+    await page.getByRole('dialog').getByLabel('Motivo').fill('Se desconectó y no volvió');
+    await page.getByRole('dialog').getByRole('button', { name: 'Registrar retiro' }).click();
+    await expect(page.getByText('Retiro de la unidad T1 101 registrado')).toBeVisible();
+    expect(
+      e.enviadas(
+        'POST',
+        `/asambleas/${ASAMBLEA_ID}/asistencias/00000000-0000-4000-8000-000000000c01/retiro`,
+      )[0].cuerpo,
+    ).toEqual({ motivo: 'Se desconectó y no volvió' });
   });
 
   test('un arrendatario ve que las asambleas son de los propietarios', async ({ page }) => {
@@ -223,6 +333,15 @@ test.describe('Asambleas de copropietarios', () => {
       errorApi(403, 'SIN_PERMISO', 'Solo propietarios y apoderados'),
     );
     await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    await expect(
+      page.getByText('Las asambleas son para los propietarios y sus apoderados.'),
+    ).toBeVisible();
+  });
+
+  test('la lista de asambleas responde 403 a quien no es propietario', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ramiro Arrendatario', ['RESIDENT']));
+    e.en('GET', '/asambleas', () => errorApi(403, 'ROL_INSUFICIENTE', 'Sin acceso'));
+    await e.iniciar('/asambleas');
     await expect(
       page.getByText('Las asambleas son para los propietarios y sus apoderados.'),
     ).toBeVisible();

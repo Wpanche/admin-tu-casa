@@ -1,8 +1,7 @@
 """Puertos de las asambleas de copropietarios (Fase 15)."""
 
 from collections.abc import Sequence
-from datetime import datetime
-from decimal import Decimal
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -15,11 +14,12 @@ from app.domain.asambleas import (
     NuevoPoder,
     NuevoVoto,
     Poder,
+    Quorum,
     UnidadAsamblea,
     Votacion,
     Voto,
 )
-from app.domain.enums import EstadoAsamblea
+from app.domain.enums import EstadoAsamblea, RetiroAsistencia
 
 
 class RepositorioAsambleas(Protocol):
@@ -50,13 +50,21 @@ class RepositorioAsambleas(Protocol):
         motivo: str | None = None,
     ) -> None: ...
 
-    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> None: ...
-
-    async def por_recordar(self, desde: datetime, hasta: datetime) -> Sequence[Asamblea]:
-        """Convocadas que empiezan en el intervalo y no se han recordado."""
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> bool:
+        """Adjunta el acta solo si la asamblea no tiene una; ``False`` si ya la tenía."""
         ...
 
-    async def marcar_recordada(self, asamblea_id: UUID, cuando: datetime) -> None: ...
+    async def por_recordar(
+        self, desde: datetime, hasta: datetime, antelacion_minima: timedelta
+    ) -> Sequence[Asamblea]:
+        """Convocadas que empiezan en el intervalo, no se han recordado y se convocaron con al
+        menos ``antelacion_minima``. Quedan tomadas (las que otra transacción ya tomó se
+        saltan) hasta el fin de la transacción."""
+        ...
+
+    async def marcar_recordada(self, asamblea_id: UUID, cuando: datetime) -> bool:
+        """Marca el recordatorio solo si no estaba marcado; ``False`` si otro ya lo hizo."""
+        ...
 
     async def unidades(self, conjunto_id: UUID) -> Sequence[UnidadAsamblea]:
         """Unidades privadas activas: son el total de la copropiedad."""
@@ -90,9 +98,17 @@ class RepositorioAsambleas(Protocol):
 
     async def presentes(self, asamblea_id: UUID) -> Sequence[Asistencia]: ...
 
-    async def retirar(self, asistencia_id: UUID, cuando: datetime) -> None: ...
+    async def retirar(
+        self,
+        asistencia_id: UUID,
+        cuando: datetime,
+        retirada_por: RetiroAsistencia,
+        motivo: str | None = None,
+    ) -> None: ...
 
-    async def retirar_todas(self, asamblea_id: UUID, cuando: datetime) -> None: ...
+    async def retirar_todas(self, asamblea_id: UUID, cuando: datetime) -> None:
+        """Cierra las asistencias abiertas al terminar la asamblea (retiro por cierre)."""
+        ...
 
     # -- votaciones -----------------------------------------------------------------------
 
@@ -102,13 +118,15 @@ class RepositorioAsambleas(Protocol):
 
     async def votacion(self, asamblea_id: UUID, votacion_id: UUID) -> Votacion | None: ...
 
-    async def abrir_votacion(
-        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
-    ) -> None: ...
+    async def abrir_votacion(self, votacion_id: UUID, cuando: datetime, quorum: Quorum) -> None:
+        """Guarda lo representado y el total de la copropiedad al abrir."""
+        ...
 
     async def cerrar_votacion(
-        self, votacion_id: UUID, cuando: datetime, presentes: int, peso: Decimal
-    ) -> None: ...
+        self, votacion_id: UUID, cuando: datetime, quorum: Quorum, sin_quorum: bool
+    ) -> None:
+        """Guarda lo representado y el total al cerrar, y si había quórum para decidir."""
+        ...
 
     async def votar(self, nuevo: NuevoVoto) -> None: ...
 

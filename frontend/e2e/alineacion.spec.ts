@@ -213,6 +213,7 @@ test.describe('Alineación de filas con campos', () => {
           coeficienteTotal: 100,
           porcentaje: 0,
           deliberatorio: false,
+          representantes: 0,
         },
         esControl: true,
         misUnidades: [
@@ -224,6 +225,7 @@ test.describe('Alineación de filas con campos', () => {
             poderOtorgadoId: null,
             poderOtorgadoA: null,
             presente: false,
+            origen: null,
           },
         ],
         poderes: [],
@@ -240,6 +242,7 @@ test.describe('Alineación de filas con campos', () => {
             cerradaEn: null,
             quorumApertura: null,
             quorumCierre: null,
+            sinQuorumAlCierre: false,
             conteo: [],
             votosEmitidos: 0,
             base: 0,

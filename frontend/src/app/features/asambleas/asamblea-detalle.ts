@@ -131,7 +131,10 @@ import { PanelVotaciones } from './panel-votaciones';
           </div>
           <p class="m-0 mt-2 text-sm" role="status">
             @if (a.convocatoria === 'SEGUNDA') {
-              Segunda convocatoria: decide con al menos dos unidades representadas.
+              Segunda convocatoria: decide con al menos dos propietarios o apoderados distintos ({{
+                d.quorum.representantes
+              }}
+              presentes).
             } @else if (d.quorum.deliberatorio) {
               Hay quórum para deliberar y decidir (más del 50 % del coeficiente).
             } @else {
@@ -212,12 +215,12 @@ import { PanelVotaciones } from './panel-votaciones';
               }
             }
             @case ('CERRADA') {
-              <label class="tc-archivo-acta">
-                <span>{{
-                  a.tieneActa ? 'Reemplazar el acta (PDF)' : 'Adjuntar el acta firmada (PDF)'
-                }}</span>
-                <input #acta type="file" accept="application/pdf" (change)="adjuntarActa()" />
-              </label>
+              @if (!a.tieneActa) {
+                <label class="tc-archivo-acta">
+                  <span>Adjuntar el acta firmada (PDF). Una vez adjunta no se reemplaza.</span>
+                  <input #acta type="file" accept="application/pdf" (change)="adjuntarActa()" />
+                </label>
+              }
             }
           }
         </div>
@@ -347,7 +350,7 @@ export class AsambleaDetalle {
     (this.detalle()?.misUnidades ?? []).some((m) => !m.presente && !m.poderOtorgadoId),
   );
   protected readonly registradoPorMi = computed(() =>
-    (this.detalle()?.misUnidades ?? []).some((m) => m.presente && !m.poderOtorgadoId),
+    (this.detalle()?.misUnidades ?? []).some((m) => m.origen === 'APP' && !m.poderOtorgadoId),
   );
 
   constructor() {

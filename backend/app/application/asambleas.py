@@ -3,23 +3,31 @@
 Flujo:
     La administración convoca (CONVOCADA) y se avisa a los propietarios. Mientras tanto, cada
     propietario puede dar poder por la app, o la administración registra el poder en papel.
-    A la hora, la administración instala la reunión (EN_CURSO): cada propietario o apoderado
-    registra su asistencia desde la app (virtual o mixta) o la mesa la registra (presencial
-    o mixta). El quórum se recalcula con cada llegada y cada retiro.
-    La administración abre cada votación solo si hay quórum para decidir; al abrirla y al
-    cerrarla se guarda el quórum como constancia. Al final la cierra (CERRADA) o, si no
-    hubo quórum, la declara SIN_QUORUM y puede convocar la segunda reunión (art. 41).
+    Desde una hora antes, la administración instala la reunión (EN_CURSO) para registrar
+    la llegada: cada propietario o apoderado registra su asistencia desde la app (virtual o
+    mixta) o la mesa la registra (presencial o mixta). El quórum se recalcula con cada
+    llegada y cada retiro.
+    Desde la hora convocada, la administración abre cada votación solo si hay quórum para
+    decidir; al abrirla y al cerrarla se guarda el quórum y el total de la copropiedad como
+    constancia. Si al cerrarla ya no hay quórum, la votación queda sin quórum al cierre y no
+    adopta decisión. Al final la cierra (CERRADA) o, si no hubo quórum, la declara
+    SIN_QUORUM y puede convocar la segunda reunión (art. 41), que copia de la primera el
+    tipo, el orden del día, el sistema de votación y el límite de poderes.
+
+La mesa solo registra votos de las asistencias que ella registró en el salón: quien asiste
+desde la app vota desde la app. Los votos de la mesa no quedan a nombre de ningún usuario.
 
 Lo que la plataforma no hace: transmitir la reunión (el enlace es de la herramienta de
 videollamada que elija el conjunto) ni redactar el acta (se adjunta firmada al cerrar).
 """
 
+import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from decimal import Decimal
 from uuid import UUID
 
+from app.application import accesos_sensibles
 from app.application.archivos import PDF_O_IMAGEN, SOLO_PDF, guardar_archivo, url_de
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
@@ -38,6 +46,7 @@ from app.domain.asambleas import (
     UnidadAsamblea,
     Votacion,
     Voto,
+    normalizar_documento,
     peso_de,
     quorum,
     resultado,
@@ -49,7 +58,9 @@ from app.domain.enums import (
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
+    OrigenAsistencia,
     Representacion,
+    RetiroAsistencia,
     Rol,
     SistemaVotacion,
     TipoAsamblea,
@@ -61,9 +72,16 @@ from app.domain.puertos import AlmacenArchivos, AvisoInmediato, EventoTiempoReal
 DIAS_CONVOCATORIA_ORDINARIA = 15
 # Desde cuándo se puede instalar la reunión para registrar la llegada de los asistentes.
 MINUTOS_ANTES_DE_INSTALAR = 60
-# Con cuánta anticipación se recuerda la asamblea a los propietarios.
+# Con cuánta anticipación se recuerda la asamblea a los propietarios. Si se convocó con menos
+# anticipación que esta, no se recuerda: el aviso de la convocatoria es reciente.
 HORAS_RECORDATORIO = 24
+# Espera después de la hora convocada antes de declarar la asamblea sin quórum. La Ley 675 no
+# la fija y el conjunto aún no tiene una sección de reglamento en la configuración donde
+# guardarla: mientras tanto se puede declarar desde la hora convocada.
+MINUTOS_TOLERANCIA_SIN_QUORUM = 0
 EVENTO_ASAMBLEA = "ASAMBLEA"
+# Recurso con que queda en el control del control la consulta del documento de un poder.
+RECURSO_PODER = "PODER_ASAMBLEA"
 ROLES_CONTROL = frozenset({Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL})
 _MAX_TITULO = 200
 _MAX_PUNTO = 300
@@ -79,6 +97,7 @@ _MAX_NOMBRE = 200
 _MAX_PODERES = 100
 _DOCUMENTO_MIN = 3
 _DOCUMENTO_MAX = 20
+_log = logging.getLogger(__name__)
 _ETIQUETA_TIPO = {
     TipoAsamblea.ORDINARIA: "ordinaria",
     TipoAsamblea.EXTRAORDINARIA: "extraordinaria",
@@ -119,6 +138,8 @@ class DetalleAsamblea:
     asamblea: Asamblea
     quorum: Quorum
     es_control: bool
+    # Solo la administración sabe si el apoderado tiene cuenta (no se revela a los demás).
+    es_admin: bool
     mis_unidades: Sequence[MiUnidad]
     poderes: Sequence[Poder]
     # Historia de llegadas y retiros (solo para la administración y los órganos de control).
@@ -227,6 +248,23 @@ async def _propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> list[Usuario
     return list(vistos.values())
 
 
+async def _apoderados_con_cuenta(uow: UnidadDeTrabajo, asamblea: Asamblea) -> list[Usuario]:
+    """Apoderados con poder vigente que tienen cuenta en el conjunto (votan desde la app)."""
+    apoderados: list[Usuario] = []
+    vistos: set[UUID] = set()
+    for poder in await uow.asambleas.poderes(asamblea.id):
+        usuario_id = poder.apoderado_usuario_id
+        if usuario_id is None or usuario_id in vistos:
+            continue
+        vistos.add(usuario_id)
+        usuario = await uow.usuarios.por_id(usuario_id)
+        if usuario is not None and await uow.membresias.activas_en_conjunto(
+            usuario_id, asamblea.conjunto_id
+        ):
+            apoderados.append(usuario)
+    return apoderados
+
+
 async def _avisar_propietarios(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
@@ -234,11 +272,16 @@ async def _avisar_propietarios(
     tipo: str,
     titulo: str,
     cuerpo: str,
+    *,
+    con_apoderados: bool = False,
 ) -> None:
+    destinatarios = await _propietarios(uow, asamblea.conjunto_id)
+    if con_apoderados:
+        destinatarios += await _apoderados_con_cuenta(uow, asamblea)
     await notificaciones.notificar(
         uow,
         asamblea.conjunto_id,
-        await _propietarios(uow, asamblea.conjunto_id),
+        destinatarios,
         AvisoInmediato(
             tipo=tipo,
             titulo=titulo,
@@ -266,24 +309,40 @@ def _donde(datos: DatosAsamblea) -> str:
 
 @dataclass(frozen=True, slots=True)
 class DatosConvocatoria:
-    tipo: TipoAsamblea
+    """Lo que trae la convocatoria. En una segunda convocatoria el tipo, el orden del día, el
+    sistema de votación y el límite de poderes se copian de la primera (no se envían)."""
+
+    tipo: TipoAsamblea | None
     modalidad: ModalidadAsamblea
     titulo: str
-    orden_del_dia: Sequence[str]
+    orden_del_dia: Sequence[str] | None
     fecha_hora: datetime
     lugar: str | None
     enlace_reunion: str | None
-    sistema_votacion: SistemaVotacion
+    sistema_votacion: SistemaVotacion | None
     max_poderes: int | None
 
 
-def _validar_convocatoria(
-    entrada: DatosConvocatoria, convocatoria: Convocatoria, ahora: datetime
-) -> DatosAsamblea:
-    titulo = _texto(entrada.titulo, "El título", _MAX_TITULO)
+def _de_la_primera(entrada: DatosConvocatoria, previa: Asamblea) -> DatosConvocatoria:
+    """La segunda convocatoria es la misma reunión: decide sobre el mismo orden del día, con
+    el mismo sistema de votación y el mismo límite de poderes (Ley 675, art. 41).
+
+    Pendiente: cuando exista una sección de reglamento en la configuración del conjunto, el
+    sistema de votación y el límite de poderes de la primera convocatoria saldrán de ahí."""
+    p = previa.datos
+    return replace(
+        entrada,
+        tipo=p.tipo,
+        orden_del_dia=p.orden_del_dia,
+        sistema_votacion=p.sistema_votacion,
+        max_poderes=p.max_poderes,
+    )
+
+
+def _orden_del_dia(orden: Sequence[str] | None) -> tuple[str, ...]:
     puntos = tuple(
         _texto(p, "Cada punto del orden del día", _MAX_PUNTO)
-        for p in entrada.orden_del_dia
+        for p in orden or ()
         if p and p.strip()
     )
     if not puntos:
@@ -292,6 +351,18 @@ def _validar_convocatoria(
         raise DatosInvalidos(
             "ORDEN_DEL_DIA_LARGO", f"El orden del día admite máximo {_MAX_PUNTOS} puntos"
         )
+    return puntos
+
+
+def _validar_convocatoria(
+    entrada: DatosConvocatoria, convocatoria: Convocatoria, ahora: datetime
+) -> DatosAsamblea:
+    titulo = _texto(entrada.titulo, "El título", _MAX_TITULO)
+    if entrada.tipo is None:
+        raise DatosInvalidos("DATO_REQUERIDO", "El tipo de asamblea es obligatorio")
+    if entrada.sistema_votacion is None:
+        raise DatosInvalidos("DATO_REQUERIDO", "El sistema de votación es obligatorio")
+    puntos = _orden_del_dia(entrada.orden_del_dia)
     if entrada.fecha_hora.tzinfo is None:
         raise DatosInvalidos("FECHA_INVALIDA", "La fecha de la asamblea debe traer zona horaria")
     if entrada.fecha_hora <= ahora:
@@ -366,6 +437,7 @@ async def convocar(
                 "SEGUNDA_CONVOCATORIA_EXISTE", "Ya se convocó la segunda reunión de esta asamblea"
             )
         convocatoria = Convocatoria.SEGUNDA
+        entrada = _de_la_primera(entrada, previa)
     datos = _validar_convocatoria(entrada, convocatoria, ahora)
     asamblea = await uow.asambleas.crear(
         NuevaAsamblea(
@@ -428,20 +500,33 @@ async def cancelar(
 async def recordar_asambleas(
     uow: UnidadDeTrabajo, notificaciones: ServicioNotificaciones, ahora: datetime
 ) -> int:
-    """Tarea periódica: recuerda a los propietarios las asambleas de las próximas horas."""
-    proximas = await uow.asambleas.por_recordar(ahora, ahora + timedelta(hours=HORAS_RECORDATORIO))
-    for asamblea in proximas:
-        await _avisar_propietarios(
-            uow,
-            notificaciones,
-            asamblea,
-            "ASAMBLEA_PROXIMA",
-            f"Recuerda la asamblea: {asamblea.datos.titulo}",
-            f"Es el {_cuando(asamblea)}, {_donde(asamblea.datos)}. Si no puedes asistir, "
-            "todavía puedes dar tu poder desde la app.",
-        )
-        await uow.asambleas.marcar_recordada(asamblea.id, ahora)
-    return len(proximas)
+    """Tarea periódica: recuerda a los propietarios las asambleas de las próximas horas.
+
+    Las asambleas quedan tomadas (``SKIP LOCKED``) y cada una se marca y se avisa en su propio
+    punto de guardado: dos ejecuciones simultáneas no recuerdan dos veces, y si el aviso de
+    una falla, su marca se deshace y se reintenta en la siguiente ejecución. Las convocadas
+    con menos de 24 horas de anticipación no se recuerdan."""
+    antelacion = timedelta(hours=HORAS_RECORDATORIO)
+    recordadas = 0
+    for asamblea in await uow.asambleas.por_recordar(ahora, ahora + antelacion, antelacion):
+        try:
+            async with uow.punto_de_guardado():
+                if not await uow.asambleas.marcar_recordada(asamblea.id, ahora):
+                    continue
+                await _avisar_propietarios(
+                    uow,
+                    notificaciones,
+                    asamblea,
+                    "ASAMBLEA_PROXIMA",
+                    f"Recuerda la asamblea: {asamblea.datos.titulo}",
+                    f"Es el {_cuando(asamblea)}, {_donde(asamblea.datos)}. Si no puedes "
+                    "asistir, todavía puedes dar tu poder desde la app.",
+                )
+        except Exception:
+            _log.exception("No se pudo recordar la asamblea %s", asamblea.id)
+            continue
+        recordadas += 1
+    return recordadas
 
 
 # -- consulta --------------------------------------------------------------------------------
@@ -493,7 +578,8 @@ def _puede_ver(contexto: ContextoConjunto, mis_unidades: Sequence[MiUnidad]) -> 
 
 async def listar(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[Asamblea]:
     """Los órganos de control y los propietarios ven todas; un apoderado sin unidad propia
-    ve solo aquellas en que tiene un poder."""
+    ve solo aquellas en que tiene un poder. Los demás (arrendatarios, familiares, personal)
+    reciben ``403``."""
     asambleas = await uow.asambleas.listar(contexto.conjunto_id)
     if _es_control(contexto) or _unidades_propias(contexto):
         return list(asambleas)
@@ -502,6 +588,10 @@ async def listar(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[Asamb
         poderes = await uow.asambleas.poderes(asamblea.id)
         if any(p.apoderado_usuario_id == contexto.usuario.id for p in poderes):
             visibles.append(asamblea)
+    if not visibles:
+        raise AccesoDenegado(
+            "ROL_INSUFICIENTE", "Las asambleas son para los propietarios y sus apoderados"
+        )
     return visibles
 
 
@@ -524,15 +614,16 @@ async def detalle(
     mis_ids = {m.unidad.id for m in mis_unidades}
     votaciones = []
     for votacion in await uow.asambleas.votaciones(asamblea.id):
-        presente = (
-            _peso_guardado(votacion, sistema)
+        # Una votación cerrada se calcula solo con lo que se guardó al cerrarla.
+        presente, total = (
+            votacion.pesos_al_cierre(sistema)
             if votacion.estado == EstadoVotacion.CERRADA
-            else actual.peso_presente(sistema)
+            else (actual.peso_presente(sistema), actual.peso_total(sistema))
         )
         votaciones.append(
             VotacionConResultado(
                 votacion=votacion,
-                resultado=resultado(votacion, presente, actual.peso_total(sistema)),
+                resultado=resultado(votacion, presente, total),
                 mis_votos={
                     v.unidad_id: v.opcion
                     for v in votos
@@ -554,6 +645,7 @@ async def detalle(
         asamblea=asamblea,
         quorum=actual,
         es_control=es_control,
+        es_admin=contexto.tiene_rol(Rol.ADMIN),
         mis_unidades=mis_unidades,
         poderes=visibles,
         asistencias=await uow.asambleas.asistencias(asamblea.id) if es_control else (),
@@ -561,13 +653,6 @@ async def detalle(
         votos=votos if es_control else (),
         segunda_convocatoria_id=segunda.id if segunda else None,
     )
-
-
-def _peso_guardado(votacion: Votacion, sistema: SistemaVotacion) -> Decimal:
-    """Lo representado al cerrar la votación, en la unidad de su sistema."""
-    if sistema == SistemaVotacion.COEFICIENTE:
-        return votacion.peso_cierre or Decimal(0)
-    return Decimal(votacion.presentes_cierre or 0)
 
 
 # -- instalación y cierre --------------------------------------------------------------------
@@ -603,9 +688,23 @@ async def iniciar(
             f"Empezó la asamblea: {asamblea.datos.titulo}",
             "Entra a la videollamada y registra tu asistencia en la app para que cuente en el "
             "quórum y puedas votar.",
+            con_apoderados=True,
         )
     await _publicar(uow, asamblea)
     return await _asamblea(uow, contexto, asamblea.id)
+
+
+def _exigir_hora_convocada(
+    asamblea: Asamblea, ahora: datetime, que: str, tolerancia: timedelta = timedelta(0)
+) -> None:
+    """Antes de la hora convocada la reunión solo registra la llegada de los asistentes."""
+    desde = asamblea.datos.fecha_hora + tolerancia
+    if ahora < desde:
+        raise Conflicto(
+            "ANTES_DE_LA_HORA",
+            f"{que} desde las {desde.strftime('%H:%M')} del {desde.strftime('%d/%m/%Y')}; "
+            "antes solo se registra la llegada de los asistentes",
+        )
 
 
 async def _sin_votacion_abierta(uow: UnidadDeTrabajo, asamblea: Asamblea) -> Sequence[Votacion]:
@@ -641,6 +740,12 @@ async def declarar_sin_quorum(
             "SEGUNDA_SIN_QUORUM_NO_APLICA",
             "La segunda convocatoria decide con cualquier número plural de propietarios",
         )
+    _exigir_hora_convocada(
+        asamblea,
+        ahora,
+        "La asamblea se declara sin quórum",
+        timedelta(minutes=MINUTOS_TOLERANCIA_SIN_QUORUM),
+    )
     votaciones = await _sin_votacion_abierta(uow, asamblea)
     if any(v.estado == EstadoVotacion.CERRADA for v in votaciones):
         raise Conflicto(
@@ -677,9 +782,15 @@ async def adjuntar_acta(
     contenido: bytes,
     max_bytes: int,
 ) -> Asamblea:
+    """Adjunta el acta firmada una sola vez: no se reemplaza (lo impide también la base).
+
+    Una corrección del acta se aprueba como un acta nueva en la siguiente asamblea; versionar
+    actas dentro de la plataforma queda fuera de esta revisión."""
     _exigir_admin(contexto)
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.CERRADA)
+    if asamblea.acta_archivo_id is not None:
+        raise Conflicto("ACTA_YA_ADJUNTA", "La asamblea ya tiene el acta adjunta: no se reemplaza")
     archivo = await guardar_archivo(
         uow,
         almacen,
@@ -691,8 +802,16 @@ async def adjuntar_acta(
         SOLO_PDF,
         max_bytes,
     )
-    await uow.asambleas.adjuntar_acta(asamblea.id, archivo.id)
-    await _auditar(uow, contexto, "ACTA_ASAMBLEA_ADJUNTA", "asamblea", asamblea.id)
+    if not await uow.asambleas.adjuntar_acta(asamblea.id, archivo.id):
+        raise Conflicto("ACTA_YA_ADJUNTA", "La asamblea ya tiene el acta adjunta: no se reemplaza")
+    await _auditar(
+        uow,
+        contexto,
+        "ACTA_ASAMBLEA_ADJUNTA",
+        "asamblea",
+        asamblea.id,
+        {"archivoId": str(archivo.id), "hashSha256": archivo.hash_sha256},
+    )
     await _publicar(uow, asamblea)
     return await _asamblea(uow, contexto, asamblea.id)
 
@@ -724,16 +843,39 @@ async def _apoderado_con_cuenta(
     return usuario
 
 
-async def _crear_poder(
+@dataclass(frozen=True, slots=True)
+class _PoderValidado:
+    unidad_id: UUID
+    nombre: str
+    # Solo letras y números, en mayúsculas.
+    documento: str
+    cuenta: Usuario | None
+
+
+def _documento_apoderado(valor: str) -> str:
+    """Admite puntos, guiones y espacios al escribirlo; se guarda solo con letras y números,
+    como lo agrupa la vigilancia antifraude."""
+    if any(not (c.isascii() and (c.isalnum() or c in ".- ")) for c in valor):
+        raise DatosInvalidos(
+            "DOCUMENTO_INVALIDO", "El documento del apoderado admite de 3 a 20 letras o números"
+        )
+    documento = normalizar_documento(valor)
+    if not _DOCUMENTO_MIN <= len(documento) <= _DOCUMENTO_MAX:
+        raise DatosInvalidos(
+            "DOCUMENTO_INVALIDO", "El documento del apoderado admite de 3 a 20 letras o números"
+        )
+    return documento
+
+
+async def _validar_poder(
     uow: UnidadDeTrabajo,
     contexto: ContextoConjunto,
     asamblea: Asamblea,
     unidad_id: UUID,
     apoderado: Apoderado,
     otorgado_por_id: UUID | None,
-    documento_archivo_id: UUID | None,
-    ahora: datetime,
-) -> Poder:
+) -> _PoderValidado:
+    """Todas las reglas del poder, antes de guardar nada (ni el documento escaneado)."""
     if not asamblea.abierta_a_poderes:
         raise Conflicto(
             "PODERES_CERRADOS", "Los poderes se registran antes de que empiece la asamblea"
@@ -742,13 +884,7 @@ async def _crear_poder(
     if unidad_id not in unidades:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe o está inactiva")
     nombre = _texto(apoderado.nombre, "El nombre del apoderado", _MAX_NOMBRE)
-    documento = "".join(apoderado.documento.split()).upper()
-    if not _DOCUMENTO_MIN <= len(documento) <= _DOCUMENTO_MAX or not all(
-        c.isalnum() or c == "-" for c in documento
-    ):
-        raise DatosInvalidos(
-            "DOCUMENTO_INVALIDO", "El documento del apoderado admite de 3 a 20 letras o números"
-        )
+    documento = _documento_apoderado(apoderado.documento)
     cuenta = await _apoderado_con_cuenta(uow, contexto, apoderado.correo)
     if cuenta is not None and cuenta.id == otorgado_por_id:
         raise DatosInvalidos("PODER_A_SI_MISMO", "No puedes darte poder a ti mismo")
@@ -766,15 +902,27 @@ async def _crear_poder(
             "LIMITE_PODERES",
             f"{nombre} ya recibió {recibidos} poderes; el reglamento permite máximo {maximo}",
         )
+    return _PoderValidado(unidad_id=unidad_id, nombre=nombre, documento=documento, cuenta=cuenta)
+
+
+async def _crear_poder(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea: Asamblea,
+    validado: _PoderValidado,
+    otorgado_por_id: UUID | None,
+    documento_archivo_id: UUID | None,
+    ahora: datetime,
+) -> Poder:
     poder = await uow.asambleas.crear_poder(
         NuevoPoder(
             conjunto_id=contexto.conjunto_id,
             asamblea_id=asamblea.id,
-            unidad_id=unidad_id,
+            unidad_id=validado.unidad_id,
             otorgado_por_id=otorgado_por_id,
-            apoderado_usuario_id=cuenta.id if cuenta else None,
-            apoderado_nombre=nombre,
-            apoderado_documento=documento,
+            apoderado_usuario_id=validado.cuenta.id if validado.cuenta else None,
+            apoderado_nombre=validado.nombre,
+            apoderado_documento=validado.documento,
             documento_archivo_id=documento_archivo_id,
             registrado_por_id=contexto.usuario.id,
             registrado_en=ahora,
@@ -786,7 +934,7 @@ async def _crear_poder(
         "PODER_REGISTRADO",
         "poder_asamblea",
         poder.id,
-        {"asambleaId": str(asamblea.id), "unidadId": str(unidad_id)},
+        {"asambleaId": str(asamblea.id), "unidadId": str(validado.unidad_id)},
     )
     await _publicar(uow, asamblea)
     return poder
@@ -804,9 +952,10 @@ async def otorgar_poder(
     if unidad_id not in _unidades_propias(contexto):
         raise AccesoDenegado("NO_ES_PROPIETARIO", "Solo el propietario de la unidad da el poder")
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
-    return await _crear_poder(
-        uow, contexto, asamblea, unidad_id, apoderado, contexto.usuario.id, None, ahora
+    validado = await _validar_poder(
+        uow, contexto, asamblea, unidad_id, apoderado, contexto.usuario.id
     )
+    return await _crear_poder(uow, contexto, asamblea, validado, contexto.usuario.id, None, ahora)
 
 
 async def registrar_poder(
@@ -820,13 +969,13 @@ async def registrar_poder(
     max_bytes: int,
     ahora: datetime,
 ) -> Poder:
-    """La administración registra un poder firmado en papel, con su copia escaneada."""
+    """La administración registra un poder firmado en papel, con su copia escaneada.
+
+    Se valida todo antes de subir la copia: un poder rechazado no deja documentos con datos
+    personales en el almacén."""
     _exigir_admin(contexto)
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
-    if not asamblea.abierta_a_poderes:
-        raise Conflicto(
-            "PODERES_CERRADOS", "Los poderes se registran antes de que empiece la asamblea"
-        )
+    validado = await _validar_poder(uow, contexto, asamblea, unidad_id, apoderado, None)
     archivo = await guardar_archivo(
         uow,
         almacen,
@@ -838,9 +987,7 @@ async def registrar_poder(
         PDF_O_IMAGEN,
         max_bytes,
     )
-    return await _crear_poder(
-        uow, contexto, asamblea, unidad_id, apoderado, None, archivo.id, ahora
-    )
+    return await _crear_poder(uow, contexto, asamblea, validado, None, archivo.id, ahora)
 
 
 async def revocar_poder(
@@ -871,13 +1018,19 @@ async def url_poder(
     contexto: ContextoConjunto,
     asamblea_id: UUID,
     poder_id: UUID,
+    ahora: datetime,
 ) -> str:
+    """El documento firmado trae datos personales: la consulta de un consejero, auditor o
+    revisor fiscal queda en el control del control (la de la administración no)."""
     if not _es_control(contexto):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Solo la administración y el control lo ven")
     asamblea = await _asamblea(uow, contexto, asamblea_id)
     poder = await uow.asambleas.poder_por_id(asamblea.id, poder_id)
     if poder is None or poder.documento_archivo_id is None:
         raise NoEncontrado("PODER_SIN_DOCUMENTO", "El poder no tiene documento escaneado")
+    await accesos_sensibles.registrar(
+        uow, contexto, RECURSO_PODER, poder.id, poder.unidad_id, ahora
+    )
     return await url_de(
         almacen, await uow.archivos.por_id(contexto.conjunto_id, poder.documento_archivo_id)
     )
@@ -895,6 +1048,8 @@ async def _registrar(
     poder: Poder | None,
     usuario_id: UUID | None,
     ahora: datetime,
+    origen: OrigenAsistencia,
+    asistente_documento: str | None = None,
 ) -> Asistencia:
     asistencia = await uow.asambleas.registrar_asistencia(
         NuevaAsistencia(
@@ -907,6 +1062,8 @@ async def _registrar(
             coeficiente=unidad.coeficiente,
             registrada_por_id=contexto.usuario.id,
             llegada_en=ahora,
+            origen=origen,
+            asistente_documento=asistente_documento,
         )
     )
     await _auditar(
@@ -915,7 +1072,7 @@ async def _registrar(
         "ASISTENCIA_REGISTRADA",
         "asistencia_asamblea",
         asistencia.id,
-        {"asambleaId": str(asamblea.id), "unidadId": str(unidad.id)},
+        {"asambleaId": str(asamblea.id), "unidadId": str(unidad.id), "origen": origen.value},
     )
     return asistencia
 
@@ -955,6 +1112,7 @@ async def registrar_mi_asistencia(
             poder_por_id.get(m.poder_id) if m.poder_id else None,
             contexto.usuario.id,
             ahora,
+            OrigenAsistencia.APP,
         )
         for m in mias
     ]
@@ -967,13 +1125,16 @@ async def retirarme(
 ) -> None:
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.EN_CURSO)
+    # Solo lo que registró desde la app: lo que registró la mesa lo retira la mesa.
     mias = [
-        a for a in await uow.asambleas.presentes(asamblea.id) if a.usuario_id == contexto.usuario.id
+        a
+        for a in await uow.asambleas.presentes(asamblea.id)
+        if a.usuario_id == contexto.usuario.id and a.origen == OrigenAsistencia.APP
     ]
     if not mias:
         raise Conflicto("NO_ESTAS_PRESENTE", "No tienes asistencia registrada")
     for asistencia in mias:
-        await uow.asambleas.retirar(asistencia.id, ahora)
+        await uow.asambleas.retirar(asistencia.id, ahora, RetiroAsistencia.ASISTENTE)
         await _auditar(uow, contexto, "ASISTENCIA_RETIRADA", "asistencia_asamblea", asistencia.id)
     await _publicar(uow, asamblea)
 
@@ -985,11 +1146,35 @@ async def registrar_asistencia(
     unidad_id: UUID,
     representacion: Representacion,
     ahora: datetime,
+    asistente_documento: str | None = None,
 ) -> Asistencia:
-    """La mesa registra a quien llega en persona: el propietario o el apoderado con poder."""
+    """La mesa registra a quien llega en persona: el propietario o el apoderado con poder.
+
+    La asistencia no queda a nombre de ningún usuario (la persona está en el salón, no en la
+    app). En segunda convocatoria se pide el documento de quien llega por su unidad, para
+    contar personas distintas (art. 41); el del apoderado ya está en el poder."""
     _exigir_admin(contexto)
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.EN_CURSO)
+    if asamblea.datos.modalidad == ModalidadAsamblea.VIRTUAL:
+        raise Conflicto(
+            "ASAMBLEA_VIRTUAL",
+            "En una asamblea virtual cada asistente registra su asistencia desde la app",
+        )
+    documento = (
+        _documento_asistente(asistente_documento)
+        if representacion == Representacion.PROPIETARIO and asistente_documento
+        else None
+    )
+    if (
+        asamblea.convocatoria == Convocatoria.SEGUNDA
+        and representacion == Representacion.PROPIETARIO
+        and documento is None
+    ):
+        raise DatosInvalidos(
+            "FALTA_DOCUMENTO_ASISTENTE",
+            "En segunda convocatoria indica el documento de quien asiste por la unidad",
+        )
     unidad = next(
         (u for u in await uow.asambleas.unidades(contexto.conjunto_id) if u.id == unidad_id), None
     )
@@ -1005,12 +1190,29 @@ async def registrar_asistencia(
             "PODER_VIGENTE",
             f"La unidad {unidad.etiqueta} la representa {poder.apoderado_nombre} con poder",
         )
-    usuario_id = poder.apoderado_usuario_id if poder else None
     asistencia = await _registrar(
-        uow, contexto, asamblea, unidad, representacion, poder, usuario_id, ahora
+        uow,
+        contexto,
+        asamblea,
+        unidad,
+        representacion,
+        poder,
+        None,
+        ahora,
+        OrigenAsistencia.MESA,
+        documento,
     )
     await _publicar(uow, asamblea)
     return asistencia
+
+
+def _documento_asistente(valor: str) -> str:
+    documento = normalizar_documento(valor)
+    if not _DOCUMENTO_MIN <= len(documento) <= _DOCUMENTO_MAX:
+        raise DatosInvalidos(
+            "DOCUMENTO_INVALIDO", "El documento del asistente admite de 3 a 20 letras o números"
+        )
+    return documento
 
 
 async def retirar_asistencia(
@@ -1018,8 +1220,11 @@ async def retirar_asistencia(
     contexto: ContextoConjunto,
     asamblea_id: UUID,
     unidad_id: UUID,
+    motivo: str | None,
     ahora: datetime,
 ) -> None:
+    """La mesa registra un retiro. Si la asistencia se hizo desde la app, la mesa la cierra
+    solo con un motivo, que queda en la asistencia y en la auditoría."""
     _exigir_admin(contexto)
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.EN_CURSO)
@@ -1028,8 +1233,27 @@ async def retirar_asistencia(
     )
     if presente is None:
         raise NoEncontrado("UNIDAD_NO_PRESENTE", "La unidad no está presente")
-    await uow.asambleas.retirar(presente.id, ahora)
-    await _auditar(uow, contexto, "ASISTENCIA_RETIRADA", "asistencia_asamblea", presente.id)
+    limpio = _opcional(motivo, "El motivo", _MAX_MOTIVO)
+    if presente.origen == OrigenAsistencia.APP and limpio is None:
+        raise DatosInvalidos(
+            "MOTIVO_REQUERIDO",
+            f"La unidad {presente.unidad_etiqueta} registró su asistencia desde la app: indica "
+            "el motivo para retirarla",
+        )
+    await uow.asambleas.retirar(presente.id, ahora, RetiroAsistencia.MESA, limpio)
+    await _auditar(
+        uow,
+        contexto,
+        "ASISTENCIA_RETIRADA",
+        "asistencia_asamblea",
+        presente.id,
+        {
+            "asambleaId": str(asamblea.id),
+            "unidadId": str(unidad_id),
+            "origen": presente.origen.value,
+            "motivo": limpio,
+        },
+    )
     await _publicar(uow, asamblea)
 
 
@@ -1088,6 +1312,7 @@ async def abrir_votacion(
     _exigir_admin(contexto)
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.EN_CURSO)
+    _exigir_hora_convocada(asamblea, ahora, "Las votaciones se abren")
     votacion = await _votacion(uow, asamblea, votacion_id)
     if votacion.estado != EstadoVotacion.PREPARADA:
         raise Conflicto("VOTACION_YA_ABIERTA", "La votación ya se abrió")
@@ -1097,17 +1322,8 @@ async def abrir_votacion(
         await uow.asambleas.unidades(contexto.conjunto_id),
     )
     if not actual.permite_decidir(asamblea.convocatoria):
-        if asamblea.convocatoria == Convocatoria.SEGUNDA:
-            mensaje = "La segunda convocatoria exige al menos dos unidades representadas"
-        else:
-            mensaje = (
-                f"No hay quórum para decidir: está representado el {actual.porcentaje} % del "
-                "coeficiente y se necesita más del 50 %"
-            )
-        raise Conflicto("SIN_QUORUM", mensaje)
-    await uow.asambleas.abrir_votacion(
-        votacion.id, ahora, actual.unidades_presentes, actual.coeficiente_presente
-    )
+        raise Conflicto("SIN_QUORUM", _sin_quorum(asamblea, actual))
+    await uow.asambleas.abrir_votacion(votacion.id, ahora, actual)
     await _auditar(
         uow,
         contexto,
@@ -1118,6 +1334,18 @@ async def abrir_votacion(
     )
     await _publicar(uow, asamblea)
     return await _votacion(uow, asamblea, votacion.id)
+
+
+def _sin_quorum(asamblea: Asamblea, actual: Quorum) -> str:
+    if asamblea.convocatoria == Convocatoria.SEGUNDA:
+        return (
+            "La segunda convocatoria exige al menos dos propietarios o apoderados distintos "
+            "presentes"
+        )
+    return (
+        f"No hay quórum para decidir: está representado el {actual.porcentaje} % del "
+        "coeficiente y se necesita más del 50 %"
+    )
 
 
 async def cerrar_votacion(
@@ -1137,16 +1365,16 @@ async def cerrar_votacion(
         await uow.asambleas.presentes(asamblea.id),
         await uow.asambleas.unidades(contexto.conjunto_id),
     )
-    await uow.asambleas.cerrar_votacion(
-        votacion.id, ahora, actual.unidades_presentes, actual.coeficiente_presente
-    )
+    # Si al cerrar ya no hay quórum para decidir, la votación no adopta decisión.
+    sin_quorum = not actual.permite_decidir(asamblea.convocatoria)
+    await uow.asambleas.cerrar_votacion(votacion.id, ahora, actual, sin_quorum)
     await _auditar(
         uow,
         contexto,
         "VOTACION_CERRADA",
         "votacion_asamblea",
         votacion.id,
-        {"quorum": str(actual.porcentaje)},
+        {"quorum": str(actual.porcentaje), "sinQuorumAlCierre": sin_quorum},
     )
     await _publicar(uow, asamblea)
     return await _votacion(uow, asamblea, votacion.id)
@@ -1260,7 +1488,11 @@ async def registrar_voto(
     opcion: int,
     ahora: datetime,
 ) -> None:
-    """La mesa registra el voto de quien está en el salón (por ejemplo, a mano alzada)."""
+    """La mesa registra el voto de quien está en el salón (por ejemplo, a mano alzada).
+
+    Solo por las asistencias que registró la mesa: quien asiste desde la app vota desde la
+    app. El voto no queda a nombre de ningún usuario; ``registrado_por`` dice quién lo anotó.
+    """
     _exigir_admin(contexto)
     asamblea, votacion = await _abierta_para_votar(uow, contexto, asamblea_id, votacion_id, opcion)
     presente = next(
@@ -1268,9 +1500,14 @@ async def registrar_voto(
     )
     if presente is None:
         raise Conflicto("UNIDAD_NO_PRESENTE", "La unidad no está presente en la asamblea")
+    if presente.origen != OrigenAsistencia.MESA:
+        raise Conflicto(
+            "ASISTENCIA_DESDE_LA_APP",
+            f"La unidad {presente.unidad_etiqueta} asiste desde la app: vota desde la app",
+        )
     if unidad_id in await uow.asambleas.unidades_que_votaron(votacion.id):
         raise Conflicto("YA_VOTO", f"La unidad {presente.unidad_etiqueta} ya votó")
-    await _emitir(uow, contexto, asamblea, votacion, presente, opcion, presente.usuario_id, ahora)
+    await _emitir(uow, contexto, asamblea, votacion, presente, opcion, None, ahora)
     await _auditar(
         uow,
         contexto,

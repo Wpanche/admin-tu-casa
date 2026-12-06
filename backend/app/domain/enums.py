@@ -855,6 +855,22 @@ class Representacion(StrEnum):
     APODERADO = "APODERADO"
 
 
+class OrigenAsistencia(StrEnum):
+    # El propietario o apoderado la registró desde la app (reunión virtual o mixta).
+    APP = "APP"
+    # La mesa (administración) la registró en el salón (reunión presencial o mixta).
+    MESA = "MESA"
+
+
+class RetiroAsistencia(StrEnum):
+    """Quién cerró la asistencia."""
+
+    ASISTENTE = "ASISTENTE"
+    MESA = "MESA"
+    # Cierre de la asamblea o declaratoria sin quórum: no es un retiro voluntario.
+    CIERRE = "CIERRE"
+
+
 class MayoriaVotacion(StrEnum):
     # Mitad más uno de lo representado en la sesión (Ley 675, art. 45).
     SIMPLE = "SIMPLE"
