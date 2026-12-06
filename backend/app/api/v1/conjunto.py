@@ -52,7 +52,8 @@ async def restablecer_contrasena(
 
 @router.post("/usuarios/{membresia_id}/restablecer-mfa", status_code=204)
 async def restablecer_mfa(membresia_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin) -> None:
-    await usuarios.restablecer_mfa(uow, deps.proveedor_identidad, contexto, membresia_id)
+    sub = await usuarios.restablecer_mfa(uow, deps.proveedor_identidad, contexto, membresia_id)
+    deps.verificador_mfa.olvidar(sub)
 
 
 @router.post("/usuarios/{membresia_id}/desactivar", status_code=204)
@@ -63,5 +64,5 @@ async def desactivar(membresia_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdm
 @router.post("/usuarios/{membresia_id}/reactivar", status_code=204)
 async def reactivar(membresia_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin) -> None:
     await usuarios.reactivar_membresia(
-        uow, deps.proveedor_identidad, contexto, membresia_id, deps.reloj.ahora().date()
+        uow, deps.proveedor_identidad, contexto, membresia_id, deps.hoy()
     )

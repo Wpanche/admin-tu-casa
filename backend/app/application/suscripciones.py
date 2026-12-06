@@ -89,20 +89,27 @@ async def _auditar(
 
 async def verificar_acceso(
     uow: UnidadDeTrabajo, conjunto_id: UUID, roles: frozenset[Rol], escritura: bool
-) -> None:
-    """Cancelada: nadie del conjunto entra. Suspendida: quien actúa solo como administración
-    queda en solo lectura; portería, residentes y órganos de control siguen operando."""
+) -> frozenset[Rol]:
+    """Devuelve los roles con los que se puede actuar.
+
+    Cancelada: nadie del conjunto entra. Suspendida: la administración queda en solo lectura;
+    portería, residentes y órganos de control siguen operando. Si quien escribe tiene además
+    otro rol, actúa solo con ese rol."""
     estado = await uow.suscripciones.estado_de(conjunto_id)
     if estado == EstadoSuscripcion.CANCELADA:
         raise AccesoDenegado(
             "SUSCRIPCION_CANCELADA", "La suscripción de este conjunto a tuCasa está cancelada"
         )
-    if estado == EstadoSuscripcion.SUSPENDIDA and escritura and roles <= ROLES_ADMINISTRACION:
+    if estado != EstadoSuscripcion.SUSPENDIDA or not escritura:
+        return roles
+    efectivos = roles - ROLES_ADMINISTRACION
+    if not efectivos:
         raise AccesoDenegado(
             "SUSCRIPCION_SUSPENDIDA",
             "La suscripción a tuCasa está suspendida: la administración queda en solo lectura "
             "hasta que se pague",
         )
+    return efectivos
 
 
 # -- tarifa base ----------------------------------------------------------------------------

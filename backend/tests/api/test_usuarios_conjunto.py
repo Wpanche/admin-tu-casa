@@ -214,3 +214,80 @@ async def test_admin_no_crea_ni_asigna_el_rol_consejo(
         assert respuesta.json()["codigo"] == "ROL_NO_GESTIONABLE"
     activo = escenario.consultar("SELECT activo FROM membresias WHERE id = %s", (membresia,))
     assert activo is False
+
+
+async def test_admin_con_otro_rol_sin_mfa_no_entra_al_conjunto(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, conjunto, _ = _conjunto_con_admin(escenario, mfa=False)
+    escenario.membresia(admin, conjunto, Rol.GUARD)
+    respuesta = await cliente.get("/api/v1/unidades", headers=admin.encabezados(conjunto))
+    assert respuesta.status_code == 403
+    assert respuesta.json()["codigo"] == "MFA_REQUERIDO"
+
+
+async def test_no_reenvia_invitacion_a_una_cuenta_con_rol_de_control(
+    cliente: httpx.AsyncClient, escenario: Escenario, identidad: ProveedorIdentidadEnMemoria
+) -> None:
+    admin, conjunto, _ = _conjunto_con_admin(escenario)
+    guarda = escenario.persona(mfa=True)
+    membresia = escenario.membresia(guarda, conjunto, Rol.GUARD)
+    escenario.membresia(guarda, escenario.conjunto(admin), Rol.ADMIN)
+    respuesta = await cliente.post(
+        f"/api/v1/usuarios/{membresia}/reenviar-invitacion", headers=admin.encabezados(conjunto)
+    )
+    assert respuesta.status_code == 403
+    assert respuesta.json()["codigo"] == "CUENTA_DE_CONTROL"
+    assert ("reenviar_invitacion", guarda.sub) not in identidad.llamadas
+
+
+async def test_desactivar_deshabilita_la_cuenta_si_solo_quedan_membresias_vencidas(
+    cliente: httpx.AsyncClient, escenario: Escenario, identidad: ProveedorIdentidadEnMemoria
+) -> None:
+    admin, conjunto, _ = _conjunto_con_admin(escenario)
+    guarda = escenario.persona()
+    membresia = escenario.membresia(guarda, conjunto, Rol.GUARD)
+    vencida = escenario.membresia(
+        guarda,
+        conjunto,
+        Rol.RESIDENT,
+        escenario.unidad(conjunto, "501"),
+        TipoResidente.PROPIETARIO,
+    )
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = current_date - 400, "
+        "fecha_fin = current_date - 30 WHERE id = %s RETURNING id",
+        (vencida,),
+    )
+    respuesta = await cliente.post(
+        f"/api/v1/usuarios/{membresia}/desactivar", headers=admin.encabezados(conjunto)
+    )
+    assert respuesta.status_code == 204
+    assert identidad.cuentas[guarda.sub].habilitada is False
+
+
+async def test_perfil_no_lista_membresias_que_aun_no_empiezan(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, conjunto, politica = _conjunto_con_admin(escenario)
+    guarda = escenario.persona()
+    escenario.acepta(guarda, politica)
+    futura = escenario.membresia(guarda, conjunto, Rol.GUARD)
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = current_date + 7 WHERE id = %s RETURNING id",
+        (futura,),
+    )
+    perfil = await cliente.get("/api/v1/me", headers=guarda.encabezados())
+    assert perfil.status_code == 200, perfil.text
+    assert perfil.json()["membresias"] == []
+
+
+async def test_sincronizar_un_correo_de_otra_cuenta_es_un_conflicto(
+    cliente: httpx.AsyncClient, escenario: Escenario, identidad: ProveedorIdentidadEnMemoria
+) -> None:
+    persona = escenario.persona()
+    otra = escenario.persona()
+    identidad.cuentas[persona.sub].email = otra.email
+    respuesta = await cliente.post("/api/v1/me/sincronizar-email", headers=persona.encabezados())
+    assert respuesta.status_code == 409
+    assert respuesta.json()["codigo"] == "EMAIL_EN_USO"

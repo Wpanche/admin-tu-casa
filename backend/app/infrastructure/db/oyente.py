@@ -24,7 +24,7 @@ def leer_carga(carga: str) -> EventoTiempoReal:
         tipo=str(datos["tipo"]),
         roles=frozenset(Rol(r) for r in datos["roles"]),
         unidad_ids=frozenset(UUID(u) for u in datos["unidadIds"]),
-        datos={str(k): str(v) for k, v in datos["datos"].items()} or None,
+        datos={str(k): str(v) for k, v in (datos.get("datos") or {}).items()} or None,
     )
 
 
@@ -65,7 +65,7 @@ class OyenteEventosPostgres:
                     async for aviso in conexion.notifies():
                         try:
                             self._difusion.entregar(leer_carga(aviso.payload))
-                        except (ValueError, KeyError, TypeError):
+                        except (ValueError, KeyError, TypeError, AttributeError):
                             _log.exception("Aviso de evento con formato inválido")
             except asyncio.CancelledError:
                 raise
