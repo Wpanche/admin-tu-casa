@@ -137,6 +137,11 @@ export class ParqueaderosApi {
     return this.get(`/parqueaderos/pagos/${pagoId}`);
   }
 
+  /** «Usar otro método»: anula el pago en curso (si Wompi ya lo aprobó, lo devuelve aprobado). */
+  anularPago(pagoId: string): Promise<Pago> {
+    return this.post(`/parqueaderos/pagos/${pagoId}/anulacion`);
+  }
+
   llaveDelConjunto(): Promise<LlaveConjunto> {
     return this.get('/parqueaderos/llave');
   }
@@ -199,6 +204,11 @@ export class ParqueaderosApi {
 
   sorteo(sorteoId: string): Promise<Sorteo> {
     return this.get(`/parqueaderos/sorteos/${sorteoId}`);
+  }
+
+  /** Anula el sorteo con motivo: sus celdas quedan libres para sortearse de nuevo. */
+  anularSorteo(sorteoId: string, motivo: string): Promise<Sorteo> {
+    return this.post(`/parqueaderos/sorteos/${sorteoId}/anulacion`, { motivo });
   }
 
   reporteOcupacion(periodo: Periodo): Promise<ReporteOcupacion> {

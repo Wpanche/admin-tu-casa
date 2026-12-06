@@ -116,10 +116,15 @@ const CELULAR = /^3\d{9}$/;
             </div>
           }
         } @else if (s.cobro; as c) {
+          @if (c.complementaCobroId) {
+            <p class="m-0 text-sm" role="note">
+              El anfitrión ya pagó el tiempo anterior desde su app. Falta la diferencia por el tiempo adicional.
+            </p>
+          }
           <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-1">
-            <dt>Entrada</dt>
+            <dt>{{ c.complementaCobroId ? 'Desde' : 'Entrada' }}</dt>
             <dd class="m-0 text-right">{{ c.entrada | date: 'HH:mm' }}</dd>
-            <dt>Tiempo total</dt>
+            <dt>{{ c.complementaCobroId ? 'Tiempo adicional' : 'Tiempo total' }}</dt>
             <dd class="m-0 text-right">{{ duracion(c.minutosTotales) }}</dd>
             <dt>Minutos gratis</dt>
             <dd class="m-0 text-right">{{ c.minutosGratis }} min</dd>
@@ -399,7 +404,22 @@ export class DialogoSalidaVisitante implements OnInit {
     });
   }
 
-  protected cancelarPago(): void {
+  /** «Usar otro método»: anula el pago en curso en el servidor para que no quede abierto. */
+  protected async cancelarPago(): Promise<void> {
+    const pago = this.pago();
+    this.limpiarPago();
+    if (pago?.estado !== 'PENDIENTE') return;
+    await this.ejecutar(async () => {
+      const anulado = await this.api.anularPago(pago.id);
+      if (anulado.estado === 'APROBADO') {
+        // Wompi lo aprobó justo antes: no se cobra otra vez, se cierra la salida.
+        this.pago.set(anulado);
+        await this.despuesDelPago();
+      }
+    });
+  }
+
+  private limpiarPago(): void {
     this.pago.set(null);
     this.enlace.set(null);
   }
@@ -423,7 +443,7 @@ export class DialogoSalidaVisitante implements OnInit {
     const pago = this.pago();
     if (pago && (pago.estado === 'RECHAZADO' || pago.estado === 'ANULADO')) {
       this.error.set(`El pago fue ${this.estadosPago[pago.estado].toLowerCase()}. Intenta de nuevo u otro método.`);
-      this.cancelarPago();
+      this.limpiarPago();
       return;
     }
     const salida = await this.api.verSalida(this.datos.ocupacionId);

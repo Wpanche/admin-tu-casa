@@ -338,7 +338,12 @@ export class MiParqueadero {
     try {
       const cobro = await this.api.liquidarVisitante(v.ocupacion.id);
       if (!cobro) {
-        this.avisos.open('La visita no tiene costo.', 'Cerrar', { duration: 5000 });
+        // Dentro del tiempo gratis no hay cobro; si se queda más, portería cobra al salir.
+        this.avisos.open(
+          'Por ahora la visita no tiene costo. Si tu visitante se queda más tiempo, se cobrará al salir.',
+          'Cerrar',
+          { duration: 8000 },
+        );
         return;
       }
       if (cobro.estado !== 'PENDIENTE') {

@@ -176,12 +176,48 @@ async def _estacionar(
     return datos
 
 
-async def _escuchar(cliente: httpx.AsyncClient, persona: Persona, conjunto: UUID) -> str:
-    """Abre el flujo de eventos en tiempo real (SSE) hasta que el servidor lo cierra."""
-    respuesta = await cliente.get("/api/v1/eventos", headers=persona.encabezados(conjunto))
-    assert respuesta.status_code == 200
-    assert respuesta.headers["content-type"].startswith("text/event-stream")
-    return respuesta.text
+@dataclass
+class Oyente:
+    """Pantalla escuchando el flujo de eventos (SSE) en segundo plano."""
+
+    conectado: asyncio.Event
+    tarea: asyncio.Task[str]
+
+
+def _escuchar(
+    cliente_en_vivo: httpx.AsyncClient,
+    persona: Persona,
+    conjunto: UUID,
+    hasta: str | None = None,
+) -> Oyente:
+    """Abre el flujo y lo lee hasta recibir ``hasta`` (o hasta que el servidor lo cierre).
+
+    ``conectado`` se activa con el comentario ``: conectado``: desde ahí la suscripción ya
+    está registrada en el servidor y ningún evento se pierde.
+    """
+    conectado = asyncio.Event()
+
+    async def leer() -> str:
+        texto = ""
+        async with cliente_en_vivo.stream(
+            "GET", "/api/v1/eventos", headers=persona.encabezados(conjunto)
+        ) as respuesta:
+            assert respuesta.status_code == 200
+            assert respuesta.headers["content-type"].startswith("text/event-stream")
+            async for parte in respuesta.aiter_text():
+                texto += parte
+                if ": conectado" in texto:
+                    conectado.set()
+                if hasta is not None and hasta in texto:
+                    break
+        conectado.set()
+        return texto
+
+    return Oyente(conectado=conectado, tarea=asyncio.create_task(leer()))
+
+
+async def _conectados(*oyentes: Oyente) -> None:
+    await asyncio.wait_for(asyncio.gather(*(o.conectado.wait() for o in oyentes)), 10)
 
 
 async def _mapa(cliente: httpx.AsyncClient, c: Conjunto) -> dict[str, dict[str, Any]]:
@@ -456,6 +492,7 @@ async def _conciliar_llave_con_extracto(
 
 async def test_nequi_con_webhook_firmado(
     cliente: httpx.AsyncClient,
+    cliente_en_vivo: httpx.AsyncClient,
     escenario: Escenario,
     wompi: PasarelaWompiEnMemoria,
     secretos: AlmacenSecretosEnMemoria,
@@ -492,13 +529,13 @@ async def test_nequi_con_webhook_firmado(
     assert (await cliente.post(url, json=falso)).status_code == 403
 
     # C12: la tablet de portería está escuchando y se entera del pago al instante.
-    tablet = asyncio.create_task(_escuchar(cliente, c.guarda, c.id))
-    await asyncio.sleep(0.5)
+    tablet = _escuchar(cliente_en_vivo, c.guarda, c.id, hasta="event: COBRO_PARQUEADERO")
+    await _conectados(tablet)
     evento = evento_wompi(transaccion, SECRETOS["secretoEventos"])
     aplicado = await cliente.post(url, json=evento)
     assert aplicado.status_code == 200, aplicado.text
     assert aplicado.json()["resultado"] == "APLICADO"
-    eventos = await tablet
+    eventos = await tablet.tarea
     assert "event: COBRO_PARQUEADERO" in eventos
     assert cobro["id"] in eventos
     repetido = await cliente.post(url, json=evento)
@@ -752,14 +789,19 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     assert del_guarda.status_code == 403
 
 
-async def test_eventos_en_tiempo_real(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+async def test_eventos_en_tiempo_real(
+    cliente: httpx.AsyncClient, cliente_en_vivo: httpx.AsyncClient, escenario: Escenario
+) -> None:
     c = await _conjunto(cliente, escenario)
-    guarda = asyncio.create_task(_escuchar(cliente, c.guarda, c.id))
-    vecino = asyncio.create_task(_escuchar(cliente, c.vecino, c.id))
-    residente = asyncio.create_task(_escuchar(cliente, c.residente, c.id))
-    await asyncio.sleep(0.5)
+    guarda = _escuchar(cliente_en_vivo, c.guarda, c.id, hasta="event: PARQUEADEROS")
+    residente = _escuchar(cliente_en_vivo, c.residente, c.id, hasta="event: PARQUEADEROS")
+    # El vecino lee hasta que el servidor cierra el flujo (unos segundos en las pruebas).
+    vecino = _escuchar(cliente_en_vivo, c.vecino, c.id)
+    await _conectados(guarda, residente, vecino)
     await _estacionar(cliente, escenario, c, "V-01", "HHH888")
-    texto_guarda, texto_vecino, texto_residente = await asyncio.gather(guarda, vecino, residente)
+    texto_guarda, texto_residente, texto_vecino = await asyncio.gather(
+        guarda.tarea, residente.tarea, vecino.tarea
+    )
 
     assert "event: PARQUEADEROS" in texto_guarda
     # El anfitrión se entera; un vecino que no tiene nada que ver, no.

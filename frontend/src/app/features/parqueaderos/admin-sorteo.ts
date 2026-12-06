@@ -12,6 +12,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -20,6 +21,7 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { ParqueaderosApi } from '../../core/api/parqueaderos-api';
 import type { Asignacion, Celda, Sorteo, Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
+import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
@@ -162,7 +164,12 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
             <tbody>
               @for (s of sorteos(); track s.id) {
                 <tr>
-                  <td>{{ s.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    {{ s.fecha | date: 'dd/MM/yyyy HH:mm' }}
+                    @if (s.anuladoEn) {
+                      <span class="tc-pastilla">Anulado</span>
+                    }
+                  </td>
                   <td>{{ s.vigenciaHasta | date: 'dd/MM/yyyy' }}</td>
                   <td>{{ s.celdas.length }}</td>
                   <td>{{ s.participantes.length }}</td>
@@ -191,6 +198,11 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
           <h2 id="detalle-sorteo" class="m-0 text-lg">
             Sorteo del {{ d.fecha | date: 'dd/MM/yyyy HH:mm' }}
           </h2>
+          @if (d.anuladoEn) {
+            <p class="tc-aviso m-0" role="status">
+              Anulado el {{ d.anuladoEn | date: 'dd/MM/yyyy HH:mm' }}. Motivo: {{ d.motivoAnulacion }}
+            </p>
+          }
           <p class="m-0">
             @if (d.reproducido === true) {
               <span class="tc-pastilla tc-ok"
@@ -248,6 +260,17 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
               {{ d.participantes.length - d.resultado.length }} viviendas no obtuvieron celda.
             </p>
           }
+          @if (esAdmin() && !d.anuladoEn) {
+            <p class="m-0 text-sm">
+              Para volver a sortear estas celdas, primero anula este sorteo. La anulación libera las
+              celdas, exige un motivo y queda en la auditoría.
+            </p>
+            <div>
+              <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="anular(d)">
+                Anular sorteo
+              </button>
+            </div>
+          }
         </section>
       }
     </div>
@@ -260,6 +283,7 @@ export class AdminSorteo {
   private readonly conjuntoApi = inject(ConjuntoApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
 
   protected readonly vehiculos = NOMBRE_TIPO_VEHICULO;
   protected readonly etiqueta = etiquetaUnidad;
@@ -382,6 +406,28 @@ export class AdminSorteo {
       this.error.set(mensajeDeError(error));
     } finally {
       this.cargandoDetalle.set(false);
+    }
+  }
+
+  protected async anular(sorteo: Sorteo): Promise<void> {
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: 'Anular el sorteo',
+      etiqueta: 'Motivo de la anulación',
+      descripcion:
+        'Las celdas asignadas por este sorteo quedan libres y las viviendas reciben un aviso. Queda registrado en la auditoría.',
+      accion: 'Anular',
+    });
+    if (!motivo) return;
+    this.ocupado.set(true);
+    this.error.set('');
+    try {
+      this.detalle.set(await this.api.anularSorteo(sorteo.id, motivo));
+      this.avisos.open('Sorteo anulado. Sus celdas quedaron libres.', 'Cerrar', { duration: 5000 });
+      await this.cargar();
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.ocupado.set(false);
     }
   }
 }

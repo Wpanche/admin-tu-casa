@@ -1,8 +1,10 @@
 """Dobles de prueba. Solo existen en las pruebas; la aplicación nunca los usa."""
 
+import asyncio
+import contextlib
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -12,7 +14,7 @@ import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado, ServicioNoDisponible
 from app.domain.facturacion_electronica import (
     CuentaFacturacion,
     RangoNumeracion,
@@ -276,6 +278,8 @@ class PasarelaWompiEnMemoria:
     def __init__(self) -> None:
         self.transacciones: dict[str, TransaccionWompi] = {}
         self.cobros_nequi: list[tuple[str, int, str, str]] = []
+        # Simula un timeout: la solicitud llega al celular pero Wompi no responde a tiempo.
+        self.nequi_sin_respuesta = False
 
     async def cobrar_nequi(
         self,
@@ -294,6 +298,8 @@ class PasarelaWompiEnMemoria:
             metodo="NEQUI",
         )
         self.transacciones[transaccion.id] = transaccion
+        if self.nequi_sin_respuesta:
+            raise ServicioNoDisponible("WOMPI", "No fue posible comunicarse con Wompi")
         return transaccion
 
     def url_checkout(
@@ -501,3 +507,94 @@ class AppDomiciliosEnMemoria:
 
     def transporte(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.atender)
+
+
+class _CuerpoEnVivo(httpx.AsyncByteStream):
+    def __init__(
+        self,
+        partes: "asyncio.Queue[bytes | None]",
+        desconectado: asyncio.Event,
+        tarea: "asyncio.Task[None]",
+    ) -> None:
+        self._partes = partes
+        self._desconectado = desconectado
+        self._tarea = tarea
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while (parte := await self._partes.get()) is not None:
+            yield parte
+
+    async def aclose(self) -> None:
+        self._desconectado.set()
+        try:
+            await asyncio.wait_for(asyncio.shield(self._tarea), 2)
+        except TimeoutError:
+            self._tarea.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._tarea
+
+
+class TransporteAsgiEnVivo(httpx.AsyncBaseTransport):
+    """Como ``httpx.ASGITransport``, pero entrega el cuerpo a medida que la app lo envía, para
+    probar flujos SSE sin esperar a que terminen. Al cerrar la respuesta, la app recibe la
+    desconexión del cliente."""
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        cuerpo = await request.aread()
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": request.method,
+            "headers": [(k.lower(), v) for k, v in request.headers.raw],
+            "scheme": request.url.scheme,
+            "path": request.url.path,
+            "raw_path": request.url.raw_path.split(b"?")[0],
+            "query_string": request.url.query,
+            "server": (request.url.host, request.url.port or 80),
+            "client": ("127.0.0.1", 50000),
+            "root_path": "",
+        }
+        partes: asyncio.Queue[bytes | None] = asyncio.Queue()
+        inicio: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        desconectado = asyncio.Event()
+        leido = False
+
+        async def recibir() -> dict[str, Any]:
+            nonlocal leido
+            if not leido:
+                leido = True
+                return {"type": "http.request", "body": cuerpo, "more_body": False}
+            await desconectado.wait()
+            return {"type": "http.disconnect"}
+
+        async def enviar(mensaje: dict[str, Any]) -> None:
+            if mensaje["type"] == "http.response.start":
+                inicio.set_result(mensaje)
+            elif mensaje["type"] == "http.response.body":
+                if mensaje.get("body"):
+                    await partes.put(mensaje["body"])
+                if not mensaje.get("more_body", False):
+                    await partes.put(None)
+
+        async def correr() -> None:
+            try:
+                await self._app(scope, recibir, enviar)
+            except Exception as error:
+                if not inicio.done():
+                    inicio.set_exception(error)
+            finally:
+                if not inicio.done():
+                    inicio.set_exception(RuntimeError("La app no respondió"))
+                await partes.put(None)
+
+        tarea = asyncio.create_task(correr())
+        respuesta = await inicio
+        return httpx.Response(
+            respuesta["status"],
+            headers=respuesta.get("headers", []),
+            stream=_CuerpoEnVivo(partes, desconectado, tarea),
+        )

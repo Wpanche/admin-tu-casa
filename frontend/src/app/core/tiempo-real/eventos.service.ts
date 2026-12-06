@@ -60,6 +60,8 @@ export class EventosService {
             if (respuesta.status === 401 || respuesta.status === 403) throw new ErrorDefinitivo();
             if (!respuesta.ok) throw new Error(`SSE ${respuesta.status}`);
             espera = ESPERA_INICIAL_MS;
+            // El servidor registra la suscripción antes de responder: con los encabezados ya
+            // no se pierde ningún aviso, así que recargar aquí no deja huecos.
             if (!primera) emitir({ tipo: RESINCRONIZAR, datos: {} });
             primera = false;
           },

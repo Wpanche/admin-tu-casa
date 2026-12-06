@@ -409,7 +409,10 @@ async def reasignar_visitante(
         raise Conflicto("NO_ES_VISITANTE", "Solo se reasignan vehículos de visitantes")
     if ocupacion.parqueadero_id == parqueadero_id:
         raise Conflicto("MISMA_CELDA", "El vehículo ya está en esa celda")
-    if await uow.cobros.por_ocupacion(conjunto_id, ocupacion.id) is not None:
+    # Solo bloquea la reasignación un cobro liquidado con el vehículo en la salida; el que
+    # pagó el anfitrión desde su app no, porque el visitante sigue adentro.
+    cobro = await uow.cobros.por_ocupacion(conjunto_id, ocupacion.id)
+    if cobro is not None and cobro.en_salida:
         raise Conflicto("SALIDA_EN_CURSO", "El visitante ya está en proceso de salida")
     ahora = reloj.ahora()
     anterior = await _celda(uow, conjunto_id, ocupacion.parqueadero_id)
@@ -998,6 +1001,31 @@ async def _terminar_asignacion(
         )
 
 
+async def _celdas_para_sorteo(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, celda_ids: Sequence[UUID]
+) -> list[Parqueadero]:
+    celdas: list[Parqueadero] = []
+    # Las celdas se bloquean siempre en el mismo orden: dos sorteos simultáneos (un doble
+    # clic) no se cruzan; el segundo espera al primero y lo rechaza la regla del sorteo vigente.
+    for celda_id in sorted(celda_ids, key=str):
+        celda = await _celda(uow, conjunto_id, celda_id, bloquear=True)
+        if celda.categoria != CategoriaParqueadero.COMUNAL:
+            raise Conflicto("CELDA_NO_COMUNAL", f"La celda {celda.codigo} no es comunal")
+        if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
+            raise Conflicto("CELDA_OCUPADA", f"La celda {celda.codigo} está ocupada")
+        vigente = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
+        if vigente is not None and vigente.origen == OrigenAsignacion.SORTEO:
+            # Un sorteo no se repite hasta obtener el resultado deseado: para volver a sortear
+            # la celda hay que anular antes el sorteo vigente, con motivo (queda auditado).
+            raise Conflicto(
+                "SORTEO_VIGENTE",
+                f"La celda {celda.codigo} tiene una asignación vigente de otro sorteo: "
+                "anúlalo antes de sortearla de nuevo",
+            )
+        celdas.append(celda)
+    return celdas
+
+
 async def realizar_sorteo(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -1017,14 +1045,7 @@ async def realizar_sorteo(
         raise DatosInvalidos("SORTEO_VACIO", "Elige las celdas y las viviendas participantes")
     if len(set(celda_ids)) != len(celda_ids) or len(set(unidad_ids)) != len(unidad_ids):
         raise DatosInvalidos("SORTEO_REPETIDO", "Hay celdas o viviendas repetidas")
-    celdas: list[Parqueadero] = []
-    for celda_id in celda_ids:
-        celda = await _celda(uow, conjunto_id, celda_id, bloquear=True)
-        if celda.categoria != CategoriaParqueadero.COMUNAL:
-            raise Conflicto("CELDA_NO_COMUNAL", f"La celda {celda.codigo} no es comunal")
-        if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
-            raise Conflicto("CELDA_OCUPADA", f"La celda {celda.codigo} está ocupada")
-        celdas.append(celda)
+    celdas = await _celdas_para_sorteo(uow, conjunto_id, celda_ids)
     for unidad_id in unidad_ids:
         unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
         if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
@@ -1103,6 +1124,78 @@ async def realizar_sorteo(
         )
     await publicar(uow, conjunto_id, EVENTO_CELDAS, participantes)
     return sorteo
+
+
+async def anular_sorteo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    sorteo_id: UUID,
+    motivo: str,
+) -> Sorteo:
+    """Anula un sorteo con motivo: terminan sus asignaciones vigentes y las celdas quedan
+    libres para sortearse otra vez. La anulación queda en la auditoría y en el sorteo."""
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    motivo = motivo.strip()
+    if not motivo:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo de la anulación")
+    sorteo = await uow.parqueaderos.sorteo(conjunto_id, sorteo_id)
+    if sorteo is None:
+        raise NoEncontrado("SORTEO_NO_ENCONTRADO", "El sorteo no existe")
+    if sorteo.anulado_en is not None:
+        raise Conflicto("SORTEO_ANULADO", "El sorteo ya está anulado")
+    vigentes: list[tuple[Parqueadero, Asignacion]] = []
+    for celda_id in sorted(sorteo.celdas, key=str):
+        celda = await uow.parqueaderos.por_id(conjunto_id, celda_id, bloquear=True)
+        if celda is None:
+            continue
+        asignacion = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
+        if asignacion is None or asignacion.sorteo_id != sorteo.id:
+            continue
+        if await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id):
+            raise Conflicto("CELDA_OCUPADA", f"La celda {celda.codigo} está ocupada")
+        vigentes.append((celda, asignacion))
+    ahora = reloj.ahora()
+    if not await uow.parqueaderos.anular_sorteo(
+        conjunto_id, sorteo.id, contexto.usuario.id, motivo, ahora
+    ):
+        raise Conflicto("SORTEO_ANULADO", "El sorteo ya está anulado")
+    for _, asignacion in vigentes:
+        await _terminar_asignacion(uow, conjunto_id, asignacion, ahora)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="ANULAR_SORTEO_PARQUEADEROS",
+            entidad="sorteo_parqueaderos",
+            entidad_id=str(sorteo.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "motivo": motivo,
+                "celdasLiberadas": [celda.codigo for celda, _ in vigentes],
+            },
+        )
+    )
+    for celda, asignacion in vigentes:
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await residentes_que_habitan(uow, conjunto_id, asignacion.unidad_id),
+            AvisoInmediato(
+                tipo="SORTEO_PARQUEADEROS",
+                titulo="Se anuló el sorteo de parqueaderos",
+                cuerpo=f"La administración anuló el sorteo: la celda {celda.codigo} ya no está "
+                f"asignada a tu vivienda. Motivo: {motivo}",
+                ruta="/parqueadero",
+                etiqueta=f"sorteo-{sorteo.id}",
+            ),
+        )
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, {a.unidad_id for _, a in vigentes})
+    anulado = await uow.parqueaderos.sorteo(conjunto_id, sorteo.id)
+    if anulado is None:
+        raise NoEncontrado("SORTEO_NO_ENCONTRADO", "El sorteo no existe")
+    return anulado
 
 
 @dataclass(frozen=True, slots=True)

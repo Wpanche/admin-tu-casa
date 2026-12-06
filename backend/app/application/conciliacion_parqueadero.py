@@ -3,7 +3,9 @@
 El guarda registra la transferencia del visitante con la referencia que muestra su celular y
 el pago queda ``POR_CONCILIAR`` (Fase 4). El ADMIN importa el extracto (Fase 5) y liga cada
 pago a su movimiento: mismo valor, fecha cercana y la referencia en la descripción. Con la
-coincidencia, el pago pasa a ``APROBADO`` y el movimiento queda conciliado.
+coincidencia, el pago pasa a ``APROBADO`` y el movimiento queda conciliado. Si la
+transferencia nunca llegó, el ADMIN rechaza el pago con motivo y el cobro vuelve a quedar
+pendiente (para cobrarlo, cargarlo a la unidad o exonerarlo).
 """
 
 from dataclasses import dataclass
@@ -11,8 +13,10 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.application.cartera import exigir_admin
+from app.application.cobros import EVENTO_COBRO, bloquear_pago
 from app.application.extractos import TOLERANCIA_DIAS
-from app.core.errores import Conflicto, NoEncontrado
+from app.application.parqueaderos import publicar
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import MovimientoBancario, coincide_llave
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import EstadoPago, MetodoPago, NaturalezaMovimiento
@@ -94,3 +98,53 @@ async def conciliar(
     if conciliado is None:
         raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago por llave Bre-B no existe")
     return conciliado
+
+
+async def rechazar(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    pago_id: UUID,
+    motivo: str,
+) -> Pago:
+    """La transferencia no aparece en el extracto: el pago se rechaza y el cobro se reabre."""
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    motivo = motivo.strip()
+    if not motivo:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    previo = await uow.cobros.pago_por_id(conjunto_id, pago_id)
+    if previo is None or previo.metodo != MetodoPago.LLAVE_BRE_B:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago por llave Bre-B no existe")
+    # Orden de bloqueo del módulo: ocupación → cobro → pago.
+    pago, cobro = await bloquear_pago(uow, previo)
+    if pago.estado != EstadoPago.POR_CONCILIAR:
+        raise Conflicto("PAGO_YA_CONCILIADO", "El pago ya no está por conciliar")
+    ahora = reloj.ahora()
+    await uow.cobros.actualizar_pago(
+        conjunto_id, pago.id, EstadoPago.RECHAZADO, None, ahora, desde=EstadoPago.POR_CONCILIAR
+    )
+    reabierto = await uow.cobros.reabrir(conjunto_id, cobro.id)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RECHAZAR_PAGO_PARQUEADERO",
+            entidad="pago_parqueadero",
+            entidad_id=str(pago.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "monto": pago.monto,
+                "motivo": motivo,
+                "referencia": pago.referencia_transferencia,
+                "cobro": cobro.consecutivo,
+                "cobroReabierto": reabierto,
+            },
+        )
+    )
+    await publicar(
+        uow, conjunto_id, EVENTO_COBRO, {cobro.unidad_visitada_id}, {"cobroId": str(cobro.id)}
+    )
+    rechazado = await uow.cobros.pago_por_id(conjunto_id, pago.id)
+    if rechazado is None:
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago por llave Bre-B no existe")
+    return rechazado

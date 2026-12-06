@@ -221,6 +221,11 @@ export class CarteraApi {
     return this.post(`/cartera/conciliacion-parqueadero/${pagoId}`, { movimientoId });
   }
 
+  /** La transferencia no llegó: rechaza el pago y el cobro vuelve a quedar pendiente. */
+  rechazarLlaveParqueadero(pagoId: string, motivo: string): Promise<Pago> {
+    return this.post(`/cartera/conciliacion-parqueadero/${pagoId}/rechazo`, { motivo });
+  }
+
   importarExtracto(
     formato: FormatoExtracto,
     banco: string,
