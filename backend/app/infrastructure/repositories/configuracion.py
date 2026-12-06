@@ -26,7 +26,7 @@ from app.infrastructure.repositories.base import Fila, RepositorioBase
 
 _COLUMNAS_SOLICITUD = (
     "s.id, s.conjunto_id, s.tipo, s.propuesta_por_id, s.motivo, s.cambios, s.estado, "
-    "s.creada_en, s.expira_en, s.resuelta_en, s.aplicada_en, "
+    "s.creada_en, s.expira_en, s.resuelta_en, s.aplicada_en, s.motivo_resolucion, "
     "u.nombre_completo AS propuesta_por_nombre"
 )
 _CONSULTA_SOLICITUDES = f"""
@@ -77,6 +77,7 @@ def _solicitud(fila: Fila, aprobadores: tuple[Aprobador, ...] = ()) -> Solicitud
         aplicada_en=fila["aplicada_en"],
         aprobadores=aprobadores,
         propuesta_por_nombre=fila["propuesta_por_nombre"],
+        motivo_resolucion=fila["motivo_resolucion"],
     )
 
 
@@ -200,19 +201,32 @@ class RepositorioSolicitudesPostgres(RepositorioBase):
         )
 
     async def resolver(
-        self, solicitud_id: UUID, estado: EstadoSolicitud, cuando: datetime, aplicada: bool
+        self,
+        solicitud_id: UUID,
+        estado: EstadoSolicitud,
+        cuando: datetime,
+        aplicada: bool,
+        motivo_resolucion: str | None = None,
     ) -> None:
         await self._ejecutar(
-            "UPDATE solicitudes_cambio SET estado = %s, resuelta_en = %s, aplicada_en = %s "
-            "WHERE id = %s AND estado = 'PENDIENTE'",
-            (str(estado), cuando, cuando if aplicada else None, solicitud_id),
+            "UPDATE solicitudes_cambio SET estado = %s, resuelta_en = %s, aplicada_en = %s, "
+            "motivo_resolucion = %s WHERE id = %s AND estado = 'PENDIENTE'",
+            (str(estado), cuando, cuando if aplicada else None, motivo_resolucion, solicitud_id),
         )
 
-    async def vencidas(self, ahora: datetime) -> Sequence[SolicitudCambio]:
+    async def conjuntos_con_vencidas(self, ahora: datetime) -> Sequence[UUID]:
         filas = await self._todos(
-            f"{_CONSULTA_SOLICITUDES} WHERE s.estado = 'PENDIENTE' AND s.expira_en <= %s "
-            "FOR UPDATE OF s SKIP LOCKED",
+            "SELECT DISTINCT conjunto_id FROM solicitudes_cambio "
+            "WHERE estado = 'PENDIENTE' AND expira_en <= %s",
             (ahora,),
+        )
+        return [f["conjunto_id"] for f in filas]
+
+    async def vencidas(self, conjunto_id: UUID, ahora: datetime) -> Sequence[SolicitudCambio]:
+        filas = await self._todos(
+            f"{_CONSULTA_SOLICITUDES} WHERE s.conjunto_id = %s AND s.estado = 'PENDIENTE' "
+            "AND s.expira_en <= %s ORDER BY s.creada_en FOR UPDATE OF s",
+            (conjunto_id, ahora),
         )
         return [_solicitud(fila, await self._aprobadores(fila["id"])) for fila in filas]
 

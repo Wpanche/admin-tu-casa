@@ -2,14 +2,19 @@
 
 - En CONFIGURACION_INICIAL los cambios se aplican de inmediato y quedan registrados.
 - En EN_OPERACION cada cambio es una solicitud que necesita la aprobación unánime de los
-  consejeros activos; un solo rechazo la rechaza y, si nadie completa los votos, vence.
+  consejeros activos (sin contar a quien la propone); un solo rechazo la rechaza y, si nadie
+  completa los votos, vence.
+- Al aprobarla se aplica y se vuelven a validar las reglas globales de las secciones que toca
+  (al menos un administrador, coeficientes que suman 100). Si ya no se puede aplicar, queda
+  rechazada con el motivo y sin ningún cambio aplicado.
 - El paso a operación es a su vez una solicitud con la instantánea de toda la configuración.
 - Un parámetro incluido en una solicitud pendiente no admite otra propuesta hasta resolverla.
 """
 
+import logging
 from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -19,8 +24,11 @@ from app.application.configuracion.secciones import (
     ContextoCambio,
     ManejadorSeccion,
     Parametro,
+    ValidadorEstadoFinal,
+    cambios_para_auditoria,
     invalido,
 )
+from app.application.efectos import EfectosDiferidos, efectos_diferidos
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
     Cambio,
@@ -39,6 +47,8 @@ from app.domain.enums import (
     Voto,
 )
 from app.domain.puertos import Reloj, UnidadDeTrabajo
+
+_log = logging.getLogger(__name__)
 
 VIGENCIA_SOLICITUD = timedelta(days=7)
 RECORDATORIO_TRAS = timedelta(hours=48)
@@ -102,6 +112,17 @@ class MotorConfiguracion:
         for manejador in self._manejadores:
             if manejador.seccion in agrupados:
                 await manejador.aplicar(uow, contexto, agrupados[manejador.seccion])
+
+    async def _validar_estado_final(
+        self,
+        uow: UnidadDeTrabajo,
+        contexto: ContextoCambio,
+        secciones: Iterable[SeccionConfiguracion],
+    ) -> None:
+        tocadas = set(secciones)
+        for manejador in self._manejadores:
+            if manejador.seccion in tocadas and isinstance(manejador, ValidadorEstadoFinal):
+                await manejador.validar_estado_final(uow, contexto)
 
     async def _auditar(
         self,
@@ -196,27 +217,31 @@ class MotorConfiguracion:
 
         ahora = self._reloj.ahora()
         if not en_operacion:
-            await self._aplicar(uow, cambio_ctx, cambios)
-            solicitud_id = await uow.solicitudes.crear(
-                NuevaSolicitud(
-                    conjunto_id=conjunto.id,
-                    tipo=TipoSolicitud.DIRECTO,
-                    propuesta_por_id=contexto.usuario.id,
-                    motivo=motivo,
-                    cambios=tuple(cambios),
-                    estado=EstadoSolicitud.APROBADA,
-                    expira_en=None,
-                    aplicada_en=ahora,
+            async with efectos_diferidos() as efectos:
+                aplicar_ctx = replace(cambio_ctx, efectos=efectos)
+                await self._aplicar(uow, aplicar_ctx, cambios)
+                await self._validar_estado_final(uow, aplicar_ctx, {c.seccion for c in cambios})
+                solicitud_id = await uow.solicitudes.crear(
+                    NuevaSolicitud(
+                        conjunto_id=conjunto.id,
+                        tipo=TipoSolicitud.DIRECTO,
+                        propuesta_por_id=contexto.usuario.id,
+                        motivo=motivo,
+                        cambios=tuple(cambios),
+                        estado=EstadoSolicitud.APROBADA,
+                        expira_en=None,
+                        aplicada_en=ahora,
+                    )
                 )
-            )
-            await self._auditar(
-                uow,
-                conjunto.id,
-                contexto.usuario.id,
-                "APLICAR_CONFIGURACION",
-                solicitud_id,
-                parametros=[c.parametro for c in cambios],
-            )
+                await self._auditar(
+                    uow,
+                    conjunto.id,
+                    contexto.usuario.id,
+                    "APLICAR_CONFIGURACION",
+                    solicitud_id,
+                    parametros=[c.parametro for c in cambios],
+                    cambios=cambios_para_auditoria(cambios),
+                )
             return await self._solicitud(uow, conjunto.id, solicitud_id, bloquear=False)
 
         bloqueados = await uow.solicitudes.parametros_pendientes(conjunto.id)
@@ -239,11 +264,19 @@ class MotorConfiguracion:
         motivo: str,
         cambios: Sequence[Cambio],
     ) -> SolicitudCambio:
-        consejeros = await uow.membresias.buscar(conjunto.id, rol=Rol.CONSEJO)
-        if not consejeros:
+        consejo = await uow.membresias.buscar(conjunto.id, rol=Rol.CONSEJO)
+        if not consejo:
             raise Conflicto(
                 "SIN_CONSEJO",
                 "El conjunto no tiene consejeros registrados para aprobar la solicitud",
+            )
+        # Nadie aprueba su propia propuesta.
+        consejeros = [c for c in consejo if c.usuario.id != contexto.usuario.id]
+        if not consejeros:
+            raise Conflicto(
+                "SIN_APROBADORES",
+                "Quien propone no puede aprobar su propia solicitud y no hay otros consejeros "
+                "que la aprueben",
             )
         solicitud_id = await uow.solicitudes.crear(
             NuevaSolicitud(
@@ -270,6 +303,7 @@ class MotorConfiguracion:
             "PROPONER_CONFIGURACION",
             solicitud_id,
             tipo=str(tipo),
+            cambios=cambios_para_auditoria(cambios),
         )
         return solicitud
 
@@ -316,6 +350,38 @@ class MotorConfiguracion:
 
     # -- resolución ---------------------------------------------------------------------
 
+    async def _aplicar_aprobada(
+        self, uow: UnidadDeTrabajo, conjunto: Conjunto, solicitud: SolicitudCambio
+    ) -> tuple[EfectosDiferidos, str | None]:
+        """Aplica la solicitud y valida el estado final en un punto de guardado.
+
+        Devuelve los efectos externos por confirmar y, si ya no se puede aplicar, el motivo (en
+        ese caso no queda ningún cambio aplicado).
+        """
+        efectos = EfectosDiferidos()
+        inicial = solicitud.tipo == TipoSolicitud.CONFIGURACION_INICIAL
+        contexto = ContextoCambio(
+            conjunto=replace(conjunto, etapa=EtapaConjunto.EN_OPERACION) if inicial else conjunto,
+            usuario_id=solicitud.propuesta_por_id,
+            efectos=efectos,
+        )
+        try:
+            async with uow.punto_de_guardado():
+                if inicial:
+                    await uow.conjuntos.cambiar_etapa(conjunto.id, EtapaConjunto.EN_OPERACION)
+                    secciones = {m.seccion for m in self._manejadores}
+                else:
+                    await self._aplicar(uow, contexto, solicitud.cambios)
+                    secciones = {c.seccion for c in solicitud.cambios}
+                await self._validar_estado_final(uow, contexto, secciones)
+        except (DatosInvalidos, Conflicto) as error:
+            await efectos.revertir()
+            return efectos, error.mensaje
+        except BaseException:
+            await efectos.revertir()
+            raise
+        return efectos, None
+
     async def _resolver(
         self,
         uow: UnidadDeTrabajo,
@@ -325,17 +391,31 @@ class MotorConfiguracion:
         usuario_id: UUID | None,
     ) -> SolicitudCambio:
         ahora = self._reloj.ahora()
+        efectos: EfectosDiferidos | None = None
+        motivo_resolucion: str | None = None
+        if estado == EstadoSolicitud.APROBADA:
+            efectos, motivo_resolucion = await self._aplicar_aprobada(uow, conjunto, solicitud)
+            if motivo_resolucion is not None:
+                # No se deja la solicitud abierta: ya no se puede aplicar tal como se aprobó.
+                estado = EstadoSolicitud.RECHAZADA
+                motivo_resolucion = f"Ya no se puede aplicar: {motivo_resolucion}"
         aplicada = estado == EstadoSolicitud.APROBADA
-        if aplicada:
-            contexto = ContextoCambio(conjunto=conjunto, usuario_id=solicitud.propuesta_por_id)
-            if solicitud.tipo == TipoSolicitud.CONFIGURACION_INICIAL:
-                await uow.conjuntos.cambiar_etapa(conjunto.id, EtapaConjunto.EN_OPERACION)
-            else:
-                await self._aplicar(uow, contexto, solicitud.cambios)
-        await uow.solicitudes.resolver(solicitud.id, estado, ahora, aplicada)
-        await self._auditar(uow, conjunto.id, usuario_id, f"SOLICITUD_{estado}", solicitud.id)
+        await uow.solicitudes.resolver(solicitud.id, estado, ahora, aplicada, motivo_resolucion)
+        datos: dict[str, object] = {"cambios": cambios_para_auditoria(solicitud.cambios)}
+        if motivo_resolucion is not None:
+            datos["motivoResolucion"] = motivo_resolucion
+        await self._auditar(
+            uow, conjunto.id, usuario_id, f"SOLICITUD_{estado}", solicitud.id, **datos
+        )
         resuelta = await self._solicitud(uow, conjunto.id, solicitud.id, bloquear=False)
         await self._avisos.solicitud_resuelta(uow, conjunto, resuelta, estado)
+        if efectos is not None and aplicada:
+            # Las cuentas (administradores nuevos o retirados) cambian al final.
+            try:
+                await efectos.confirmar()
+            except BaseException:
+                await efectos.revertir()
+                raise
         return resuelta
 
     async def _evaluar(
@@ -346,6 +426,8 @@ class MotorConfiguracion:
         usuario_id: UUID | None,
     ) -> SolicitudCambio:
         """Aplica la solicitud si todos los consejeros que siguen activos la aprobaron."""
+        if solicitud.expira_en is not None and solicitud.expira_en <= self._reloj.ahora():
+            return await self._resolver(uow, conjunto, solicitud, EstadoSolicitud.VENCIDA, None)
         if any(a.voto == Voto.RECHAZADA for a in solicitud.aprobadores):
             return await self._resolver(
                 uow, conjunto, solicitud, EstadoSolicitud.RECHAZADA, usuario_id
@@ -416,22 +498,38 @@ class MotorConfiguracion:
         )
 
     async def reevaluar_por_retiro(
-        self, uow: UnidadDeTrabajo, conjunto_id: UUID, usuario_id: UUID, actor_id: UUID
+        self, uow: UnidadDeTrabajo, conjunto_id: UUID, usuario_id: UUID, actor_id: UUID | None
     ) -> None:
         """Tras retirar a un consejero, sus solicitudes pendientes se evalúan sin su voto."""
         conjunto = await self._conjunto_bloqueado(uow, conjunto_id)
         for solicitud_id in await uow.solicitudes.pendientes_con_aprobador(conjunto_id, usuario_id):
             solicitud = await self._solicitud(uow, conjunto_id, solicitud_id, bloquear=True)
-            await self._evaluar(uow, conjunto, solicitud, actor_id)
+            if solicitud.estado == EstadoSolicitud.PENDIENTE:
+                await self._evaluar(uow, conjunto, solicitud, actor_id)
 
     # -- tareas periódicas --------------------------------------------------------------
 
     async def vencer(self, uow: UnidadDeTrabajo, ahora: datetime) -> int:
-        vencidas = await uow.solicitudes.vencidas(ahora)
-        for solicitud in vencidas:
-            conjunto = await self._conjunto_bloqueado(uow, solicitud.conjunto_id)
-            await self._resolver(uow, conjunto, solicitud, EstadoSolicitud.VENCIDA, None)
-        return len(vencidas)
+        """Vence las solicitudes de cada conjunto en su propio punto de guardado.
+
+        Bloquea en el mismo orden que votar (conjunto y luego solicitud) para no cruzarse con un
+        voto en curso.
+        """
+        total = 0
+        for conjunto_id in await uow.solicitudes.conjuntos_con_vencidas(ahora):
+            try:
+                async with uow.punto_de_guardado():
+                    conjunto = await self._conjunto_bloqueado(uow, conjunto_id)
+                    vencidas = await uow.solicitudes.vencidas(conjunto_id, ahora)
+                    for solicitud in vencidas:
+                        await self._resolver(
+                            uow, conjunto, solicitud, EstadoSolicitud.VENCIDA, None
+                        )
+            except Exception:
+                _log.exception("No se pudieron vencer las solicitudes del conjunto %s", conjunto_id)
+                continue
+            total += len(vencidas)
+        return total
 
     async def recordar(self, uow: UnidadDeTrabajo, ahora: datetime) -> int:
         enviados = 0

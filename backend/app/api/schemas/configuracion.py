@@ -20,7 +20,11 @@ from app.domain.enums import (
 )
 
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
-Ubicacion = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+# «|» separa la torre del número en los parámetros del motor: no se admite en ninguno de los dos.
+SIN_SEPARADOR = r"^[^|]*$"
+Ubicacion = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=40, pattern=SIN_SEPARADOR)
+]
 
 
 class CambioSalida(Esquema):
@@ -50,6 +54,7 @@ class SolicitudSalida(Esquema):
     expira_en: datetime | None
     resuelta_en: datetime | None
     aplicada_en: datetime | None
+    motivo_resolucion: str | None
     cambios: list[CambioSalida]
     aprobadores: list[AprobadorSalida]
 
@@ -66,6 +71,7 @@ class SolicitudSalida(Esquema):
             expira_en=s.expira_en,
             resuelta_en=s.resuelta_en,
             aplicada_en=s.aplicada_en,
+            motivo_resolucion=s.motivo_resolucion,
             cambios=[
                 CambioSalida(
                     seccion=c.seccion,
@@ -156,7 +162,12 @@ class VotoEntrada(Esquema):
 
 class UnidadEdicionEntrada(Esquema):
     torre_bloque: Ubicacion = ""
-    numero: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    numero: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=40, pattern=SIN_SEPARADOR
+        ),
+    ]
     tipo: TipoUnidad
 
 
@@ -170,7 +181,8 @@ class TorreSalida(Esquema):
 
 
 class RenombrarTorreEntrada(Esquema):
-    actual: Ubicacion
+    # El nombre actual puede venir de antes de esta regla; el nuevo ya no admite «|».
+    actual: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
     nueva: Ubicacion
 
 

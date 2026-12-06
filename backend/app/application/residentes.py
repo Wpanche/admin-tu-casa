@@ -8,13 +8,17 @@
 - Terminar un arriendo (o la residencia del titular) termina también a su hogar.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
 from app.application.avisos import Avisos
-from app.application.usuarios import deshabilitar_si_sin_membresias, registrar_cuenta
+from app.application.configuracion.motor import MotorConfiguracion
+from app.application.cuentas import registrar_cuenta
+from app.application.efectos import efectos_diferidos
+from app.application.terminacion import dar_de_baja_residente
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
     ContextoConjunto,
@@ -26,6 +30,8 @@ from app.domain.entidades import (
 )
 from app.domain.enums import Rol, TipoResidente
 from app.domain.puertos import EstadoCuenta, ProveedorIdentidad, UnidadDeTrabajo
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +128,10 @@ async def invitar_residente(
     if invitacion.tipo == TipoResidente.PROPIETARIO:
         if not es_admin:
             raise AccesoDenegado("SOLO_ADMIN", "Solo la administración registra propietarios")
+        if fecha_fin is not None and fecha_fin < (fecha_inicio or hoy):
+            raise DatosInvalidos(
+                "PERIODO_INVALIDO", "La fecha de fin no puede ser anterior a la de inicio"
+            )
     elif invitacion.tipo == TipoResidente.ARRENDATARIO:
         if not es_admin and not es_propietario:
             raise AccesoDenegado(
@@ -143,25 +153,58 @@ async def invitar_residente(
         titular = await _hogar(uow, contexto, unidad_id, invitacion.hogar_de_id)
         hogar_de_id, reside = titular.id, True
         fecha_fin = titular.fecha_fin
+        if fecha_fin is not None and (fecha_inicio or hoy) > fecha_fin:
+            raise DatosInvalidos(
+                "PERIODO_INVALIDO",
+                "El familiar no puede empezar después de que termine el periodo de su titular",
+            )
 
-    usuario, _ = await registrar_cuenta(
-        uow, identidad, invitacion.email, invitacion.nombre_completo.strip()
-    )
-    if not usuario.activo:
-        raise Conflicto("USUARIO_INACTIVO", "La cuenta está desactivada")
-    registrados = await uow.membresias.buscar(
-        contexto.conjunto_id, unidad_id=unidad_id, incluir_fuera_de_vigencia=True
-    )
-    if any(m.usuario.id == usuario.id for m in registrados):
-        raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya está registrada en esta unidad")
+    # Todo se valida antes de crear la cuenta, para no dejar cuentas sin membresía.
+    existente = await uow.usuarios.por_email(invitacion.email)
+    if existente is not None:
+        registrados = await uow.membresias.buscar(
+            contexto.conjunto_id, unidad_id=unidad_id, incluir_fuera_de_vigencia=True
+        )
+        if any(m.usuario.id == existente.id for m in registrados):
+            raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya está registrada en esta unidad")
+    async with efectos_diferidos() as efectos:
+        usuario = await registrar_cuenta(
+            uow, identidad, efectos, invitacion.email, invitacion.nombre_completo.strip()
+        )
+        return await _registrar_ocupante(
+            uow,
+            avisos,
+            contexto,
+            unidad_id,
+            usuario.id,
+            invitacion.tipo,
+            reside,
+            hogar_de_id,
+            fecha_inicio,
+            fecha_fin,
+        )
+
+
+async def _registrar_ocupante(
+    uow: UnidadDeTrabajo,
+    avisos: Avisos,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    usuario_id: UUID,
+    tipo: TipoResidente,
+    reside: bool,
+    hogar_de_id: UUID | None,
+    fecha_inicio: date | None,
+    fecha_fin: date | None,
+) -> MiembroConjunto:
     membresia = await uow.membresias.crear(
         NuevaMembresia(
-            usuario_id=usuario.id,
+            usuario_id=usuario_id,
             conjunto_id=contexto.conjunto_id,
             rol=Rol.RESIDENT,
             invitado_por_id=contexto.usuario.id,
             unidad_id=unidad_id,
-            tipo_residente=invitacion.tipo,
+            tipo_residente=tipo,
             reside_en_unidad=reside,
             hogar_de_id=hogar_de_id,
             fecha_inicio=fecha_inicio,
@@ -178,7 +221,7 @@ async def invitar_residente(
             entidad_id=str(membresia.id),
             usuario_id=contexto.usuario.id,
             conjunto_id=contexto.conjunto_id,
-            datos={"tipo": str(invitacion.tipo), "unidadId": str(unidad_id)},
+            datos={"tipo": str(tipo), "unidadId": str(unidad_id)},
         )
     )
     await _avisar_si_residente(uow, avisos, contexto, _descripcion(miembro, "Nuevo ocupante"))
@@ -192,31 +235,33 @@ async def invitar_guarda(
     email: str,
     nombre_completo: str,
 ) -> MiembroConjunto:
-    usuario, _ = await registrar_cuenta(uow, identidad, email, nombre_completo.strip())
-    if not usuario.activo:
-        raise Conflicto("USUARIO_INACTIVO", "La cuenta está desactivada")
-    if await uow.membresias.existe_activa(usuario.id, contexto.conjunto_id, Rol.GUARD):
+    existente = await uow.usuarios.por_email(email)
+    if existente is not None and await uow.membresias.existe_activa(
+        existente.id, contexto.conjunto_id, Rol.GUARD
+    ):
         raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya es guarda de este conjunto")
-    membresia = await uow.membresias.crear(
-        NuevaMembresia(
-            usuario_id=usuario.id,
-            conjunto_id=contexto.conjunto_id,
-            rol=Rol.GUARD,
-            invitado_por_id=contexto.usuario.id,
+    async with efectos_diferidos() as efectos:
+        usuario = await registrar_cuenta(uow, identidad, efectos, email, nombre_completo.strip())
+        membresia = await uow.membresias.crear(
+            NuevaMembresia(
+                usuario_id=usuario.id,
+                conjunto_id=contexto.conjunto_id,
+                rol=Rol.GUARD,
+                invitado_por_id=contexto.usuario.id,
+            )
         )
-    )
-    await uow.auditoria.registrar(
-        EventoAuditoria(
-            accion="INVITAR_GUARDA",
-            entidad="membresia",
-            entidad_id=str(membresia.id),
-            usuario_id=contexto.usuario.id,
-            conjunto_id=contexto.conjunto_id,
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="INVITAR_GUARDA",
+                entidad="membresia",
+                entidad_id=str(membresia.id),
+                usuario_id=contexto.usuario.id,
+                conjunto_id=contexto.conjunto_id,
+            )
         )
-    )
-    miembro = await uow.membresias.miembro(contexto.conjunto_id, membresia.id)
-    if miembro is None:
-        raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe")
+        miembro = await uow.membresias.miembro(contexto.conjunto_id, membresia.id)
+        if miembro is None:
+            raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe")
     return miembro
 
 
@@ -234,39 +279,10 @@ async def ocupantes(
     )
 
 
-async def _terminar(
-    uow: UnidadDeTrabajo,
-    identidad: ProveedorIdentidad,
-    objetivo: MiembroConjunto,
-    hoy: date,
-    ahora: datetime,
-) -> list[MiembroConjunto]:
-    """Termina la membresía y la de su hogar; devuelve los terminados.
-
-    Las visitas vigentes que registró cada terminado y sus trasteos por hacer se cancelan: sin
-    membresía ya no puede autorizar ingresos a la unidad.
-    """
-    conjunto_id = objetivo.membresia.conjunto_id
-    terminados = [objetivo]
-    # El hogar incluye a los familiares que aún no empiezan: se terminan con su titular.
-    terminados.extend(
-        await uow.membresias.buscar(
-            conjunto_id, hogar_de_id=objetivo.membresia.id, incluir_fuera_de_vigencia=True
-        )
-    )
-    for miembro in terminados:
-        await uow.membresias.terminar(conjunto_id, miembro.membresia.id, hoy, ahora)
-        unidad_id = miembro.membresia.unidad_id
-        if unidad_id is not None:
-            await uow.visitas.cancelar_de_creador(conjunto_id, unidad_id, miembro.usuario.id)
-            await uow.trasteos.cancelar_de_solicitante(conjunto_id, unidad_id, miembro.usuario.id)
-        await deshabilitar_si_sin_membresias(uow, identidad, miembro.usuario)
-    return terminados
-
-
 async def terminar_ocupante(
     uow: UnidadDeTrabajo,
     identidad: ProveedorIdentidad,
+    motor: MotorConfiguracion,
     avisos: Avisos,
     contexto: ContextoConjunto,
     membresia_id: UUID,
@@ -295,22 +311,42 @@ async def terminar_ocupante(
         )
         if not permitido:
             raise AccesoDenegado("SIN_PERMISO", "No puedes terminar a este ocupante")
-    terminados = await _terminar(uow, identidad, objetivo, hoy, ahora)
-    for miembro in terminados:
-        await uow.auditoria.registrar(
-            EventoAuditoria(
-                accion="TERMINAR_OCUPANTE",
-                entidad="membresia",
-                entidad_id=str(miembro.membresia.id),
-                usuario_id=contexto.usuario.id,
-                conjunto_id=contexto.conjunto_id,
-            )
+    # Las cuentas se deshabilitan al final, después de la auditoría y los avisos.
+    async with efectos_diferidos() as efectos:
+        terminados = await dar_de_baja_residente(
+            uow,
+            identidad,
+            efectos,
+            motor,
+            avisos,
+            contexto.usuario.id,
+            objetivo,
+            hoy,
+            ahora,
+            terminar=True,
         )
-    await _avisar_si_residente(
-        uow,
-        avisos,
-        contexto,
-        "\n".join(_descripcion(t, "Salida") for t in terminados),
+        for miembro in terminados:
+            await _auditar_salida(uow, miembro, contexto.usuario.id, "TERMINAR_OCUPANTE")
+        await _avisar_si_residente(
+            uow,
+            avisos,
+            contexto,
+            "\n".join(_descripcion(t, "Salida") for t in terminados),
+        )
+
+
+async def _auditar_salida(
+    uow: UnidadDeTrabajo, miembro: MiembroConjunto, actor_id: UUID | None, accion: str
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="membresia",
+            entidad_id=str(miembro.membresia.id),
+            usuario_id=actor_id,
+            conjunto_id=miembro.membresia.conjunto_id,
+            datos={"usuarioId": str(miembro.usuario.id)},
+        )
     )
 
 
@@ -330,6 +366,16 @@ async def cambiar_ve_finanzas(
             "Los hogares de arrendatarios no acceden a la información financiera",
         )
     await uow.membresias.cambiar_ve_finanzas(contexto.conjunto_id, familiar.id, ve_finanzas)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="CAMBIAR_VE_FINANZAS",
+            entidad="membresia",
+            entidad_id=str(familiar.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"anterior": familiar.ve_finanzas, "nuevo": ve_finanzas},
+        )
+    )
 
 
 async def estado_cuenta(
@@ -345,22 +391,47 @@ async def estado_cuenta(
 
 
 async def cerrar_arriendos_vencidos(
-    uow: UnidadDeTrabajo, identidad: ProveedorIdentidad, avisos: Avisos, hoy: date, ahora: datetime
+    uow: UnidadDeTrabajo,
+    identidad: ProveedorIdentidad,
+    motor: MotorConfiguracion,
+    avisos: Avisos,
+    hoy: date,
+    ahora: datetime,
 ) -> int:
-    """Tarea periódica: termina los arriendos cuya fecha de fin ya pasó, con su hogar."""
+    """Tarea periódica: termina los arriendos cuya fecha de fin ya pasó, con su hogar.
+
+    Cada arriendo se cierra en su propio punto de guardado: si uno falla, los demás siguen.
+    """
     cerrados = 0
     for arriendo in await uow.membresias.arriendos_vencidos(hoy):
-        miembro = await uow.membresias.miembro(arriendo.conjunto_id, arriendo.id)
-        conjunto = await uow.conjuntos.por_id(arriendo.conjunto_id)
-        if miembro is None or conjunto is None:
+        try:
+            async with uow.punto_de_guardado(), efectos_diferidos() as efectos:
+                miembro = await uow.membresias.miembro(arriendo.conjunto_id, arriendo.id)
+                conjunto = await uow.conjuntos.por_id(arriendo.conjunto_id)
+                if miembro is None or conjunto is None:
+                    continue
+                terminados = await dar_de_baja_residente(
+                    uow,
+                    identidad,
+                    efectos,
+                    motor,
+                    avisos,
+                    None,
+                    miembro,
+                    arriendo.fecha_fin or hoy,
+                    ahora,
+                    terminar=True,
+                )
+                for terminado in terminados:
+                    await _auditar_salida(uow, terminado, None, "CERRAR_ARRIENDO_VENCIDO")
+                await avisos.cambio_de_ocupantes(
+                    uow,
+                    conjunto,
+                    "Terminó el periodo del arriendo.\n"
+                    + "\n".join(_descripcion(t, "Salida") for t in terminados),
+                )
+        except Exception:
+            _log.exception("No se pudo cerrar el arriendo vencido %s", arriendo.id)
             continue
-        fin = arriendo.fecha_fin or hoy
-        terminados = await _terminar(uow, identidad, miembro, fin, ahora)
-        await avisos.cambio_de_ocupantes(
-            uow,
-            conjunto,
-            "Terminó el periodo del arriendo.\n"
-            + "\n".join(_descripcion(t, "Salida") for t in terminados),
-        )
         cerrados += 1
     return cerrados

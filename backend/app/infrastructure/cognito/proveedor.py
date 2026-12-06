@@ -58,6 +58,16 @@ class ProveedorIdentidadCognito:
         atributos = {a["Name"]: a["Value"] for a in respuesta["User"]["Attributes"]}
         return str(atributos["sub"])
 
+    async def sub_por_email(self, email: str) -> str:
+        # El correo es alias del nombre de usuario: admin_get_user lo acepta como Username.
+        respuesta: dict[str, Any] = await self._llamar(
+            lambda: self._cliente.admin_get_user(UserPoolId=self._pool, Username=email)
+        )
+        atributos = {a["Name"]: a["Value"] for a in respuesta.get("UserAttributes", [])}
+        if not atributos.get("sub"):
+            raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta no existe")
+        return str(atributos["sub"])
+
     async def eliminar(self, sub: str) -> None:
         await self._llamar(
             lambda: self._cliente.admin_delete_user(UserPoolId=self._pool, Username=sub)

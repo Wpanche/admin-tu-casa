@@ -241,14 +241,16 @@ class RepositorioVehiculosPostgres(RepositorioBase):
         placa: str,
         tipo: TipoVehiculo,
         marca_color: str | None,
+        registrado_por_id: UUID,
     ) -> Vehiculo:
         fila = await self._uno_obligatorio(
             f"""
-            INSERT INTO vehiculos (conjunto_id, unidad_id, placa, tipo, marca_color)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO vehiculos (conjunto_id, unidad_id, placa, tipo, marca_color,
+                                   registrado_por_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING {_COLUMNAS_VEHICULO}
             """,
-            (conjunto_id, unidad_id, placa, str(tipo), marca_color),
+            (conjunto_id, unidad_id, placa, str(tipo), marca_color, registrado_por_id),
         )
         return _vehiculo(fila)
 
@@ -274,6 +276,15 @@ class RepositorioVehiculosPostgres(RepositorioBase):
         await self._ejecutar(
             "UPDATE vehiculos SET activo = false WHERE conjunto_id = %s AND id = %s",
             (conjunto_id, vehiculo_id),
+        )
+
+    async def desactivar_de_registrador(
+        self, conjunto_id: UUID, unidad_id: UUID, usuario_id: UUID
+    ) -> int:
+        return await self._ejecutar(
+            "UPDATE vehiculos SET activo = false "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND registrado_por_id = %s AND activo",
+            (conjunto_id, unidad_id, usuario_id),
         )
 
 

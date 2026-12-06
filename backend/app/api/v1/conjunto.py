@@ -58,7 +58,16 @@ async def restablecer_mfa(membresia_id: UUID, uow: Uow, deps: Deps, contexto: So
 
 @router.post("/usuarios/{membresia_id}/desactivar", status_code=204)
 async def desactivar(membresia_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin) -> None:
-    await usuarios.desactivar_membresia(uow, deps.proveedor_identidad, contexto, membresia_id)
+    await usuarios.desactivar_membresia(
+        uow,
+        deps.proveedor_identidad,
+        deps.motor,
+        deps.avisos,
+        contexto,
+        membresia_id,
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
 
 
 @router.post("/usuarios/{membresia_id}/reactivar", status_code=204)

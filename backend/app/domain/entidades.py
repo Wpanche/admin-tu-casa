@@ -310,6 +310,8 @@ class SolicitudCambio:
     aplicada_en: datetime | None
     aprobadores: tuple[Aprobador, ...] = ()
     propuesta_por_nombre: str = ""
+    # Por qué se resolvió sin votos de rechazo (por ejemplo, porque ya no se podía aplicar).
+    motivo_resolucion: str | None = None
 
     @property
     def parametros(self) -> frozenset[str]:

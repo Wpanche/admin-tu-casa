@@ -1,6 +1,7 @@
 """Órganos de control del conjunto, registrados por la plataforma con el acta que los nombra.
 
-- Consejeros: deben ser propietarios activos del conjunto.
+- Consejeros: deben ser propietarios activos del conjunto. Quien deja de ser propietario (sin
+  otra propiedad activa en el conjunto) sale del consejo.
 - Revisor fiscal: uno activo a la vez; puede ser una persona externa al conjunto.
 """
 
@@ -9,8 +10,10 @@ from datetime import date, datetime
 from uuid import UUID
 
 from app.application.archivos import SOLO_PDF, guardar_archivo
+from app.application.avisos import Avisos
 from app.application.configuracion.motor import MotorConfiguracion
-from app.application.usuarios import deshabilitar_si_sin_membresias, registrar_cuenta
+from app.application.cuentas import deshabilitar_si_sin_membresias, registrar_cuenta
+from app.application.efectos import efectos_diferidos
 from app.core.errores import Conflicto, NoEncontrado
 from app.domain.entidades import (
     Documento,
@@ -35,15 +38,21 @@ async def _exigir_acta(uow: UnidadDeTrabajo, conjunto_id: UUID, acta_id: UUID) -
 
 
 async def _auditar(
-    uow: UnidadDeTrabajo, actor: Usuario, conjunto_id: UUID, accion: str, membresia_id: UUID
+    uow: UnidadDeTrabajo,
+    actor_id: UUID | None,
+    conjunto_id: UUID,
+    accion: str,
+    membresia_id: UUID,
+    **datos: object,
 ) -> None:
     await uow.auditoria.registrar(
         EventoAuditoria(
             accion=accion,
             entidad="membresia",
             entidad_id=str(membresia_id),
-            usuario_id=actor.id,
+            usuario_id=actor_id,
             conjunto_id=conjunto_id,
+            datos=dict(datos),
         )
     )
 
@@ -131,7 +140,7 @@ async def registrar_consejero(
             acta_documento_id=acta_id,
         )
     )
-    await _auditar(uow, actor, conjunto_id, "REGISTRAR_CONSEJERO", membresia.id)
+    await _auditar(uow, actor.id, conjunto_id, "REGISTRAR_CONSEJERO", membresia.id)
     miembro = await uow.membresias.miembro(conjunto_id, membresia.id)
     if miembro is None:
         raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe")
@@ -151,22 +160,21 @@ async def registrar_revisor(
     await _exigir_acta(uow, conjunto_id, acta_id)
     if await uow.membresias.buscar(conjunto_id, rol=Rol.REVISOR_FISCAL):
         raise Conflicto("REVISOR_EXISTENTE", "El conjunto ya tiene revisor fiscal; retíralo antes")
-    usuario, _ = await registrar_cuenta(uow, identidad, email, nombre_completo.strip())
-    if not usuario.activo:
-        raise Conflicto("USUARIO_INACTIVO", "La cuenta está desactivada")
-    membresia = await uow.membresias.crear(
-        NuevaMembresia(
-            usuario_id=usuario.id,
-            conjunto_id=conjunto_id,
-            rol=Rol.REVISOR_FISCAL,
-            invitado_por_id=actor.id,
-            acta_documento_id=acta_id,
+    async with efectos_diferidos() as efectos:
+        usuario = await registrar_cuenta(uow, identidad, efectos, email, nombre_completo.strip())
+        membresia = await uow.membresias.crear(
+            NuevaMembresia(
+                usuario_id=usuario.id,
+                conjunto_id=conjunto_id,
+                rol=Rol.REVISOR_FISCAL,
+                invitado_por_id=actor.id,
+                acta_documento_id=acta_id,
+            )
         )
-    )
-    await _auditar(uow, actor, conjunto_id, "REGISTRAR_REVISOR_FISCAL", membresia.id)
-    miembro = await uow.membresias.miembro(conjunto_id, membresia.id)
-    if miembro is None:
-        raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe")
+        await _auditar(uow, actor.id, conjunto_id, "REGISTRAR_REVISOR_FISCAL", membresia.id)
+        miembro = await uow.membresias.miembro(conjunto_id, membresia.id)
+        if miembro is None:
+            raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe")
     return miembro
 
 
@@ -186,8 +194,59 @@ async def retirar(
         raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "El consejero o revisor no existe")
     if not miembro.membresia.activo:
         return
-    await uow.membresias.terminar(conjunto_id, membresia_id, hoy, ahora)
-    await deshabilitar_si_sin_membresias(uow, identidad, miembro.usuario)
-    await _auditar(uow, actor, conjunto_id, f"RETIRAR_{miembro.membresia.rol}", membresia_id)
-    if miembro.membresia.rol == Rol.CONSEJO:
-        await motor.reevaluar_por_retiro(uow, conjunto_id, miembro.usuario.id, actor.id)
+    async with efectos_diferidos() as efectos:
+        await uow.membresias.terminar(conjunto_id, membresia_id, hoy, ahora)
+        await _auditar(uow, actor.id, conjunto_id, f"RETIRAR_{miembro.membresia.rol}", membresia_id)
+        if miembro.membresia.rol == Rol.CONSEJO:
+            await motor.reevaluar_por_retiro(uow, conjunto_id, miembro.usuario.id, actor.id)
+        # La cuenta se deshabilita al final, después de la auditoría y los avisos.
+        await deshabilitar_si_sin_membresias(uow, identidad, efectos, miembro.usuario)
+
+
+async def retirar_del_consejo_sin_propiedad(
+    uow: UnidadDeTrabajo,
+    motor: MotorConfiguracion,
+    avisos: Avisos,
+    actor_id: UUID | None,
+    conjunto_id: UUID,
+    usuario: Usuario,
+    hoy: date,
+    ahora: datetime,
+) -> bool:
+    """Si la persona ya no tiene propiedades activas en el conjunto, sale del consejo.
+
+    Sus solicitudes pendientes se reevalúan sin su voto. Quien llama decide después si la cuenta
+    se queda sin membresías. Devuelve si la retiró.
+    """
+    propiedades = await uow.membresias.buscar(
+        conjunto_id,
+        rol=Rol.RESIDENT,
+        tipo_residente=TipoResidente.PROPIETARIO,
+        incluir_fuera_de_vigencia=True,
+    )
+    if any(m.usuario.id == usuario.id for m in propiedades):
+        return False
+    consejos = [
+        m
+        for m in await uow.membresias.buscar(
+            conjunto_id, rol=Rol.CONSEJO, incluir_fuera_de_vigencia=True
+        )
+        if m.usuario.id == usuario.id
+    ]
+    if not consejos:
+        return False
+    for consejo in consejos:
+        await uow.membresias.terminar(conjunto_id, consejo.membresia.id, hoy, ahora)
+        await _auditar(
+            uow,
+            actor_id,
+            conjunto_id,
+            "RETIRAR_CONSEJO",
+            consejo.membresia.id,
+            motivo="Dejó de ser propietario en el conjunto",
+        )
+    conjunto = await uow.conjuntos.por_id(conjunto_id)
+    if conjunto is not None:
+        await avisos.consejero_retirado(uow, conjunto, usuario)
+    await motor.reevaluar_por_retiro(uow, conjunto_id, usuario.id, actor_id)
+    return True

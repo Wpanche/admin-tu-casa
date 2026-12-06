@@ -295,8 +295,10 @@ async def test_agregar_y_retirar_administradores(
         (conjunto,),
     )
     assert usuarios == 1
+    # Sin otras membresías, su cuenta queda inactiva (y deshabilitada en el proveedor).
     sin_acceso = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
-    assert sin_acceso.status_code == 404
+    assert sin_acceso.status_code == 403
+    assert sin_acceso.json()["codigo"] == "USUARIO_INACTIVO"
 
 
 async def test_tarea_periodica_recuerda_y_vence_solicitudes(
@@ -424,20 +426,25 @@ async def test_solicitud_se_aplica_completa_o_no_se_aplica(
     assert apagar.status_code == 201, apagar.text
     assert (await _votar(cliente, c1, conjunto, apagar.json()["id"])).json()["estado"] == "APROBADA"
 
+    # Al aprobarla ya no se puede aplicar: queda rechazada con el motivo, sin aplicar nada (y
+    # el consejo no se queda votando una solicitud imposible).
     fallida = await _votar(cliente, c1, conjunto, ciudad_y_canal.json()["id"])
-    assert fallida.status_code == 422, fallida.text
-    assert "canales_cuotas" in fallida.json()["mensaje"]
+    assert fallida.status_code == 200, fallida.text
+    assert fallida.json()["estado"] == "RECHAZADA"
+    assert fallida.json()["aplicadaEn"] is None
+    assert "canales_cuotas" in fallida.json()["motivoResolucion"]
 
-    # Ningún cambio de la solicitud quedó aplicado, ni el voto registrado: sigue pendiente.
     assert escenario.consultar("SELECT ciudad FROM conjuntos WHERE id = %s", (conjunto,)) == ciudad
     config = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
     recaudo = next(s for s in config.json()["secciones"] if s["seccion"] == "RECAUDO")
     valores = {p["parametro"]: p["valor"] for p in recaudo["parametros"]}
     assert "LLAVE_BRE_B" not in valores["recaudo.canales_cuotas"]
-    pendiente = await cliente.get(
-        f"/api/v1/configuracion/solicitudes/{ciudad_y_canal.json()['id']}",
-        headers=admin.encabezados(conjunto),
+    auditoria = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE entidad_id = %s AND accion = 'SOLICITUD_RECHAZADA'",
+        (ciudad_y_canal.json()["id"],),
     )
-    assert pendiente.json()["estado"] == "PENDIENTE"
-    assert pendiente.json()["aplicadaEn"] is None
-    assert [a["voto"] for a in pendiente.json()["aprobadores"]] == [None]
+    assert "canales_cuotas" in auditoria["motivoResolucion"]
+    assert {c["parametro"] for c in auditoria["cambios"]} == {
+        "general.ciudad",
+        "recaudo.canales_cuotas",
+    }

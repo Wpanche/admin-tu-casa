@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
+from app.application.configuracion.coeficientes import validar_ubicacion
 from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Torre, Unidad
 from app.domain.enums import Rol, TipoUnidad
@@ -41,6 +42,7 @@ def _limpiar_ubicacion(torre: str, numero: str) -> tuple[str, str]:
     numero_limpio = numero.strip()
     if not numero_limpio:
         raise DatosInvalidos("NUMERO_REQUERIDO", "El número de la unidad es obligatorio")
+    validar_ubicacion(torre_limpia, numero_limpio)
     return torre_limpia, numero_limpio
 
 
@@ -89,6 +91,7 @@ async def renombrar_torre(
     nueva = nueva.strip()
     if actual == nueva:
         return 0
+    validar_ubicacion(nueva, "")
     torres = {t.nombre for t in await uow.unidades.torres(contexto.conjunto_id)}
     if actual not in torres:
         raise NoEncontrado("TORRE_NO_ENCONTRADA", "La torre no existe")

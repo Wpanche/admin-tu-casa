@@ -51,16 +51,22 @@ async def invitar_ocupante(
             fecha_fin=entrada.fecha_fin,
             hogar_de_id=entrada.hogar_de_id,
         ),
-        deps.reloj.ahora().date(),
+        deps.hoy(),
     )
     return OcupanteSalida.desde(miembro)
 
 
 @router.post("/ocupantes/{membresia_id}/terminar", status_code=204)
 async def terminar_ocupante(membresia_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> None:
-    ahora = deps.reloj.ahora()
     await residentes.terminar_ocupante(
-        uow, deps.proveedor_identidad, deps.avisos, contexto, membresia_id, ahora.date(), ahora
+        uow,
+        deps.proveedor_identidad,
+        deps.motor,
+        deps.avisos,
+        contexto,
+        membresia_id,
+        deps.hoy(),
+        deps.reloj.ahora(),
     )
 
 
