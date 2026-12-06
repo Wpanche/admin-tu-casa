@@ -5,7 +5,7 @@ import type {
   DetalleAsamblea,
   PagoDuplicado,
 } from '../src/app/core/api/tipos';
-import { configuracionConvivencia, ZONA } from './soporte/datos';
+import { configuracionConvivencia, fichaConResidencia, ZONA } from './soporte/datos';
 import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, membresia, perfil } from './soporte/escenario';
 
 /**
@@ -601,6 +601,22 @@ test.describe('Alineación de filas con campos', () => {
         await page.locator('main .mat-mdc-form-field').first().waitFor();
         expect(await desalineados(page), ruta).toEqual([]);
       }
+    });
+  }
+
+  for (const ancho of [1280, 375]) {
+    test(`ficha de la unidad con residencia y su historial a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = fichaConResidencia(new Escenario(page, perfil('Admin', ['ADMIN'])));
+      await e.iniciar(`/unidades/${UNIDAD_ID}`);
+      await page.getByRole('heading', { name: 'Historial de residencia' }).waitFor();
+      await page.getByLabel('Placa').waitFor();
+      expect(await desalineados(page), 'ficha de la unidad').toEqual([]);
+      // Sin desborde horizontal de la página (las tablas se desplazan dentro de su contenedor).
+      const desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
     });
   }
 });

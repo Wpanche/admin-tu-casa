@@ -720,6 +720,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/unidades/{unidad_id}/residencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Residencia De Unidad */
+    get: operations['residencia_de_unidad_api_v1_unidades__unidad_id__residencia_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/ocupantes/{membresia_id}/residencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Cambiar Residencia */
+    put: operations['cambiar_residencia_api_v1_ocupantes__membresia_id__residencia_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/usuarios/guardas': {
     parameters: {
       query?: never;
@@ -7601,6 +7635,18 @@ export interface components {
       parametro: string;
       valor: components['schemas']['JsonValue'];
     };
+    /** CambioResidenciaEntrada */
+    CambioResidenciaEntrada: {
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
+      /** Motivo */
+      motivo: string;
+      /**
+       * Fechaefectiva
+       * Format: date
+       */
+      fechaEfectiva: string;
+    };
     /** CambioSalida */
     CambioSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -10824,6 +10870,12 @@ export interface components {
      */
     OrigenRadicado: 'ADMINISTRACION' | 'PROVEEDOR';
     /**
+     * OrigenResidencia
+     * @description Por qué empezó un periodo del historial de residencia.
+     * @enum {string}
+     */
+    OrigenResidencia: 'REGISTRO' | 'ADMIN' | 'ARRIENDO' | 'HOGAR';
+    /**
      * OrigenSancion
      * @enum {string}
      */
@@ -11234,6 +11286,41 @@ export interface components {
     /** PeriodicidadEntrada */
     PeriodicidadEntrada: {
       periodicidad: components['schemas']['Periodicidad'];
+    };
+    /** PeriodoResidenciaSalida */
+    PeriodoResidenciaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Membresiaid
+       * Format: uuid
+       */
+      membresiaId: string;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      tipoResidente: components['schemas']['TipoResidente'];
+      /** Reside */
+      reside: boolean;
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+      /** Hasta */
+      hasta: string | null;
+      origen: components['schemas']['OrigenResidencia'];
+      /** Motivo */
+      motivo: string | null;
+      /** Porconfirmar */
+      porConfirmar: boolean;
     };
     /** PersonaTrasteoEsquema */
     PersonaTrasteoEsquema: {
@@ -12060,6 +12147,18 @@ export interface components {
       reembolsadaEn: string | null;
       /** Reembolsovalor */
       reembolsoValor: number | null;
+    };
+    /**
+     * ResidenciaUnidadSalida
+     * @description Quién vive hoy en la unidad, qué falta por confirmar y el historial de residencia.
+     */
+    ResidenciaUnidadSalida: {
+      /** Residentes */
+      residentes: components['schemas']['OcupanteSalida'][];
+      /** Porconfirmar */
+      porConfirmar: components['schemas']['PeriodoResidenciaSalida'][];
+      /** Historial */
+      historial: components['schemas']['PeriodoResidenciaSalida'][];
     };
     /** ResidenteVisibleSalida */
     ResidenteVisibleSalida: {
@@ -15467,6 +15566,74 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['VeFinanzasEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  residencia_de_unidad_api_v1_unidades__unidad_id__residencia_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResidenciaUnidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_residencia_api_v1_ocupantes__membresia_id__residencia_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CambioResidenciaEntrada'];
       };
     };
     responses: {

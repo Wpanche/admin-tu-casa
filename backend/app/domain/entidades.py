@@ -9,6 +9,7 @@ from app.domain.enums import (
     CategoriaDocumento,
     EstadoSolicitud,
     EtapaConjunto,
+    OrigenResidencia,
     Rol,
     SeccionConfiguracion,
     TipoResidente,
@@ -112,6 +113,42 @@ class Membresia:
     hogar_de_id: UUID | None = None
     acta_documento_id: UUID | None = None
     ve_finanzas: bool = False
+    # Del familiar: tipo e inicio de la membresía del titular de su hogar. El familiar ve el
+    # historial de la unidad desde donde lo ve su titular (``ContextoConjunto.historial_desde``).
+    titular_tipo: TipoResidente | None = None
+    titular_inicio: date | None = None
+
+    @property
+    def historial_desde(self) -> date | None:
+        """Desde qué fecha ve esta membresía el historial de su unidad (``None``: completo)."""
+        if self.tipo_residente == TipoResidente.PROPIETARIO:
+            return None
+        if self.tipo_residente == TipoResidente.FAMILIAR and self.titular_tipo is not None:
+            if self.titular_tipo == TipoResidente.PROPIETARIO:
+                return None
+            if self.titular_inicio is not None:
+                return self.titular_inicio
+        return self.fecha_inicio
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodoResidencia:
+    """Un periodo del historial de residencia de una membresía en su unidad."""
+
+    id: UUID
+    membresia_id: UUID
+    usuario_id: UUID
+    nombre_completo: str
+    tipo_residente: TipoResidente
+    reside: bool
+    desde: date
+    hasta: date | None
+    origen: OrigenResidencia
+    motivo: str | None
+    arriendo_id: UUID | None
+    # Abierto, por un arriendo que ya terminó: la administración debe confirmar si el
+    # propietario vuelve a vivir en la unidad.
+    por_confirmar: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,15 +223,17 @@ class ContextoConjunto:
     def historial_desde(self, unidad_id: UUID) -> date | None:
         """Desde qué fecha ve el historial de la unidad (PQRS, procesos, reservas).
 
-        El propietario lo ve completo (``None``); el arrendatario y el familiar, desde el inicio
-        de su membresía en la unidad: no ven lo que radicó o reservó el ocupante anterior.
+        El propietario lo ve completo (``None``); el arrendatario, desde el inicio de su
+        membresía en la unidad: no ve lo que radicó o reservó el ocupante anterior. El familiar
+        hereda la fecha del titular de su hogar (completo si es el propietario).
         """
         residencias = self.residencias(unidad_id)
         if not residencias:
             return date.max
-        if any(m.tipo_residente == TipoResidente.PROPIETARIO for m in residencias):
+        desdes = [m.historial_desde for m in residencias]
+        if any(d is None for d in desdes):
             return None
-        return min(m.fecha_inicio for m in residencias)
+        return min(d for d in desdes if d is not None)
 
     @property
     def historial_por_unidad(self) -> dict[UUID, date | None]:

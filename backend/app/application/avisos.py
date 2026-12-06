@@ -175,6 +175,32 @@ class Avisos:
             cuerpo,
         )
 
+    async def residencia_por_confirmar(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        unidad_id: UUID,
+        unidad_etiqueta: str,
+        propietarios: Sequence[str],
+    ) -> None:
+        """Terminó el arriendo que pasó a no residentes a esos propietarios: la administración
+        confirma si vuelven a vivir en la unidad."""
+        cuerpo = (
+            f"Terminó el arriendo de la unidad {unidad_etiqueta} de {conjunto.nombre}.\n\n"
+            "Por ese arriendo dejaron de figurar como residentes: "
+            f"{', '.join(propietarios)}.\n\n"
+            "La residencia no cambia sola: confirma si vuelven a vivir en la unidad con "
+            f"«Cambiar residencia» en {self._url}/unidades/{unidad_id}"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "RESIDENCIA_POR_CONFIRMAR",
+            await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN),
+            f"[{conjunto.nombre}] Confirma la residencia de la unidad {unidad_etiqueta}",
+            cuerpo,
+        )
+
     async def consejero_retirado(
         self, uow: UnidadDeTrabajo, conjunto: Conjunto, consejero: Usuario
     ) -> None:
