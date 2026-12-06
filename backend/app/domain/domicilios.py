@@ -26,9 +26,6 @@ HORAS_MAXIMAS_ESPERA = 12
 # Un domicilio que entró y no tiene salida registrada deja la lista de portería a las 24 horas:
 # se cierra como SALIDA sin aviso a la app (la salida real no se conoce).
 HORAS_MAXIMAS_ADENTRO = 24
-# Días que se conservan los eventos cerrados con las apps (y las marcas de pedidos cancelados)
-# antes de purgarlos. Solo llevan el identificador opaco y la referencia del pedido.
-DIAS_RETENCION_EVENTOS = 90
 
 
 @dataclass(frozen=True, slots=True)

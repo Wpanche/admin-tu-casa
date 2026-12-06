@@ -300,6 +300,12 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
     icono: 'percent',
     roles: [],
   },
+  {
+    ruta: '/plataforma/retencion',
+    texto: 'Retención de datos',
+    icono: 'auto_delete',
+    roles: [],
+  },
 ];
 
 export interface SeccionMenu {

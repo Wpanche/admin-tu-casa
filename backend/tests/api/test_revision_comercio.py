@@ -11,7 +11,7 @@ import psycopg
 from PIL import Image
 
 from app.api.deps import Dependencias
-from app.domain.comercio import DIAS_RETENCION_EMPRENDIMIENTO_CERRADO, MAX_FOTOS_EMPRENDIMIENTO
+from app.domain.comercio import MAX_FOTOS_EMPRENDIMIENTO
 from app.main import ejecutar_tareas_periodicas
 from tests.api.test_comercio import (
     _PNG,
@@ -155,11 +155,18 @@ async def test_rechazados_y_retirados_pierden_contacto_y_fotos(
     fotos = [rechazado.json()["fotoIds"][0], reciente.json()["fotoIds"][0]]
     llaves = {f: _valor(dsn, "SELECT llave FROM archivos WHERE id = %s", (f,)) for f in fotos}
     assert all(llave in almacen.objetos for llave in llaves.values())
+    # Un día más que el plazo vigente del conjunto (90 por defecto, migración 0036).
+    dias = _valor(
+        dsn,
+        "SELECT dias_emprendimientos_cerrados FROM configuracion_retencion WHERE conjunto_id = %s",
+        (c.id,),
+    )
+    assert dias == 90
     with psycopg.connect(dsn, autocommit=True) as conexion:
         conexion.execute(
             "UPDATE emprendimientos SET actualizado_en = now() - make_interval(days => %s) "
             "WHERE id = ANY(%s)",
-            (DIAS_RETENCION_EMPRENDIMIENTO_CERRADO + 1, viejos),
+            (dias + 1, viejos),
         )
 
     resultado = await ejecutar_tareas_periodicas(dependencias)

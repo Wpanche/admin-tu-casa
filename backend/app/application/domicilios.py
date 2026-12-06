@@ -29,7 +29,6 @@ from app.application.registros import normalizar_placa
 from app.application.visitas import normalizar_documento, registrar_salida, residentes_que_habitan
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoAutenticado, NoEncontrado
 from app.domain.domicilios import (
-    DIAS_RETENCION_EVENTOS,
     HORAS_MAXIMAS_ADENTRO,
     HORAS_MAXIMAS_ESPERA,
     MINUTOS_CODIGO,
@@ -612,8 +611,10 @@ async def vencer(uow: UnidadDeTrabajo, ahora: datetime) -> int:
 
 async def purgar_eventos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
     """Borra los eventos cerrados con las apps (y las marcas de pedidos cancelados) de más de
-    ``DIAS_RETENCION_EVENTOS`` días. Cada app va en su propio punto de guardado."""
-    antes_de = ahora - timedelta(days=DIAS_RETENCION_EVENTOS)
+    los días que fija la plataforma (se leen en cada corrida). Cada app va en su propio punto
+    de guardado."""
+    retencion = await uow.retencion.plataforma()
+    antes_de = ahora - timedelta(days=retencion.dias_eventos_domicilios)
     total = 0
     for app in await uow.domicilios.apps():
         try:

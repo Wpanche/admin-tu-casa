@@ -13,6 +13,8 @@ import type {
   MembresiaCreada,
   Politica,
   PoliticaEntrada,
+  RetencionPlataforma,
+  RetencionPlataformaEntrada,
 } from './tipos';
 
 @Injectable({ providedIn: 'root' })
@@ -26,6 +28,14 @@ export class PlataformaApi {
 
   publicarPolitica(entrada: PoliticaEntrada): Promise<Politica> {
     return firstValueFrom(this.http.post<Politica>(`${this.base}/politicas-datos`, entrada));
+  }
+
+  retencion(): Promise<RetencionPlataforma> {
+    return firstValueFrom(this.http.get<RetencionPlataforma>(`${this.base}/retencion`));
+  }
+
+  guardarRetencion(entrada: RetencionPlataformaEntrada): Promise<RetencionPlataforma> {
+    return firstValueFrom(this.http.put<RetencionPlataforma>(`${this.base}/retencion`, entrada));
   }
 
   conjuntos(): Promise<Conjunto[]> {

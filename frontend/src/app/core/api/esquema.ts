@@ -108,6 +108,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/retencion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Obtener Retencion
+     * @description Plazos de retención de datos que tuCasa aplica a todos los conjuntos.
+     */
+    get: operations['obtener_retencion_api_v1_plataforma_retencion_get'];
+    /** Guardar Retencion */
+    put: operations['guardar_retencion_api_v1_plataforma_retencion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/conjuntos': {
     parameters: {
       query?: never;
@@ -11863,6 +11884,29 @@ export interface components {
       totalExonerado: number;
     };
     /**
+     * RetencionPlataformaEntrada
+     * @description Plazos de retención de la plataforma, en días (1 a 3650).
+     */
+    RetencionPlataformaEntrada: {
+      /** Diaseventosdomicilios */
+      diasEventosDomicilios: number;
+      /** Diascuerpocorreos */
+      diasCuerpoCorreos: number;
+      /** Diasavisospush */
+      diasAvisosPush: number;
+    };
+    /** RetencionPlataformaSalida */
+    RetencionPlataformaSalida: {
+      /** Diaseventosdomicilios */
+      diasEventosDomicilios: number;
+      /** Diascuerpocorreos */
+      diasCuerpoCorreos: number;
+      /** Diasavisospush */
+      diasAvisosPush: number;
+      /** Actualizadoen */
+      actualizadoEn: string | null;
+    };
+    /**
      * RetiroAsistencia
      * @description Quién cerró la asistencia.
      * @enum {string}
@@ -12016,7 +12060,8 @@ export interface components {
       | 'AUDITORIA'
       | 'CONTABILIDAD'
       | 'COMERCIO'
-      | 'DOMICILIOS';
+      | 'DOMICILIOS'
+      | 'RETENCION';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -13802,6 +13847,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PoliticaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_retencion_api_v1_plataforma_retencion_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetencionPlataformaSalida'];
+        };
+      };
+    };
+  };
+  guardar_retencion_api_v1_plataforma_retencion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetencionPlataformaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetencionPlataformaSalida'];
         };
       };
       /** @description Validation Error */
