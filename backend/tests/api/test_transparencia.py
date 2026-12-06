@@ -1,13 +1,16 @@
 """Fase 7: egresos con aprobación del consejo, pagos urgentes, débitos del extracto y alertas
 de control."""
 
+import hashlib
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import httpx
+import psycopg
 import pytest
 
 from app.api.deps import Dependencias
@@ -476,6 +479,23 @@ async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
 
     await ejecutar_tareas_periodicas(dependencias)
     periodo = periodo_objetivo(hoy)
+    # Primero se publica el compromiso: el hash, sin semilla ni turnos todavía.
+    [publicado] = await _compromisos(cliente, c, periodo)
+    assert (publicado["estado"], publicado["semilla"]) == ("PUBLICADO", None)
+    assert publicado["listaCanonica"].startswith(f"periodo:{periodo}\n")
+    assert {x["usuarioId"] for x in publicado["candidatos"]} == {
+        str(c.propietarios["101"].id),
+        str(c.propietarios["102"].id),
+    }
+    sin_turnos = await cliente.get(
+        "/api/v1/auditoria/turnos", headers=c.de(c.revisor), params={"periodo": periodo}
+    )
+    assert sin_turnos.json() == []
+    # Antes de la hora de ejecución la tarea no sortea.
+    await ejecutar_tareas_periodicas(dependencias)
+    assert (await _compromisos(cliente, c, periodo))[0]["estado"] == "PUBLICADO"
+    madurar_compromisos(escenario)
+    await ejecutar_tareas_periodicas(dependencias)
     lista = await cliente.get(
         "/api/v1/auditoria/turnos", headers=c.de(c.revisor), params={"periodo": periodo}
     )
@@ -492,6 +512,13 @@ async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
         assert candidato["desempate"] == desempate(turno["semilla"], UUID(candidato["usuarioId"]))
     assert [x["desempate"] for x in candidatos] == sorted(x["desempate"] for x in candidatos)
     assert turno["auditorId"] == candidatos[0]["usuarioId"]
+    # La semilla revelada es la comprometida: el hash coincide y el orden se reproduce.
+    [ejecutado] = await _compromisos(cliente, c, periodo)
+    assert (ejecutado["estado"], ejecutado["semilla"]) == ("EJECUTADO", turno["semilla"])
+    assert turno["compromisoId"] == ejecutado["id"]
+    huella = hashlib.sha256(f"{turno['semilla']}\n{ejecutado['listaCanonica']}".encode())
+    assert huella.hexdigest() == publicado["hash"] == ejecutado["hash"]
+    assert (ejecutado["hashCoincide"], ejecutado["reproducido"]) == (True, True)
 
     sorteado = next(p for p in c.propietarios.values() if str(p.id) == turno["auditorId"])
     reemplazo = next(
@@ -505,6 +532,15 @@ async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
         f"/api/v1/auditoria/turnos/{turno['id']}/rechazo", headers=c.de(sorteado)
     )
     assert declinado.json()["estado"] == "DECLINADO"
+    # El reemplazo sale de un compromiso nuevo, sin quien declinó.
+    reemplazo_publicado = [
+        x for x in await _compromisos(cliente, c, periodo) if x["estado"] == "PUBLICADO"
+    ]
+    assert [[y["usuarioId"] for y in x["candidatos"]] for x in reemplazo_publicado] == [
+        [str(reemplazo.id)]
+    ]
+    madurar_compromisos(escenario)
+    await ejecutar_tareas_periodicas(dependencias)
     nuevo = (await cliente.get("/api/v1/auditoria/turnos", headers=c.de(reemplazo))).json()
     assert [t["estado"] for t in nuevo] == ["ASIGNADO"]
     url_turno = f"/api/v1/auditoria/turnos/{nuevo[0]['id']}"
@@ -908,6 +944,35 @@ async def test_egreso_sin_aprobacion_no_se_paga_y_el_urgente_exige_motivo(
 # -- rol AUDITOR: solo por sorteo, vigente durante el turno y rotación ------------------------
 
 
+async def _compromisos(
+    cliente: httpx.AsyncClient, c: ConjuntoAuditoria, periodo: str
+) -> list[dict[str, Any]]:
+    respuesta = await cliente.get(
+        "/api/v1/auditoria/compromisos", headers=c.de(c.revisor), params={"periodo": periodo}
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    datos: list[dict[str, Any]] = respuesta.json()
+    return datos
+
+
+def madurar_compromisos(escenario: Escenario) -> None:
+    """Adelanta la hora de ejecución de los compromisos publicados: el sorteo de auditores se
+    ejecuta en una corrida posterior a la que publica el compromiso."""
+    escenario.consultar(
+        "WITH c AS (UPDATE compromisos_sorteo_auditoria "
+        "SET ejecutable_desde = publicado_en + interval '1 millisecond' "
+        "WHERE estado = 'PUBLICADO' RETURNING id) SELECT count(*) FROM c",
+        (),
+    )
+
+
+async def sortear_con_compromiso(dependencias: Dependencias, escenario: Escenario) -> None:
+    """Corre la tarea periódica: publica el compromiso y, ya maduro, lo ejecuta."""
+    await ejecutar_tareas_periodicas(dependencias)
+    madurar_compromisos(escenario)
+    await ejecutar_tareas_periodicas(dependencias)
+
+
 async def _inscribir(cliente: httpx.AsyncClient, c: ConjuntoAuditoria, *numeros: str) -> None:
     for numero in numeros:
         inscrito = await cliente.post(
@@ -934,7 +999,7 @@ async def test_rol_auditor_solo_por_sorteo_y_vence_al_terminar_el_turno(
         ).status_code in (403, 409)
     await _inscribir(cliente, c, "101")
     auditor = c.propietarios["101"]
-    await ejecutar_tareas_periodicas(dependencias)
+    await sortear_con_compromiso(dependencias, escenario)
     [turno] = (await cliente.get("/api/v1/auditoria/turnos", headers=c.de(auditor))).json()
     assert turno["auditorId"] == str(auditor.id)
     # Sorteado pero sin aceptar todavía no tiene el rol.
@@ -1003,9 +1068,14 @@ async def test_rol_auditor_solo_por_sorteo_y_vence_al_terminar_el_turno(
 
 
 async def _sortear(
-    dependencias: Dependencias, conjunto_id: UUID, periodo: str, hoy: date
+    dependencias: Dependencias,
+    escenario: Escenario,
+    conjunto_id: UUID,
+    periodo: str,
+    hoy: date,
 ) -> TurnoAuditoria:
-    """Corre el sorteo de un periodo en su propia transacción y devuelve el único turno."""
+    """Corre el sorteo de un periodo (publica el compromiso y, ya maduro, lo ejecuta), cada
+    paso en su propia transacción, y devuelve el único turno."""
     turnos: list[TurnoAuditoria] = []
 
     async def trabajo(uow: UnidadDeTrabajo) -> int:
@@ -1021,6 +1091,8 @@ async def _sortear(
         )
         return len(turnos)
 
+    assert await en_transaccion(dependencias, trabajo) == 0
+    madurar_compromisos(escenario)
     assert await en_transaccion(dependencias, trabajo) == 1
     return turnos[0]
 
@@ -1040,7 +1112,7 @@ async def test_sorteo_rota_sin_repetir_y_se_reproduce_con_la_semilla(
     sorteados: list[str] = []
 
     for _ in range(len(inscritos) + 1):
-        turno = await _sortear(dependencias, c.id, periodo, hoy)
+        turno = await _sortear(dependencias, escenario, c.id, periodo, hoy)
         # Reproducible: con la semilla publicada, la lista registrada sale en el mismo orden.
         candidatos = [
             Candidato(
@@ -1080,7 +1152,7 @@ async def test_quien_deja_de_ser_elegible_no_acepta_y_pierde_el_turno(
 ) -> None:
     c = await _conjunto_auditoria(escenario)
     await _inscribir(cliente, c, "101", "102")
-    await ejecutar_tareas_periodicas(dependencias)
+    await sortear_con_compromiso(dependencias, escenario)
     periodo = periodo_objetivo(_hoy())
     [turno] = (
         await cliente.get(
@@ -1113,7 +1185,7 @@ async def test_quien_deja_de_ser_elegible_no_acepta_y_pierde_el_turno(
     assert rechazada.status_code == 409, rechazada.text
     assert rechazada.json()["codigo"] == "AUDITOR_NO_ELEGIBLE"
     # La tarea diaria le retira el turno y sortea un reemplazo.
-    await ejecutar_tareas_periodicas(dependencias)
+    await sortear_con_compromiso(dependencias, escenario)
     estado = escenario.consultar(
         "SELECT estado FROM turnos_auditoria WHERE id = %s", (turno["id"],)
     )
@@ -1184,3 +1256,90 @@ async def test_sin_documento_no_se_inscribe_ni_se_sortea(
         params={"periodo": periodo_objetivo(_hoy())},
     )
     assert turnos.json() == []
+
+
+async def test_compromiso_del_sorteo_de_auditores(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    """Antes del sorteo se publica el hash; la lista comprometida no cambia (nadie se retira)
+    salvo que la administración o el consejo anulen el compromiso, lo que revela su semilla."""
+    c = await _conjunto_auditoria(escenario)
+    await _inscribir(cliente, c, "101", "102")
+    await ejecutar_tareas_periodicas(dependencias)
+    periodo = periodo_objetivo(_hoy())
+    [compromiso] = await _compromisos(cliente, c, periodo)
+    publicado = datetime.fromisoformat(compromiso["publicadoEn"])
+    ejecutable = datetime.fromisoformat(compromiso["ejecutableDesde"])
+    assert ejecutable - publicado == timedelta(hours=24)
+
+    # Quien está en la lista no se retira mientras el compromiso esté publicado.
+    retiro = await cliente.delete(
+        "/api/v1/auditoria/inscripciones/mia", headers=c.de(c.propietarios["101"])
+    )
+    assert (retiro.status_code, retiro.json()["codigo"]) == (409, "COMPROMISO_PUBLICADO")
+    # Los inscritos ven los compromisos; quien no está inscrito ni es órgano de control, no.
+    inscrito = await cliente.get(
+        "/api/v1/auditoria/compromisos", headers=c.de(c.propietarios["102"])
+    )
+    assert inscrito.status_code == 200, inscrito.text
+    ajeno = await cliente.get("/api/v1/auditoria/compromisos", headers=c.de(c.arrendatario))
+    assert (ajeno.status_code, ajeno.json()["codigo"]) == (403, "SOLO_INSCRITOS")
+    # Quien se inscribe después no entra a la lista ya comprometida.
+    await _inscribir(cliente, c, "103")
+    [igual] = await _compromisos(cliente, c, periodo)
+    assert igual["hash"] == compromiso["hash"]
+    assert len(igual["candidatos"]) == 2
+
+    ruta = f"/api/v1/auditoria/compromisos/{compromiso['id']}/anulacion"
+    propietario = await cliente.post(
+        ruta, headers=c.de(c.propietarios["102"]), json={"motivo": "No me gusta"}
+    )
+    assert propietario.status_code == 403
+    vacio = await cliente.post(ruta, headers=c.de(c.consejero), json={"motivo": "   "})
+    assert (vacio.status_code, vacio.json()["codigo"]) == (422, "MOTIVO_REQUERIDO")
+    anulado = await cliente.post(
+        ruta, headers=c.de(c.consejero), json={"motivo": "Entra la 103 a la lista"}
+    )
+    assert anulado.status_code == 200, anulado.text
+    assert (anulado.json()["estado"], anulado.json()["motivoAnulacion"]) == (
+        "ANULADO",
+        "Entra la 103 a la lista",
+    )
+    semilla = anulado.json()["semilla"]
+    huella = hashlib.sha256(f"{semilla}\n{compromiso['listaCanonica']}".encode())
+    assert huella.hexdigest() == compromiso["hash"]
+    otra = await cliente.post(ruta, headers=c.de(c.consejero), json={"motivo": "Otra vez"})
+    assert (otra.status_code, otra.json()["codigo"]) == (409, "COMPROMISO_CERRADO")
+    auditado = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE conjunto_id = %s "
+        "AND accion = 'COMPROMISO_SORTEO_AUDITORES_ANULADO'",
+        (c.id,),
+    )
+    assert auditado["antes"]["estado"] == "PUBLICADO"
+    assert auditado["despues"] == {
+        "estado": "ANULADO",
+        "motivo": "Entra la 103 a la lista",
+        "semilla": semilla,
+    }
+
+    # Anulado, ya puede retirarse; la siguiente corrida publica otro compromiso sin él.
+    retiro = await cliente.delete(
+        "/api/v1/auditoria/inscripciones/mia", headers=c.de(c.propietarios["101"])
+    )
+    assert retiro.status_code == 204, retiro.text
+    await sortear_con_compromiso(dependencias, escenario)
+    nuevo = next(x for x in await _compromisos(cliente, c, periodo) if x["estado"] == "EJECUTADO")
+    assert {x["usuarioId"] for x in nuevo["candidatos"]} == {
+        str(c.propietarios["102"].id),
+        str(c.propietarios["103"].id),
+    }
+    assert (nuevo["hashCoincide"], nuevo["reproducido"]) == (True, True)
+    # Lo comprometido no se modifica en la base.
+    try:
+        escenario.consultar(
+            "UPDATE compromisos_sorteo_auditoria SET candidatos = '[]' WHERE id = %s RETURNING id",
+            (nuevo["id"],),
+        )
+    except psycopg.errors.RaiseException:
+        return
+    raise AssertionError("Se modificó un compromiso de sorteo")

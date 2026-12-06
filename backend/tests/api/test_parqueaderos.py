@@ -1,6 +1,7 @@
 """Parqueaderos: mapa de portería, salida con cobro, caja, Wompi, mi parqueadero y sorteo."""
 
 import asyncio
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -745,31 +746,76 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
     assert cancelado.status_code == 204
 
 
+async def sortear_con_compromiso(
+    cliente: httpx.AsyncClient, encabezados: dict[str, str], cuerpo: dict[str, Any]
+) -> httpx.Response:
+    """Publica el compromiso previo del sorteo y lo ejecuta."""
+    compromiso = await cliente.post(
+        "/api/v1/parqueaderos/sorteos/compromisos", headers=encabezados, json=cuerpo
+    )
+    assert compromiso.status_code == 201, compromiso.text
+    return await cliente.post(
+        f"/api/v1/parqueaderos/sorteos/compromisos/{compromiso.json()['id']}/ejecucion",
+        headers=encabezados,
+    )
+
+
 async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
     c = await _conjunto(cliente, escenario)
     admin = c.admin.encabezados(c.id)
+    residente = c.residente.encabezados(c.id)
     vigencia = (datetime.now(UTC) + timedelta(days=365)).date().isoformat()
+    cuerpo = {
+        "celdaIds": [str(c.celdas["C-01"])],
+        "unidadIds": [str(c.unidad), str(c.unidad_vecino)],
+        "vigenciaHasta": vigencia,
+    }
+    publicado = await cliente.post(
+        "/api/v1/parqueaderos/sorteos/compromisos", headers=admin, json=cuerpo
+    )
+    assert publicado.status_code == 201, publicado.text
+    compromiso = publicado.json()
+    # Antes del sorteo se ve el hash, nunca la semilla; cualquier residente lo consulta.
+    assert compromiso["estado"] == "PUBLICADO"
+    assert compromiso["semilla"] is None
+    assert compromiso["hashCoincide"] is None
+    assert len(compromiso["hash"]) == 64
+    viviendas = sorted([str(c.unidad), str(c.unidad_vecino)])
+    assert compromiso["listaCanonica"].split("\n") == [
+        *(f"vivienda:{u}" for u in viviendas),
+        f"celda:{c.celdas['C-01']}",
+    ]
+    vistos = await cliente.get("/api/v1/parqueaderos/sorteos/compromisos", headers=residente)
+    assert [x["hash"] for x in vistos.json()] == [compromiso["hash"]]
+    assert vistos.json()[0]["semilla"] is None
+    assert (
+        await cliente.post(
+            f"/api/v1/parqueaderos/sorteos/compromisos/{compromiso['id']}/ejecucion",
+            headers=residente,
+        )
+    ).status_code == 403
+
     sorteo = await cliente.post(
-        "/api/v1/parqueaderos/sorteos",
-        headers=admin,
-        json={
-            "celdaIds": [str(c.celdas["C-01"])],
-            "unidadIds": [str(c.unidad), str(c.unidad_vecino)],
-            "vigenciaHasta": vigencia,
-        },
+        f"/api/v1/parqueaderos/sorteos/compromisos/{compromiso['id']}/ejecucion", headers=admin
     )
     assert sorteo.status_code == 201, sorteo.text
     datos = sorteo.json()
     assert datos["reproducido"] is True
     assert len(datos["resultado"]) == 1
     assert datos["resultado"][0]["parqueaderoCodigo"] == "C-01"
-    assert len(datos["semilla"]) >= 32
+    assert len(datos["semilla"]) == 64
+    # La semilla revelada es la del compromiso: el hash publicado se recalcula con ella.
+    assert datos["hashCoincide"] is True
+    revelado = datos["compromiso"]
+    assert (revelado["estado"], revelado["semilla"]) == ("EJECUTADO", datos["semilla"])
+    esperado = hashlib.sha256(f"{datos['semilla']}\n{revelado['listaCanonica']}".encode())
+    assert esperado.hexdigest() == compromiso["hash"] == revelado["hash"]
+    assert revelado["hashCoincide"] is True
 
-    visto = await cliente.get(
-        f"/api/v1/parqueaderos/sorteos/{datos['id']}", headers=c.residente.encabezados(c.id)
-    )
+    visto = await cliente.get(f"/api/v1/parqueaderos/sorteos/{datos['id']}", headers=residente)
     assert visto.status_code == 200, visto.text
     assert visto.json()["resultado"] == datos["resultado"]
+    assert visto.json()["compromiso"]["hash"] == compromiso["hash"]
 
     asignaciones = await cliente.get("/api/v1/parqueaderos/asignaciones", headers=admin)
     origenes = {a["origen"] for a in asignaciones.json()["asignaciones"]}

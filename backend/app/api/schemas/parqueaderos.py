@@ -18,17 +18,22 @@ from app.application.parqueaderos import (
     ReporteOcupacion,
     SorteoVerificado,
     ValorEnCurso,
+    hash_verificado,
 )
 from app.domain.enums import (
     CategoriaParqueadero,
+    CausaPagoDuplicado,
     EstadoAvisoLlegada,
     EstadoCelda,
     EstadoCobro,
+    EstadoCompromisoSorteo,
     EstadoPago,
+    EstadoPagoDuplicado,
     MetodoCobroParqueadero,
     MetodoPago,
     ModalidadParqueadero,
     OrigenAsignacion,
+    ResolucionPagoDuplicado,
     TipoOcupacion,
     TipoVehiculo,
 )
@@ -36,15 +41,18 @@ from app.domain.parqueaderos import (
     Asignacion,
     AvisoLlegada,
     Cobro,
+    CompromisoSorteo,
     ConfiguracionParqueaderos,
     Ocupacion,
     Pago,
+    PagoDuplicado,
     Parqueadero,
     Prestamo,
     Sorteo,
     TurnoCaja,
 )
 from app.domain.puertos import ExcesoTiempo, LineaRecaudo, UsoCelda, UsoPorHora
+from app.domain.sorteos import ALGORITMO_COMPROMISO
 
 Placa = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=10)]
 Motivo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
@@ -370,6 +378,49 @@ class AnulacionSorteoEntrada(Esquema):
     motivo: Motivo
 
 
+class CompromisoSorteoSalida(Esquema):
+    """Compromiso previo del sorteo. Mientras está publicado la semilla es secreta (nula); al
+    ejecutarlo o anularlo se revela y cualquiera comprueba que
+    SHA-256(semilla + "\\n" + listaCanonica) es el hash publicado."""
+
+    id: UUID
+    publicado_en: datetime
+    vigencia_hasta: date
+    hash: str
+    algoritmo_compromiso: str
+    lista_canonica: str
+    participantes: list[UUID]
+    celdas: list[UUID]
+    estado: EstadoCompromisoSorteo
+    semilla: str | None
+    # Con la semilla revelada: si el hash coincide (None mientras sea secreta).
+    hash_coincide: bool | None
+    sorteo_id: UUID | None
+    ejecutado_en: datetime | None
+    anulado_en: datetime | None
+    motivo_anulacion: str | None
+
+    @classmethod
+    def desde(cls, c: CompromisoSorteo) -> "CompromisoSorteoSalida":
+        return cls(
+            id=c.id,
+            publicado_en=c.publicado_en,
+            vigencia_hasta=c.vigencia_hasta,
+            hash=c.hash,
+            algoritmo_compromiso=ALGORITMO_COMPROMISO,
+            lista_canonica=c.lista_canonica,
+            participantes=list(c.participantes),
+            celdas=list(c.celdas),
+            estado=c.estado,
+            semilla=c.semilla_revelada,
+            hash_coincide=hash_verificado(c),
+            sorteo_id=c.sorteo_id,
+            ejecutado_en=c.ejecutado_en,
+            anulado_en=c.anulado_en,
+            motivo_anulacion=c.motivo_anulacion,
+        )
+
+
 class SorteoSalida(Esquema):
     id: UUID
     fecha: datetime
@@ -383,6 +434,10 @@ class SorteoSalida(Esquema):
     reproducido: bool | None = None
     anulado_en: datetime | None = None
     motivo_anulacion: str | None = None
+    # Compromiso publicado antes del sorteo (nulo en los sorteos anteriores al compromiso) y
+    # si su hash coincide con la semilla y las listas del sorteo.
+    compromiso: CompromisoSorteoSalida | None = None
+    hash_coincide: bool | None = None
 
     @classmethod
     def desde(
@@ -418,7 +473,65 @@ class SorteoSalida(Esquema):
 
     @classmethod
     def verificado(cls, v: SorteoVerificado) -> "SorteoSalida":
-        return cls.desde(v.sorteo, v.etiquetas_unidades, v.codigos_celdas, v.reproducido)
+        salida = cls.desde(v.sorteo, v.etiquetas_unidades, v.codigos_celdas, v.reproducido)
+        return salida.model_copy(
+            update={
+                "compromiso": (
+                    CompromisoSorteoSalida.desde(v.compromiso) if v.compromiso else None
+                ),
+                "hash_coincide": v.hash_coincide,
+            }
+        )
+
+
+class PagoDuplicadoSalida(Esquema):
+    id: UUID
+    pago_id: UUID
+    cobro_id: UUID
+    cobro_consecutivo: str
+    unidad_id: UUID
+    unidad_etiqueta: str
+    metodo: MetodoPago
+    referencia: str
+    wompi_transaccion_id: str | None
+    monto: int
+    causa: CausaPagoDuplicado
+    detectado_en: datetime
+    estado: EstadoPagoDuplicado
+    resolucion: ResolucionPagoDuplicado | None
+    motivo: str | None
+    fecha_resolucion: date | None
+    cerrado_por_nombre: str | None
+    cerrado_en: datetime | None
+
+    @classmethod
+    def desde(cls, d: PagoDuplicado) -> "PagoDuplicadoSalida":
+        return cls(
+            id=d.id,
+            pago_id=d.pago_id,
+            cobro_id=d.cobro_id,
+            cobro_consecutivo=d.cobro_consecutivo,
+            unidad_id=d.unidad_id,
+            unidad_etiqueta=d.unidad_etiqueta,
+            metodo=d.metodo,
+            referencia=d.referencia,
+            wompi_transaccion_id=d.wompi_transaccion_id,
+            monto=d.monto,
+            causa=d.causa,
+            detectado_en=d.detectado_en,
+            estado=d.estado,
+            resolucion=d.resolucion,
+            motivo=d.motivo,
+            fecha_resolucion=d.fecha_resolucion,
+            cerrado_por_nombre=d.cerrado_por_nombre,
+            cerrado_en=d.cerrado_en,
+        )
+
+
+class CierrePagoDuplicadoEntrada(Esquema):
+    resolucion: ResolucionPagoDuplicado
+    motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)]
+    fecha_resolucion: date
 
 
 class UsoPorHoraSalida(Esquema):

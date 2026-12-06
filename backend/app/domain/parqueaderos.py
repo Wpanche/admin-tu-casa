@@ -16,10 +16,13 @@ from app.domain.enums import (
     CATEGORIAS_ASIGNABLES,
     CanalCuotas,
     CategoriaParqueadero,
+    CausaPagoDuplicado,
     EstadoAvisoLlegada,
     EstadoCelda,
     EstadoCobro,
+    EstadoCompromisoSorteo,
     EstadoPago,
+    EstadoPagoDuplicado,
     EstadoPrestamo,
     MetodoCobroParqueadero,
     MetodoPago,
@@ -27,6 +30,7 @@ from app.domain.enums import (
     ModoInicioCobro,
     ModoWompi,
     OrigenAsignacion,
+    ResolucionPagoDuplicado,
     TipoLlaveBreB,
     TipoOcupacion,
     TipoVehiculo,
@@ -267,6 +271,82 @@ class Sorteo:
     anulado_en: datetime | None = None
     anulado_por_id: UUID | None = None
     motivo_anulacion: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NuevoCompromisoSorteo:
+    conjunto_id: UUID
+    publicado_por_id: UUID
+    publicado_en: datetime
+    vigencia_hasta: date
+    hash: str
+    semilla: str
+    participantes: tuple[UUID, ...]
+    celdas: tuple[UUID, ...]
+    lista_canonica: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompromisoSorteo:
+    """Compromiso previo de un sorteo de celdas: el hash se publica antes de sortear y la
+    semilla se revela al ejecutarlo (o al anularlo)."""
+
+    id: UUID
+    conjunto_id: UUID
+    publicado_por_id: UUID
+    publicado_en: datetime
+    vigencia_hasta: date
+    hash: str
+    semilla: str
+    participantes: tuple[UUID, ...]
+    celdas: tuple[UUID, ...]
+    lista_canonica: str
+    estado: EstadoCompromisoSorteo
+    sorteo_id: UUID | None
+    ejecutado_en: datetime | None
+    anulado_en: datetime | None
+    anulado_por_id: UUID | None
+    motivo_anulacion: str | None
+
+    @property
+    def semilla_revelada(self) -> str | None:
+        """Mientras el compromiso está publicado la semilla es secreta."""
+        return None if self.estado == EstadoCompromisoSorteo.PUBLICADO else self.semilla
+
+
+@dataclass(frozen=True, slots=True)
+class PagoDuplicado:
+    """Pago de parqueadero que llegó cuando ya no saldaba nada: espera el cierre manual."""
+
+    id: UUID
+    conjunto_id: UUID
+    pago_id: UUID
+    cobro_id: UUID
+    cobro_consecutivo: str
+    unidad_id: UUID
+    unidad_etiqueta: str
+    metodo: MetodoPago
+    referencia: str
+    wompi_transaccion_id: str | None
+    monto: int
+    causa: CausaPagoDuplicado
+    detectado_en: datetime
+    estado: EstadoPagoDuplicado
+    resolucion: ResolucionPagoDuplicado | None
+    motivo: str | None
+    fecha_resolucion: date | None
+    cerrado_por_id: UUID | None
+    cerrado_por_nombre: str | None
+    cerrado_en: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class CierrePagoDuplicado:
+    resolucion: ResolucionPagoDuplicado
+    motivo: str
+    fecha_resolucion: date
+    cerrado_por_id: UUID
+    cerrado_en: datetime
 
 
 # -- estado de la celda ---------------------------------------------------------------

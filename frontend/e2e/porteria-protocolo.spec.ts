@@ -92,8 +92,11 @@ test('una espera vencida (EXPIRADO) lleva al protocolo del conjunto', async ({ p
   await expect(registrar).toBeDisabled();
   await dialogo.getByLabel('Protocolo aplicado').fill('Autorizó por citófono');
   await dialogo.getByRole('checkbox', { name: /Verifiqué el documento/ }).check();
-  const envio = page.waitForRequest(
-    (r) => r.method() === 'POST' && r.url().endsWith(`/porteria/visitas/${VISITA_ID}/protocolo`),
+  // Se espera la respuesta: la llamada queda registrada en el escenario antes de responder.
+  const envio = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      r.url().endsWith(`/porteria/visitas/${VISITA_ID}/protocolo`),
   );
   await registrar.click();
   await envio;

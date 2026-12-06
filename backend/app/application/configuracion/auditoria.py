@@ -10,6 +10,8 @@ Parámetros (todos enteros salvo los indicados):
     auditoria.dias_respaldo_pagos       días sin movimiento bancario tras los que un pago
                                         aprobado (Bre-B o comprobante) genera alerta
     auditoria.dias_ligar_debitos        días para ligar un débito a su egreso antes de alertar
+    auditoria.horas_compromiso_sorteo   horas entre la publicación del compromiso (hash) del
+                                        sorteo de auditores y su ejecución
 
 Todo cambio pasa por la aprobación del consejo, porque estas reglas vigilan a la administración.
 """
@@ -39,6 +41,7 @@ _ENTEROS: dict[str, tuple[str, int, int]] = {
     "dias_respuesta_hallazgo": ("Días para responder un hallazgo", 1, 60),
     "dias_respaldo_pagos": ("Días para que un pago aprobado tenga respaldo bancario", 1, 90),
     "dias_ligar_debitos": ("Días para ligar un débito bancario a su egreso", 1, 60),
+    "horas_compromiso_sorteo": ("Horas entre el compromiso y el sorteo de auditores", 1, 168),
 }
 _ETIQUETAS = {
     **{campo: datos[0] for campo, datos in _ENTEROS.items()},
@@ -82,6 +85,8 @@ def _con(  # noqa: PLR0911 - un caso por campo, con tipos explícitos
             return replace(configuracion, dias_respuesta_hallazgo=numero)
         case "dias_respaldo_pagos":
             return replace(configuracion, dias_respaldo_pagos=numero)
+        case "horas_compromiso_sorteo":
+            return replace(configuracion, horas_compromiso_sorteo=numero)
         case _:
             return replace(configuracion, dias_ligar_debitos=numero)
 

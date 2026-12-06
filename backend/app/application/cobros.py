@@ -32,6 +32,7 @@ from app.core.hojas import texto_celda
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
     PAGOS_EFECTIVOS,
+    CausaPagoDuplicado,
     EstadoCobro,
     EstadoPago,
     MetodoCobroParqueadero,
@@ -922,13 +923,23 @@ async def _alertar_pago_duplicado(
     pago: Pago,
     cobro: Cobro,
     transaccion: TransaccionWompi,
+    cuando: datetime,
 ) -> None:
-    """Wompi aprobó un pago de un cobro que ya estaba saldado: el visitante pagó dos veces.
+    """Wompi aprobó un pago de un cobro que ya estaba saldado (o cuyo valor cambió): el
+    visitante pagó de más.
 
-    El pago no salda nada (queda anulado con su transacción) y la administración recibe el
-    aviso para reembolsarlo desde el panel de Wompi.
+    El pago no salda nada (queda anulado con su transacción) y entra a la bandeja de pagos
+    duplicados, donde la administración registra cómo lo resolvió. El aviso y la auditoría se
+    hacen una sola vez por pago, aunque Wompi repita el evento.
     """
     conjunto_id = pago.conjunto_id
+    causa = (
+        CausaPagoDuplicado.VALOR_DISTINTO
+        if cobro.estado == EstadoCobro.PENDIENTE
+        else CausaPagoDuplicado.COBRO_SALDADO
+    )
+    if not await uow.cobros.registrar_duplicado(pago, causa, cuando):
+        return
     _log.warning("Pago duplicado de parqueadero: pago %s, cobro %s", pago.id, cobro.id)
     await uow.auditoria.registrar(
         EventoAuditoria(
@@ -942,6 +953,7 @@ async def _alertar_pago_duplicado(
                 "monto": pago.monto,
                 "referencia": pago.referencia,
                 "transaccionId": transaccion.id,
+                "causa": str(causa),
             },
         )
     )
@@ -954,10 +966,12 @@ async def _alertar_pago_duplicado(
             tipo="PAGO_DUPLICADO_PARQUEADERO",
             titulo="Pago de parqueadero duplicado",
             cuerpo=(
-                f"Wompi aprobó ${pago.monto:,} del cobro {cobro.consecutivo}, que ya estaba "
-                f"saldado (transacción {transaccion.id}). Reembolsa el pago al visitante."
-            ).replace(",", "."),
-            ruta="/admin/parqueaderos",
+                f"Wompi aprobó ${pago.monto:,}".replace(",", ".")
+                + f" del cobro {cobro.consecutivo}, que ya no lo necesitaba (transacción "
+                f"{transaccion.id}). Resuélvelo y registra el cierre en la bandeja de pagos "
+                "duplicados."
+            ),
+            ruta="/admin/parqueaderos?pestana=duplicados",
             etiqueta=f"pago-duplicado-{pago.id}",
         ),
     )
@@ -1030,7 +1044,7 @@ async def _aplicar_transaccion(
                 await uow.cobros.actualizar_pago(
                     conjunto_id, pago.id, EstadoPago.ANULADO, transaccion.id, ahora
                 )
-            await _alertar_pago_duplicado(uow, notificaciones, pago, cobro, transaccion)
+            await _alertar_pago_duplicado(uow, notificaciones, pago, cobro, transaccion, ahora)
             await _publicar_cobro(uow, cobro)
     elif (
         nuevo is not None

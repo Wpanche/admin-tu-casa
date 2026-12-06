@@ -11,6 +11,7 @@ from app.domain.enums import (
     CanalCuotas,
     CategoriaParqueadero,
     EstadoAvisoLlegada,
+    EstadoCompromisoSorteo,
     EstadoPrestamo,
     MetodoCobroParqueadero,
     ModalidadParqueadero,
@@ -25,12 +26,14 @@ from app.domain.enums import (
 from app.domain.parqueaderos import (
     Asignacion,
     AvisoLlegada,
+    CompromisoSorteo,
     ConfiguracionParqueaderos,
     ConfiguracionRecaudo,
     DatosCelda,
     DatosTarifa,
     NuevaAsignacion,
     NuevaOcupacion,
+    NuevoCompromisoSorteo,
     Ocupacion,
     Parqueadero,
     Prestamo,
@@ -235,6 +238,34 @@ def _sorteo(fila: Fila) -> Sorteo:
         participantes=tuple(UUID(p) for p in fila["participantes"]),
         celdas=tuple(UUID(c) for c in fila["celdas"]),
         resultado=tuple((UUID(r["unidadId"]), UUID(r["parqueaderoId"])) for r in fila["resultado"]),
+        anulado_en=fila["anulado_en"],
+        anulado_por_id=fila["anulado_por_id"],
+        motivo_anulacion=fila["motivo_anulacion"],
+    )
+
+
+_COLUMNAS_COMPROMISO = (
+    "id, conjunto_id, publicado_por_id, publicado_en, vigencia_hasta, hash, semilla, "
+    "participantes, celdas, lista_canonica, estado, sorteo_id, ejecutado_en, anulado_en, "
+    "anulado_por_id, motivo_anulacion"
+)
+
+
+def _compromiso(fila: Fila) -> CompromisoSorteo:
+    return CompromisoSorteo(
+        id=fila["id"],
+        conjunto_id=fila["conjunto_id"],
+        publicado_por_id=fila["publicado_por_id"],
+        publicado_en=fila["publicado_en"],
+        vigencia_hasta=fila["vigencia_hasta"],
+        hash=fila["hash"],
+        semilla=fila["semilla"],
+        participantes=tuple(UUID(p) for p in fila["participantes"]),
+        celdas=tuple(UUID(c) for c in fila["celdas"]),
+        lista_canonica=fila["lista_canonica"],
+        estado=EstadoCompromisoSorteo(fila["estado"]),
+        sorteo_id=fila["sorteo_id"],
+        ejecutado_en=fila["ejecutado_en"],
         anulado_en=fila["anulado_en"],
         anulado_por_id=fila["anulado_por_id"],
         motivo_anulacion=fila["motivo_anulacion"],
@@ -452,6 +483,94 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
             (conjunto_id,),
         )
         return [_sorteo(f) for f in filas]
+
+    async def publicar_compromiso(self, nuevo: NuevoCompromisoSorteo) -> CompromisoSorteo | None:
+        fila = await self._uno(
+            f"""
+            INSERT INTO compromisos_sorteo_parqueaderos (conjunto_id, publicado_por_id,
+                publicado_en, vigencia_hasta, hash, semilla, participantes, celdas,
+                lista_canonica)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (conjunto_id) WHERE estado = 'PUBLICADO' DO NOTHING
+            RETURNING {_COLUMNAS_COMPROMISO}
+            """,
+            (
+                nuevo.conjunto_id,
+                nuevo.publicado_por_id,
+                nuevo.publicado_en,
+                nuevo.vigencia_hasta,
+                nuevo.hash,
+                nuevo.semilla,
+                Jsonb([str(p) for p in nuevo.participantes]),
+                Jsonb([str(c) for c in nuevo.celdas]),
+                nuevo.lista_canonica,
+            ),
+        )
+        return _compromiso(fila) if fila else None
+
+    async def compromiso(
+        self, conjunto_id: UUID, compromiso_id: UUID, *, bloquear: bool = False
+    ) -> CompromisoSorteo | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_parqueaderos "
+            f"WHERE conjunto_id = %s AND id = %s{' FOR UPDATE' if bloquear else ''}",
+            (conjunto_id, compromiso_id),
+        )
+        return _compromiso(fila) if fila else None
+
+    async def compromiso_de_sorteo(
+        self, conjunto_id: UUID, sorteo_id: UUID
+    ) -> CompromisoSorteo | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_parqueaderos "
+            "WHERE conjunto_id = %s AND sorteo_id = %s",
+            (conjunto_id, sorteo_id),
+        )
+        return _compromiso(fila) if fila else None
+
+    async def compromisos(self, conjunto_id: UUID) -> Sequence[CompromisoSorteo]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_parqueaderos "
+            "WHERE conjunto_id = %s ORDER BY publicado_en DESC LIMIT 50",
+            (conjunto_id,),
+        )
+        return [_compromiso(f) for f in filas]
+
+    async def marcar_compromiso_ejecutado(
+        self, conjunto_id: UUID, compromiso_id: UUID, sorteo_id: UUID, cuando: datetime
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE compromisos_sorteo_parqueaderos
+                   SET estado = 'EJECUTADO', sorteo_id = %s, ejecutado_en = %s
+                 WHERE conjunto_id = %s AND id = %s AND estado = 'PUBLICADO'
+                """,
+                (sorteo_id, cuando, conjunto_id, compromiso_id),
+            )
+            == 1
+        )
+
+    async def anular_compromiso(
+        self,
+        conjunto_id: UUID,
+        compromiso_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        cuando: datetime,
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE compromisos_sorteo_parqueaderos
+                   SET estado = 'ANULADO', anulado_en = %s, anulado_por_id = %s,
+                       motivo_anulacion = %s
+                 WHERE conjunto_id = %s AND id = %s AND estado = 'PUBLICADO'
+                """,
+                (cuando, usuario_id, motivo, conjunto_id, compromiso_id),
+            )
+            == 1
+        )
 
 
 # -- ocupaciones, préstamos y avisos ----------------------------------------------------

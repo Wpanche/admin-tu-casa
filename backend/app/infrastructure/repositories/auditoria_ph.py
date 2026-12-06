@@ -8,6 +8,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from app.domain.enums import (
+    EstadoCompromisoSorteo,
     EstadoHallazgo,
     EstadoTurnoAuditoria,
     Rol,
@@ -17,10 +18,12 @@ from app.domain.enums import (
 from app.domain.transparencia import (
     AccesoSensible,
     Candidato,
+    CompromisoSorteoAuditoria,
     ConfiguracionAuditoria,
     Evidencia,
     Hallazgo,
     Inscripcion,
+    NuevoCompromisoAuditoria,
     NuevoHallazgo,
     NuevoTurno,
     RespuestaHallazgo,
@@ -125,6 +128,40 @@ def _turno(f: Fila) -> TurnoAuditoria:
         membresia_id=f["membresia_id"],
         informe_cierre=f["informe_cierre"],
         cerrado_en=f["cerrado_en"],
+        compromiso_id=f["compromiso_id"],
+    )
+
+
+_COLUMNAS_COMPROMISO = (
+    "id, conjunto_id, periodo, publicado_en, ejecutable_desde, hash, semilla, candidatos, "
+    "lista_canonica, estado, ejecutado_en, anulado_en, anulado_por_id, motivo_anulacion"
+)
+
+
+def _compromiso(f: Fila) -> CompromisoSorteoAuditoria:
+    return CompromisoSorteoAuditoria(
+        id=f["id"],
+        conjunto_id=f["conjunto_id"],
+        periodo=f["periodo"],
+        publicado_en=f["publicado_en"],
+        ejecutable_desde=f["ejecutable_desde"],
+        hash=f["hash"],
+        semilla=f["semilla"],
+        candidatos=tuple(
+            Candidato(
+                usuario_id=UUID(c["usuarioId"]),
+                unidad_id=UUID(c["unidadId"]),
+                turnos=int(c["turnos"]),
+                ultimo_periodo=c["ultimoPeriodo"],
+            )
+            for c in f["candidatos"]
+        ),
+        lista_canonica=f["lista_canonica"],
+        estado=EstadoCompromisoSorteo(f["estado"]),
+        ejecutado_en=f["ejecutado_en"],
+        anulado_en=f["anulado_en"],
+        anulado_por_id=f["anulado_por_id"],
+        motivo_anulacion=f["motivo_anulacion"],
     )
 
 
@@ -172,6 +209,7 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             ),
             dias_respaldo_pagos=f["dias_respaldo_pagos"],
             dias_ligar_debitos=f["dias_ligar_debitos"],
+            horas_compromiso_sorteo=f["horas_compromiso_sorteo"],
         )
 
     async def guardar_configuracion(self, c: ConfiguracionAuditoria) -> None:
@@ -180,7 +218,8 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             UPDATE configuracion_auditoria
                SET auditores_por_mes = %s, dias_aceptar = %s, dias_cierre = %s,
                    dias_respuesta_hallazgo = %s, excluir_en_mora = %s, umbral_exoneracion = %s,
-                   dias_respaldo_pagos = %s, dias_ligar_debitos = %s
+                   dias_respaldo_pagos = %s, dias_ligar_debitos = %s,
+                   horas_compromiso_sorteo = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -192,6 +231,7 @@ class RepositorioAuditoresPostgres(RepositorioBase):
                 c.umbral_exoneracion,
                 c.dias_respaldo_pagos,
                 c.dias_ligar_debitos,
+                c.horas_compromiso_sorteo,
                 c.conjunto_id,
             ),
         )
@@ -296,8 +336,8 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             """
             INSERT INTO turnos_auditoria (conjunto_id, periodo, auditor_id, unidad_id,
                 sorteo_semilla, candidatos, estado, sorteado_en, acepta_antes_de, inicio, fin,
-                fin_cierre)
-            VALUES (%s, %s, %s, %s, %s, %s, 'ASIGNADO', %s, %s, %s, %s, %s)
+                fin_cierre, compromiso_id)
+            VALUES (%s, %s, %s, %s, %s, %s, 'ASIGNADO', %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -312,6 +352,7 @@ class RepositorioAuditoresPostgres(RepositorioBase):
                 nuevo.inicio,
                 nuevo.fin,
                 nuevo.fin_cierre,
+                nuevo.compromiso_id,
             ),
         )
         turno = await self.turno(nuevo.conjunto_id, f["id"])
@@ -423,6 +464,117 @@ class RepositorioAuditoresPostgres(RepositorioBase):
         await self._ejecutar(
             "UPDATE membresias SET fecha_fin = greatest(fecha_fin, %s) WHERE id = %s",
             (fecha_fin, membresia_id),
+        )
+
+    # -- compromisos de sorteo ------------------------------------------------------------
+
+    async def publicar_compromiso(
+        self, nuevo: NuevoCompromisoAuditoria
+    ) -> CompromisoSorteoAuditoria | None:
+        f = await self._uno(
+            f"""
+            INSERT INTO compromisos_sorteo_auditoria (conjunto_id, periodo, publicado_en,
+                ejecutable_desde, hash, semilla, candidatos, lista_canonica)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (conjunto_id, periodo) WHERE estado = 'PUBLICADO' DO NOTHING
+            RETURNING {_COLUMNAS_COMPROMISO}
+            """,
+            (
+                nuevo.conjunto_id,
+                nuevo.periodo,
+                nuevo.publicado_en,
+                nuevo.ejecutable_desde,
+                nuevo.hash,
+                nuevo.semilla,
+                Jsonb(
+                    [
+                        {
+                            "usuarioId": str(c.usuario_id),
+                            "unidadId": str(c.unidad_id),
+                            "turnos": c.turnos,
+                            "ultimoPeriodo": c.ultimo_periodo,
+                        }
+                        for c in sorted(nuevo.candidatos, key=lambda c: str(c.usuario_id))
+                    ]
+                ),
+                nuevo.lista_canonica,
+            ),
+        )
+        return _compromiso(f) if f else None
+
+    async def compromiso_publicado(
+        self, conjunto_id: UUID, periodo: str, *, bloquear: bool = False
+    ) -> CompromisoSorteoAuditoria | None:
+        f = await self._uno(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_auditoria "
+            "WHERE conjunto_id = %s AND periodo = %s AND estado = 'PUBLICADO'"
+            f"{' FOR UPDATE' if bloquear else ''}",
+            (conjunto_id, periodo),
+        )
+        return _compromiso(f) if f else None
+
+    async def compromiso(
+        self, conjunto_id: UUID, compromiso_id: UUID, *, bloquear: bool = False
+    ) -> CompromisoSorteoAuditoria | None:
+        f = await self._uno(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_auditoria "
+            f"WHERE conjunto_id = %s AND id = %s{' FOR UPDATE' if bloquear else ''}",
+            (conjunto_id, compromiso_id),
+        )
+        return _compromiso(f) if f else None
+
+    async def compromisos(
+        self, conjunto_id: UUID, periodo: str | None = None
+    ) -> Sequence[CompromisoSorteoAuditoria]:
+        filtros = Filtros("conjunto_id = %s", conjunto_id)
+        if periodo is not None:
+            filtros.y("periodo = %s", periodo)
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_auditoria "
+            f"WHERE {filtros.sql} ORDER BY periodo DESC, publicado_en DESC LIMIT 100",
+            filtros.parametros,
+        )
+        return [_compromiso(f) for f in filas]
+
+    async def compromisos_con_usuario(
+        self, conjunto_id: UUID, usuario_id: UUID
+    ) -> Sequence[CompromisoSorteoAuditoria]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_COMPROMISO} FROM compromisos_sorteo_auditoria "
+            "WHERE conjunto_id = %s AND estado = 'PUBLICADO' AND candidatos @> %s",
+            (conjunto_id, Jsonb([{"usuarioId": str(usuario_id)}])),
+        )
+        return [_compromiso(f) for f in filas]
+
+    async def marcar_compromiso_ejecutado(self, compromiso_id: UUID, cuando: datetime) -> bool:
+        return (
+            await self._ejecutar(
+                "UPDATE compromisos_sorteo_auditoria SET estado = 'EJECUTADO', ejecutado_en = %s "
+                "WHERE id = %s AND estado = 'PUBLICADO'",
+                (cuando, compromiso_id),
+            )
+            == 1
+        )
+
+    async def anular_compromiso(
+        self,
+        conjunto_id: UUID,
+        compromiso_id: UUID,
+        usuario_id: UUID | None,
+        motivo: str,
+        cuando: datetime,
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE compromisos_sorteo_auditoria
+                   SET estado = 'ANULADO', anulado_en = %s, anulado_por_id = %s,
+                       motivo_anulacion = %s
+                 WHERE conjunto_id = %s AND id = %s AND estado = 'PUBLICADO'
+                """,
+                (cuando, usuario_id, motivo, conjunto_id, compromiso_id),
+            )
+            == 1
         )
 
 

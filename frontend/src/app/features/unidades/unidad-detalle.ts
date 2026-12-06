@@ -28,6 +28,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
+import { unidadesHabitadas } from '../visitas/unidades-propias';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
@@ -207,7 +208,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
             <li>Sin vehículos registrados.</li>
           }
         </ul>
-        @if (puedeEditar()) {
+        @if (puedeRegistrarVehiculo()) {
           <form class="mt-2 flex flex-wrap items-start gap-2" (ngSubmit)="registrarVehiculo()" aria-label="Registrar vehículo">
             <mat-form-field class="w-36">
               <mat-label>Placa</mat-label>
@@ -227,6 +228,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
             </mat-form-field>
             <button mat-stroked-button type="submit">Registrar</button>
           </form>
+        } @else if (puedeEditar()) {
+          <p class="mt-2 text-sm" role="note">
+            El registro de vehículos es para quien vive en la unidad: si no vives en ella, quien la
+            habita registra los suyos.
+          </p>
         }
       </section>
 
@@ -321,6 +327,11 @@ export class UnidadDetalle {
   );
   private readonly esPropietario = computed(() => this.propias().some((o) => o.tipoResidente === 'PROPIETARIO'));
   protected readonly puedeEditar = computed(() => this.esAdmin() || this.propias().length > 0);
+  private readonly habitadas = unidadesHabitadas();
+  /** Los vehículos los registra quien vive en la unidad (o la administración). */
+  protected readonly puedeRegistrarVehiculo = computed(
+    () => this.esAdmin() || this.habitadas().some((u) => u.id === this.unidadId()),
+  );
 
   protected readonly tiposInvitables = computed<TipoResidente[]>(() => {
     if (this.esAdmin()) return ['PROPIETARIO', 'ARRENDATARIO', 'FAMILIAR'];
