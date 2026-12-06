@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { reserva, ZONA } from './soporte/datos';
+import { devolucion, reserva, ZONA } from './soporte/datos';
 import { Escenario, UNIDAD_ID, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 test.describe('Zonas comunes y reservas', () => {
@@ -98,7 +98,9 @@ test.describe('Zonas comunes y reservas', () => {
     });
   });
 
-  test('portería ve las reservas del día sin valor ni nombre de quien reservó', async ({ page }) => {
+  test('portería ve las reservas del día sin valor ni nombre de quien reservó', async ({
+    page,
+  }) => {
     const e = new Escenario(page, perfil('Pedro Guarda', ['GUARD']));
     e.en('GET', '/zonas-comunes', () => [ZONA])
       .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
@@ -132,16 +134,96 @@ test.describe('Zonas comunes y reservas', () => {
       estado: 'CANCELADA',
       valor: 150000,
       pagadaEn: new Date().toISOString(),
-      reembolsadaEn: `${fechaEn(0)}T15:00:00-05:00`,
-      reembolsoValor: 150000,
+      devolucion: devolucion({
+        estado: 'PAGADA',
+        medio: 'TRANSFERENCIA',
+        fechaPago: fechaEn(0),
+        referencia: 'TRF-123',
+        pagadaEn: new Date().toISOString(),
+        pagadaPorNombre: 'Admin',
+      }),
     });
     e.en('GET', '/zonas-comunes', () => [ZONA])
       .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
       .en('GET', '/reservas', () => [cancelada]);
     await e.iniciar('/zonas-comunes');
     await expect(page.getByRole('heading', { name: 'Mis reservas' })).toBeVisible();
-    await expect(page.getByText(/Reembolso de \$\s?150\.000/)).toBeVisible();
+    await expect(page.getByText(/Devolución de \$\s?75\.000 pagada/)).toBeVisible();
+    await expect(page.getByText(/ref\. TRF-123/)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Reservar/ })).toHaveCount(0);
+  });
+
+  test('el residente ve cuánto se le devolvería antes de cancelar una reserva pagada', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    // Reserva dentro de 30 días: con la política de abajo corresponde el tramo de 72 h (100 %).
+    let pagada = reserva({ fecha: fechaEn(30), valor: 150000, pagadaEn: new Date().toISOString() });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/zonas-comunes/politica-devolucion', () => [
+        { horasMinimas: 0, porcentaje: 0 },
+        { horasMinimas: 24, porcentaje: 50 },
+        { horasMinimas: 72, porcentaje: 100 },
+      ])
+      .en('GET', '/reservas', () => [pagada])
+      .en('POST', `/reservas/${pagada.id}/cancelar`, () => {
+        pagada = {
+          ...pagada,
+          estado: 'CANCELADA',
+          devolucion: devolucion({ porcentaje: 100, valor: 150000, horasMinimasTramo: 72 }),
+        };
+        return pagada;
+      });
+    await e.iniciar('/zonas-comunes');
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    const dialogo = page.getByRole('dialog');
+    await expect(dialogo).toContainText(/se te devolverán \$\s?150\.000 \(100 %\)/);
+    await expect(dialogo).toContainText('100 % con 72 h o más; 50 % con 24 h o más');
+    await dialogo.getByRole('button', { name: 'Cancelar reserva' }).click();
+    await expect(page.getByText(/Devolución pendiente de \$\s?150\.000 \(100 %\)/)).toBeVisible();
+  });
+
+  test('la administración marca pagada una devolución pendiente', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let cancelada = reserva({
+      estado: 'CANCELADA',
+      valor: 150000,
+      pagadaEn: new Date().toISOString(),
+      devolucion: devolucion(),
+    });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [cancelada])
+      .en('GET', '/reservas/devoluciones', () =>
+        cancelada.devolucion?.estado === 'PENDIENTE' ? [cancelada] : [],
+      )
+      .en('POST', `/reservas/${cancelada.id}/devolucion/pago`, () => {
+        cancelada = {
+          ...cancelada,
+          devolucion: devolucion({
+            estado: 'PAGADA',
+            medio: 'TRANSFERENCIA',
+            fechaPago: fechaEn(0),
+            referencia: 'TRF-987',
+            pagadaEn: new Date().toISOString(),
+            pagadaPorNombre: 'Admin',
+          }),
+        };
+        return cancelada;
+      });
+    await e.iniciar('/zonas-comunes');
+    const pendientes = page.getByRole('region', { name: 'Devoluciones pendientes' });
+    await expect(pendientes).toContainText(/\$\s?75\.000/);
+    await pendientes.getByRole('button', { name: 'Marcar pagada' }).click();
+    const formulario = page.getByRole('form', { name: 'Pago de la devolución' });
+    await expect(formulario.getByLabel('Fecha del pago')).toHaveValue(fechaEn(0));
+    await formulario.getByLabel('Referencia').fill('TRF-987');
+    await formulario.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(page.getByText('Devolución registrada como pagada.')).toBeVisible();
+    await expect(pendientes).toContainText('No hay devoluciones pendientes.');
+    await expect(page.getByText(/Devolución de \$\s?75\.000 pagada/)).toBeVisible();
+    expect(e.enviadas('POST', `/reservas/${cancelada.id}/devolucion/pago`)).toHaveLength(1);
   });
 
   test('el auditor consulta las zonas sin listar reservas ni ver errores', async ({ page }) => {

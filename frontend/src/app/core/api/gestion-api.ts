@@ -104,6 +104,32 @@ export class GestionApi {
     );
   }
 
+  /** Proceso pendiente de instancia: vuelve a convocar al consejo (409 si sigue sin él). */
+  reabrirVotacion(id: string, texto: string): Promise<Expediente> {
+    return firstValueFrom(this.http.post<Expediente>(this.proceso(id, 'reapertura'), { texto }));
+  }
+
+  /** Proceso pendiente de instancia: registra la decisión de la asamblea con su acta. */
+  remitirAAsamblea(
+    id: string,
+    decision: {
+      sancionar: boolean;
+      fechaAsamblea: string;
+      motivo: string;
+      texto: string;
+      valorMulta: number | null;
+      diasRestriccion: number | null;
+    },
+    acta: File,
+  ): Promise<Expediente> {
+    return firstValueFrom(
+      this.http.post<Expediente>(
+        this.proceso(id, 'remision-asamblea'),
+        formulario({ ...decision, acta }),
+      ),
+    );
+  }
+
   archivar(id: string, texto: string): Promise<Expediente> {
     return firstValueFrom(this.http.post<Expediente>(this.proceso(id, 'archivo'), { texto }));
   }

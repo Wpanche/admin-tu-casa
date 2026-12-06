@@ -2904,6 +2904,80 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/zonas-comunes/politica-devolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Politica Devolucion
+     * @description Tramos de devolución al cancelar una reserva pagada (cualquier miembro del conjunto).
+     */
+    get: operations['politica_devolucion_api_v1_zonas_comunes_politica_devolucion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/devoluciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Devoluciones
+     * @description Reservas canceladas con devolución (la administración y el consejo).
+     */
+    get: operations['devoluciones_api_v1_reservas_devoluciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/devolucion/pago': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar Devolucion */
+    post: operations['pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/devolucion/soporte': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Soporte Devolucion */
+    get: operations['soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/reservas/{reserva_id}': {
     parameters: {
       query?: never;
@@ -3330,6 +3404,46 @@ export interface paths {
     put?: never;
     /** Archivar */
     post: operations['archivar_api_v1_convivencia_procesos__proceso_id__archivo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/convivencia/procesos/{proceso_id}/reapertura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reabrir Votacion
+     * @description Proceso pendiente de instancia: reabre la votación del consejo (con motivo).
+     */
+    post: operations['reabrir_votacion_api_v1_convivencia_procesos__proceso_id__reapertura_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/convivencia/procesos/{proceso_id}/remision-asamblea': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remitir A Asamblea
+     * @description Proceso pendiente de instancia: registra lo que decidió la asamblea, con el acta.
+     */
+    post: operations['remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6779,6 +6893,19 @@ export interface components {
        */
       retenciones: number;
     };
+    /** Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post */
+    Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post: {
+      medio: components['schemas']['MedioPagoEgreso'];
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Referencia */
+      referencia: string;
+      /** Soporte */
+      soporte?: string | null;
+    };
     /** Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post */
     Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post: {
       /** Motivo */
@@ -7062,6 +7189,26 @@ export interface components {
       documento: string;
       /** Apoderadocorreo */
       apoderadoCorreo?: string | null;
+    };
+    /** Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post */
+    Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post: {
+      /** Sancionar */
+      sancionar: boolean;
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      /** Motivo */
+      motivo: string;
+      /** Texto */
+      texto: string;
+      /** Acta */
+      acta: string;
+      /** Valormulta */
+      valorMulta?: number | null;
+      /** Diasrestriccion */
+      diasRestriccion?: number | null;
     };
     /** Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post */
     Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post: {
@@ -7973,6 +8120,41 @@ export interface components {
       motivo: string;
     };
     /**
+     * DevolucionSalida
+     * @description Devolución del alquiler de una reserva pagada que se canceló.
+     */
+    DevolucionSalida: {
+      estado: components['schemas']['EstadoDevolucion'];
+      /** Valorpagado */
+      valorPagado: number;
+      /** Porcentaje */
+      porcentaje: number;
+      /** Valor */
+      valor: number;
+      /** Motivo */
+      motivo: string;
+      /** Horasanticipacion */
+      horasAnticipacion: string | null;
+      /** Horasminimastramo */
+      horasMinimasTramo: number | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      medio: components['schemas']['MedioPagoEgreso'] | null;
+      /** Fechapago */
+      fechaPago: string | null;
+      /** Referencia */
+      referencia: string | null;
+      /** Tienesoporte */
+      tieneSoporte: boolean;
+      /** Pagadaen */
+      pagadaEn: string | null;
+      /** Pagadapornombre */
+      pagadaPorNombre: string | null;
+    };
+    /**
      * DireccionEvento
      * @enum {string}
      */
@@ -8554,6 +8736,12 @@ export interface components {
       mfa: boolean;
     };
     /**
+     * EstadoDevolucion
+     * @description Devolución del alquiler de una reserva pagada que se cancela.
+     * @enum {string}
+     */
+    EstadoDevolucion: 'SIN_DEVOLUCION' | 'PENDIENTE' | 'PAGADA';
+    /**
      * EstadoDomicilio
      * @enum {string}
      */
@@ -8680,7 +8868,8 @@ export interface components {
       | 'SANCIONADO'
       | 'ARCHIVADO'
       | 'EN_RECURSO'
-      | 'EN_FIRME';
+      | 'EN_FIRME'
+      | 'PENDIENTE_INSTANCIA';
     /**
      * EstadoSenal
      * @enum {string}
@@ -11299,10 +11488,7 @@ export interface components {
       creadaEn: string;
       /** Pagadaen */
       pagadaEn: string | null;
-      /** Reembolsadaen */
-      reembolsadaEn: string | null;
-      /** Reembolsovalor */
-      reembolsoValor: number | null;
+      devolucion: components['schemas']['DevolucionSalida'] | null;
     };
     /** ResidenteVisibleSalida */
     ResidenteVisibleSalida: {
@@ -12113,7 +12299,10 @@ export interface components {
       | 'DECISION_RECURSO'
       | 'ARCHIVO'
       | 'FIRMEZA'
-      | 'IMPEDIMENTO';
+      | 'IMPEDIMENTO'
+      | 'SIN_INSTANCIA'
+      | 'REAPERTURA'
+      | 'REMISION_ASAMBLEA';
     /**
      * TipoAdquiriente
      * @enum {string}
@@ -12296,6 +12485,13 @@ export interface components {
       nombre: string;
       /** Unidades */
       unidades: number;
+    };
+    /** TramoDevolucionSalida */
+    TramoDevolucionSalida: {
+      /** Horasminimas */
+      horasMinimas: number;
+      /** Porcentaje */
+      porcentaje: number;
     };
     /** TramoEdadSalida */
     TramoEdadSalida: {
@@ -19588,6 +19784,140 @@ export interface operations {
       };
     };
   };
+  politica_devolucion_api_v1_zonas_comunes_politica_devolucion_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TramoDevolucionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  devoluciones_api_v1_reservas_devoluciones_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoDevolucion'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   obtener_reserva_api_v1_reservas__reserva_id__get: {
     parameters: {
       query?: never;
@@ -20564,6 +20894,80 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['TextoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpedienteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reabrir_votacion_api_v1_convivencia_procesos__proceso_id__reapertura_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        proceso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TextoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpedienteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        proceso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post'];
       };
     };
     responses: {

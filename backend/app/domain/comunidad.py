@@ -1,15 +1,19 @@
 """Entidades de la Fase 6: zonas comunes y reservas, comunicados, PQRS, convivencia,
 proveedores, contratos, pólizas y mantenimientos."""
 
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from app.domain.enums import (
     CategoriaComunicado,
+    EstadoDevolucion,
     EstadoPqrs,
     EstadoReserva,
     EstadoSancion,
+    MedioPagoEgreso,
     OrganoDecisor,
     OrigenSancion,
     RondaSancion,
@@ -88,15 +92,128 @@ class Reserva:
     estado: EstadoReserva
     motivo: str | None
     creada_en: datetime
-    # Recaudo del alquiler (confirmación del pago) y su devolución al cancelar: fechas fijas
-    # que usa la exportación contable, sin depender del estado actual de la reserva.
+    # Recaudo del alquiler (confirmación del pago): fecha fija que usa la exportación
+    # contable, sin depender del estado actual de la reserva.
     pagada_en: datetime | None = None
-    reembolsada_en: datetime | None = None
-    reembolso_valor: int | None = None
+    # Devolución del alquiler si la reserva se canceló después de pagada.
+    devolucion: "DevolucionReserva | None" = None
 
     @property
     def pagada(self) -> bool:
         return self.pagada_en is not None
+
+
+# Anticipación máxima de un tramo (un año en horas; las zonas se reservan con hasta 365 días).
+MAX_HORAS_TRAMO = 8760
+PORCENTAJE_MAXIMO = 100
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class TramoDevolucion:
+    """Si la cancelación se hace con al menos ``horas_minimas`` de anticipación respecto al
+    inicio de la reserva, se devuelve ``porcentaje`` del alquiler pagado."""
+
+    horas_minimas: int
+    porcentaje: int
+
+
+def errores_tramos(tramos: Iterable[TramoDevolucion]) -> list[str]:
+    """Problemas de una política de devolución (vacía si es válida): horas entre 0 y
+    ``MAX_HORAS_TRAMO``, porcentajes de 0 a 100, sin horas repetidas y un tramo desde 0 horas
+    (así toda cancelación anterior al inicio tiene un tramo aplicable)."""
+    lista = list(tramos)
+    errores: list[str] = []
+    if not lista:
+        return ["debe tener al menos un tramo"]
+    for tramo in lista:
+        if not 0 <= tramo.horas_minimas <= MAX_HORAS_TRAMO:
+            errores.append(f"las horas mínimas van de 0 a {MAX_HORAS_TRAMO}")
+        if not 0 <= tramo.porcentaje <= PORCENTAJE_MAXIMO:
+            errores.append("el porcentaje va de 0 a 100")
+    horas = [t.horas_minimas for t in lista]
+    if len(set(horas)) != len(horas):
+        errores.append("hay tramos con las mismas horas mínimas")
+    if 0 not in horas:
+        errores.append("debe haber un tramo desde 0 horas de anticipación")
+    return errores
+
+
+@dataclass(frozen=True, slots=True)
+class CalculoDevolucion:
+    valor_pagado: int
+    # Horas completas de anticipación (truncadas a dos decimales, solo para mostrar).
+    horas_anticipacion: Decimal
+    tramo: TramoDevolucion
+    valor: int
+
+    @property
+    def estado(self) -> EstadoDevolucion:
+        return EstadoDevolucion.PENDIENTE if self.valor > 0 else EstadoDevolucion.SIN_DEVOLUCION
+
+
+def calcular_devolucion(
+    valor_pagado: int,
+    tramos: Iterable[TramoDevolucion],
+    inicio_reserva: datetime,
+    cancelada_en: datetime,
+) -> CalculoDevolucion:
+    """Valor a devolver con el tramo de más horas mínimas que la anticipación alcanza.
+
+    ``inicio_reserva`` y ``cancelada_en`` van con zona horaria (la del conjunto: la franja es
+    hora local). El valor se redondea a pesos enteros, la mitad hacia arriba."""
+    anticipacion = inicio_reserva - cancelada_en
+    aplicables = [t for t in tramos if timedelta(hours=t.horas_minimas) <= anticipacion]
+    if not aplicables:
+        raise ValueError("Ningún tramo de devolución cubre esa anticipación")
+    tramo = max(aplicables)
+    valor = (Decimal(valor_pagado) * tramo.porcentaje / PORCENTAJE_MAXIMO).quantize(
+        Decimal(1), ROUND_HALF_UP
+    )
+    horas = (Decimal(int(anticipacion.total_seconds())) / 3600).quantize(
+        Decimal("0.01"), ROUND_DOWN
+    )
+    return CalculoDevolucion(valor_pagado, horas, tramo, int(valor))
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaDevolucion:
+    conjunto_id: UUID
+    reserva_id: UUID
+    calculo: CalculoDevolucion
+    motivo: str
+    detalle: Mapping[str, object]
+    creada_por_id: UUID | None
+    creada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PagoDevolucion:
+    medio: MedioPagoEgreso
+    fecha_pago: date
+    referencia: str
+    soporte_archivo_id: UUID | None
+    pagada_por_id: UUID
+    pagada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DevolucionReserva:
+    id: UUID
+    reserva_id: UUID
+    valor_pagado: int
+    porcentaje: int
+    valor: int
+    estado: EstadoDevolucion
+    motivo: str
+    calculo: Mapping[str, object]
+    creada_en: datetime
+    medio: MedioPagoEgreso | None = None
+    fecha_pago: date | None = None
+    referencia: str | None = None
+    soporte_archivo_id: UUID | None = None
+    pagada_en: datetime | None = None
+    pagada_por_nombre: str | None = None
+    migrada: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +225,8 @@ class ConfiguracionZonas:
     horas_vencimiento_pendiente: int
     # Reservas activas (pendientes o confirmadas, aún por usar) por unidad en una misma zona.
     max_reservas_activas: int
+    # Política de devolución al cancelar una reserva pagada, ordenada por horas mínimas.
+    tramos_devolucion: tuple[TramoDevolucion, ...] = field(default_factory=tuple)
 
 
 # -- comunicados ---------------------------------------------------------------------------

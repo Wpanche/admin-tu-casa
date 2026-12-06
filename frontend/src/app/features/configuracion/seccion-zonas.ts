@@ -16,6 +16,27 @@ import { VALIDACION } from '../../shared/validacion';
 const PREFIJO = 'zonas.';
 const ZONA = 'zonas.zona.';
 const ZONA_NUEVA = 'zonas.zona.nueva.';
+const TRAMOS = 'zonas.tramos_devolucion';
+/** Anticipación máxima de un tramo (un año en horas; el servidor valida lo mismo). */
+const MAX_HORAS_TRAMO = 8760;
+
+interface TramoJson {
+  horasMinimas: number;
+  porcentaje: number;
+}
+
+function esTramos(valor: unknown): valor is TramoJson[] {
+  return Array.isArray(valor) && valor.every((t) => typeof t === 'object' && t !== null);
+}
+
+/** Problemas de la política (vacía si es válida): sin horas repetidas y con un tramo desde 0. */
+export function erroresTramos(tramos: readonly TramoJson[]): string[] {
+  const errores: string[] = [];
+  const horas = tramos.map((t) => t.horasMinimas);
+  if (new Set(horas).size !== horas.length) errores.push('Hay tramos con las mismas horas.');
+  if (!horas.includes(0)) errores.push('Debe haber un tramo desde 0 horas de anticipación.');
+  return errores;
+}
 /** Reglas generales de reservas: etiqueta y rango (el servidor valida lo mismo). */
 const REGLAS = {
   horas_vencimiento_pendiente: {
@@ -95,6 +116,47 @@ function esZona(valor: unknown): valor is ZonaJson {
         llegar su hora de inicio). El tope cuenta las reservas pendientes y confirmadas que la
         unidad aún no ha usado en una misma zona.
       </p>
+      @if (tramos.length > 0) {
+        <fieldset class="rounded-lg border border-solid p-3">
+          <legend class="px-1">Devolución al cancelar una reserva pagada</legend>
+          <p class="m-0 mb-2 text-sm">
+            Se devuelve el porcentaje del tramo con más horas que alcance la anticipación de la
+            cancelación respecto al inicio de la reserva. Debe haber un tramo desde 0 horas. Si
+            cancela la administración, se devuelve todo el alquiler.
+          </p>
+          <div formArrayName="tramos" class="flex flex-col">
+            @for (tramo of tramos.controls; track tramo; let i = $index) {
+              <div [formGroupName]="i" class="flex flex-wrap gap-x-3">
+                <mat-form-field class="min-w-0 flex-1">
+                  <mat-label>Desde (horas de anticipación)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    formControlName="horasMinimas"
+                    min="0"
+                    [max]="maxHorasTramo"
+                  />
+                  <mat-error tcErrorCampo></mat-error>
+                </mat-form-field>
+                <mat-form-field class="min-w-0 flex-1">
+                  <mat-label>Porcentaje que se devuelve</mat-label>
+                  <input matInput type="number" formControlName="porcentaje" min="0" max="100" />
+                  <mat-error tcErrorCampo></mat-error>
+                </mat-form-field>
+                @if (tramos.enabled && tramos.length > 1) {
+                  <button mat-button type="button" (click)="quitarTramo(i)">Quitar</button>
+                }
+              </div>
+            }
+          </div>
+          @if (tramos.enabled) {
+            <button mat-stroked-button type="button" (click)="agregarTramo()">
+              <mat-icon>add</mat-icon>
+              Agregar tramo
+            </button>
+          }
+        </fieldset>
+      }
       <div formArrayName="zonas" class="flex flex-col gap-3">
         @for (grupo of zonas.controls; track grupo; let i = $index) {
           <fieldset [formGroupName]="i" class="rounded-lg border border-solid p-3">
@@ -209,8 +271,40 @@ export class SeccionZonas {
       [Validators.required, Validators.min(1), Validators.max(720)],
     ],
     max_reservas_activas: [2, [Validators.required, Validators.min(1), Validators.max(50)]],
+    tramos: this.fb.array<ReturnType<SeccionZonas['tramo']>>([]),
     zonas: this.fb.array<ReturnType<SeccionZonas['grupo']>>([]),
   });
+  protected readonly maxHorasTramo = MAX_HORAS_TRAMO;
+
+  protected get tramos(): FormArray<ReturnType<SeccionZonas['tramo']>> {
+    return this.formulario.controls.tramos;
+  }
+
+  private tramo(t: TramoJson) {
+    return this.fb.group({
+      horasMinimas: [
+        t.horasMinimas,
+        [Validators.required, Validators.min(0), Validators.max(MAX_HORAS_TRAMO)],
+      ],
+      porcentaje: [t.porcentaje, [Validators.required, Validators.min(0), Validators.max(100)]],
+    });
+  }
+
+  protected agregarTramo(): void {
+    this.tramos.push(this.tramo({ horasMinimas: 24, porcentaje: 100 }));
+  }
+
+  protected quitarTramo(indice: number): void {
+    this.tramos.removeAt(indice);
+  }
+
+  /** Tramos del formulario ordenados por horas, como los guarda el servidor. */
+  private valorTramos(): TramoJson[] {
+    return this.tramos
+      .getRawValue()
+      .map((t) => ({ horasMinimas: Number(t.horasMinimas), porcentaje: Number(t.porcentaje) }))
+      .sort((a, b) => a.horasMinimas - b.horasMinimas);
+  }
 
   protected etiquetaRegla(regla: Regla): string {
     return REGLAS[regla].etiqueta;
@@ -280,6 +374,7 @@ export class SeccionZonas {
 
   private cargar(): void {
     this.zonas.clear();
+    this.tramos.clear();
     const bloqueada = this.soloLectura() || this.configuracion().solicitudOperacion !== null;
     const valores = new Map(this.parametros().map((p) => [p.parametro, p.valor]));
     for (const regla of LISTA_REGLAS) {
@@ -289,6 +384,10 @@ export class SeccionZonas {
       if (bloqueada || this.pendientes().has(`${PREFIJO}${regla}`)) control.disable();
       else control.enable();
     }
+    const tramos = valores.get(TRAMOS);
+    for (const t of esTramos(tramos) ? tramos : []) this.tramos.push(this.tramo(t));
+    if (bloqueada || this.pendientes().has(TRAMOS) || !esTramos(tramos)) this.tramos.disable();
+    else this.tramos.enable();
     for (const p of this.parametros()) {
       if (!p.parametro.startsWith(ZONA) || !esZona(p.valor)) continue;
       const grupo = this.grupo(p.parametro.slice(ZONA.length), p.valor);
@@ -300,18 +399,18 @@ export class SeccionZonas {
 
   protected agregar(): void {
     const grupo = this.grupo(null, {
-        nombre: '',
-        descripcion: null,
-        capacidad: 1,
-        valorAlquiler: 0,
-        requiereAprobacion: false,
-        bloquearSiEnMora: false,
-        horarioApertura: '',
-        horarioCierre: '',
-        maxHoras: 1,
-        anticipacionDias: 1,
-        activa: true,
-        esencial: false,
+      nombre: '',
+      descripcion: null,
+      capacidad: 1,
+      valorAlquiler: 0,
+      requiereAprobacion: false,
+      bloquearSiEnMora: false,
+      horarioApertura: '',
+      horarioCierre: '',
+      maxHoras: 1,
+      anticipacionDias: 1,
+      activa: true,
+      esencial: false,
     });
     this.atarEsencial(grupo);
     this.zonas.push(grupo);
@@ -326,6 +425,16 @@ export class SeccionZonas {
       const anterior = anteriores.get(parametro);
       if (control.enabled && anterior !== undefined && Number(control.value) !== anterior) {
         cambios.push({ parametro, valor: Number(control.value) });
+      }
+    }
+    const anteriorTramos = anteriores.get(TRAMOS);
+    if (this.tramos.enabled && anteriorTramos !== undefined) {
+      const tramos = this.valorTramos();
+      if (JSON.stringify(tramos) !== JSON.stringify(anteriorTramos)) {
+        cambios.push({
+          parametro: TRAMOS,
+          valor: tramos as unknown as CambioPropuesto['valor'],
+        });
       }
     }
     const usadas = new Set<string>();
@@ -361,6 +470,18 @@ export class SeccionZonas {
   }
 
   protected async proponer(): Promise<void> {
+    if (this.tramos.enabled) {
+      if (this.tramos.invalid) {
+        this.tramos.markAllAsTouched();
+        this.error.set('Revisa los tramos de devolución.');
+        return;
+      }
+      const errores = erroresTramos(this.valorTramos());
+      if (errores.length > 0) {
+        this.error.set(errores.join(' '));
+        return;
+      }
+    }
     const cambios = this.cambios();
     if (cambios.length === 0) {
       this.error.set('No hay cambios para guardar.');

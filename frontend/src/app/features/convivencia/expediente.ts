@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -107,12 +108,18 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
               {{ e.proceso.restriccionDesde | date: 'dd/MM/yyyy' }} al
               {{ e.proceso.restriccionHasta | date: 'dd/MM/yyyy' }}
             } @else {
-              Sin reservas de zonas no esenciales durante {{ e.proceso.diasRestriccion }} días
-              desde que la sanción quede en firme
+              Sin reservas de zonas no esenciales durante {{ e.proceso.diasRestriccion }} días desde
+              que la sanción quede en firme
             }
           </dd>
         }
       </dl>
+      @if (e.proceso.estado === 'PENDIENTE_INSTANCIA') {
+        <p class="tc-aviso max-w-3xl" role="status">
+          No hay consejeros habilitados para decidir este proceso. Mientras la administración reabre
+          la votación, lo remite a la asamblea o lo archiva, no corre ningún plazo contra la unidad.
+        </p>
+      }
       <p class="max-w-3xl whitespace-pre-line">{{ e.proceso.hechos }}</p>
       <div class="flex flex-wrap gap-2">
         @if (tiene('CITACION')) {
@@ -210,6 +217,14 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             Agregar prueba
           </button>
         }
+        @if (pendienteInstancia()) {
+          <button mat-flat-button type="button" [disabled]="ocupado()" (click)="reabrir()">
+            Reabrir votación
+          </button>
+          <button mat-stroked-button type="button" (click)="remitiendo.set(true)">
+            Remitir a la asamblea
+          </button>
+        }
         @if (esAdmin() && archivable()) {
           <button mat-button type="button" [disabled]="ocupado()" (click)="archivar()">
             Archivar
@@ -240,9 +255,66 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             </label>
             <span class="flex-1"></span>
             <button mat-button type="button" (click)="modo.set(null)">Cancelar</button>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Enviar
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Enviar</button>
+          </div>
+        </form>
+      }
+
+      @if (pendienteInstancia() && remitiendo()) {
+        <form
+          [formGroup]="remision"
+          (ngSubmit)="remitir()"
+          class="mt-6 flex max-w-3xl flex-col gap-1"
+          aria-label="Remisión a la asamblea"
+        >
+          <h3 class="m-0 text-base">Remitir a la asamblea</h3>
+          <mat-button-toggle-group formControlName="sancionar" aria-label="Decisión de la asamblea">
+            <mat-button-toggle [value]="true">{{ textoVoto(true) }}</mat-button-toggle>
+            <mat-button-toggle [value]="false">{{ textoVoto(false) }}</mat-button-toggle>
+          </mat-button-toggle-group>
+          <div class="mt-2 grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+            <mat-form-field>
+              <mat-label>Fecha de la asamblea</mat-label>
+              <input matInput type="date" formControlName="fechaAsamblea" [max]="hoy" />
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Motivo de la remisión</mat-label>
+              <input matInput formControlName="motivo" maxlength="5000" />
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            @if (remisionConSancionNueva()) {
+              <mat-form-field>
+                <mat-label>Multa (opcional)</mat-label>
+                <input matInput type="number" formControlName="valorMulta" min="0" />
+                <mat-hint>Dentro del tope de la conducta.</mat-hint>
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Días sin zonas comunes (opcional)</mat-label>
+                <input matInput type="number" formControlName="diasRestriccion" min="0" max="365" />
+                <mat-hint>Dentro del tope de la conducta.</mat-hint>
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+            }
+          </div>
+          <mat-form-field>
+            <mat-label>Texto de la decisión</mat-label>
+            <textarea matInput formControlName="texto" rows="3" maxlength="5000"></textarea>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="text-sm">
+              Acta de la asamblea (PDF o imagen)
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                (change)="elegirActa($event)"
+              />
+            </label>
+            <span class="flex-1"></span>
+            <button mat-button type="button" (click)="remitiendo.set(false)">Cancelar</button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar decisión</button>
           </div>
         </form>
       }
@@ -278,9 +350,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Registrar decisión
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar decisión</button>
           </div>
         </form>
       }
@@ -303,7 +373,7 @@ export class Expediente {
   protected readonly actuaciones = NOMBRE_ACTUACION;
   protected readonly titulos = TITULO_ACTUACION;
   protected readonly pesos = pesos;
-  private readonly hoy = aFechaLocal(new Date());
+  protected readonly hoy = aFechaLocal(new Date());
   private readonly unidades = unidadesPropias();
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   private readonly esConsejo = computed(() => this.sesion.tieneRol('CONSEJO'));
@@ -315,6 +385,8 @@ export class Expediente {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   private archivo: File | null = null;
+  private actaRemision: File | null = null;
+  protected readonly remitiendo = signal(false);
 
   protected readonly formulario = this.fb.group({
     texto: ['', [Validators.required, Validators.maxLength(5000)]],
@@ -323,6 +395,18 @@ export class Expediente {
     sancionar: [true],
     actaDocumentoId: ['', Validators.required],
     texto: ['', [Validators.required, Validators.maxLength(5000)]],
+  });
+
+  protected readonly remision = this.fb.group({
+    sancionar: [true],
+    fechaAsamblea: ['', Validators.required],
+    motivo: ['', [Validators.required, Validators.maxLength(5000)]],
+    texto: ['', [Validators.required, Validators.maxLength(5000)]],
+    valorMulta: [null as number | null, Validators.min(0)],
+    diasRestriccion: [null as number | null, [Validators.min(0), Validators.max(365)]],
+  });
+  private readonly sancionarRemision = toSignal(this.remision.controls.sancionar.valueChanges, {
+    initialValue: true,
   });
 
   private readonly estado = computed(() => this.expediente()?.proceso.estado ?? null);
@@ -348,7 +432,17 @@ export class Expediente {
       ['ABIERTO', 'CITADO_A_DESCARGOS', 'EN_DECISION', 'EN_RECURSO'].includes(this.estado() ?? ''),
   );
   protected readonly archivable = computed(() =>
-    ['ABIERTO', 'CITADO_A_DESCARGOS', 'EN_DECISION'].includes(this.estado() ?? ''),
+    ['ABIERTO', 'CITADO_A_DESCARGOS', 'EN_DECISION', 'PENDIENTE_INSTANCIA'].includes(
+      this.estado() ?? '',
+    ),
+  );
+  /** Sin consejeros habilitados: la administración decide cómo seguir. */
+  protected readonly pendienteInstancia = computed(
+    () => this.esAdmin() && this.estado() === 'PENDIENTE_INSTANCIA',
+  );
+  /** Multa y días solo se fijan al sancionar en la primera decisión (no en el recurso). */
+  protected readonly remisionConSancionNueva = computed(
+    () => this.sancionarRemision() && this.expediente()?.proceso.ronda !== 'RECURSO',
   );
   /** Lo decide el backend: consejero convocado a la ronda en curso que aún no ha votado. */
   protected readonly puedeVotar = computed(() => this.expediente()?.puedoVotar ?? false);
@@ -433,6 +527,51 @@ export class Expediente {
     });
     if (texto === null) return;
     await this.ejecutar(() => this.api.archivar(this.procesoId(), texto));
+  }
+
+  protected async reabrir(): Promise<void> {
+    const texto = await pedirTexto(this.dialogo, {
+      titulo: 'Reabrir votación',
+      etiqueta: 'Motivo (por ejemplo, ya hay consejeros habilitados)',
+      accion: 'Reabrir',
+    });
+    if (texto === null) return;
+    await this.ejecutar(() => this.api.reabrirVotacion(this.procesoId(), texto));
+  }
+
+  protected elegirActa(evento: Event): void {
+    this.actaRemision = (evento.target as HTMLInputElement).files?.[0] ?? null;
+  }
+
+  protected async remitir(): Promise<void> {
+    if (this.remision.invalid || this.actaRemision === null) {
+      this.remision.markAllAsTouched();
+      if (this.actaRemision === null) {
+        this.avisos.open('Adjunta el acta de la asamblea.', 'Cerrar', AVISO_ERROR);
+      }
+      return;
+    }
+    const v = this.remision.getRawValue();
+    const acta = this.actaRemision;
+    const nueva = this.remisionConSancionNueva();
+    await this.ejecutar(async () => {
+      const resultado = await this.api.remitirAAsamblea(
+        this.procesoId(),
+        {
+          sancionar: v.sancionar,
+          fechaAsamblea: v.fechaAsamblea,
+          motivo: v.motivo.trim(),
+          texto: v.texto.trim(),
+          valorMulta: nueva ? v.valorMulta : null,
+          diasRestriccion: nueva ? v.diasRestriccion : null,
+        },
+        acta,
+      );
+      this.actaRemision = null;
+      this.remision.reset();
+      this.remitiendo.set(false);
+      return resultado;
+    });
   }
 
   protected async votar(sancionar: boolean): Promise<void> {

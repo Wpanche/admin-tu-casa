@@ -253,7 +253,56 @@ async def archivar(
     proceso_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: TextoEntrada
 ) -> ExpedienteSalida:
     resultado = await convivencia.archivar(
-        uow, contexto, proceso_id, entrada.texto, deps.reloj.ahora()
+        uow, contexto, proceso_id, entrada.texto, deps.reloj.ahora(), deps.notificaciones
+    )
+    return ExpedienteSalida.desde(resultado)
+
+
+@router.post("/convivencia/procesos/{proceso_id}/reapertura", response_model=ExpedienteSalida)
+async def reabrir_votacion(
+    proceso_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: TextoEntrada
+) -> ExpedienteSalida:
+    """Proceso pendiente de instancia: reabre la votación del consejo (con motivo)."""
+    resultado = await convivencia.reabrir_votacion(
+        uow, deps.notificaciones, contexto, proceso_id, entrada.texto, deps.reloj.ahora()
+    )
+    return ExpedienteSalida.desde(resultado)
+
+
+@router.post(
+    "/convivencia/procesos/{proceso_id}/remision-asamblea", response_model=ExpedienteSalida
+)
+async def remitir_a_asamblea(
+    proceso_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    sancionar: Annotated[bool, Form()],
+    fecha_asamblea: Annotated[date, Form(alias="fechaAsamblea")],
+    motivo: Annotated[str, Form(min_length=1, max_length=5000)],
+    texto: Annotated[str, Form(min_length=1, max_length=5000)],
+    acta: Annotated[UploadFile, File()],
+    valor_multa: Annotated[int | None, Form(alias="valorMulta", ge=0)] = None,
+    dias_restriccion: Annotated[int | None, Form(alias="diasRestriccion", ge=0, le=365)] = None,
+) -> ExpedienteSalida:
+    """Proceso pendiente de instancia: registra lo que decidió la asamblea, con el acta."""
+    resultado = await convivencia.remitir_a_asamblea(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        proceso_id,
+        convivencia.DecisionRemitida(
+            sancionar=sancionar,
+            fecha_asamblea=fecha_asamblea,
+            motivo=motivo,
+            texto=texto,
+            valor_multa=valor_multa,
+            dias_restriccion=dias_restriccion,
+        ),
+        await _obligatorio(acta, deps.archivo_max_bytes),
+        deps.archivo_max_bytes,
+        deps.ahora_local(),
     )
     return ExpedienteSalida.desde(resultado)
 
