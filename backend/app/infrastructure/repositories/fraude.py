@@ -4,6 +4,7 @@ del worker), señales de riesgo y la foto de los datos que se revisan."""
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
@@ -24,6 +25,7 @@ from app.domain.fraude import (
     AsistenciaRevisada,
     CambioRevisado,
     CobroRevisado,
+    ConsumoLlamada,
     ConsumoMensual,
     ContratoRevisado,
     DatosRevision,
@@ -35,16 +37,18 @@ from app.domain.fraude import (
     NuevaHabilitacion,
     PagoRevisado,
     ParametrosRevision,
+    PeriodoRevisado,
     PoderRevisado,
     PresupuestoCategoria,
     RadicadoRevisado,
     ResultadoRevision,
     RevisionIA,
+    SenalDetectada,
     SenalRiesgo,
     TurnoCajaRevisado,
     VotacionRevisada,
 )
-from app.domain.puertos_fraude import ResumenSenales
+from app.domain.puertos_fraude import EgresosLeidos, ResumenSenales
 from app.domain.transparencia import Evidencia
 from app.infrastructure.repositories.base import Fila, Filtros
 from app.infrastructure.repositories.comunidad import RepositorioConConsecutivos
@@ -125,6 +129,7 @@ def _revision(f: Fila) -> RevisionIA:
         encolada_en=f["encolada_en"],
         iniciada_en=f["iniciada_en"],
         terminada_en=f["terminada_en"],
+        casos_ia_sin_senal=f["casos_ia_sin_senal"],
     )
 
 
@@ -151,7 +156,38 @@ def _senal(f: Fila) -> SenalRiesgo:
         revisada_en=f["revisada_en"],
         motivo_descarte=f["motivo_descarte"],
         hallazgo_id=f["hallazgo_id"],
+        involucrados=frozenset(f["involucrados"]),
     )
+
+
+def _senal_a_json(senal: SenalDetectada) -> dict[str, object]:
+    return {
+        "tipo": str(senal.tipo),
+        "origen": str(senal.origen),
+        "severidad": str(senal.severidad),
+        "confianza": str(senal.confianza),
+        "explicacion": senal.explicacion,
+        "evidencias": _evidencias_json(senal.evidencias),
+        "involucrados": sorted(str(u) for u in senal.involucrados),
+    }
+
+
+def _senal_de_json(d: dict[str, Any]) -> SenalDetectada:
+    return SenalDetectada(
+        tipo=TipoSenal(d["tipo"]),
+        origen=OrigenSenal(d["origen"]),
+        severidad=SeveridadSenal(d["severidad"]),
+        confianza=Decimal(d["confianza"]),
+        explicacion=d["explicacion"],
+        evidencias=tuple(
+            Evidencia(tipo=TipoEvidencia(e["tipo"]), id=UUID(e["id"])) for e in d["evidencias"]
+        ),
+        involucrados=frozenset(UUID(u) for u in d.get("involucrados", [])),
+    )
+
+
+def _evidencias_json(evidencias: Sequence[Evidencia]) -> list[dict[str, str]]:
+    return [{"tipo": str(e.tipo), "id": str(e.id)} for e in evidencias]
 
 
 def _archivo(f: Fila, prefijo: str) -> ArchivoRevisado | None:
@@ -357,60 +393,218 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         hasta: date,
         ahora: datetime,
         solicitada_por_id: UUID | None,
+        *,
+        reintento: bool = False,
     ) -> RevisionIA | None:
+        # El calendario encola un periodo nuevo solo si no tiene ninguna revisión (salvo
+        # canceladas); los reintentos los decide quien llama y los acota el índice del periodo.
+        nuevo_del_calendario = solicitada_por_id is None and not reintento
         f = await self._uno(
             """
             INSERT INTO revisiones_ia (conjunto_id, periodo_desde, periodo_hasta, estado, manual,
                 solicitada_por_id, encolada_en)
-            VALUES (%s, %s, %s, 'EN_COLA', %s, %s, %s)
+            SELECT %(c)s, %(desde)s, %(hasta)s, 'EN_COLA', %(manual)s, %(por)s, %(ahora)s
+             WHERE NOT %(nuevo)s OR NOT EXISTS (
+                SELECT 1 FROM revisiones_ia
+                 WHERE conjunto_id = %(c)s AND periodo_desde = %(desde)s
+                   AND periodo_hasta = %(hasta)s AND NOT manual AND estado <> 'CANCELADA')
             ON CONFLICT DO NOTHING
             RETURNING id
             """,
-            (conjunto_id, desde, hasta, solicitada_por_id is not None, solicitada_por_id, ahora),
+            {
+                "c": conjunto_id,
+                "desde": desde,
+                "hasta": hasta,
+                "manual": solicitada_por_id is not None,
+                "por": solicitada_por_id,
+                "ahora": ahora,
+                "nuevo": nuevo_del_calendario,
+            },
         )
         return await self.revision(f["id"]) if f else None
 
-    async def tomar(self, ahora: datetime, abandonada_antes: datetime) -> RevisionIA | None:
+    async def periodos_por_reintentar(self, conjunto_id: UUID) -> Sequence[PeriodoRevisado]:
+        filas = await self._todos(
+            """
+            WITH ultimas AS (
+                SELECT DISTINCT ON (periodo_desde, periodo_hasta)
+                       periodo_desde, periodo_hasta, estado, limite_alcanzado, terminada_en
+                  FROM revisiones_ia
+                 WHERE conjunto_id = %(c)s AND NOT manual AND estado <> 'CANCELADA'
+                 ORDER BY periodo_desde, periodo_hasta, encolada_en DESC
+            ), fallos AS (
+                SELECT periodo_desde, periodo_hasta, count(*) AS fallidas
+                  FROM revisiones_ia
+                 WHERE conjunto_id = %(c)s AND NOT manual AND estado = 'FALLIDA'
+                 GROUP BY periodo_desde, periodo_hasta
+            )
+            SELECT u.periodo_desde, u.periodo_hasta, u.estado, u.limite_alcanzado,
+                   u.terminada_en, coalesce(f.fallidas, 0) AS fallidas
+              FROM ultimas u LEFT JOIN fallos f USING (periodo_desde, periodo_hasta)
+             WHERE u.estado = 'FALLIDA' OR (u.estado = 'COMPLETADA' AND u.limite_alcanzado)
+             ORDER BY u.periodo_desde, u.periodo_hasta
+            """,
+            {"c": conjunto_id},
+        )
+        return [
+            PeriodoRevisado(
+                desde=f["periodo_desde"],
+                hasta=f["periodo_hasta"],
+                fallida=f["estado"] == str(EstadoRevisionIA.FALLIDA),
+                limite_alcanzado=f["limite_alcanzado"],
+                terminada_en=f["terminada_en"],
+                fallidas=int(f["fallidas"]),
+            )
+            for f in filas
+        ]
+
+    async def tomar(
+        self, ahora: datetime, abandonada_antes: datetime, max_intentos: int
+    ) -> RevisionIA | None:
         f = await self._uno(
             """
-            UPDATE revisiones_ia SET estado = 'EN_PROCESO', iniciada_en = %s,
+            UPDATE revisiones_ia SET estado = 'EN_PROCESO', iniciada_en = %s, latido_en = %s,
                    intentos = intentos + 1
              WHERE id = (
                 SELECT id FROM revisiones_ia
                  WHERE estado = 'EN_COLA'
-                    OR (estado = 'EN_PROCESO' AND iniciada_en < %s)
+                    OR (estado = 'EN_PROCESO' AND coalesce(latido_en, iniciada_en) < %s
+                        AND intentos < %s)
                  ORDER BY encolada_en
                  LIMIT 1
                  FOR UPDATE SKIP LOCKED)
             RETURNING id
             """,
-            (ahora, abandonada_antes),
+            (ahora, ahora, abandonada_antes, max_intentos),
         )
         return await self.revision(f["id"]) if f else None
+
+    async def agotadas(self, abandonada_antes: datetime, max_intentos: int) -> Sequence[RevisionIA]:
+        filas = await self._todos(
+            """
+            SELECT id FROM revisiones_ia
+             WHERE estado = 'EN_PROCESO' AND coalesce(latido_en, iniciada_en) < %s
+               AND intentos >= %s
+             ORDER BY encolada_en
+             FOR UPDATE SKIP LOCKED
+            """,
+            (abandonada_antes, max_intentos),
+        )
+        revisiones = []
+        for f in filas:
+            revision = await self.revision(f["id"])
+            if revision is not None:
+                revisiones.append(revision)
+        return revisiones
+
+    async def latir(self, revision_id: UUID, intento: int, ahora: datetime) -> bool:
+        f = await self._uno(
+            """
+            UPDATE revisiones_ia SET latido_en = %s
+             WHERE id = %s AND estado = 'EN_PROCESO' AND intentos = %s
+            RETURNING id
+            """,
+            (ahora, revision_id, intento),
+        )
+        return f is not None
+
+    async def registrar_consumo(
+        self, revision_id: UUID, intento: int, consumo: ConsumoLlamada, ahora: datetime
+    ) -> None:
+        """Suma lo gastado sin importar el estado de la revisión (el gasto ya ocurrió)."""
+        await self._ejecutar(
+            """
+            UPDATE revisiones_ia
+               SET tokens_entrada = tokens_entrada + %(entrada)s,
+                   tokens_salida = tokens_salida + %(salida)s,
+                   costo_estimado_usd = costo_estimado_usd + %(costo)s,
+                   documentos_leidos = documentos_leidos + %(documentos)s,
+                   casos_ia_sin_senal = casos_ia_sin_senal + %(sin_senal)s,
+                   egresos_leidos = CASE WHEN %(egreso)s = ANY (egresos_leidos)
+                       THEN egresos_leidos ELSE array_append(egresos_leidos, %(egreso)s) END,
+                   senales_ia = senales_ia || %(senales)s,
+                   modelo = coalesce(modelo, %(modelo)s),
+                   latido_en = CASE WHEN estado = 'EN_PROCESO' AND intentos = %(intento)s
+                       THEN %(ahora)s ELSE latido_en END
+             WHERE id = %(id)s
+            """,
+            {
+                "entrada": consumo.tokens_entrada,
+                "salida": consumo.tokens_salida,
+                "costo": consumo.costo_usd,
+                "documentos": consumo.documentos,
+                "sin_senal": int(consumo.sin_senal),
+                "egreso": consumo.egreso_id,
+                "senales": Jsonb([_senal_a_json(x) for x in consumo.senales]),
+                "modelo": consumo.modelo,
+                "intento": intento,
+                "ahora": ahora,
+                "id": revision_id,
+            },
+        )
+
+    async def senales_ia_pendientes(self, revision_id: UUID) -> Sequence[SenalDetectada]:
+        f = await self._uno("SELECT senales_ia FROM revisiones_ia WHERE id = %s", (revision_id,))
+        return [_senal_de_json(x) for x in f["senales_ia"]] if f else []
+
+    async def egresos_leidos(self, revision: RevisionIA) -> EgresosLeidos:
+        f = await self._uno_obligatorio(
+            """
+            SELECT coalesce((SELECT egresos_leidos FROM revisiones_ia WHERE id = %(id)s),
+                            '{}') AS propios,
+                   coalesce((SELECT array_agg(DISTINCT e) FROM revisiones_ia r,
+                                    unnest(r.egresos_leidos) e
+                              WHERE r.conjunto_id = %(c)s AND r.id <> %(id)s
+                                AND NOT r.manual AND NOT %(manual)s
+                                AND r.periodo_desde = %(desde)s AND r.periodo_hasta = %(hasta)s),
+                            '{}') AS del_periodo
+            """,
+            {
+                "id": revision.id,
+                "c": revision.conjunto_id,
+                "manual": revision.manual,
+                "desde": revision.periodo_desde,
+                "hasta": revision.periodo_hasta,
+            },
+        )
+        return EgresosLeidos(
+            propios=frozenset(f["propios"]), del_periodo=frozenset(f["del_periodo"])
+        )
+
+    async def cancelar_pendientes(self, conjunto_id: UUID, motivo: str, ahora: datetime) -> int:
+        filas = await self._todos(
+            """
+            UPDATE revisiones_ia SET estado = 'CANCELADA', error = %s, terminada_en = %s
+             WHERE conjunto_id = %s AND estado IN ('EN_COLA', 'EN_PROCESO')
+            RETURNING id
+            """,
+            (motivo, ahora, conjunto_id),
+        )
+        return len(filas)
 
     async def terminar(
         self,
         revision_id: UUID,
+        intento: int,
         estado: EstadoRevisionIA,
         resultado: ResultadoRevision,
         ahora: datetime,
-    ) -> RevisionIA:
-        fila = await self._uno_obligatorio(
+    ) -> RevisionIA | None:
+        """Los tokens, el costo y los documentos leídos ya se sumaron llamada por llamada
+        (``registrar_consumo``); aquí no se tocan. Las señales de un reintento del calendario
+        que ya existen en otra revisión del mismo periodo no se repiten."""
+        fila = await self._uno(
             """
             UPDATE revisiones_ia SET estado = %s, registros_revisados = %s,
-                   documentos_leidos = %s, tokens_entrada = %s, tokens_salida = %s,
-                   costo_estimado_usd = %s, version_reglas = %s, version_prompt = %s,
-                   modelo = %s, limite_alcanzado = %s, error = %s, terminada_en = %s
-             WHERE id = %s AND estado = 'EN_PROCESO'
-            RETURNING conjunto_id
+                   version_reglas = %s, version_prompt = %s,
+                   modelo = coalesce(%s, modelo), limite_alcanzado = %s, error = %s,
+                   terminada_en = %s, senales_ia = '[]'::jsonb
+             WHERE id = %s AND estado = 'EN_PROCESO' AND intentos = %s
+            RETURNING conjunto_id, manual, periodo_desde, periodo_hasta
             """,
             (
                 str(estado),
                 resultado.registros_revisados,
-                resultado.documentos_leidos,
-                resultado.tokens_entrada,
-                resultado.tokens_salida,
-                resultado.costo_estimado_usd,
                 resultado.version_reglas,
                 resultado.version_prompt,
                 resultado.modelo,
@@ -418,16 +612,40 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                 resultado.error,
                 ahora,
                 revision_id,
+                intento,
             ),
         )
+        if fila is None:
+            return None
         conjunto_id: UUID = fila["conjunto_id"]
         for senal in resultado.senales:
+            evidencias = Jsonb(_evidencias_json(senal.evidencias))
+            if not fila["manual"] and await self._uno(
+                """
+                SELECT 1 FROM senales_riesgo s JOIN revisiones_ia r ON r.id = s.revision_id
+                 WHERE s.conjunto_id = %s AND NOT r.manual AND r.id <> %s
+                   AND r.periodo_desde = %s AND r.periodo_hasta = %s
+                   AND s.tipo = %s AND s.evidencias @> %s AND s.evidencias <@ %s
+                 LIMIT 1
+                """,
+                (
+                    conjunto_id,
+                    revision_id,
+                    fila["periodo_desde"],
+                    fila["periodo_hasta"],
+                    str(senal.tipo),
+                    evidencias,
+                    evidencias,
+                ),
+            ):
+                continue
             numero = await self._siguiente_consecutivo(conjunto_id, _CONSECUTIVO_SENAL, _SIN_ANIO)
             await self._ejecutar(
                 """
                 INSERT INTO senales_riesgo (revision_id, conjunto_id, numero, tipo, origen,
-                    severidad, confianza, explicacion, evidencias, estado, creada_en)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'NUEVA', %s)
+                    severidad, confianza, explicacion, evidencias, estado, creada_en,
+                    involucrados)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'NUEVA', %s, %s)
                 """,
                 (
                     revision_id,
@@ -438,14 +656,12 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                     str(senal.severidad),
                     senal.confianza,
                     senal.explicacion,
-                    Jsonb([{"tipo": str(e.tipo), "id": str(e.id)} for e in senal.evidencias]),
+                    evidencias,
                     ahora,
+                    list(senal.involucrados),
                 ),
             )
-        revision = await self.revision(revision_id)
-        if revision is None:
-            raise LookupError("La revisión no existe")
-        return revision
+        return await self.revision(revision_id)
 
     async def revision(self, revision_id: UUID) -> RevisionIA | None:
         f = await self._uno(f"{_CONSULTA_REVISIONES} WHERE r.id = %s", (revision_id,))
@@ -459,6 +675,7 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         return [_revision(f) for f in filas]
 
     async def costo_entre(self, conjunto_id: UUID, desde: datetime, hasta: datetime) -> Decimal:
+        """Incluye lo gastado por revisiones que aún no terminan (o que quedaron a medias)."""
         f = await self._uno_obligatorio(
             """
             SELECT coalesce(sum(costo_estimado_usd), 0) AS costo FROM revisiones_ia
@@ -475,6 +692,7 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         hasta: date,
         historial_desde: date,
         consignaciones_hasta: date,
+        pagos_desde: date,
     ) -> DatosRevision:
         egresos = await self._todos(
             """
@@ -504,7 +722,7 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
              WHERE conjunto_id = %s
                AND (fecha_pago BETWEEN %s AND %s OR resuelto_en::date BETWEEN %s AND %s)
             """,
-            (conjunto_id, historial_desde, hasta, desde, hasta),
+            (conjunto_id, pagos_desde, hasta, desde, hasta),
         )
         cobros = await self._todos(
             """
@@ -523,6 +741,7 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
             """,
             (conjunto_id, desde, hasta),
         )
+        vinculados = await self._proveedores_vinculados(conjunto_id, desde)
         configuracion = await self._uno_obligatorio(
             "SELECT umbral_unanimidad FROM configuracion_egresos WHERE conjunto_id = %s",
             (conjunto_id,),
@@ -550,7 +769,8 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                 )
             ),
             cambios=await self._cambios(conjunto_id, desde, hasta),
-            proveedores_vinculados=await self._proveedores_vinculados(conjunto_id, desde),
+            proveedores_vinculados=frozenset(vinculados),
+            personas_vinculadas=vinculados,
             asambleas=await self._asambleas(conjunto_id, desde, hasta),
         )
 
@@ -675,22 +895,27 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
             for f in filas
         )
 
-    async def _proveedores_vinculados(self, conjunto_id: UUID, desde: date) -> frozenset[UUID]:
-        """La comparación se hace aquí: ningún documento de persona sale de la base."""
+    async def _proveedores_vinculados(
+        self, conjunto_id: UUID, desde: date
+    ) -> dict[UUID, frozenset[UUID]]:
+        """Proveedor -> usuarios cuyo documento coincide con su NIT. La comparación se hace
+        aquí: ningún documento de persona sale de la base."""
         filas = await self._todos(
             r"""
-            SELECT p.id FROM proveedores p
-             WHERE p.conjunto_id = %(c)s
-               AND regexp_replace(split_part(p.nit, '-', 1), '\D', '', 'g') IN (
-                   SELECT regexp_replace(u.documento_identidad, '\D', '', 'g')
-                     FROM membresias m JOIN usuarios u ON u.id = m.usuario_id
-                    WHERE m.conjunto_id = %(c)s AND m.rol = ANY (%(roles)s)
-                      AND u.documento_identidad IS NOT NULL
-                      AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(desde)s))
+            SELECT p.id, array_agg(DISTINCT u.id) AS usuarios
+              FROM proveedores p
+              JOIN usuarios u
+                ON regexp_replace(u.documento_identidad, '\D', '', 'g')
+                   = regexp_replace(split_part(p.nit, '-', 1), '\D', '', 'g')
+              JOIN membresias m ON m.usuario_id = u.id AND m.conjunto_id = p.conjunto_id
+             WHERE p.conjunto_id = %(c)s AND m.rol = ANY (%(roles)s)
+               AND u.documento_identidad IS NOT NULL
+               AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(desde)s)
+             GROUP BY p.id
             """,
             {"c": conjunto_id, "roles": _ROLES_ADMINISTRACION, "desde": desde},
         )
-        return frozenset(f["id"] for f in filas)
+        return {f["id"]: frozenset(f["usuarios"]) for f in filas}
 
     async def _asambleas(
         self, conjunto_id: UUID, desde: date, hasta: date
@@ -718,6 +943,11 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                 SELECT md5(p.asamblea_id::text
                            || upper(regexp_replace(p.apoderado_documento, '[^0-9A-Za-z]', '', 'g')))
                            AS apoderado,
+                       ARRAY(SELECT a.id FROM administracion a
+                              WHERE a.id = p.apoderado_usuario_id
+                                 OR (a.documento <> '' AND a.documento
+                                     = regexp_replace(p.apoderado_documento, '\D', '', 'g')))
+                           AS involucrados,
                        (p.apoderado_usuario_id IN (SELECT id FROM administracion)
                         OR regexp_replace(p.apoderado_documento, '\D', '', 'g') IN (
                                SELECT documento FROM administracion WHERE documento <> '')
@@ -741,12 +971,16 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                        (SELECT count(*) FROM votos_asamblea x
                          WHERE x.votacion_id = v.id
                            AND x.registrado_por_id IS DISTINCT FROM x.usuario_id) AS votos_mesa,
-                       coalesce((SELECT max(n) FROM (
-                           SELECT count(*) AS n FROM votos_asamblea x
-                            WHERE x.votacion_id = v.id
-                              AND x.registrado_por_id IS DISTINCT FROM x.usuario_id
-                            GROUP BY x.registrado_por_id) t), 0) AS votos_mesa_una_persona
+                       coalesce(t.n, 0) AS votos_mesa_una_persona,
+                       t.registrado_por_id AS registrador_principal
                   FROM votaciones_asamblea v
+                  LEFT JOIN LATERAL (
+                      SELECT x.registrado_por_id, count(*) AS n FROM votos_asamblea x
+                       WHERE x.votacion_id = v.id
+                         AND x.registrado_por_id IS DISTINCT FROM x.usuario_id
+                       GROUP BY x.registrado_por_id
+                       ORDER BY count(*) DESC, x.registrado_por_id
+                       LIMIT 1) t ON true
                  WHERE v.asamblea_id = %s AND v.abierta_en IS NOT NULL
                 """,
                 (a["id"],),
@@ -757,7 +991,13 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                     fecha=a["fecha"],
                     titulo=a["titulo"],
                     poderes=tuple(
-                        PoderRevisado(a["id"], f["apoderado"], bool(f["allegado"])) for f in poderes
+                        PoderRevisado(
+                            a["id"],
+                            f["apoderado"],
+                            bool(f["allegado"]),
+                            frozenset(f["involucrados"]),
+                        )
+                        for f in poderes
                     ),
                     asistencias=tuple(
                         AsistenciaRevisada(a["id"], f["llegada_en"], f["retiro_en"])
@@ -771,6 +1011,7 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                             int(f["votos"]),
                             int(f["votos_mesa"]),
                             int(f["votos_mesa_una_persona"]),
+                            f["registrador_principal"],
                         )
                         for f in votaciones
                     ),
@@ -781,9 +1022,15 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
     # -- señales -----------------------------------------------------------------------
 
     async def senales(
-        self, conjunto_id: UUID, estado: EstadoSenal | None, limite: int
+        self,
+        conjunto_id: UUID,
+        estado: EstadoSenal | None,
+        limite: int,
+        excluir_involucrado: UUID | None = None,
     ) -> Sequence[SenalRiesgo]:
         filtros = Filtros("s.conjunto_id = %s", conjunto_id)
+        if excluir_involucrado is not None:
+            filtros.y("NOT (%s = ANY (s.involucrados))", excluir_involucrado)
         if estado is not None:
             filtros.y("s.estado = %s", str(estado))
         filas = await self._todos(

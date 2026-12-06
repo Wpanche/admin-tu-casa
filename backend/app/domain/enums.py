@@ -717,6 +717,8 @@ class EstadoRevisionIA(StrEnum):
     EN_PROCESO = "EN_PROCESO"
     COMPLETADA = "COMPLETADA"
     FALLIDA = "FALLIDA"
+    # El módulo se apagó antes de que la revisión terminara: no guarda señales ni avisa.
+    CANCELADA = "CANCELADA"
 
 
 class OrigenSenal(StrEnum):

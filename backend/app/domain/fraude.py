@@ -7,6 +7,7 @@ la habilitación, y devuelve señales. La IA no acusa ni decide: cada señal la 
 
 import hashlib
 import json
+import re
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -33,7 +34,7 @@ from app.domain.transparencia import Evidencia
 # se guarda en cada revisión la combina con los parámetros con que corrió.
 VERSION_MOTOR = "motor-2"
 # Versión de las instrucciones que recibe el modelo (``instrucciones_ia``).
-VERSION_INSTRUCCIONES = "instrucciones-2"
+VERSION_INSTRUCCIONES = "instrucciones-3"
 
 _UN_MILLON = Decimal(1_000_000)
 _CENTAVOS_USD = Decimal("0.000001")
@@ -219,6 +220,8 @@ class RevisionIA:
     encolada_en: datetime
     iniciada_en: datetime | None
     terminada_en: datetime | None
+    # Casos con señales de reglas en los que la IA no encontró nada.
+    casos_ia_sin_senal: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +232,8 @@ class SenalDetectada:
     confianza: Decimal
     explicacion: str
     evidencias: tuple[Evidencia, ...]
+    # Personas del conjunto involucradas: no ven ni resuelven la señal.
+    involucrados: frozenset[UUID] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +257,7 @@ class SenalRiesgo:
     revisada_en: datetime | None
     motivo_descarte: str | None
     hallazgo_id: UUID | None
+    involucrados: frozenset[UUID] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +275,36 @@ class ResultadoRevision:
     modelo: str | None
     limite_alcanzado: bool
     error: str | None
+    casos_ia_sin_senal: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ConsumoLlamada:
+    """Lo que dejó una llamada a la IA. Se guarda apenas termina la llamada, en su propia
+    transacción, para que el tope mensual lo vea aunque el worker se caiga después."""
+
+    egreso_id: UUID
+    tokens_entrada: int
+    tokens_salida: int
+    costo_usd: Decimal
+    documentos: int
+    senales: tuple[SenalDetectada, ...]
+    # El caso tenía señales de reglas o estadística y la IA no devolvió ninguna.
+    sin_senal: bool
+    modelo: str
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodoRevisado:
+    """Última revisión del calendario de un periodo que quedó FALLIDA o detenida por el tope."""
+
+    desde: date
+    hasta: date
+    fallida: bool
+    limite_alcanzado: bool
+    terminada_en: datetime | None
+    # Revisiones FALLIDA del calendario para ese periodo.
+    fallidas: int
 
 
 # -- foto de los datos del periodo -------------------------------------------------------------
@@ -417,6 +453,8 @@ class PoderRevisado:
     apoderado: str
     # El apoderado es parte de la administración, del personal o un proveedor del conjunto.
     allegado: bool
+    # Usuarios de la administración que son el apoderado (si lo son).
+    involucrados: frozenset[UUID] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,6 +473,8 @@ class VotacionRevisada:
     votos_mesa: int
     # Votos registrados por la persona de la mesa que más registró.
     votos_mesa_una_persona: int
+    # Quién es esa persona.
+    registrador_principal: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,6 +507,8 @@ class DatosRevision:
     # personal del conjunto (la comparación se hace en la base de datos).
     proveedores_vinculados: frozenset[UUID] = frozenset()
     asambleas: tuple[AsambleaRevisada, ...] = ()
+    # Para cada proveedor vinculado, los usuarios cuyo documento coincide con su NIT.
+    personas_vinculadas: Mapping[UUID, frozenset[UUID]] = field(default_factory=dict)
 
     def en_periodo(self, dia: date) -> bool:
         return self.desde <= dia <= self.hasta
@@ -500,9 +542,15 @@ def _ev(tipo: TipoEvidencia, ids: Iterable[UUID]) -> tuple[Evidencia, ...]:
 
 
 def _regla(
-    tipo: TipoSenal, severidad: SeveridadSenal, texto: str, ev: Sequence[Evidencia]
+    tipo: TipoSenal,
+    severidad: SeveridadSenal,
+    texto: str,
+    ev: Sequence[Evidencia],
+    involucrados: Iterable[UUID] = (),
 ) -> SenalDetectada:
-    return SenalDetectada(tipo, OrigenSenal.REGLA, severidad, Decimal(1), texto, tuple(ev))
+    return SenalDetectada(
+        tipo, OrigenSenal.REGLA, severidad, Decimal(1), texto, tuple(ev), frozenset(involucrados)
+    )
 
 
 def _estadistica(
@@ -511,6 +559,7 @@ def _estadistica(
     confianza: Decimal,
     texto: str,
     ev: Sequence[Evidencia],
+    involucrados: Iterable[UUID] = (),
 ) -> SenalDetectada:
     confianza = min(max(confianza, Decimal(0)), Decimal("0.99"))
     return SenalDetectada(
@@ -520,6 +569,7 @@ def _estadistica(
         confianza.quantize(Decimal("0.01"), ROUND_HALF_UP),
         texto,
         tuple(ev),
+        frozenset(involucrados),
     )
 
 
@@ -656,6 +706,7 @@ def _anulaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada
                     f"({len(egresos[persona])} egresos y {len(pagos[persona])} pagos).",
                     _ev(TipoEvidencia.EGRESO, egresos[persona])
                     + _ev(TipoEvidencia.PAGO_CUOTA, pagos[persona]),
+                    [persona],
                 )
             )
     return senales
@@ -801,8 +852,9 @@ def _proveedores_vinculados(d: DatosRevision) -> list[SenalDetectada]:
             f"una persona de la administración o del personal del conjunto; recibió "
             f"{_pesos(sum(e.valor for e in egresos))} en el periodo.",
             _ev(TipoEvidencia.EGRESO, (e.id for e in egresos)),
+            d.personas_vinculadas.get(proveedor, frozenset()),
         )
-        for egresos in por_proveedor.values()
+        for proveedor, egresos in por_proveedor.items()
     ]
 
 
@@ -925,6 +977,7 @@ def _poderes(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
             por_apoderado[poder.apoderado].append(poder)
         concentrados = [g for g in por_apoderado.values() if len(g) >= p.min_repeticiones]
         allegados = sum(len(g) for g in por_apoderado.values() if g[0].allegado)
+        involucrados = {u for poder in a.poderes for u in poder.involucrados}
         if not concentrados and not allegados:
             continue
         partes = []
@@ -944,6 +997,7 @@ def _poderes(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
                 SeveridadSenal.ALTA if allegados else SeveridadSenal.MEDIA,
                 f"En la asamblea «{a.titulo}» del {a.fecha:%d/%m/%Y}: {'; '.join(partes)}.",
                 _ev(TipoEvidencia.ASAMBLEA, [a.id]),
+                involucrados,
             )
         )
     return senales
@@ -962,11 +1016,14 @@ def _votaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]
         if not d.en_periodo(a.fecha):
             continue
         motivos = []
+        involucrados: set[UUID] = set()
         for v in a.votaciones:
             if (
                 v.votos >= p.min_repeticiones
                 and v.votos_mesa_una_persona * 100 >= v.votos * p.pct_concentracion
             ):
+                if v.registrador_principal is not None:
+                    involucrados.add(v.registrador_principal)
                 motivos.append(
                     f"una sola persona de la mesa registró {v.votos_mesa_una_persona} de los "
                     f"{v.votos} votos de una votación"
@@ -995,6 +1052,7 @@ def _votaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]
                     Decimal("0.6"),
                     f"En la asamblea «{a.titulo}» del {a.fecha:%d/%m/%Y}: {'; '.join(motivos)}.",
                     _ev(TipoEvidencia.ASAMBLEA, [a.id]),
+                    involucrados,
                 )
             )
     return senales
@@ -1135,15 +1193,15 @@ def _fraccionamiento(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetec
 
 
 def _concentracion(
-    grupos: Mapping[Any, list[UUID]], total: int, p: ParametrosRevision
-) -> list[tuple[list[UUID], Decimal]]:
-    """Grupos con al menos ``min_repeticiones`` casos y al menos ``pct_concentracion`` del
-    total."""
+    grupos: Mapping[UUID, list[UUID]], total: int, p: ParametrosRevision
+) -> list[tuple[UUID, list[UUID], Decimal]]:
+    """Grupos (por persona) con al menos ``min_repeticiones`` casos y al menos
+    ``pct_concentracion`` del total."""
     resultado = []
-    for ids in grupos.values():
+    for persona, ids in grupos.items():
         participacion = Decimal(len(ids) * 100) / Decimal(total) if total else Decimal(0)
         if len(ids) >= p.min_repeticiones and participacion >= p.pct_concentracion:
-            resultado.append((ids, participacion))
+            resultado.append((persona, ids, participacion))
     return resultado
 
 
@@ -1158,7 +1216,7 @@ def _exoneraciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetecta
         if c.placa:
             por_placa[c.placa].append(c.id)
     senales = []
-    for ids, participacion in _concentracion(por_persona, len(exoneradas), p):
+    for persona, ids, participacion in _concentracion(por_persona, len(exoneradas), p):
         senales.append(
             _estadistica(
                 TipoSenal.EXONERACIONES_CONCENTRADAS,
@@ -1168,6 +1226,7 @@ def _exoneraciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetecta
                 f"exoneraciones de parqueadero del periodo "
                 f"({_pesos(sum(valores[i] for i in ids))} sin cobrar).",
                 _ev(TipoEvidencia.COBRO_PARQUEADERO, ids),
+                [persona],
             )
         )
     for ids in por_placa.values():
@@ -1199,8 +1258,9 @@ def _diferencias_caja(d: DatosRevision, p: ParametrosRevision) -> list[SenalDete
             f"Un mismo guarda cerró {len(ids)} turnos de caja con faltante en el periodo "
             f"({_pesos(sum(valores[i] for i in ids))} en total).",
             _ev(TipoEvidencia.TURNO_CAJA, ids),
+            [guarda],
         )
-        for ids, participacion in _concentracion(por_guarda, len(faltantes), p)
+        for guarda, ids, participacion in _concentracion(por_guarda, len(faltantes), p)
     ]
 
 
@@ -1342,24 +1402,36 @@ def analizar(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada]:
 
 
 def casos_para_ia(
-    d: DatosRevision, previas: Sequence[SenalDetectada], p: ParametrosRevision
+    d: DatosRevision,
+    previas: Sequence[SenalDetectada],
+    p: ParametrosRevision,
+    excluidos: frozenset[UUID] = frozenset(),
+    maximo: int | None = None,
 ) -> list[EgresoRevisado]:
-    """Egresos vigentes del periodo con soporte legible, primero los que ya tienen señales y
-    luego los de mayor valor, hasta ``max_documentos_ia``."""
+    """Egresos vigentes del periodo con soporte legible que no se hayan leído antes
+    (``excluidos``), primero los que ya tienen señales y luego los de mayor valor, hasta
+    ``maximo`` (por omisión ``max_documentos_ia``)."""
     senalados = {e.id for s in previas for e in s.evidencias if e.tipo == TipoEvidencia.EGRESO}
-    candidatos = [e for e in d.egresos_periodo if e.vigente and e.soporte.legible_por_ia]
+    candidatos = [
+        e
+        for e in d.egresos_periodo
+        if e.vigente and e.soporte.legible_por_ia and e.id not in excluidos
+    ]
     candidatos.sort(key=lambda e: (e.id not in senalados, -e.valor, e.fecha))
-    return candidatos[: p.max_documentos_ia]
+    tope = p.max_documentos_ia if maximo is None else maximo
+    return candidatos[: max(tope, 0)]
 
 
 @dataclass(slots=True)
 class Seudonimos:
-    """Identificadores internos de los registros que ve el modelo (``E1``, ``E2``...). Así el
-    modelo no recibe identificadores reales ni datos de las personas, y una referencia que no
-    está aquí se descarta."""
+    """Identificadores internos de los registros que ve el modelo en UNA llamada (``E1``,
+    ``E2``... para los egresos y ``P1``... para los proveedores). Así el modelo no recibe
+    identificadores reales ni documentos de las personas, y una referencia que no se le envió
+    en esa llamada se descarta. Se crea uno nuevo por cada llamada."""
 
     _por_ref: dict[str, UUID] = field(default_factory=dict)
     _por_id: dict[UUID, str] = field(default_factory=dict)
+    _proveedores: dict[UUID, str] = field(default_factory=dict)
 
     def de(self, egreso_id: UUID) -> str:
         ref = self._por_id.get(egreso_id)
@@ -1369,23 +1441,78 @@ class Seudonimos:
             self._por_id[egreso_id] = ref
         return ref
 
+    def proveedor(self, proveedor_id: UUID) -> str:
+        """Seudónimo del proveedor en lugar de su NIT (que puede ser una cédula)."""
+        ref = self._proveedores.get(proveedor_id)
+        if ref is None:
+            ref = f"P{len(self._proveedores) + 1}"
+            self._proveedores[proveedor_id] = ref
+        return ref
+
     def real(self, ref: str) -> UUID | None:
         return self._por_ref.get(ref)
+
+
+# Datos personales que pueden venir en el texto libre (descripción del egreso, concepto del
+# documento radicado). Se reemplazan antes de enviar el texto a la IA.
+_CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_UNIDAD = re.compile(
+    r"\b((?i:apto|apartamento|apt|casa|torre|interior|int|bloque|local|oficina|unidad|garaje|"
+    r"parqueadero|dep[oó]sito))\.?\s*(?:(?i:n)(?:[°º]|(?i:o))?\.?\s*)?(?:#\s*)?(?:\d[\w-]{0,5}|[A-Z](?!\w))"
+)
+# Placas colombianas de carro (ABC123) y de moto (ABC12D), en mayúsculas.
+_PLACA = re.compile(r"\b[A-Z]{3}[\s-]?\d{2}[A-Z0-9]\b")
+# Seis o más dígitos seguidos (con un punto, guion o espacio entre ellos): documentos de
+# identidad, NIT, teléfonos o cuentas. No toca los valores en pesos que empiezan con «$».
+_DIGITOS = re.compile(r"(?<![\w$])(?<!\$\s)(?<!\d[.,])\+?\d(?:[\s.-]?\d){5,}(?!\w)")
+_FECHA_ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def enmascarar_pii(texto: str) -> str:
+    """Quita del texto libre correos, números de documento o de teléfono (seis o más dígitos),
+    placas y números de unidad, torre o casa."""
+    limpio = _CORREO.sub("[correo]", texto)
+    limpio = _UNIDAD.sub(lambda m: f"{m.group(1)} [unidad]", limpio)
+    limpio = _PLACA.sub("[placa]", limpio)
+    return _DIGITOS.sub(
+        lambda m: m.group(0) if _FECHA_ISO.fullmatch(m.group(0)) else "[número]", limpio
+    )
 
 
 def _egreso_seudonimizado(e: EgresoRevisado, s: Seudonimos) -> dict[str, object]:
     return {
         "ref": s.de(e.id),
         "fecha": e.fecha.isoformat(),
-        "categoria": e.categoria,
-        "proveedor_nit": e.proveedor_nit,
-        "descripcion": e.descripcion,
+        "categoria": enmascarar_pii(e.categoria),
+        "proveedor": s.proveedor(e.proveedor_id),
+        "descripcion": enmascarar_pii(e.descripcion),
         "valor_pesos": e.valor,
         "medio_pago": e.medio_pago,
         "estado": e.estado,
         "urgente": e.urgente,
         "fecha_pago": e.fecha_pago.isoformat() if e.fecha_pago else None,
     }
+
+
+ETIQUETA_DATOS = "datos_del_egreso"
+
+
+def _delimitar(contenido: Mapping[str, object]) -> str:
+    """JSON entre etiquetas. ``<`` y ``>`` van escapados para que ningún texto de los datos
+    pueda cerrar la etiqueta y pasar por instrucciones."""
+    cuerpo = (
+        json.dumps(contenido, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    )
+    return f"<{ETIQUETA_DATOS}>\n{cuerpo}\n</{ETIQUETA_DATOS}>"
+
+
+def datos_del_contexto(contexto: str) -> dict[str, Any]:
+    """El JSON que va entre las etiquetas (para pruebas y evaluación)."""
+    inicio, fin = f"<{ETIQUETA_DATOS}>", f"</{ETIQUETA_DATOS}>"
+    if not (contexto.startswith(inicio) and contexto.endswith(fin)):
+        raise ValueError("El contexto no está delimitado")
+    datos: dict[str, Any] = json.loads(contexto[len(inicio) : -len(fin)])
+    return datos
 
 
 def contexto_para_ia(
@@ -1395,8 +1522,11 @@ def contexto_para_ia(
     s: Seudonimos,
     max_relacionados: int,
 ) -> str:
-    """Registro del caso, egresos relacionados del mismo proveedor y señales previas que lo
-    mencionan, sin nombres ni identificadores de personas."""
+    """Registro del caso, egresos relacionados del mismo proveedor y los tipos de las señales
+    previas que lo mencionan, sin nombres, documentos ni identificadores de personas: el
+    proveedor va con un seudónimo, el texto libre sin datos personales y las señales previas
+    sin su explicación (que lleva NIT y consecutivos reales). Todo va delimitado: son datos,
+    no instrucciones."""
     relacionados = sorted(
         (
             e
@@ -1405,15 +1535,17 @@ def contexto_para_ia(
         ),
         key=lambda e: abs((e.fecha - caso.fecha).days),
     )[:max_relacionados]
-    senales = [
-        {"tipo": senal.tipo.value, "explicacion": senal.explicacion}
-        for senal in previas
-        if Evidencia(TipoEvidencia.EGRESO, caso.id) in senal.evidencias
-    ]
+    senales = sorted(
+        {
+            senal.tipo.value
+            for senal in previas
+            if Evidencia(TipoEvidencia.EGRESO, caso.id) in senal.evidencias
+        }
+    )
     radicado = d.radicado_de(caso.id)
     otros_conceptos = list(
         dict.fromkeys(
-            r.concepto
+            enmascarar_pii(r.concepto)
             for r in d.radicados
             if r.proveedor_id == caso.proveedor_id and (radicado is None or r.id != radicado.id)
         )
@@ -1424,18 +1556,19 @@ def contexto_para_ia(
         if radicado is None
         else {
             "tipo": radicado.tipo,
-            "numero": radicado.numero,
             "fecha_emision": radicado.fecha_emision.isoformat(),
             "valor_pesos": radicado.valor,
-            "concepto": radicado.concepto,
+            "concepto": enmascarar_pii(radicado.concepto),
+            # Calculado aquí: el NIT no se envía.
+            "emisor_es_el_proveedor_del_egreso": radicado.proveedor_id == caso.proveedor_id,
         },
         "conceptos_anteriores_del_proveedor": otros_conceptos,
         "documentos_adjuntos": ["soporte"]
         + (["comprobante_de_pago"] if caso.comprobante and caso.comprobante.legible_por_ia else []),
         "otros_egresos_mismo_proveedor": [_egreso_seudonimizado(e, s) for e in relacionados],
-        "senales_previas": senales,
+        "tipos_de_senales_previas": senales,
     }
-    return json.dumps(contenido, ensure_ascii=False)
+    return _delimitar(contenido)
 
 
 def esquema_respuesta_ia() -> dict[str, object]:

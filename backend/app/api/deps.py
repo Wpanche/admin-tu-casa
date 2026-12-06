@@ -160,6 +160,8 @@ class Dependencias:
     # Sin modelo configurado no se puede habilitar la revisión de fraude con IA.
     analizador_ia: AnalizadorIA | None = None
     ia_minutos_abandono: int = 60
+    # Intentos de una revisión abandonada y reintentos del calendario de un periodo FALLIDA.
+    ia_max_intentos: int = 3
     # Proveedor tecnológico de facturación electrónica (Factus) y su ciclo de envío.
     facturador: ProveedorFacturacion | None = None
     envio_facturas: ParametrosEnvio | None = None

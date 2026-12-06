@@ -81,20 +81,19 @@ async def test_apagada_no_aparece_para_ningun_rol(
     for ruta in (f"/plataforma/ia/habilitaciones/{c.id}/bitacora", "/plataforma/ia/consumo"):
         assert (await cliente.get(f"/api/v1{ruta}", headers=c.de(c.admin))).status_code == 403
 
-    # Encendida: la ven el consejo, el auditor y el revisor fiscal; el ADMIN y el residente no.
+    # Encendida: la ven el consejo, el auditor y el revisor fiscal. Para el ADMIN y el
+    # residente sigue sin existir (el mismo 404 que apagada: no se revela si está encendida).
     assert (await _habilitar(cliente, c)).status_code == 200
-    for persona, puede in (
-        (c.consejeros[0], True),
-        (c.auditor, True),
-        (revisor, True),
-        (c.admin, False),
-        (c.residente, False),
-    ):
+    for persona in (c.consejeros[0], c.auditor, revisor):
         respuesta = await cliente.get("/api/v1/senales/disponibilidad", headers=c.de(persona))
         assert respuesta.status_code == 200, respuesta.text
-        assert respuesta.json() == {"puedeRevisar": puede}
-        senales = await cliente.get("/api/v1/senales", headers=c.de(persona))
-        assert senales.status_code == (200 if puede else 403)
+        assert respuesta.json() == {"puedeRevisar": True}
+        assert (await cliente.get("/api/v1/senales", headers=c.de(persona))).status_code == 200
+    for persona in (c.admin, c.residente):
+        for ruta in ("/senales", "/senales/disponibilidad", f"/senales/{uuid4()}"):
+            respuesta = await cliente.get(f"/api/v1{ruta}", headers=c.de(persona))
+            assert respuesta.status_code == 404, (ruta, respuesta.text)
+            assert respuesta.json()["codigo"] == "VIGILANCIA_NO_DISPONIBLE"
     assert "revisionFraude" in await _control_del_informe(dependencias, c)
     # Un informe guardado mientras estaba encendida (con la cifra de la vigilancia).
     datos = {"control": {**await _control_del_informe(dependencias, c), "alertas": {}}}
@@ -252,6 +251,6 @@ async def test_proveedor_vinculado_se_compara_en_la_base(
     hoy = _hoy()
     async with dependencias.pool.connection() as conexion:
         datos = await UnidadDeTrabajoPostgres(conexion).fraude.datos(
-            c.id, hoy.replace(day=1), hoy, hoy.replace(day=1), hoy
+            c.id, hoy.replace(day=1), hoy, hoy.replace(day=1), hoy, hoy.replace(day=1)
         )
     assert {str(p) for p in datos.proveedores_vinculados} == {c.proveedor}
