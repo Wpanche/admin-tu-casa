@@ -1,5 +1,6 @@
 """Libro contable neutro y escritores de los formatos de software contable."""
 
+import csv
 import io
 import uuid
 import zipfile
@@ -9,6 +10,7 @@ from decimal import Decimal
 import pytest
 from openpyxl import load_workbook
 
+from app.core.hojas import texto_celda
 from app.domain.contabilidad import (
     HechoContable,
     Tercero,
@@ -25,6 +27,7 @@ from app.domain.enums import (
     TipoHechoContable,
 )
 from app.domain.transparencia import ConfiguracionContable, MapeoContable
+from app.infrastructure.contabilidad.csv_generico import EscritorCsv
 from app.infrastructure.contabilidad.siigo import EscritorSiigo, lotes
 from app.infrastructure.contabilidad.world_office import ENCABEZADOS as ENCABEZADOS_WO
 
@@ -187,3 +190,76 @@ def test_world_office_conserva_los_48_encabezados_de_la_plantilla() -> None:
     assert len(ENCABEZADOS_WO) == 48
     assert ENCABEZADOS_WO[0] == "Encab: Empresa"
     assert ENCABEZADOS_WO[-1] == "Detalle Con: Código Centro Costos"
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        ('=HYPERLINK("http://x")', '\'=HYPERLINK("http://x")'),
+        ("+57 300", "'+57 300"),
+        ("-1+1", "'-1+1"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("\tcmd", "'\tcmd"),
+        ("\rcmd", "'\rcmd"),
+        ("Ana Pérez", "Ana Pérez"),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_texto_celda_neutraliza_formulas(valor: str | None, esperado: str) -> None:
+    assert texto_celda(valor) == esperado
+
+
+def test_csv_neutraliza_formulas_y_deja_los_valores_numericos() -> None:
+    malicioso = Tercero("=1+1", '=HYPERLINK("http://evil","x")')
+    libro = construir_libro(
+        "2026-11",
+        [_hecho(TipoHechoContable.RECAUDO, 1_000, tercero=malicioso, aplicado=1_000)],
+        _MAPEOS,
+    )
+    archivo = EscritorCsv().escribir(libro, _CONFIGURACION, _CONJUNTO)
+    filas = list(csv.reader(io.StringIO(archivo.contenido.decode("utf-8-sig")), delimiter=";"))
+    datos = filas[1:]
+    assert all(not c.startswith(("=", "+", "-", "@")) for fila in datos for c in fila)
+    tercero = next(f for f in datos if f[7])
+    assert tercero[7] == "'=1+1"
+    assert tercero[8].startswith("'=HYPERLINK")
+    # Débito y crédito siguen siendo números (sin apóstrofo) que cuadran.
+    assert sum(int(f[10]) for f in datos) == sum(int(f[11]) for f in datos) == 1_000
+
+
+def test_siigo_no_escribe_formulas() -> None:
+    malicioso = Tercero("=1+1", "Ana")
+    libro = construir_libro(
+        "2026-11",
+        [_hecho(TipoHechoContable.RECAUDO, 1_000, tercero=malicioso, aplicado=1_000)],
+        _MAPEOS,
+    )
+    archivo = EscritorSiigo().escribir(libro, _CONFIGURACION, _CONJUNTO)
+    hoja = load_workbook(io.BytesIO(archivo.contenido)).worksheets[0]
+    celdas = [c for fila in hoja.iter_rows(min_row=2) for c in fila]
+    assert all(c.data_type != "f" for c in celdas)
+    assert "'=1+1" in {c.value for c in celdas}
+
+
+def test_parqueadero_gravado_cargado_a_la_unidad_separa_el_iva_en_la_causacion() -> None:
+    cuenta = uuid.uuid4()
+    libro = construir_libro(
+        "2026-11",
+        [
+            HechoContable(
+                TipoHechoContable.CAUSACION,
+                cuenta,
+                date(2026, 11, 1),
+                "Cuenta de cobro 2026-8",
+                11_900,
+                _PROPIETARIO,
+                iva=1_900,
+            )
+        ],
+        _MAPEOS,
+    )
+    [asiento] = libro.asientos
+    assert asiento.cuadrado
+    lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
+    assert lineas == {("130505", 11_900, 0), ("417010", 0, 10_000), ("240805", 0, 1_900)}

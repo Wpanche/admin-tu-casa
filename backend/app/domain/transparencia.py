@@ -575,6 +575,8 @@ class FacturaElectronica:
     ultimo_error: str | None = None
     anulada_en: datetime | None = None
     nota_credito: NotaCredito | None = None
+    # Instante en que el worker la tomó para enviarla; vuelve a None al cerrar el envío.
+    tomada_en: datetime | None = None
 
 
 def detalle_de_respuesta(respuesta: Mapping[str, object] | None) -> str | None:

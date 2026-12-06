@@ -64,6 +64,15 @@ def _puede_gestionar(contexto: ContextoConjunto, hallazgo: Hallazgo) -> bool:
     return hallazgo.autor_id == contexto.usuario.id or contexto.tiene_rol(*ROLES_AUTORES)
 
 
+def _rol_que_responde(contexto: ContextoConjunto, hallazgo: Hallazgo) -> Rol:
+    """Rol con que queda la respuesta: el vigente de quien responde. El autor que ya no tiene
+    rol de control (terminó su turno) responde con el rol con que registró el hallazgo."""
+    for rol in (Rol.ADMIN, Rol.REVISOR_FISCAL, Rol.AUDITOR):
+        if contexto.tiene_rol(rol):
+            return rol
+    return hallazgo.rol_autor
+
+
 async def _usuarios(uow: UnidadDeTrabajo, conjunto_id: UUID, *roles: Rol) -> list[Usuario]:
     usuarios: list[Usuario] = []
     for rol in roles:
@@ -297,7 +306,7 @@ async def responder(
             contenido, PDF_O_IMAGEN, max_bytes,
         )  # fmt: skip
         adjunto_id = archivo.id
-    rol = Rol.ADMIN if es_admin else hallazgo.rol_autor
+    rol = _rol_que_responde(contexto, hallazgo)
     estado = EstadoHallazgo.RESPONDIDO if es_admin else hallazgo.estado
     await uow.hallazgos.responder(
         contexto.conjunto_id,

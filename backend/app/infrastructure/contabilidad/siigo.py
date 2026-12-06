@@ -11,6 +11,7 @@ from datetime import date
 
 from openpyxl import Workbook
 
+from app.core.hojas import texto_celda
 from app.domain.contabilidad import Asiento, LibroContable
 from app.domain.entidades import Conjunto
 from app.domain.enums import FormatoContable
@@ -82,13 +83,14 @@ class EscritorSiigo:
         for asiento in asientos:
             for linea in asiento.lineas:
                 fila: list[str | int | date | None] = [None] * len(_ENCABEZADOS)
-                fila[0] = codigo(configuracion, asiento)
+                # openpyxl escribe como fórmula todo texto que empiece por «=».
+                fila[0] = texto_celda(codigo(configuracion, asiento))
                 fila[1] = asiento.numero
                 fila[2] = asiento.fecha
-                fila[5] = linea.cuenta
-                fila[6] = identificacion(linea, conjunto)
-                fila[19] = linea.descripcion[:100]
-                fila[20] = linea.centro_costo
+                fila[5] = texto_celda(linea.cuenta)
+                fila[6] = texto_celda(identificacion(linea, conjunto))
+                fila[19] = texto_celda(linea.descripcion[:100])
+                fila[20] = texto_celda(linea.centro_costo) or None
                 fila[21] = linea.debito
                 fila[22] = linea.credito
                 hoja.append(fila)

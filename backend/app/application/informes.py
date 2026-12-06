@@ -6,7 +6,8 @@ egreso frente al presupuesto, cómo se aprobaron los egresos, y la actividad de 
 (alertas, hallazgos, turnos de los propietarios auditores). No contiene nombres, documentos
 ni unidades. Los hallazgos que el auditor publicó a los propietarios aparecen con su título.
 
-El informe mensual se genera solo el primer día del mes siguiente; el anual, para la
+El informe mensual del mes anterior se publica desde el primer día del mes siguiente (la tarea
+diaria lo publica mientras falte); el anual, para la
 asamblea, lo genera la administración cuando el año ya cerró. Un periodo se publica una vez:
 sus cifras no se modifican. El PDF se envía por correo a los propietarios.
 
@@ -14,6 +15,7 @@ Ven los informes los propietarios y los órganos de control; los arrendatarios y
 familiares, no.
 """
 
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import replace
@@ -36,6 +38,8 @@ from app.domain.enums import (
 from app.domain.fraude import HabilitacionIA
 from app.domain.puertos import UnidadDeTrabajo
 from app.domain.transparencia import InformeTransparencia, ve_informes
+
+_log = logging.getLogger(__name__)
 
 _MENSUAL = re.compile(r"^(20[0-9]{2})-(0[1-9]|1[0-2])$")
 _ANUAL = re.compile(r"^20[0-9]{2}$")
@@ -88,6 +92,7 @@ async def calcular_datos(
     facturado = sum(int(str(r["facturado"])) for r in recaudo)
     recaudado = sum(int(str(r["recaudado"])) for r in recaudo)
     morosos = await uow.cuentas_cobro.morosos(conjunto_id, hasta)
+    # Las unidades no guardan la fecha en que se dieron de baja: se cuentan las activas hoy.
     unidades = [u for u in await uow.unidades.listar(conjunto_id) if u.activa]
     canales = await uow.pagos_cuota.totales_por_canal(conjunto_id, desde, hasta)
     ejecucion = await uow.informes.ejecucion_egresos(conjunto_id, desde, hasta)
@@ -131,7 +136,8 @@ async def calcular_datos(
             "vencida": sum(m.saldo_vencido for m in morosos),
             "unidadesEnMora": len(morosos),
             "unidades": len(unidades),
-            "fondoImprevistos": await uow.fondo.saldo(conjunto_id),
+            # El saldo al cierre del periodo, no el de hoy: el informe no cambia con el tiempo.
+            "fondoImprevistos": await uow.fondo.saldo_al(conjunto_id, hasta),
         },
         "egresos": {
             "total": sum(e.pagado for e in ejecucion),
@@ -287,15 +293,23 @@ async def detalle(
 async def publicar_mensuales(
     uow: UnidadDeTrabajo, servicio: ServicioDocumentos, ahora: datetime, hoy: date
 ) -> int:
-    """Tarea periódica: el primer día de cada mes publica el informe del mes anterior de cada
-    conjunto en operación."""
-    if hoy.day != 1:
-        return 0
-    periodo = periodo_de(hoy - timedelta(days=1))
+    """Tarea periódica: publica el informe del mes anterior de cada conjunto en operación que
+    aún no lo tenga. Corre todos los días, así que un día en que la tarea no corrió o un
+    conjunto que falló se recuperan en la siguiente corrida (``publicar`` no duplica). Cada
+    conjunto va en su propio punto de guardado: si uno falla, los demás se publican."""
+    periodo = periodo_de(hoy.replace(day=1) - timedelta(days=1))
     publicados = 0
     for conjunto in await uow.conjuntos.listar():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION or not conjunto.activo:
             continue
-        informe = await publicar(uow, servicio, conjunto, TipoInforme.MENSUAL, periodo, ahora, hoy)
-        publicados += informe is not None
+        try:
+            async with uow.punto_de_guardado():
+                informe = await publicar(
+                    uow, servicio, conjunto, TipoInforme.MENSUAL, periodo, ahora, hoy
+                )
+            publicados += informe is not None
+        except Exception:
+            _log.exception(
+                "No se pudo publicar el informe %s del conjunto %s", periodo, conjunto.id
+            )
     return publicados

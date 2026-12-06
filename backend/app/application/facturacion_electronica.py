@@ -10,9 +10,15 @@ la vez porque el proveedor bloquea los envíos mientras otro está pendiente.
   queda visible con el motivo. El ADMIN corrige el adquiriente y la reenvía con otra referencia.
 - Sin comunicación, credenciales vencidas o bloqueo: se reintenta con esperas crecientes.
 
-Anular una factura aceptada genera una nota crédito; antes de enviarse, se anula sin más.
+Anular una factura aceptada genera una nota crédito; antes de enviarse, se anula sin más. Si
+pudo llegar al proveedor (tiene intentos o el worker la está enviando), también queda una nota
+crédito: se envía si la DIAN acepta la factura y se descarta si la rechaza. El ADMIN no la anula
+mientras el worker la envía (``FACTURA_EN_ENVIO``). Los reintentos y las notas crédito usan el
+ambiente (``modo``) en que se emitió la factura; si la cuenta del conjunto es de otro ambiente,
+el documento espera con el motivo en ``ultimo_error``.
 """
 
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
@@ -25,6 +31,7 @@ from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
     EstadoFactura,
     EstadoNotaCredito,
+    ModoFacturacion,
     OrigenFactura,
     Rol,
     TipoAdquiriente,
@@ -60,6 +67,8 @@ _MOTIVO_MINIMO = 5
 _MOTIVO_MAXIMO = 500
 _NOMBRE_MAXIMO = 200
 _EN_VALIDACION = "La DIAN no ha respondido; se vuelve a consultar"
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,10 +111,21 @@ async def tomar(
 
 
 async def cuenta_de(
-    secretos: AlmacenSecretos, configuracion: ConfiguracionContable
+    secretos: AlmacenSecretos,
+    configuracion: ConfiguracionContable,
+    modo: ModoFacturacion | None = None,
 ) -> CuentaFacturacion:
+    """Credenciales del conjunto. Con ``modo``, exige que la cuenta configurada sea de ese
+    ambiente: un documento se reintenta o se corrige en el ambiente en que se emitió."""
     if configuracion.factus_secreto_ref is None or configuracion.factus_modo is None:
         raise Conflicto("FACTUS_SIN_CREDENCIALES", "El conjunto no tiene credenciales de Factus")
+    if modo is not None and configuracion.factus_modo != modo:
+        raise Conflicto(
+            "FACTUS_OTRO_AMBIENTE",
+            f"El documento se emitió en el ambiente {modo.value} y la cuenta de Factus del "
+            f"conjunto es de {configuracion.factus_modo.value}; se enviará cuando vuelva a "
+            f"configurarse la cuenta de {modo.value}",
+        )
     valores = await secretos.leer(configuracion.factus_secreto_ref)
     return CuentaFacturacion(
         modo=configuracion.factus_modo,
@@ -135,7 +155,10 @@ async def enviar(
     """Envía el documento al proveedor. No lanza por fallas del proveedor ni de Secrets
     Manager: las devuelve como resultado temporal para reintentar."""
     try:
-        cuenta = await cuenta_de(secretos, trabajo.configuracion)
+        # La nota crédito va al ambiente de la factura que corrige (fijado al tomarla).
+        cuenta = await cuenta_de(secretos, trabajo.configuracion, trabajo.factura.modo)
+    except Conflicto as error:  # sin cuenta o cuenta de otro ambiente: se reintenta más tarde
+        return ResultadoEnvio(TipoResultado.ERROR_TEMPORAL, error.mensaje)
     except Exception as error:  # cualquier falla se reintenta más tarde
         return ResultadoEnvio(
             TipoResultado.ERROR_TEMPORAL, f"No se pudieron leer las credenciales: {error}"
@@ -231,13 +254,19 @@ async def cerrar(
     cierre = _cierre(trabajo, resultado, ahora, max_minutos)
     factura, nota = trabajo.factura, trabajo.nota
     if nota is None:
-        await uow.contabilidad.cerrar_factura(factura.id, cierre)
+        if not await uow.contabilidad.cerrar_factura(factura.id, cierre):
+            _log.warning("La factura %s se anuló mientras se enviaba; no se cierra", factura.id)
+            return
     else:
         await uow.contabilidad.cerrar_nota_credito(nota.id, cierre)
         if cierre.estado == EstadoNotaCredito.ACEPTADA:
             await uow.contabilidad.anular_factura(factura.id, ahora)
     if resultado.tipo != TipoResultado.RECHAZADO:
         return
+    if nota is None:
+        # Se relee: la anulación pudo pedirse mientras se enviaba (``cerrar_factura`` ya
+        # bloqueó la fila, así que la nota creada en ese lapso está confirmada y visible).
+        factura = await uow.contabilidad.factura(factura.conjunto_id, factura.id) or factura
     if nota is None and factura.nota_credito is not None:
         # Se pidió anularla mientras la DIAN respondía y la rechazó: nunca fue válida.
         await uow.contabilidad.descartar_nota_credito(factura.nota_credito.id)
@@ -376,6 +405,28 @@ def _motivo(motivo: str) -> str:
     return limpio
 
 
+async def _factura_bloqueada(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, factura_id: UUID
+) -> FacturaElectronica | None:
+    """Relee la factura con su fila bloqueada: el worker no la toma ni la cierra mientras se
+    decide su anulación, y lo que se lee es su estado vigente."""
+    await uow.contabilidad.bloquear_factura(factura_id)
+    return await uow.contabilidad.factura(conjunto_id, factura_id)
+
+
+def puede_anularse_sin_enviar(factura: FacturaElectronica) -> bool:
+    """Una factura se anula sin nota crédito solo si con certeza no llegó al proveedor: está
+    rechazada (ya se eliminó del proveedor) o pendiente sin ningún intento de envío y sin que
+    el worker la tenga tomada."""
+    if factura.estado == EstadoFactura.RECHAZADA:
+        return True
+    return (
+        factura.estado == EstadoFactura.PENDIENTE
+        and factura.intentos == 0
+        and factura.tomada_en is None
+    )
+
+
 async def anular_factura(
     uow: UnidadDeTrabajo,
     factura: FacturaElectronica,
@@ -383,29 +434,31 @@ async def anular_factura(
     solicitada_por_id: UUID | None,
     ahora: datetime,
 ) -> None:
-    """Anula ante la DIAN con nota crédito si ya fue enviada; si no, la anula sin enviar."""
-    match factura.estado:
-        case EstadoFactura.PENDIENTE | EstadoFactura.RECHAZADA:
-            # Nunca quedó validada en la DIAN (la rechazada ya se eliminó del proveedor).
-            await uow.contabilidad.anular_factura(factura.id, ahora)
-        case EstadoFactura.ACEPTADA | EstadoFactura.ENVIADA:
-            if factura.nota_credito is not None:
-                raise Conflicto("NOTA_CREDITO_EXISTENTE", "La factura ya tiene una nota crédito")
-            nota_id = uuid4()
-            await uow.contabilidad.crear_nota_credito(
-                NuevaNotaCredito(
-                    id=nota_id,
-                    conjunto_id=factura.conjunto_id,
-                    factura_id=factura.id,
-                    codigo_correccion=CORRECCION_ANULACION,
-                    motivo=motivo,
-                    referencia=referencia_nota_credito(nota_id, 0),
-                    solicitada_por_id=solicitada_por_id,
-                    creada_en=ahora,
-                )
-            )
-        case _:
-            raise Conflicto("FACTURA_ANULADA", "La factura ya está anulada")
+    """Anula sin enviar la factura que nunca llegó al proveedor; si pudo llegar (aceptada, en
+    validación, con intentos o tomada por el worker), registra una nota crédito: el worker la
+    envía cuando la DIAN acepte la factura y, si la DIAN la rechaza, la anula sin más.
+
+    ``factura`` debe venir de ``_factura_bloqueada``."""
+    if puede_anularse_sin_enviar(factura):
+        await uow.contabilidad.anular_factura(factura.id, ahora)
+        return
+    if factura.estado == EstadoFactura.ANULADA:
+        raise Conflicto("FACTURA_ANULADA", "La factura ya está anulada")
+    if factura.nota_credito is not None:
+        raise Conflicto("NOTA_CREDITO_EXISTENTE", "La factura ya tiene una nota crédito")
+    nota_id = uuid4()
+    await uow.contabilidad.crear_nota_credito(
+        NuevaNotaCredito(
+            id=nota_id,
+            conjunto_id=factura.conjunto_id,
+            factura_id=factura.id,
+            codigo_correccion=CORRECCION_ANULACION,
+            motivo=motivo,
+            referencia=referencia_nota_credito(nota_id, 0),
+            solicitada_por_id=solicitada_por_id,
+            creada_en=ahora,
+        )
+    )
 
 
 async def anular(
@@ -416,10 +469,18 @@ async def anular(
     ahora: datetime,
 ) -> FacturaElectronica:
     _exigir_admin(contexto)
-    factura = await _factura(uow, contexto, factura_id)
+    await _factura(uow, contexto, factura_id)
+    factura = await _factura_bloqueada(uow, contexto.conjunto_id, factura_id)
+    if factura is None:
+        raise NoEncontrado("FACTURA_NO_ENCONTRADA", "La factura no existe")
     if factura.estado == EstadoFactura.ENVIADA:
         raise Conflicto(
             "FACTURA_EN_VALIDACION", "Espera la respuesta de la DIAN antes de anular la factura"
+        )
+    if factura.estado == EstadoFactura.PENDIENTE and factura.tomada_en is not None:
+        raise Conflicto(
+            "FACTURA_EN_ENVIO",
+            "La factura se está enviando a la DIAN; intenta de nuevo en unos minutos",
         )
     limpio = _motivo(motivo)
     await anular_factura(uow, factura, limpio, contexto.usuario.id, ahora)
@@ -444,8 +505,12 @@ async def anular_por_origen(
     motivo: str,
     ahora: datetime,
 ) -> None:
-    """Anula la factura de un ingreso que se deshizo (por ejemplo, una reserva cancelada)."""
-    factura = await uow.contabilidad.factura_de_origen(conjunto_id, origen, origen_id)
+    """Anula la factura de un ingreso que se deshizo (por ejemplo, una reserva cancelada).
+    No falla aunque el worker la esté enviando: en ese caso queda una nota crédito diferida."""
+    encontrada = await uow.contabilidad.factura_de_origen(conjunto_id, origen, origen_id)
+    if encontrada is None:
+        return
+    factura = await _factura_bloqueada(uow, conjunto_id, encontrada.id)
     if factura is None or factura.estado == EstadoFactura.ANULADA:
         return
     if factura.nota_credito is not None:

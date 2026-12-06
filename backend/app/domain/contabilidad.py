@@ -179,10 +179,17 @@ def _causacion(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> 
             f"Concepto de cobro {hecho.nombre_clave or hecho.clave}",
         )
     descripcion = f"{hecho.referencia} - {hecho.nombre_clave or 'Parqueadero visitante'}"
+    # Un parqueadero gravado cargado a la unidad separa el IVA de su factura electrónica.
     _agregar(
         borrador,
         _linea(cuentas.base(CuentaBase.CARTERA), hecho.tercero, descripcion, debito=hecho.valor),
-        _linea(ingreso, hecho.tercero, descripcion, credito=hecho.valor),
+        _linea(ingreso, hecho.tercero, descripcion, credito=hecho.valor - hecho.iva),
+        _linea(
+            cuentas.base(CuentaBase.IVA_POR_PAGAR) if hecho.iva else None,
+            hecho.tercero,
+            f"{descripcion} - IVA",
+            credito=hecho.iva,
+        ),
     )
 
 

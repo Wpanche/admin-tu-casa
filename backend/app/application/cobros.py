@@ -21,6 +21,7 @@ from app.application.parqueaderos import (
 )
 from app.application.visitas import residentes_que_habitan, restar_meses
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.core.hojas import texto_celda
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
     PAGOS_EFECTIVOS,
@@ -998,9 +999,9 @@ def recaudo_csv(lineas: Sequence[LineaRecaudo], zona_horaria: ZoneInfo) -> str:
             [
                 cobro.consecutivo,
                 cobro.salida.astimezone(zona_horaria).strftime("%Y-%m-%d %H:%M"),
-                cobro.parqueadero_codigo,
-                cobro.unidad_etiqueta,
-                cobro.placa or "",
+                texto_celda(cobro.parqueadero_codigo),
+                texto_celda(cobro.unidad_etiqueta),
+                texto_celda(cobro.placa),
                 cobro.tipo_vehiculo.value,
                 cobro.liquidacion.minutos_totales,
                 cobro.liquidacion.minutos_cobrados,
@@ -1009,9 +1010,11 @@ def recaudo_csv(lineas: Sequence[LineaRecaudo], zona_horaria: ZoneInfo) -> str:
                 cobro.estado.value,
                 pago.metodo.value if pago else "",
                 pago.estado.value if pago else "",
-                (pago.wompi_transaccion_id or pago.referencia_transferencia or "") if pago else "",
-                linea.guarda_nombre or "",
-                cobro.motivo_exoneracion or "",
+                texto_celda(pago.wompi_transaccion_id or pago.referencia_transferencia)
+                if pago
+                else "",
+                texto_celda(linea.guarda_nombre),
+                texto_celda(cobro.motivo_exoneracion),
             ]
         )
     return salida.getvalue()

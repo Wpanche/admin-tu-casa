@@ -1,8 +1,12 @@
-"""CSV genérico (separado por punto y coma, UTF-8 con BOM para que Excel lo abra bien)."""
+"""CSV genérico (separado por punto y coma, UTF-8 con BOM para que Excel lo abra bien).
+
+Los textos que una hoja de cálculo ejecutaría como fórmula se neutralizan con un apóstrofo.
+"""
 
 import csv
 import io
 
+from app.core.hojas import texto_celda
 from app.domain.contabilidad import LibroContable
 from app.domain.entidades import Conjunto
 from app.domain.enums import FormatoContable
@@ -41,15 +45,16 @@ class EscritorCsv:
             escritor.writerow(
                 (
                     asiento.comprobante.value,
-                    codigo(configuracion, asiento),
+                    texto_celda(codigo(configuracion, asiento)),
                     asiento.numero,
                     asiento.fecha.isoformat(),
-                    asiento.descripcion,
-                    linea.cuenta,
-                    linea.centro_costo or "",
-                    linea.tercero.documento or "",
-                    linea.tercero.nombre or "",
-                    linea.descripcion,
+                    texto_celda(asiento.descripcion),
+                    texto_celda(linea.cuenta),
+                    texto_celda(linea.centro_costo),
+                    texto_celda(linea.tercero.documento),
+                    texto_celda(linea.tercero.nombre),
+                    texto_celda(linea.descripcion),
+                    # Los valores quedan numéricos para que el contador pueda sumarlos.
                     linea.debito,
                     linea.credito,
                 )

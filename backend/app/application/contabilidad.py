@@ -15,11 +15,12 @@ import hashlib
 import re
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from app.application import accesos_sensibles
 from app.application.archivos import url_de
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.contabilidad import base_e_iva, construir_libro, excede_consecutivo
@@ -31,6 +32,7 @@ from app.domain.enums import (
     FormatoContable,
     OrigenMapeo,
     Rol,
+    TipoAdquiriente,
     TipoComprobante,
 )
 from app.domain.facturacion_electronica import Adquiriente
@@ -49,6 +51,8 @@ ROLES_EXPORTAR = (Rol.ADMIN,)
 # exclusivo de la administración y la revisoría fiscal.
 ROLES_LECTURA = (Rol.ADMIN, Rol.REVISOR_FISCAL, Rol.AUDITOR)
 ROLES_DESCARGA = (Rol.ADMIN, Rol.REVISOR_FISCAL)
+# Ven el documento, el nombre y el correo de quien recibe cada factura electrónica.
+ROLES_DATOS_ADQUIRIENTE = (Rol.ADMIN, Rol.REVISOR_FISCAL)
 _PERIODO = re.compile(r"^(20[0-9]{2})-(0[1-9]|1[0-2])$")
 _DESCRIPCION_ORIGEN = {
     OrigenMapeo.CONCEPTO_COBRO: "Conceptos de cobro (ingreso de cada concepto)",
@@ -251,11 +255,34 @@ async def url_exportacion(
     )
 
 
+def _sin_datos_personales(factura: FacturaElectronica) -> FacturaElectronica:
+    """Oculta el documento y el correo del adquiriente, y su nombre si es una persona natural
+    (el de una persona jurídica es público)."""
+    adquiriente = dict(factura.adquiriente)
+    adquiriente["documento"] = None
+    adquiriente["correo"] = None
+    if adquiriente.get("tipo") != TipoAdquiriente.PERSONA_JURIDICA:
+        adquiriente["nombre"] = None
+    return replace(factura, adquiriente=adquiriente)
+
+
 async def facturas(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, estado: EstadoFactura | None
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    estado: EstadoFactura | None,
+    ahora: datetime,
 ) -> Sequence[FacturaElectronica]:
+    """El auditor (un propietario más) ve las facturas sin los datos personales de los
+    adquirientes, que suelen ser sus vecinos; la administración y la revisoría fiscal los ven
+    completos, y la consulta del revisor fiscal queda en el control del control."""
     _exigir(contexto, ROLES_LECTURA)
-    return await uow.contabilidad.facturas(contexto.conjunto_id, estado)
+    lista = await uow.contabilidad.facturas(contexto.conjunto_id, estado)
+    if not contexto.tiene_rol(*ROLES_DATOS_ADQUIRIENTE):
+        return [_sin_datos_personales(f) for f in lista]
+    await accesos_sensibles.registrar(
+        uow, contexto, "FACTURAS_ELECTRONICAS", contexto.conjunto_id, None, ahora
+    )
+    return lista
 
 
 async def registrar_facturas(uow: UnidadDeTrabajo, ahora: datetime) -> int:

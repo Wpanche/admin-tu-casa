@@ -25,6 +25,10 @@ def _limpiar(valor: str | None) -> str | None:
     return valor or None
 
 
+def _digitos(valor: str | None) -> str:
+    return "".join(c for c in (valor or "") if c.isdigit())
+
+
 async def actualizar_perfil(
     uow: UnidadDeTrabajo,
     usuario: Usuario,
@@ -32,8 +36,22 @@ async def actualizar_perfil(
     telefono: str | None,
     documento_identidad: str | None,
 ) -> Usuario:
+    documento = _limpiar(documento_identidad)
+    actual = _digitos(usuario.documento_identidad)
+    # El sorteo de auditores descarta a los proveedores por este documento: quien está inscrito
+    # o tiene un turno no lo cambia (sí lo registra si no lo tenía).
+    if (
+        actual
+        and _digitos(documento) != actual
+        and await uow.auditores.compromiso_vigente(usuario.id)
+    ):
+        raise Conflicto(
+            "DOCUMENTO_BLOQUEADO_AUDITORIA",
+            "No puedes cambiar tu documento mientras estés inscrito como auditor o tengas un "
+            "turno de auditoría; retírate de la lista o espera a que termine el turno",
+        )
     return await uow.usuarios.actualizar_perfil(
-        usuario.id, nombre_completo.strip(), _limpiar(telefono), _limpiar(documento_identidad)
+        usuario.id, nombre_completo.strip(), _limpiar(telefono), documento
     )
 
 

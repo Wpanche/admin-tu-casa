@@ -395,6 +395,11 @@ async def _conjunto_auditoria(escenario: Escenario) -> ConjuntoAuditoria:
     propietarios = {n: persona(mfa=False) for n in ("101", "102", "103")}
     for numero, p in propietarios.items():
         escenario.membresia(p, conjunto, Rol.RESIDENT, unidades[numero], TipoResidente.PROPIETARIO)
+        # Sin documento no se puede descartar que sea proveedor: no se inscribe ni se sortea.
+        escenario.consultar(
+            "UPDATE usuarios SET documento_identidad = %s WHERE id = %s RETURNING id",
+            (f"10{numero}{uuid4().int % 10**6:06d}", p.id),
+        )
     arrendatario = persona(mfa=False)
     escenario.consultar(
         "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
@@ -621,6 +626,15 @@ async def test_sorteo_aceptacion_hallazgos_y_accesos_sensibles(  # noqa: PLR0915
         f"{url_hallazgo}/respuestas/{respuesta_id}/adjunto", headers=auditor
     )
     assert descarga.status_code == 200, descarga.text
+
+    # Cada respuesta queda con el rol de quien responde, no con el del autor del hallazgo.
+    replica = await cliente.post(
+        f"{url_hallazgo}/respuestas",
+        headers=c.de(c.revisor),
+        data={"mensaje": "La revisoría fiscal pide el contrato firmado."},
+    )
+    assert replica.status_code == 200, replica.text
+    assert [r["rolAutor"] for r in replica.json()["respuestas"]] == ["ADMIN", "REVISOR_FISCAL"]
 
     publicado = await cliente.post(f"{url_hallazgo}/publicacion", headers=auditor)
     assert publicado.json()["hallazgo"]["publicado"] is True
@@ -1059,3 +1073,114 @@ async def test_sorteo_rota_sin_repetir_y_se_reproduce_con_la_semilla(
     assert sorted(primeros) == sorted(inscritos)
     assert siguiente == primeros[0]
     assert siguiente != primeros[-1]
+
+
+async def test_quien_deja_de_ser_elegible_no_acepta_y_pierde_el_turno(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto_auditoria(escenario)
+    await _inscribir(cliente, c, "101", "102")
+    await ejecutar_tareas_periodicas(dependencias)
+    periodo = periodo_objetivo(_hoy())
+    [turno] = (
+        await cliente.get(
+            "/api/v1/auditoria/turnos", headers=c.de(c.revisor), params={"periodo": periodo}
+        )
+    ).json()
+    numero, sorteado = next(
+        (n, p) for n, p in c.propietarios.items() if str(p.id) == turno["auditorId"]
+    )
+    reemplazo = next(p for n, p in c.propietarios.items() if n in ("101", "102") and n != numero)
+
+    # Mientras está inscrito no cambia el documento con que se descarta a los proveedores.
+    perfil = {"nombreCompleto": "Persona de prueba", "documentoIdentidad": "99887766"}
+    bloqueado = await cliente.put("/api/v1/me", headers=sorteado.encabezados(), json=perfil)
+    assert bloqueado.status_code == 409, bloqueado.text
+    assert bloqueado.json()["codigo"] == "DOCUMENTO_BLOQUEADO_AUDITORIA"
+
+    # Vendió la unidad después del sorteo (sigue viviendo en ella como arrendatario): al
+    # aceptar se revalida y no puede.
+    escenario.consultar(
+        "UPDATE membresias SET tipo_residente = 'ARRENDATARIO', fecha_fin = current_date + 365 "
+        "WHERE usuario_id = %s AND conjunto_id = %s AND rol = 'RESIDENT' RETURNING id",
+        (sorteado.id, c.id),
+    )
+    rechazada = await cliente.post(
+        f"/api/v1/auditoria/turnos/{turno['id']}/aceptacion",
+        headers=c.de(sorteado),
+        json={"aceptaConfidencialidad": True},
+    )
+    assert rechazada.status_code == 409, rechazada.text
+    assert rechazada.json()["codigo"] == "AUDITOR_NO_ELEGIBLE"
+    # La tarea diaria le retira el turno y sortea un reemplazo.
+    await ejecutar_tareas_periodicas(dependencias)
+    estado = escenario.consultar(
+        "SELECT estado FROM turnos_auditoria WHERE id = %s", (turno["id"],)
+    )
+    assert estado == "DECLINADO"
+    [nuevo] = (await cliente.get("/api/v1/auditoria/turnos", headers=c.de(reemplazo))).json()
+    assert nuevo["estado"] == "ASIGNADO"
+    aceptado = await cliente.post(
+        f"/api/v1/auditoria/turnos/{nuevo['id']}/aceptacion",
+        headers=c.de(reemplazo),
+        json={"aceptaConfidencialidad": True},
+    )
+    assert aceptado.status_code == 200, aceptado.text
+    membresia = escenario.consultar(
+        "SELECT id FROM membresias WHERE usuario_id = %s AND conjunto_id = %s AND rol = 'AUDITOR'",
+        (reemplazo.id, c.id),
+    )
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = least(fecha_inicio, current_date) WHERE id = %s "
+        "RETURNING id",
+        (membresia,),
+    )
+    assert (await cliente.get("/api/v1/egresos", headers=c.de(reemplazo))).status_code == 200
+
+    # Elegido al consejo durante el turno: pierde el turno y el rol AUDITOR.
+    super_admin = escenario.persona(super_admin=True, mfa=True)
+    escenario.consejero(reemplazo, c.id, super_admin)
+    await ejecutar_tareas_periodicas(dependencias)
+    estado = escenario.consultar(
+        "SELECT estado FROM turnos_auditoria WHERE id = %s", (nuevo["id"],)
+    )
+    assert estado == "REVOCADO"
+    activa = escenario.consultar("SELECT activo FROM membresias WHERE id = %s", (membresia,))
+    assert activa is False
+    eventos = escenario.consultar(
+        "SELECT array_agg(accion ORDER BY accion) FROM audit_log WHERE conjunto_id = %s "
+        "AND accion IN ('TURNO_AUDITORIA_INELEGIBLE', 'TURNO_AUDITORIA_REVOCADO')",
+        (c.id,),
+    )
+    assert eventos == ["TURNO_AUDITORIA_INELEGIBLE", "TURNO_AUDITORIA_REVOCADO"]
+
+
+async def test_sin_documento_no_se_inscribe_ni_se_sortea(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto_auditoria(escenario)
+    await _inscribir(cliente, c, "101")
+    sin_documento = c.propietarios["102"]
+    escenario.consultar(
+        "UPDATE usuarios SET documento_identidad = NULL WHERE id = %s RETURNING id",
+        (sin_documento.id,),
+    )
+    inscrito = await cliente.post(
+        "/api/v1/auditoria/inscripciones",
+        headers=c.de(sin_documento),
+        json={"unidadId": str(c.unidades["102"])},
+    )
+    assert inscrito.status_code == 422, inscrito.text
+    assert inscrito.json()["codigo"] == "DOCUMENTO_REQUERIDO"
+    # Quien borró su documento después de inscribirse tampoco entra al sorteo.
+    escenario.consultar(
+        "UPDATE usuarios SET documento_identidad = '' WHERE id = %s RETURNING id",
+        (c.propietarios["101"].id,),
+    )
+    await ejecutar_tareas_periodicas(dependencias)
+    turnos = await cliente.get(
+        "/api/v1/auditoria/turnos",
+        headers=c.de(c.revisor),
+        params={"periodo": periodo_objetivo(_hoy())},
+    )
+    assert turnos.json() == []

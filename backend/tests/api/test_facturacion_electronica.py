@@ -4,12 +4,16 @@ El proveedor se reemplaza por un doble en memoria que responde con la forma docu
 la API; las pruebas contra el sandbox real se hacen con el comando de la CLI."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
+import pytest
 
 from app.api.deps import Dependencias
+from app.domain.enums import Rol
 from app.domain.facturacion_electronica import RespuestaProveedor
 from app.main import ejecutar_tareas_periodicas, enviar_facturas_electronicas
 from tests.api.test_contabilidad import Datos, _cambiar, _operaciones_del_mes, cuenta_factus
@@ -425,3 +429,221 @@ async def test_otro_conjunto_no_ve_ni_anula_las_facturas(
     assert UUID(factura["id"]) not in {
         UUID(x["id"]) for x in (await cliente.get(_FACTURAS, headers=otro.de(otro.admin))).json()
     }
+
+
+async def test_la_admin_no_anula_la_factura_que_se_esta_enviando(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    f = await _con_facturas(cliente, escenario, dependencias, facturador)
+    factura = await f.de_reserva(cliente)
+    ruta = f"{_FACTURAS}/{factura['id']}/anular"
+    original = facturador.emitir_factura
+    intentos: list[httpx.Response] = []
+
+    async def emitir_mientras_anulan(cuenta: Any, cuerpo: dict[str, object]) -> Any:
+        intentos.append(
+            await cliente.post(ruta, headers=f.d.de(f.d.admin), json={"motivo": "Duplicada"})
+        )
+        return await original(cuenta, cuerpo)
+
+    monkeypatch.setattr(facturador, "emitir_factura", emitir_mientras_anulan)
+    assert await enviar_facturas_electronicas(dependencias) == 1
+    [intento] = intentos
+    assert intento.status_code == 409, intento.text
+    assert intento.json()["codigo"] == "FACTURA_EN_ENVIO"
+    assert (await f.de_reserva(cliente))["estado"] == "ACEPTADA"
+
+
+async def test_anular_una_pendiente_con_intentos_espera_a_la_dian(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+) -> None:
+    """Con un intento fallido la factura pudo llegar al proveedor: no se anula sin más, queda
+    una nota crédito que se envía cuando la DIAN la acepte."""
+    f = await _con_facturas(cliente, escenario, dependencias, facturador)
+    facturador.respuestas.append(RespuestaProveedor(None, None, "Tiempo de espera agotado"))
+    assert await enviar_facturas_electronicas(dependencias) == 1
+    factura = await f.de_reserva(cliente)
+    assert (factura["estado"], factura["intentos"]) == ("PENDIENTE", 1)
+    anulada = await cliente.post(
+        f"{_FACTURAS}/{factura['id']}/anular",
+        headers=f.d.de(f.d.admin),
+        json={"motivo": "Ingreso registrado por error"},
+    )
+    assert anulada.status_code == 200, anulada.text
+    assert anulada.json()["estado"] == "PENDIENTE"
+    assert anulada.json()["notaCredito"]["estado"] == "PENDIENTE"
+    escenario.consultar(
+        "UPDATE facturas_electronicas SET proximo_intento = now() - interval '1 minute' "
+        "WHERE id = %s RETURNING id",
+        (factura["id"],),
+    )
+    # La DIAN la acepta con la misma referencia y luego sale la nota crédito que la anula.
+    assert await enviar_facturas_electronicas(dependencias) == 2
+    assert [tipo for tipo, _, _ in facturador.emitidas] == ["factura", "factura", "nota"]
+    final = await f.de_reserva(cliente)
+    assert final["estado"] == "ANULADA"
+    assert final["notaCredito"]["estado"] == "ACEPTADA"
+
+
+async def test_cancelar_la_reserva_mientras_se_envia_su_factura(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La cancelación no falla aunque el worker esté enviando la factura: deja una nota crédito
+    diferida. Si la DIAN rechaza la factura, el cierre la ve, la descarta y anula la factura;
+    el cierre nunca devuelve a otro estado una factura anulada."""
+    f = await _con_facturas(cliente, escenario, dependencias, facturador, cantidad=2)
+    original = facturador.emitir_factura
+    canceladas: list[str] = []
+
+    async def emitir_mientras_cancelan(cuenta: Any, cuerpo: dict[str, object]) -> Any:
+        factura = next(
+            x for x in await f.facturas(cliente) if x["referencia"] == cuerpo["reference_code"]
+        )
+        cancelada = await cliente.post(
+            f"/api/v1/reservas/{factura['origenId']}/cancelar",
+            headers=f.d.de(f.d.admin),
+            json={"motivo": "Cierre de la zona por mantenimiento"},
+        )
+        assert cancelada.status_code == 200, cancelada.text
+        canceladas.append(factura["origenId"])
+        mientras = next(x for x in await f.facturas(cliente) if x["id"] == factura["id"])
+        assert mientras["estado"] == "PENDIENTE"
+        assert mientras["notaCredito"]["estado"] == "PENDIENTE"
+        return await original(cuenta, cuerpo)
+
+    monkeypatch.setattr(facturador, "emitir_factura", emitir_mientras_cancelan)
+    primera = next(x for x in await f.facturas(cliente) if x["origenId"] == f.reservas[0])
+    facturador.por_referencia[primera["referencia"]] = [rechazada("FAK24", "NIT inválido")]
+    # La primera la rechaza la DIAN; la segunda la acepta y sale su nota crédito.
+    assert await enviar_facturas_electronicas(dependencias) == 3
+    assert sorted(canceladas) == sorted(f.reservas)
+    rechazada_final = await f.de_reserva(cliente, 0)
+    assert rechazada_final["estado"] == "ANULADA"
+    assert rechazada_final["notaCredito"] is None
+    aceptada_final = await f.de_reserva(cliente, 1)
+    assert aceptada_final["estado"] == "ANULADA"
+    assert aceptada_final["notaCredito"]["estado"] == "ACEPTADA"
+    assert [tipo for tipo, _, _ in facturador.emitidas] == ["factura", "factura", "nota"]
+
+
+async def test_el_cierre_no_revive_una_factura_anulada(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    f = await _con_facturas(cliente, escenario, dependencias, facturador)
+    factura = await f.de_reserva(cliente)
+    original = facturador.emitir_factura
+
+    async def emitir_y_anular(cuenta: Any, cuerpo: dict[str, object]) -> Any:
+        escenario.consultar(
+            "UPDATE facturas_electronicas SET estado = 'ANULADA', anulada_en = now() "
+            "WHERE id = %s RETURNING id",
+            (factura["id"],),
+        )
+        return await original(cuenta, cuerpo)
+
+    monkeypatch.setattr(facturador, "emitir_factura", emitir_y_anular)
+    assert await enviar_facturas_electronicas(dependencias) == 1
+    assert (await f.de_reserva(cliente))["estado"] == "ANULADA"
+
+
+async def test_reintentos_y_notas_van_al_ambiente_de_la_factura(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+) -> None:
+    """Si la cuenta del conjunto quedó en otro ambiente, el documento no se envía: espera con
+    el motivo visible."""
+    f = await _con_facturas(cliente, escenario, dependencias, facturador, cantidad=2)
+    facturador.por_referencia[(await f.de_reserva(cliente, 0))["referencia"]] = [
+        RespuestaProveedor(None, None, "Tiempo de espera agotado")
+    ]
+    assert await enviar_facturas_electronicas(dependencias) == 2
+    pendiente, aceptada = await f.de_reserva(cliente, 0), await f.de_reserva(cliente, 1)
+    assert (pendiente["estado"], aceptada["estado"]) == ("PENDIENTE", "ACEPTADA")
+    # Las dos se emitieron en PRUEBAS; se simula que se emitieron en PRODUCCION.
+    escenario.consultar(
+        "UPDATE facturas_electronicas SET modo = 'PRODUCCION', "
+        "proximo_intento = now() - interval '1 minute' WHERE conjunto_id = %s RETURNING id",
+        (f.d.conjunto,),
+    )
+    anular = await cliente.post(
+        f"{_FACTURAS}/{aceptada['id']}/anular",
+        headers=f.d.de(f.d.admin),
+        json={"motivo": "Cobro duplicado"},
+    )
+    assert anular.status_code == 200, anular.text
+    emitidas = len(facturador.emitidas)
+    assert await enviar_facturas_electronicas(dependencias) == 2
+    assert len(facturador.emitidas) == emitidas
+    reintento = await f.de_reserva(cliente, 0)
+    assert reintento["estado"] == "PENDIENTE"
+    assert "ambiente PRODUCCION" in reintento["ultimoError"]
+    nota = (await f.de_reserva(cliente, 1))["notaCredito"]
+    assert nota["estado"] == "PENDIENTE"
+    assert "ambiente PRODUCCION" in nota["ultimoError"]
+    modo_nota = escenario.consultar(
+        "SELECT modo FROM notas_credito_electronicas WHERE id = %s", (nota["id"],)
+    )
+    assert modo_nota == "PRODUCCION"
+
+
+async def test_el_auditor_ve_las_facturas_sin_datos_personales_del_adquiriente(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+) -> None:
+    """El auditor es un propietario más: no ve el documento, el correo ni el nombre de una
+    persona natural. El revisor fiscal los ve y su consulta queda en el control del control."""
+    f = await _con_facturas(cliente, escenario, dependencias, facturador)
+    politica = escenario.consultar(
+        "SELECT politica_id FROM aceptaciones_politica WHERE usuario_id = %s", (f.d.admin.id,)
+    )
+    auditor = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.membresia(auditor, f.d.conjunto, Rol.AUDITOR)
+    revisor = escenario.con_consentimiento(escenario.persona(mfa=True), politica)
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, rol, acta_documento_id) "
+        "VALUES (%s, %s, 'REVISOR_FISCAL', %s) RETURNING id",
+        (revisor.id, f.d.conjunto, escenario.documento(f.d.conjunto, f.d.admin)),
+    )
+
+    vista_auditor = await cliente.get(_FACTURAS, headers=f.d.de(auditor))
+    assert vista_auditor.status_code == 200, vista_auditor.text
+    [oculta] = vista_auditor.json()
+    assert oculta["adquirienteTipo"] == "PERSONA_NATURAL"
+    assert (oculta["adquirienteDocumento"], oculta["adquirienteCorreo"]) == (None, None)
+    assert oculta["adquirienteNombre"] is None
+    assert oculta["total"] == 119_000
+    assert "1020304050" not in vista_auditor.text
+    assert f.d.propietario.email not in vista_auditor.text
+
+    vista_revisor = await cliente.get(_FACTURAS, headers=f.d.de(revisor))
+    [completa] = vista_revisor.json()
+    assert completa["adquirienteDocumento"] == "1020304050"
+    hoy = datetime.now(ZoneInfo("America/Bogota")).date().isoformat()
+    registro = await cliente.get(
+        "/api/v1/auditoria/accesos",
+        headers=f.d.de(revisor),
+        params={"desde": hoy, "hasta": hoy},
+    )
+    assert registro.status_code == 200, registro.text
+    assert [(a["rol"], a["recurso"]) for a in registro.json()] == [
+        ("REVISOR_FISCAL", "FACTURAS_ELECTRONICAS")
+    ]

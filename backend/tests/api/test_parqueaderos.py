@@ -4,19 +4,25 @@ import asyncio
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
 
-from app.domain.enums import Rol, TipoResidente
-from app.domain.puertos import EstadoTransaccion
+from app.api.deps import Dependencias
+from app.domain.contabilidad import HechoContable
+from app.domain.enums import Rol, TipoHechoContable, TipoResidente
+from app.domain.puertos import EstadoTransaccion, UnidadDeTrabajo
+from app.main import ejecutar_tareas_periodicas, en_transaccion
+from tests.api.test_contabilidad import cuenta_factus
 from tests.conftest import Escenario, Persona
 from tests.dobles import (
     AlmacenSecretosEnMemoria,
     CanalPushEnMemoria,
     PasarelaWompiEnMemoria,
+    ProveedorFacturacionEnMemoria,
     evento_wompi,
 )
 
@@ -844,3 +850,139 @@ async def test_visitante_nunca_recibe_celda_privada_no_ofrecida(
     assert prestamo.status_code == 201, prestamo.text
     await _estacionar(cliente, escenario, c, "C-01", "KKK444")
     assert (await _mapa(cliente, c))["C-01"]["estado"] == "PRESTADA"
+
+
+async def test_cargo_a_unidad_gravado_se_factura_y_su_iva_no_es_ingreso(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    facturador: ProveedorFacturacionEnMemoria,
+) -> None:
+    """El parqueadero cargado a la unidad se factura al cargarlo (la cuenta de cobro de la
+    propiedad horizontal no es factura de venta) y en la causación su IVA va al IVA por
+    pagar."""
+    c = await _conjunto(cliente, escenario)
+    await _proponer(
+        cliente,
+        c.admin,
+        c.id,
+        {
+            "contabilidad.facturacion_electronica": True,
+            "contabilidad.porcentaje_iva": "19",
+            "contabilidad.concepto_tributario": str(escenario.documento(c.id, c.admin)),
+            "contabilidad.gravar_parqueadero": True,
+            **cuenta_factus(facturador),
+        },
+    )
+    ocupacion = await _estacionar(cliente, escenario, c, "V-01", "EEE555")
+    _atrasar(escenario, ocupacion["id"], 130)
+    salida = await cliente.post(
+        f"/api/v1/parqueaderos/ocupaciones/{ocupacion['id']}/salida",
+        headers=c.guarda.encabezados(c.id),
+    )
+    cobro = salida.json()["cobro"]
+    cargo = await cliente.post(
+        f"/api/v1/parqueaderos/cobros/{cobro['id']}/cargo-unidad",
+        headers=c.guarda.encabezados(c.id),
+    )
+    assert cargo.status_code == 200, cargo.text
+    valor = cargo.json()["cobro"]["valorFinal"]
+    assert valor > 0
+
+    assert (await ejecutar_tareas_periodicas(dependencias))["facturasElectronicas"] == 1
+    facturas = await cliente.get("/api/v1/contabilidad/facturas", headers=c.admin.encabezados(c.id))
+    [factura] = facturas.json()
+    assert (factura["origen"], factura["origenId"]) == ("COBRO_PARQUEADERO", cobro["id"])
+    assert factura["total"] == valor
+    assert factura["iva"] > 0
+    assert factura["medioPago"] == "NO_DEFINIDO"
+
+    # La cuenta de cobro de la unidad incluye el cargo: la causación separa su IVA.
+    hoy = datetime.now(ZoneInfo("America/Bogota")).date()
+    cuenta = escenario.consultar(
+        "INSERT INTO cuentas_cobro (conjunto_id, unidad_id, periodo, anio, numero, "
+        "fecha_emision, fecha_vencimiento, valor_capital, estado, creada_en) VALUES "
+        "(%s, %s, %s, %s, 900, %s, %s, %s, 'PENDIENTE', now()) RETURNING id",
+        (c.id, c.unidad, f"{hoy:%Y-%m}", hoy.year, hoy, hoy + timedelta(days=9), valor),
+    )
+    escenario.consultar(
+        "INSERT INTO cuenta_cobro_items (cuenta_cobro_id, cobro_parqueadero_id, descripcion, "
+        "valor) VALUES (%s, %s, 'Parqueadero de visitante', %s) RETURNING id",
+        (cuenta, cobro["id"], valor),
+    )
+    hechos: list[HechoContable] = []
+
+    async def leer(uow: UnidadDeTrabajo) -> int:
+        hechos.extend(
+            await uow.contabilidad.hechos(c.id, hoy.replace(day=1), hoy, "America/Bogota")
+        )
+        return len(hechos)
+
+    await en_transaccion(dependencias, leer)
+    [causacion] = [h for h in hechos if h.tipo == TipoHechoContable.CAUSACION]
+    assert (causacion.valor, causacion.iva, causacion.clave) == (valor, factura["iva"], None)
+
+
+async def test_la_alerta_de_exoneracion_no_guarda_la_placa(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    c = await _conjunto(cliente, escenario, {"auditoria.umbral_exoneracion": 1})
+    escenario.en_operacion(c.id)
+    cobros = []
+    for celda, placa in (("V-01", "FFF666"), ("V-02", "GGG777")):
+        ocupacion = await _estacionar(cliente, escenario, c, celda, placa)
+        _atrasar(escenario, ocupacion["id"], 130)
+        salida = await cliente.post(
+            f"/api/v1/parqueaderos/ocupaciones/{ocupacion['id']}/salida",
+            headers=c.guarda.encabezados(c.id),
+        )
+        cobros.append(salida.json()["cobro"])
+    exonerado = await cliente.post(
+        f"/api/v1/parqueaderos/cobros/{cobros[0]['id']}/exoneracion",
+        headers=c.admin.encabezados(c.id),
+        json={"motivo": "Visita  de   mantenimiento"},
+    )
+    assert exonerado.status_code == 200, exonerado.text
+    await ejecutar_tareas_periodicas(dependencias)
+    descripcion = escenario.consultar(
+        "SELECT descripcion FROM alertas_control WHERE conjunto_id = %s "
+        "AND tipo = 'EXONERACION_ALTA'",
+        (c.id,),
+    )
+    assert "FFF666" not in descripcion
+    assert f"(cobro {cobros[0]['consecutivo']}: Visita de mantenimiento)." in descripcion
+
+    # Las alertas de antes de la migración 0021 llevaban la placa: la migración la quita.
+    escenario.consultar(
+        "INSERT INTO alertas_control (conjunto_id, tipo, entidad_id, descripcion, valor, fecha, "
+        "creada_en) VALUES (%s, 'EXONERACION_ALTA', %s, "
+        "'Exoneración de parqueadero por $6.000 el 01/12/2026 (GGG777 Visita del técnico).', "
+        "6000, current_date, now()) RETURNING id",
+        (c.id, cobros[1]["id"]),
+    )
+    escenario.consultar(
+        "UPDATE cobros_parqueadero SET motivo_exoneracion = 'Visita del técnico' "
+        "WHERE id = %s RETURNING id",
+        (cobros[1]["id"],),
+    )
+    migracion = (
+        Path(__file__).parents[2] / "migrations" / "0021_revision_transparencia.sql"
+    ).read_text()
+    actualizar = migracion[migracion.index("UPDATE alertas_control") :].split(";", 1)[0]
+    # SQL tomado del archivo de migración del repositorio (sin datos externos).
+    sql = f"WITH x AS ({actualizar.replace('%', '%%')} RETURNING a.id) SELECT count(*) FROM x"  # noqa: S608
+    assert escenario.consultar(sql, ()) >= 1
+    # Reescribir una alerta que ya estaba sin placa la deja igual.
+    assert (
+        escenario.consultar(
+            "SELECT descripcion FROM alertas_control WHERE entidad_id = %s", (cobros[0]["id"],)
+        )
+        == descripcion
+    )
+    reescrita = escenario.consultar(
+        "SELECT descripcion FROM alertas_control WHERE entidad_id = %s", (cobros[1]["id"],)
+    )
+    assert reescrita == (
+        "Exoneración de parqueadero por $6.000 el 01/12/2026 "
+        f"(cobro {cobros[1]['consecutivo']}: Visita del técnico)."
+    )
