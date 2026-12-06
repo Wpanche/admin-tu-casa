@@ -276,13 +276,17 @@ def leer_asobancaria(contenido: bytes) -> ArchivoRecaudo:
                 _entero(registro[2:11], "el total de registros"),
                 _entero(registro[11:29], "el valor total"),
             )
-    if control is not None:
-        detalles = sum(1 for r in registros if r.startswith("06"))
-        if control != (detalles, total_detalle):
-            raise DatosInvalidos(
-                "ARCHIVO_RECAUDO_INCONSISTENTE",
-                "Los totales de control no coinciden con los registros de detalle",
-            )
+    if control is None:
+        raise DatosInvalidos(
+            "ARCHIVO_RECAUDO_INCOMPLETO",
+            "El archivo no trae el registro de control (09); puede estar incompleto",
+        )
+    detalles = sum(1 for r in registros if r.startswith("06"))
+    if control != (detalles, total_detalle):
+        raise DatosInvalidos(
+            "ARCHIVO_RECAUDO_INCONSISTENTE",
+            "Los totales de control no coinciden con los registros de detalle",
+        )
     return ArchivoRecaudo(nit=nit, fecha_recaudo=fecha, lineas=lineas)
 
 

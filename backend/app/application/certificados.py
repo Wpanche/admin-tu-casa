@@ -39,6 +39,30 @@ async def _saldo(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> in
     return sum(c.saldo_pendiente for c in cuentas)
 
 
+async def _por_facturar(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> int:
+    """Cargos que la unidad ya debe pero que entran en la próxima cuenta de cobro: parqueadero
+    de visitantes cargado a la unidad y multas de convivencia en firme."""
+    cargos = await uow.cuentas_cobro.cargos_parqueadero_pendientes(conjunto_id)
+    multas = await uow.convivencia.multas_pendientes(conjunto_id)
+    return sum(c.valor for c in cargos if c.unidad_id == unidad_id) + sum(
+        m.valor for m in multas if m.unidad_id == unidad_id
+    )
+
+
+async def _exigir_paz_y_salvo(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> None:
+    if await _saldo(uow, conjunto_id, unidad_id) > 0:
+        raise Conflicto(
+            "UNIDAD_CON_SALDO",
+            "La unidad tiene saldo pendiente; puedes solicitar un certificado de deuda",
+        )
+    if await _por_facturar(uow, conjunto_id, unidad_id) > 0:
+        raise Conflicto(
+            "UNIDAD_CON_CARGOS_POR_FACTURAR",
+            "La unidad tiene multas o cargos de parqueadero que entran en la próxima cuenta de "
+            "cobro; no se puede emitir paz y salvo hasta pagarlos",
+        )
+
+
 async def solicitar(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -50,11 +74,8 @@ async def solicitar(
     exigir_finanzas_de(contexto, unidad_id)
     if await uow.unidades.por_id(conjunto_id, unidad_id) is None:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
-    if tipo == TipoCertificado.PAZ_Y_SALVO and await _saldo(uow, conjunto_id, unidad_id) > 0:
-        raise Conflicto(
-            "UNIDAD_CON_SALDO",
-            "La unidad tiene saldo pendiente; puedes solicitar un certificado de deuda",
-        )
+    if tipo == TipoCertificado.PAZ_Y_SALVO:
+        await _exigir_paz_y_salvo(uow, conjunto_id, unidad_id)
     pendientes = await uow.certificados.listar(
         conjunto_id, frozenset({unidad_id}), EstadoCertificado.SOLICITADO
     )
@@ -91,10 +112,8 @@ async def aprobar(
     certificado = await _pendiente(uow, conjunto_id, certificado_id)
     cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto_id, certificado.unidad_id)
     saldo = sum(c.saldo_pendiente for c in cuentas)
-    if certificado.tipo == TipoCertificado.PAZ_Y_SALVO and saldo > 0:
-        raise Conflicto(
-            "UNIDAD_CON_SALDO", "La unidad tiene saldo pendiente; no se puede emitir paz y salvo"
-        )
+    if certificado.tipo == TipoCertificado.PAZ_Y_SALVO:
+        await _exigir_paz_y_salvo(uow, conjunto_id, certificado.unidad_id)
     configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
     datos: dict[str, object] = {
         "referencia": await uow.cuentas_cobro.referencia_de(conjunto_id, certificado.unidad_id),

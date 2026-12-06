@@ -1417,6 +1417,10 @@ class RepositorioTasasReferencia(Protocol):
 
     async def vigente_en(self, fecha: date) -> TasaReferencia | None: ...
 
+    async def traslapa(self, desde: date, hasta: date) -> bool:
+        """Si alguna tasa registrada cubre algún día entre ``desde`` y ``hasta``."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class FiltroCuentas:
@@ -1497,7 +1501,11 @@ class RepositorioCuentasCobro(Protocol):
 
     async def intereses(self, cuenta_id: UUID) -> Sequence[InteresMes]: ...
 
-    async def guardar_interes(self, interes: InteresMes, cuando: datetime) -> None:
+    async def guardar_interes(
+        self, interes: InteresMes, cuando: datetime, reabrir: bool = False
+    ) -> None:
+        """Guarda el interés del mes. Un mes cerrado solo se reescribe con ``reabrir`` (un
+        pago con fecha anterior cambia el capital en mora de ese mes)."""
         """Crea o reemplaza el interés del mes (nunca uno cerrado)."""
         ...
 

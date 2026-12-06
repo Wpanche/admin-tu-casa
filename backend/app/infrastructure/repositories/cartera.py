@@ -281,6 +281,14 @@ class RepositorioTasasReferenciaPostgres(RepositorioBase):
         )
         return _tasa_referencia(fila) if fila else None
 
+    async def traslapa(self, desde: date, hasta: date) -> bool:
+        fila = await self._uno_obligatorio(
+            "SELECT EXISTS (SELECT 1 FROM tasas_referencia "
+            "WHERE vigente_desde <= %s AND vigente_hasta >= %s) AS traslapa",
+            (hasta, desde),
+        )
+        return bool(fila["traslapa"])
+
 
 # -- cuentas de cobro ------------------------------------------------------------------------
 
@@ -516,7 +524,9 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
         )
         return [_interes(f) for f in filas]
 
-    async def guardar_interes(self, interes: InteresMes, cuando: datetime) -> None:
+    async def guardar_interes(
+        self, interes: InteresMes, cuando: datetime, reabrir: bool = False
+    ) -> None:
         await self._ejecutar(
             """
             INSERT INTO intereses_mora (cuenta_cobro_id, periodo, dias_mora, capital_dias,
@@ -530,7 +540,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
                    tope_mensual = EXCLUDED.tope_mensual, tasa_aplicada = EXCLUDED.tasa_aplicada,
                    valor = EXCLUDED.valor, cerrado = EXCLUDED.cerrado,
                    calculado_en = EXCLUDED.calculado_en
-             WHERE NOT intereses_mora.cerrado
+             WHERE NOT intereses_mora.cerrado OR %s
             """,
             (
                 interes.cuenta_cobro_id,
@@ -544,6 +554,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
                 interes.valor,
                 interes.cerrado,
                 cuando,
+                reabrir,
             ),
         )
 

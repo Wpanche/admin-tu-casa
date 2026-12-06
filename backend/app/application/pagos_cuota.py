@@ -541,6 +541,11 @@ async def _aplicar_transaccion(
         return await aprobar(uow, actualizado or pago, hoy, ahora, None)
     nuevo = _ESTADO_POR_TRANSACCION.get(transaccion.estado)
     if nuevo is None:
+        # En curso (por ejemplo, un PSE que el banco no ha confirmado): se guarda la transacción
+        # para que el enlace vencido no anule un pago que Wompi todavía puede aprobar.
+        if pago.id_externo != transaccion.id:
+            await uow.pagos_cuota.registrar_transaccion(pago.conjunto_id, pago.id, transaccion.id)
+            return await uow.pagos_cuota.por_id(pago.conjunto_id, pago.id) or pago
         return pago
     await uow.pagos_cuota.registrar_transaccion(pago.conjunto_id, pago.id, transaccion.id)
     await uow.pagos_cuota.resolver(

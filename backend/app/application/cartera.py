@@ -130,9 +130,7 @@ async def registrar_tasa_referencia(
         raise DatosInvalidos(
             "TASAS_INCOHERENTES", "La tasa de usura no puede ser menor que el bancario corriente"
         )
-    if await uow.tasas_referencia.vigente_en(nueva.vigente_desde) is not None or (
-        await uow.tasas_referencia.vigente_en(nueva.vigente_hasta) is not None
-    ):
+    if await uow.tasas_referencia.traslapa(nueva.vigente_desde, nueva.vigente_hasta):
         raise Conflicto("VIGENCIA_TRASLAPADA", "Ya hay una tasa registrada para esas fechas")
     tope = tope_mensual_ph(nueva.interes_bancario_corriente_ea, nueva.tasa_usura_ea)
     tasa = await uow.tasas_referencia.crear(nueva, tope)
@@ -176,19 +174,23 @@ async def cargar_tasa_referencia(
         except Exception:
             _log.exception("No se pudo consultar la fuente de la tasa de referencia")
     if certificada is not None and certificada.vigente_desde <= hoy <= certificada.vigente_hasta:
-        await registrar_tasa_referencia(
-            uow,
-            avisos,
-            NuevaTasaReferencia(
-                vigente_desde=certificada.vigente_desde,
-                vigente_hasta=certificada.vigente_hasta,
-                interes_bancario_corriente_ea=certificada.interes_bancario_corriente_ea,
-                tasa_usura_ea=certificada.tasa_usura_ea,
-                fuente=certificada.fuente,
-                registrada_por_id=None,
-            ),
-        )
-        return 1
+        try:
+            await registrar_tasa_referencia(
+                uow,
+                avisos,
+                NuevaTasaReferencia(
+                    vigente_desde=certificada.vigente_desde,
+                    vigente_hasta=certificada.vigente_hasta,
+                    interes_bancario_corriente_ea=certificada.interes_bancario_corriente_ea,
+                    tasa_usura_ea=certificada.tasa_usura_ea,
+                    fuente=certificada.fuente,
+                    registrada_por_id=None,
+                ),
+            )
+            return 1
+        except (Conflicto, DatosInvalidos) as error:
+            # Datos inconsistentes de la fuente: se avisa para que la registren a mano.
+            _log.warning("Tasa de referencia de la fuente rechazada: %s", error.mensaje)
     await avisos.falta_tasa_referencia(
         uow, await identidad.correos_del_grupo(GRUPO_SUPER_ADMIN), hoy
     )
@@ -423,8 +425,11 @@ async def _intereses_calculados(
     hasta: date,
     tasas: _Tasas,
     abonos_extra: Sequence[AbonoCapital] = (),
+    reabrir_desde: date | None = None,
 ) -> list[InteresMes]:
-    """Intereses de los meses abiertos de la cuenta hasta ``hasta`` (sin guardarlos)."""
+    """Intereses de los meses abiertos de la cuenta hasta ``hasta`` (sin guardarlos). Los meses
+    cerrados se reutilizan, salvo los que van desde el mes de ``reabrir_desde``."""
+    reabierto = reabrir_desde.replace(day=1) if reabrir_desde else None
     guardados = {i.periodo: i for i in await uow.cuentas_cobro.intereses(cuenta.id)}
     abonos = [AbonoCapital(f, m) for f, m in await uow.cuentas_cobro.abonos_capital(cuenta.id)]
     abonos.extend(abonos_extra)
@@ -433,7 +438,7 @@ async def _intereses_calculados(
     while mes <= hasta:
         periodo = periodo_de(mes)
         guardado = guardados.get(periodo)
-        if guardado is not None and guardado.cerrado:
+        if guardado is not None and guardado.cerrado and (reabierto is None or mes < reabierto):
             resultado.append(guardado)
         else:
             base = base_interes(
@@ -471,20 +476,33 @@ async def recalcular_intereses(
     hoy: date,
     ahora: datetime,
     tasas: _Tasas | None = None,
+    reabrir_desde: date | None = None,
 ) -> CuentaCobro:
     """Liquida los intereses de la cuenta hasta ``hasta``. Nunca deja el interés causado por
-    debajo de lo ya pagado: si un recálculo lo bajara, se conserva el anterior."""
+    debajo de lo ya pagado: si un recálculo lo bajara, se conserva el anterior.
+
+    ``reabrir_desde`` es la fecha de un pago que se imputa: los meses desde esa fecha se
+    recalculan aunque estén cerrados, porque el pago cambia su capital en mora."""
     if hasta <= cuenta.fecha_vencimiento:
-        return cuenta
-    meses = await _intereses_calculados(
-        uow, cuenta, hasta, tasas or _Tasas(uow, cuenta.conjunto_id)
-    )
+        if reabrir_desde is None or cuenta.valor_interes_mora == 0:
+            return cuenta
+        # Pagó a tiempo: lo causado hasta el día anterior al pago es cero.
+        meses: list[InteresMes] = []
+    else:
+        meses = await _intereses_calculados(
+            uow,
+            cuenta,
+            hasta,
+            tasas or _Tasas(uow, cuenta.conjunto_id),
+            reabrir_desde=reabrir_desde,
+        )
     total = sum(m.valor for m in meses)
     if total < cuenta.interes_pagado:
         return cuenta
+    reabrir = reabrir_desde is not None
     for mes in meses:
-        if mes.valor > 0 or mes.dias_mora > 0:
-            await uow.cuentas_cobro.guardar_interes(mes, ahora)
+        if mes.valor > 0 or mes.dias_mora > 0 or reabrir:
+            await uow.cuentas_cobro.guardar_interes(mes, ahora, reabrir)
     saldo = cuenta.valor_capital - cuenta.capital_pagado + total - cuenta.interes_pagado
     estado = estado_de_cuenta(
         saldo, cuenta.capital_pagado + cuenta.interes_pagado, cuenta.fecha_vencimiento, hoy
@@ -513,11 +531,18 @@ async def liquidar_intereses(
             continue
         tasas = _Tasas(uow, conjunto.id)
         unidades: set[UUID] = set()
-        for cuenta in await uow.cuentas_cobro.vencidas_con_saldo(conjunto.id, hoy):
+        for leida in await uow.cuentas_cobro.vencidas_con_saldo(conjunto.id, hoy):
+            # Se bloquea y relee: un pago aprobado entretanto no se pierde.
+            cuenta = await uow.cuentas_cobro.por_id(conjunto.id, leida.id, bloquear=True)
+            if cuenta is None:
+                continue
             await recalcular_intereses(uow, cuenta, hoy, hoy, ahora, tasas)
             unidades.add(cuenta.unidad_id)
             cuentas_actualizadas += 1
-        for cuenta in await uow.cuentas_cobro.por_vencer_estado(conjunto.id, hoy):
+        for leida in await uow.cuentas_cobro.por_vencer_estado(conjunto.id, hoy):
+            cuenta = await uow.cuentas_cobro.por_id(conjunto.id, leida.id, bloquear=True)
+            if cuenta is None:
+                continue
             estado = estado_de_cuenta(
                 cuenta.saldo_pendiente,
                 cuenta.capital_pagado + cuenta.interes_pagado,
@@ -572,7 +597,9 @@ async def imputar_pago(
     previas: list[CuentaCobro] = []
     for cuenta in cuentas:
         previas.append(
-            await recalcular_intereses(uow, cuenta, fecha - timedelta(days=1), hoy, ahora, tasas)
+            await recalcular_intereses(
+                uow, cuenta, fecha - timedelta(days=1), hoy, ahora, tasas, reabrir_desde=fecha
+            )
         )
     resultado = imputar(
         monto,
@@ -600,7 +627,9 @@ async def imputar_pago(
     for previa in previas:
         actualizada = await uow.cuentas_cobro.por_id(conjunto_id, previa.id)
         if actualizada is not None:
-            await recalcular_intereses(uow, actualizada, hoy, hoy, ahora, tasas)
+            await recalcular_intereses(
+                uow, actualizada, hoy, hoy, ahora, tasas, reabrir_desde=fecha
+            )
     return resultado.sobrante
 
 
@@ -733,6 +762,8 @@ async def registrar_movimiento_fondo(
             raise DatosInvalidos("ACTA_INVALIDA", "El acta debe estar en el repositorio documental")
         if await uow.archivos.por_id(conjunto_id, soporte_archivo_id) is None:
             raise DatosInvalidos("SOPORTE_INVALIDO", "El soporte no existe")
+        # Bloquea el conjunto: dos usos simultáneos no pueden ver el mismo saldo.
+        await uow.conjuntos.bloquear(conjunto_id)
         if valor > await uow.fondo.saldo(conjunto_id):
             raise Conflicto("FONDO_INSUFICIENTE", "El fondo no tiene saldo suficiente")
         con_signo = -valor
