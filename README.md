@@ -427,7 +427,7 @@ Se implementa **sin ORM**: las tablas se definen en migraciones SQL (`backend/mi
 | **HallazgoRespuesta** | `hallazgo_id`, `autor_id`, `mensaje`, `adjuntos`, `fecha` |
 | **AccesoDatosSensibles** | `conjunto_id`, `user_id`, `rol`, `recurso`, `entidad_id`, `fecha`. Registro de cada consulta de datos financieros por unidad hecha por consejeros y auditores |
 | **InscripcionAuditoria** | `conjunto_id`, `user_id`, `unidad_id`, `inscrita_en`, `activa`, `retirada_en?`. Lista de propietarios disponibles para auditar |
-| **TurnoAuditoria** | `conjunto_id`, `periodo` (mes), `auditor_id`, `sorteo_semilla`, `candidatos` (JSONB), `estado` (ASIGNADO, ACEPTADO, DECLINADO, EN_CURSO, CERRADO, SIN_CIERRE), `acepta_antes_de`, `inicio`, `fin`, `fin_cierre` (fin más días de cierre), `informe_cierre?` (resumen del auditor: qué revisó y hallazgos), `cerrado_en?` |
+| **TurnoAuditoria** | `conjunto_id`, `periodo` (mes), `auditor_id`, `sorteo_semilla`, `candidatos` (JSONB), `estado` (ASIGNADO, ACEPTADO, DECLINADO, EN_CURSO, CERRADO, SIN_CIERRE, REVOCADO), `acepta_antes_de`, `inicio`, `fin`, `fin_cierre` (fin más días de cierre), `informe_cierre?` (resumen del auditor: qué revisó y hallazgos), `cerrado_en?` |
 | **InformeTransparencia** | `conjunto_id`, `tipo` (MENSUAL, ANUAL_ASAMBLEA), `periodo`, `datos` (JSONB con las cifras), `documento_id` (PDF), `publicado_en`, `enviado_a_propietarios` |
 
 ### 5.11 Revisión de fraude con IA
@@ -874,7 +874,7 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 - **Requisitos para entrar al sorteo:**
   - ser propietario activo del conjunto (residente o no);
   - no ser ADMIN ni CONSEJO;
-  - no figurar como proveedor del conjunto (su documento no coincide con el NIT de ningún proveedor con egresos en los últimos 12 meses), para evitar conflictos de interés;
+  - tener registrado su documento de identidad (sin él no se puede descartar que sea proveedor: no se inscribe ni entra al sorteo) y no figurar como proveedor del conjunto (su documento no coincide con el NIT de ningún proveedor con egresos en los últimos 12 meses), para evitar conflictos de interés. Mientras tenga una inscripción activa o un turno vigente no puede cambiar ese documento en su perfil (sí registrarlo si no lo tenía);
   - si el conjunto lo configura, no tener la unidad en mora.
 - **Sorteo mensual** (cron el día 25, para el mes siguiente):
   1. Se toman los inscritos que cumplen los requisitos.
@@ -882,7 +882,8 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
   3. Nadie audita dos meses seguidos, salvo que sea el único inscrito.
   4. Entre los empatados se elige al azar con una **semilla registrada**: cualquiera puede reproducir el sorteo y verificar el resultado.
   5. Se asignan tantos auditores como indique la configuración (1 por defecto).
-- **Aceptación:** el sorteado recibe una notificación y tiene 2 días para aceptar el turno y el compromiso de confidencialidad. Si declina o no responde, se sortea el siguiente con las mismas reglas, y el turno declinado no cuenta como turno cumplido.
+- **Aceptación:** el sorteado recibe una notificación y tiene 2 días para aceptar el turno y el compromiso de confidencialidad. Al aceptar se revalidan los mismos requisitos del sorteo. Si declina o no responde, se sortea el siguiente con las mismas reglas, y el turno declinado no cuenta como turno cumplido.
+- **Pérdida de requisitos:** la tarea diaria revisa los turnos vigentes. Si el sorteado o el auditor ya no es propietario de la unidad del turno, o asumió un rol de administración, consejo o revisoría, el turno sin aceptar se declina y el aceptado queda `REVOCADO`: pierde el rol AUDITOR y, si el mes no ha terminado, se sortea un reemplazo.
 - **Duración del acceso:** la membresía AUDITOR se crea al aceptar y vence sola al terminar el **periodo de cierre** (el mes más 15 días para terminar la revisión y registrar hallazgos). Durante el turno puede consultar **todo el historial**, no solo el mes, porque un fraude puede extenderse en el tiempo.
 - **Cierre del turno:** el auditor entrega un **informe de cierre** corto: qué revisó, hallazgos registrados o "sin hallazgos". Ese informe se incluye en el informe de transparencia del mes. Si no lo entrega, el turno queda `SIN_CIERRE` y así aparece en el informe.
 - **Continuidad:** los hallazgos abiertos pasan al siguiente auditor para su seguimiento. Quien los registró puede seguir viendo las respuestas a sus propios hallazgos después de terminar su turno.
@@ -893,11 +894,12 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
   - El consejo ve todos los hallazgos.
   - Los hallazgos sin respuesta a tiempo se marcan en rojo en el informe a propietarios.
   - El auditor decide si **publica** el hallazgo y su respuesta a los propietarios.
+  - Cada respuesta queda con el rol de quien responde (administración, auditor o revisor fiscal).
 - **Control del control:** cada vez que un auditor o consejero consulta datos financieros de una unidad específica, queda registrado (`AccesoDatosSensibles`). El consejo y los demás auditores pueden ver ese registro.
 - **Alertas automáticas para auditores y consejo:**
   - pagos aprobados sin movimiento bancario asociado después de 30 días;
   - egresos sin soporte o con soporte duplicado;
-  - exoneraciones de parqueadero por encima de un umbral;
+  - exoneraciones de parqueadero por encima de un umbral (la alerta identifica el cobro por su consecutivo y el motivo, nunca por la placa, que se anonimiza con el cobro);
   - diferencias en cierres de caja;
   - cambios de configuración aprobados.
 
@@ -905,7 +907,7 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 
 Se generan **automáticamente**, sin que la administración pueda editarlos, a partir de los datos del sistema. Se publican en la app, en la sección "Transparencia", y se envían en PDF por correo.
 
-**Informe mensual** (los primeros días de cada mes, sobre el mes anterior):
+**Informe mensual** (los primeros días de cada mes, sobre el mes anterior; la tarea diaria lo publica mientras falte, cada conjunto por separado, y nunca lo duplica). Las cifras son las del cierre del mes: el saldo del fondo de imprevistos es el que tenía ese día (el número de unidades es el de unidades activas al publicarse, porque la baja de una unidad no guarda fecha):
 
 | Bloque | Contenido |
 |---|---|
@@ -1068,6 +1070,8 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - tuCasa no lleva la contabilidad completa: la lleva el contador del conjunto en su software.
 - El contador (con el rol de ADMIN o REVISOR_FISCAL, o con un archivo que le entrega el ADMIN) define el **mapeo a cuentas del PUC** de conceptos de cobro, categorías de egreso, canales de recaudo y fondos.
 - Cada mes se genera la **exportación** de causación de cuotas, intereses, pagos imputados, egresos, cobros de parqueadero y movimientos de fondos, en el formato de importación de **Siigo**, **World Office**, **Helisa** o un CSV genérico. El archivo se guarda con hash y no se modifica.
+- Un pago de cuota se contabiliza en el mes en que **se aprueba** (cuando se emite su recibo y se imputa a la cartera), no en la fecha de pago que declaró el residente: un pago aprobado después de exportar su mes entra, con su imputación, en el mes de la aprobación.
+- En el CSV y en el Excel de Siigo, todo texto que una hoja de cálculo ejecutaría como fórmula (empieza por `=`, `+`, `-`, `@`, tabulador o retorno) se escribe precedido de un apóstrofo; los débitos y créditos siguen siendo números. Lo mismo aplica al CSV de recaudo de parqueaderos.
 
 **Facturación electrónica de ingresos gravados:**
 
@@ -1075,7 +1079,11 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **El cobro de parqueadero a visitantes y el alquiler de zonas comunes a terceros pueden caer en ese caso.** Antes de activarlos en producción, cada conjunto debe tener el **concepto de su contador o asesor tributario**, y la configuración pide adjuntarlo.
 - Si el concepto indica que son gravados, el conjunto activa la facturación electrónica: tuCasa envía cada cobro al **proveedor tecnológico autorizado** por API, guarda el CUFE y entrega la factura al pagador (por defecto, consumidor final).
 - El proveedor tecnológico es **Factus** (API v2). Cada conjunto factura **con su propio NIT**, su resolución de numeración de la DIAN y su cuenta en Factus. Las credenciales se guardan en Secrets Manager y su cambio pasa por la aprobación del consejo, como las llaves de Wompi.
+- El parqueadero de visitantes gravado se factura al pagarse o al **cargarse a la unidad** (la cuenta de cobro de la copropiedad no es factura de venta, así que no se factura dos veces); en la causación de la cuenta de cobro su IVA va al IVA por pagar y no al ingreso.
 - Si la DIAN rechaza una factura, el ADMIN recibe un aviso, corrige el adquiriente y la reenvía. Para anular una factura aceptada se emite una **nota crédito**. Al cancelar una reserva con factura, la nota crédito se genera sola.
+- Una factura pendiente se anula sin enviar solo si con certeza no llegó al proveedor (sin intentos y sin que el worker la esté enviando). Si pudo llegar (tiene intentos o se está enviando al cancelar la reserva), queda una nota crédito diferida: se envía si la DIAN acepta la factura y se descarta, anulando la factura, si la rechaza. El ADMIN no la anula mientras se envía (`FACTURA_EN_ENVIO`), y el cierre del envío nunca cambia una factura ya anulada.
+- Los reintentos y las notas crédito se envían al **ambiente** (pruebas o producción) en que se emitió la factura. Si la cuenta de Factus del conjunto quedó en otro ambiente, el documento espera con el motivo visible en vez de enviarse al ambiente equivocado.
+- El auditor ve las facturas sin el documento, el correo ni el nombre (si es persona natural) del adquiriente; la administración y el revisor fiscal los ven completos, y la consulta del revisor queda en `AccesoDatosSensibles`.
 - La facturación electrónica de la suscripción de tuCasa sigue por fuera del sistema.
 
 ### 6.23 Mascotas

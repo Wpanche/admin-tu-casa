@@ -279,6 +279,7 @@ async def aceptar_turno(
         contexto,
         turno_id,
         entrada.acepta_confidencialidad,
+        deps.hoy(),
         deps.reloj.ahora(),
     )
     return TurnoSalida.desde(turno)

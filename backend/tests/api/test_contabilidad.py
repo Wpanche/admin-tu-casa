@@ -505,3 +505,56 @@ async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
     assert {f["estado"] for f in await listar()} == {"ACEPTADA", "RECHAZADA"}
     # La tarea no vuelve a registrar facturas para cobros que ya tienen la suya.
     assert (await ejecutar_tareas_periodicas(dependencias))["facturasElectronicas"] == 0
+
+
+async def test_el_pago_se_contabiliza_en_el_mes_en_que_se_aprueba(
+    cliente: httpx.AsyncClient, escenario: Escenario, almacen: AlmacenEnMemoria
+) -> None:
+    """Un pago declarado en un mes y aprobado en el siguiente entra, con su imputación, en el
+    mes de la aprobación: no se pierde si su mes ya se había exportado."""
+    d = await _operaciones_del_mes(cliente, escenario)
+    inicio, _ = _mes_anterior()
+    unidad, cuenta = escenario.consultar(
+        "SELECT ARRAY[unidad_id, id]::text[] FROM cuentas_cobro WHERE conjunto_id = %s",
+        (d.conjunto,),
+    )
+    aprobado_en = datetime.combine(inicio, datetime.min.time(), _ZONA) + timedelta(days=2)
+    # Recibo 2: pagado el mes antepasado, aprobado el mes pasado. Recibo 3: pagado el mes
+    # pasado, aprobado este mes (se exportará con este mes).
+    for numero, fecha_pago, resuelto_en in (
+        (2, inicio - timedelta(days=3), aprobado_en),
+        (3, inicio + timedelta(days=5), datetime.now(_ZONA)),
+    ):
+        pago = escenario.consultar(
+            "INSERT INTO pagos_cuota (conjunto_id, unidad_id, registrado_por_id, monto, canal, "
+            "metodo, estado, fecha_pago, anio_recibo, numero_recibo, resuelto_en, creado_en) "
+            "VALUES (%s, %s, %s, 30000, 'EFECTIVO', 'EFECTIVO', 'APROBADO', %s, %s, %s, %s, "
+            "now()) RETURNING id",
+            (d.conjunto, unidad, d.admin.id, fecha_pago, inicio.year, numero, resuelto_en),
+        )
+        escenario.consultar(
+            "INSERT INTO aplicaciones_pago (pago_id, cuenta_cobro_id, monto_interes, "
+            "monto_capital, fecha, creada_en) VALUES (%s, %s, 0, 30000, %s, %s) RETURNING id",
+            (pago, cuenta, resuelto_en.date(), resuelto_en),
+        )
+    escenario.consultar(
+        "UPDATE configuracion_cartera SET intereses_liquidados_hasta = current_date "
+        "WHERE conjunto_id = %s RETURNING conjunto_id",
+        (d.conjunto,),
+    )
+    assert (await _cambiar(cliente, d, _mapeos(d))).status_code == 201
+    generada = await cliente.post(
+        "/api/v1/contabilidad/exportaciones", headers=d.de(d.admin), json={"periodo": d.periodo}
+    )
+    assert generada.status_code == 201, generada.text
+    texto = _contenido(almacen, generada.json()["url"]).decode("utf-8-sig")
+    filas = list(csv.DictReader(io.StringIO(texto), delimiter=";"))
+    recibo_2 = [f for f in filas if f["Descripción asiento"] == f"Recibo de pago {inicio.year}-2"]
+    assert {(f["Cuenta"], f["Débito"], f["Crédito"]) for f in recibo_2} == {
+        ("11050501", "30000", "0"),
+        ("13050501", "0", "30000"),
+    }
+    assert {f["Fecha"] for f in recibo_2} == {aprobado_en.date().isoformat()}
+    assert not any(f"{inicio.year}-3" in f["Descripción asiento"] for f in filas)
+    assert not any("Aplicación de saldo" in f["Descripción"] for f in filas)
+    assert sum(int(f["Débito"]) for f in filas) == sum(int(f["Crédito"]) for f in filas)

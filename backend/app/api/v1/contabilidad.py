@@ -58,9 +58,10 @@ async def archivo(exportacion_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
 
 @router.get("/facturas", response_model=list[FacturaSalida])
 async def facturas(
-    uow: Uow, contexto: Contexto, estado: EstadoFactura | None = None
+    uow: Uow, deps: Deps, contexto: Contexto, estado: EstadoFactura | None = None
 ) -> list[FacturaSalida]:
-    return [FacturaSalida.desde(f) for f in await contabilidad.facturas(uow, contexto, estado)]
+    lista = await contabilidad.facturas(uow, contexto, estado, deps.reloj.ahora())
+    return [FacturaSalida.desde(f) for f in lista]
 
 
 @router.post("/facturas/{factura_id}/reenviar", response_model=FacturaSalida)

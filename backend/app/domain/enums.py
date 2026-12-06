@@ -525,6 +525,9 @@ class EstadoTurnoAuditoria(StrEnum):
     DECLINADO = "DECLINADO"
     CERRADO = "CERRADO"
     SIN_CIERRE = "SIN_CIERRE"
+    # El auditor dejó de ser elegible durante el turno (vendió la unidad, asumió un rol
+    # incompatible): pierde el rol AUDITOR.
+    REVOCADO = "REVOCADO"
 
 
 class SeveridadHallazgo(StrEnum):

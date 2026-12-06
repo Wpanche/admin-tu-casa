@@ -206,6 +206,18 @@ class RepositorioAuditores(Protocol):
         administración, consejo o revisoría, con su historial de turnos cumplidos."""
         ...
 
+    async def situacion(
+        self, conjunto_id: UUID, usuario_id: UUID, unidad_id: UUID, hoy: date
+    ) -> Candidato | None:
+        """La persona como candidata por esa unidad (aunque ya no esté inscrita), o None si ya
+        no es propietaria de la unidad, tiene un rol incompatible o su cuenta está inactiva."""
+        ...
+
+    async def compromiso_vigente(self, usuario_id: UUID) -> bool:
+        """Si la persona tiene, en cualquier conjunto, una inscripción activa o un turno
+        asignado o aceptado."""
+        ...
+
     async def documentos_proveedores(self, conjunto_id: UUID, desde: date) -> set[str]:
         """NIT (sin dígito de verificación) de los proveedores con egresos desde la fecha."""
         ...
@@ -238,6 +250,14 @@ class RepositorioAuditores(Protocol):
 
     async def asignados_vencidos(self, ahora: datetime) -> Sequence[TurnoAuditoria]:
         """Turnos de todos los conjuntos que nadie aceptó a tiempo."""
+        ...
+
+    async def vigentes(self, hoy: date) -> Sequence[TurnoAuditoria]:
+        """Turnos asignados o aceptados de todos los conjuntos cuyo plazo no ha terminado."""
+        ...
+
+    async def revocar(self, turno_id: UUID) -> bool:
+        """Marca el turno REVOCADO si sigue ACEPTADO; devuelve si lo marcó."""
         ...
 
     async def aceptados_sin_cierre(self, hoy: date) -> Sequence[TurnoAuditoria]:
@@ -362,9 +382,16 @@ class RepositorioContabilidad(Protocol):
         self, ahora: datetime, libre_desde: datetime
     ) -> tuple[NotaCredito, FacturaElectronica] | None: ...
 
-    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> None: ...
+    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> bool:
+        """Guarda el resultado del envío. Falso si la factura ya estaba anulada (no se toca)."""
+        ...
 
     async def cerrar_nota_credito(self, nota_id: UUID, cierre: CierreEnvio) -> None: ...
+
+    async def bloquear_factura(self, factura_id: UUID) -> None:
+        """Bloquea la fila de la factura hasta el fin de la transacción (``FOR UPDATE``), para
+        decidir su anulación sin carreras con el cierre del worker."""
+        ...
 
     async def anular_factura(self, factura_id: UUID, ahora: datetime) -> None: ...
 

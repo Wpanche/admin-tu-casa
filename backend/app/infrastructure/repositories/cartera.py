@@ -1002,6 +1002,14 @@ class RepositorioFondoPostgres(RepositorioBase):
         )
         return int(fila["saldo"])
 
+    async def saldo_al(self, conjunto_id: UUID, fecha: date) -> int:
+        fila = await self._uno_obligatorio(
+            "SELECT coalesce(sum(valor), 0) AS saldo FROM movimientos_fondo "
+            "WHERE conjunto_id = %s AND fecha <= %s",
+            (conjunto_id, fecha),
+        )
+        return int(fila["saldo"])
+
 
 # -- extractos bancarios ------------------------------------------------------------------------
 

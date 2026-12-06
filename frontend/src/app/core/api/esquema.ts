@@ -8553,7 +8553,8 @@ export interface components {
      * EstadoTurnoAuditoria
      * @enum {string}
      */
-    EstadoTurnoAuditoria: 'ASIGNADO' | 'ACEPTADO' | 'DECLINADO' | 'CERRADO' | 'SIN_CIERRE';
+    EstadoTurnoAuditoria:
+      'ASIGNADO' | 'ACEPTADO' | 'DECLINADO' | 'CERRADO' | 'SIN_CIERRE' | 'REVOCADO';
     /**
      * EstadoVisita
      * @enum {string}

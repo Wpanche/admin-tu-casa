@@ -55,6 +55,7 @@ export const NOMBRE_ESTADO_TURNO: Record<EstadoTurnoAuditoria, string> = {
   DECLINADO: 'Declinado',
   CERRADO: 'Cerrado',
   SIN_CIERRE: 'Sin informe de cierre',
+  REVOCADO: 'Revocado',
 };
 
 export const NOMBRE_SEVERIDAD: Record<SeveridadHallazgo, string> = {

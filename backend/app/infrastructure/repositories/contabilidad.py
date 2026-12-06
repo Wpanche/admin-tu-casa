@@ -49,15 +49,26 @@ _NOMBRE_TERCERO_UNIDAD = (
     "COALESCE(pr.nombre, 'Unidad ' || btrim(un.torre_bloque || ' ' || un.numero))"
 )
 
+# Un pago se contabiliza cuando se aprueba (se emite su recibo y se imputa a la cartera), no
+# en la fecha que declaró el residente: así un pago aprobado después de exportar su mes entra
+# en el mes de la aprobación junto con su imputación, y nunca se pierde ni queda sin
+# contrapartida. Los pagos aprobados antes de registrar ``resuelto_en`` usan su fecha de pago.
+_APROBADO = "COALESCE((p.resuelto_en AT TIME ZONE %(zona)s)::date, p.fecha_pago)"
+
 _HECHOS = f"""
     SELECT 'CAUSACION' AS tipo, c.id AS documento_id, c.fecha_emision AS fecha,
            'Cuenta de cobro ' || c.anio || '-' || c.numero AS referencia, i.valor,
            pr.documento AS tercero_documento, {_NOMBRE_TERCERO_UNIDAD} AS tercero_nombre,
            i.concepto_cobro_id::text AS clave, cc.nombre AS nombre_clave,
-           false AS efectivo, 0::bigint AS aplicado, 0::bigint AS iva
+           false AS efectivo, 0::bigint AS aplicado, COALESCE(fp.iva, 0)::bigint AS iva
       FROM cuentas_cobro c
       JOIN cuenta_cobro_items i ON i.cuenta_cobro_id = c.id
       LEFT JOIN conceptos_cobro cc ON cc.id = i.concepto_cobro_id
+      -- Parqueadero de visitante cargado a la unidad y gravado: su IVA (el de su factura
+      -- electrónica) va al IVA por pagar, no al ingreso.
+      LEFT JOIN facturas_electronicas fp
+             ON fp.origen = 'COBRO_PARQUEADERO' AND fp.origen_id = i.cobro_parqueadero_id
+            AND fp.total = i.valor AND fp.estado <> 'ANULADA'
       JOIN unidades un ON un.id = c.unidad_id
       {_PROPIETARIO}
      WHERE c.conjunto_id = %(conjunto)s AND c.fecha_emision BETWEEN %(desde)s AND %(hasta)s
@@ -73,7 +84,7 @@ _HECHOS = f"""
      WHERE c.conjunto_id = %(conjunto)s AND im.periodo = %(periodo)s
        AND im.valor > 0
     UNION ALL
-    SELECT 'RECAUDO', p.id, p.fecha_pago,
+    SELECT 'RECAUDO', p.id, {_APROBADO},
            'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo, p.monto,
            pr.documento, {_NOMBRE_TERCERO_UNIDAD}, p.canal, p.canal, p.canal = 'EFECTIVO',
            COALESCE((
@@ -86,7 +97,7 @@ _HECHOS = f"""
       JOIN unidades un ON un.id = p.unidad_id
       {_PROPIETARIO}
      WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
-       AND p.fecha_pago BETWEEN %(desde)s AND %(hasta)s
+       AND {_APROBADO} BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'APLICACION_SALDO', p.id, max((a.creada_en AT TIME ZONE %(zona)s)::date),
            'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo,
@@ -97,7 +108,7 @@ _HECHOS = f"""
       JOIN unidades un ON un.id = p.unidad_id
       {_PROPIETARIO}
      WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
-       AND p.fecha_pago < %(desde)s
+       AND {_APROBADO} < %(desde)s
        AND (a.creada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
      GROUP BY p.id, p.anio_recibo, p.numero_recibo, pr.documento, pr.nombre,
               un.torre_bloque, un.numero
@@ -147,7 +158,10 @@ _INGRESOS_GRAVADOS = """
              WHERE p.cobro_id = c.id AND p.estado IN ('APROBADO', 'POR_CONCILIAR')
              ORDER BY p.actualizado_en DESC LIMIT 1
       ) pp ON true
-     WHERE %(parqueadero)s AND c.conjunto_id = %(conjunto)s AND c.estado = 'PAGADO'
+     -- El cargado a la unidad se factura al cargarlo: la cuenta de cobro de la propiedad
+     -- horizontal no es una factura de venta, así que no se factura dos veces.
+     WHERE %(parqueadero)s AND c.conjunto_id = %(conjunto)s
+       AND c.estado IN ('PAGADO', 'CARGADO_A_UNIDAD')
        AND c.valor_final > 0 AND c.resuelto_en >= %(desde)s
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'COBRO_PARQUEADERO' AND f.origen_id = c.id)
@@ -306,6 +320,7 @@ def _factura(f: Fila) -> FacturaElectronica:
         ultimo_error=f["ultimo_error"],
         anulada_en=f["anulada_en"],
         nota_credito=_nota(f) if "n_id" in f else None,
+        tomada_en=f["tomada_en"],
     )
 
 
@@ -593,9 +608,10 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                  FOR UPDATE OF n SKIP LOCKED
             )
             UPDATE notas_credito_electronicas n
-               SET tomada_en = %(ahora)s, modo = COALESCE(n.modo, cc.factus_modo)
-              FROM elegida, configuracion_contable cc
-             WHERE n.id = elegida.id AND cc.conjunto_id = n.conjunto_id
+               -- La nota va al mismo ambiente en que se emitió la factura que corrige.
+               SET tomada_en = %(ahora)s, modo = COALESCE(n.modo, fa.modo, cc.factus_modo)
+              FROM elegida, configuracion_contable cc, facturas_electronicas fa
+             WHERE n.id = elegida.id AND cc.conjunto_id = n.conjunto_id AND fa.id = n.factura_id
             RETURNING n.factura_id, n.conjunto_id
             """,
             {"ahora": ahora, "libre": libre_desde},
@@ -607,15 +623,16 @@ class RepositorioContabilidadPostgres(RepositorioBase):
             return None
         return factura.nota_credito, factura
 
-    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> None:
-        await self._ejecutar(
+    async def cerrar_factura(self, factura_id: UUID, cierre: CierreEnvio) -> bool:
+        # Una factura anulada mientras se enviaba no vuelve a otro estado.
+        filas = await self._ejecutar(
             """
             UPDATE facturas_electronicas
                SET estado = %s, numero = COALESCE(%s, numero), cufe = COALESCE(%s, cufe),
                    url_publica = COALESCE(%s, url_publica), qr_url = COALESCE(%s, qr_url),
                    respuesta = %s, validada_en = %s, intentos = %s, proximo_intento = %s,
                    ultimo_error = %s, tomada_en = NULL, actualizada_en = %s
-             WHERE id = %s
+             WHERE id = %s AND estado <> 'ANULADA'
             """,
             (
                 cierre.estado,
@@ -632,6 +649,7 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 factura_id,
             ),
         )
+        return filas == 1
 
     async def cerrar_nota_credito(self, nota_id: UUID, cierre: CierreEnvio) -> None:
         await self._ejecutar(
@@ -656,6 +674,11 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 cierre.ahora,
                 nota_id,
             ),
+        )
+
+    async def bloquear_factura(self, factura_id: UUID) -> None:
+        await self._uno(
+            "SELECT id FROM facturas_electronicas WHERE id = %s FOR UPDATE", (factura_id,)
         )
 
     async def anular_factura(self, factura_id: UUID, ahora: datetime) -> None:

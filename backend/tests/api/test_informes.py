@@ -63,6 +63,15 @@ async def test_informe_mensual_agregado_solo_para_propietarios_y_control(
         (d.conjunto, consejero.id, en_el_mes.date() + timedelta(days=15), en_el_mes, en_el_mes),
     )
 
+    # El fondo se informa con su saldo al cierre del periodo: lo movido después no cuenta.
+    for fecha, valor in ((en_el_mes.date(), 150_000), (datetime.now(_ZONA).date(), 90_000)):
+        escenario.consultar(
+            "INSERT INTO movimientos_fondo (conjunto_id, tipo, valor, fecha, descripcion, "
+            "registrado_en) VALUES (%s, 'AJUSTE', %s, %s, 'Ajuste de prueba', now()) "
+            "RETURNING id",
+            (d.conjunto, valor, fecha),
+        )
+
     # Solo la administración publica, y solo periodos cerrados.
     ajeno = await cliente.post(
         _RUTA, headers=d.de(consejero), json={"tipo": "MENSUAL", "periodo": d.periodo}
@@ -100,6 +109,7 @@ async def test_informe_mensual_agregado_solo_para_propietarios_y_control(
     datos = detalle.json()["datos"]
     assert datos["recaudo"]["facturado"] == 300_000
     assert datos["cartera"]["unidades"] == 1
+    assert datos["cartera"]["fondoImprevistos"] == 150_000
     assert datos["egresos"]["total"] == 400_000
     assert datos["egresos"]["categorias"][0]["categoria"] == "Vigilancia"
     assert datos["egresos"]["aprobacion"] == {"APROBADO_CONSEJO": 1}
@@ -170,13 +180,14 @@ async def test_tarea_mensual_publica_y_envia_el_informe_sin_datos_identificables
         (d.conjunto,),
     )
 
-    # Fuera del primer día del mes la tarea no publica nada.
+    # La tarea publica el mes anterior mientras falte, no solo el día 1 (si ese día no corrió,
+    # lo publica el siguiente), y una sola vez.
     primero = datetime.now(_ZONA).date().replace(day=1)
     monkeypatch.setattr(dependencias, "hoy", lambda: primero + timedelta(days=1))
-    assert (await ejecutar_tareas_periodicas(dependencias))["informesTransparencia"] == 0
-    monkeypatch.setattr(dependencias, "hoy", lambda: primero)
     resultado = await ejecutar_tareas_periodicas(dependencias)
     assert resultado["informesTransparencia"] == 1
+    monkeypatch.setattr(dependencias, "hoy", lambda: primero)
+    assert (await ejecutar_tareas_periodicas(dependencias))["informesTransparencia"] == 0
     assert (await ejecutar_tareas_periodicas(dependencias))["informesTransparencia"] == 0
 
     [informe] = (await cliente.get(_RUTA, headers=d.de(d.propietario))).json()

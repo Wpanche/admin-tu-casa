@@ -1624,6 +1624,10 @@ class RepositorioFondo(Protocol):
 
     async def saldo(self, conjunto_id: UUID) -> int: ...
 
+    async def saldo_al(self, conjunto_id: UUID, fecha: date) -> int:
+        """Saldo con los movimientos fechados hasta ``fecha`` (inclusive)."""
+        ...
+
 
 class RepositorioExtractos(Protocol):
     async def crear_importacion(

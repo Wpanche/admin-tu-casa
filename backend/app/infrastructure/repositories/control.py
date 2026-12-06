@@ -85,8 +85,10 @@ class RepositorioAlertasPostgres(RepositorioBase):
                AND p.canal IN ('LLAVE_BRE_B', 'COMPROBANTE') AND p.movimiento_bancario_id IS NULL
                AND p.fecha_pago BETWEEN %(desde)s AND %(respaldo)s
             UNION ALL
+            -- Sin la placa: la alerta no se anonimiza con el cobro (Ley 1581).
             SELECT 'EXONERACION_ALTA', k.id, k.valor_calculado, k.resuelto_en::date,
-                   coalesce(k.placa, '') || ' ' || coalesce(k.motivo_exoneracion, '')
+                   'cobro ' || k.anio || '-' || lpad(k.numero::text, 6, '0') || ': '
+                   || coalesce(k.motivo_exoneracion, '')
               FROM cobros_parqueadero k
              WHERE k.conjunto_id = %(c)s AND k.estado = 'EXONERADO'
                AND %(umbral)s::bigint IS NOT NULL AND k.valor_calculado > %(umbral)s::bigint

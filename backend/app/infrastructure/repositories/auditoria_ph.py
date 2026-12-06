@@ -46,11 +46,48 @@ _CONSULTA_TURNOS = """
       JOIN usuarios us ON us.id = t.auditor_id
 """
 
+# Sigue siendo propietario de la unidad y no tiene un rol de administración, consejo o
+# revisoría. ``{alias}`` aporta conjunto_id, usuario_id y unidad_id.
+_SIGUE_HABILITADO = """
+    EXISTS (
+        SELECT 1 FROM membresias m
+         WHERE m.usuario_id = {alias}.usuario_id AND m.conjunto_id = {alias}.conjunto_id
+           AND m.unidad_id = {alias}.unidad_id AND m.rol = 'RESIDENT'
+           AND m.tipo_residente = 'PROPIETARIO' AND m.activo
+           AND m.fecha_inicio <= %(hoy)s
+           AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(hoy)s))
+    AND NOT EXISTS (
+        SELECT 1 FROM membresias m
+         WHERE m.usuario_id = {alias}.usuario_id AND m.conjunto_id = {alias}.conjunto_id
+           AND m.rol IN ('ADMIN', 'CONSEJO', 'REVISOR_FISCAL') AND m.activo
+           AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(hoy)s))
+"""
+
+# Turnos cumplidos (aceptados) y último periodo auditado, para la rotación.
+_HISTORIAL_TURNOS = """
+    (SELECT count(*) FROM turnos_auditoria t
+      WHERE t.conjunto_id = %(conjunto)s AND t.auditor_id = us.id
+        AND t.aceptado_en IS NOT NULL) AS turnos,
+    (SELECT max(t.periodo) FROM turnos_auditoria t
+      WHERE t.conjunto_id = %(conjunto)s AND t.auditor_id = us.id
+        AND t.aceptado_en IS NOT NULL) AS ultimo_periodo
+"""
+
 _CONSULTA_HALLAZGOS = """
     SELECT h.*, us.nombre_completo AS autor_nombre
       FROM hallazgos_auditoria h
       JOIN usuarios us ON us.id = h.autor_id
 """
+
+
+def _candidato(f: Fila) -> Candidato:
+    return Candidato(
+        usuario_id=f["usuario_id"],
+        unidad_id=f["unidad_id"],
+        turnos=int(f["turnos"]),
+        ultimo_periodo=f["ultimo_periodo"],
+        documento=f["documento"],
+    )
 
 
 def _inscripcion(f: Fila) -> Inscripcion:
@@ -200,41 +237,46 @@ class RepositorioAuditoresPostgres(RepositorioBase):
 
     async def candidatos(self, conjunto_id: UUID, hoy: date) -> Sequence[Candidato]:
         filas = await self._todos(
-            """
+            f"""
             SELECT i.usuario_id, i.unidad_id, us.documento_identidad AS documento,
-                   count(t.id) AS turnos, max(t.periodo) AS ultimo_periodo
+                   {_HISTORIAL_TURNOS}
               FROM inscripciones_auditoria i
               JOIN usuarios us ON us.id = i.usuario_id AND us.activo
-              LEFT JOIN turnos_auditoria t
-                     ON t.conjunto_id = i.conjunto_id AND t.auditor_id = i.usuario_id
-                    AND t.aceptado_en IS NOT NULL
              WHERE i.conjunto_id = %(conjunto)s AND i.activa
-               AND EXISTS (
-                   SELECT 1 FROM membresias m
-                    WHERE m.usuario_id = i.usuario_id AND m.conjunto_id = i.conjunto_id
-                      AND m.unidad_id = i.unidad_id AND m.rol = 'RESIDENT'
-                      AND m.tipo_residente = 'PROPIETARIO' AND m.activo
-                      AND m.fecha_inicio <= %(hoy)s
-                      AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(hoy)s))
-               AND NOT EXISTS (
-                   SELECT 1 FROM membresias m
-                    WHERE m.usuario_id = i.usuario_id AND m.conjunto_id = i.conjunto_id
-                      AND m.rol IN ('ADMIN', 'CONSEJO', 'REVISOR_FISCAL') AND m.activo
-                      AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(hoy)s))
-             GROUP BY i.usuario_id, i.unidad_id, us.documento_identidad
+               AND {_SIGUE_HABILITADO.format(alias="i")}
             """,
             {"conjunto": conjunto_id, "hoy": hoy},
         )
-        return [
-            Candidato(
-                usuario_id=f["usuario_id"],
-                unidad_id=f["unidad_id"],
-                turnos=int(f["turnos"]),
-                ultimo_periodo=f["ultimo_periodo"],
-                documento=f["documento"],
-            )
-            for f in filas
-        ]
+        return [_candidato(f) for f in filas]
+
+    async def situacion(
+        self, conjunto_id: UUID, usuario_id: UUID, unidad_id: UUID, hoy: date
+    ) -> Candidato | None:
+        fila = await self._uno(
+            f"""
+            SELECT x.usuario_id, x.unidad_id, us.documento_identidad AS documento,
+                   {_HISTORIAL_TURNOS}
+              FROM (SELECT %(conjunto)s::uuid AS conjunto_id, %(usuario)s::uuid AS usuario_id,
+                           %(unidad)s::uuid AS unidad_id) x
+              JOIN usuarios us ON us.id = x.usuario_id AND us.activo
+             WHERE {_SIGUE_HABILITADO.format(alias="x")}
+            """,
+            {"conjunto": conjunto_id, "usuario": usuario_id, "unidad": unidad_id, "hoy": hoy},
+        )
+        return _candidato(fila) if fila else None
+
+    async def compromiso_vigente(self, usuario_id: UUID) -> bool:
+        fila = await self._uno(
+            """
+            SELECT EXISTS (SELECT 1 FROM inscripciones_auditoria
+                            WHERE usuario_id = %(u)s AND activa)
+                OR EXISTS (SELECT 1 FROM turnos_auditoria
+                            WHERE auditor_id = %(u)s AND estado IN ('ASIGNADO', 'ACEPTADO'))
+                   AS vigente
+            """,
+            {"u": usuario_id},
+        )
+        return bool(fila and fila["vigente"])
 
     async def documentos_proveedores(self, conjunto_id: UUID, desde: date) -> set[str]:
         filas = await self._todos(
@@ -349,6 +391,25 @@ class RepositorioAuditoresPostgres(RepositorioBase):
             (ahora,),
         )
         return [_turno(f) for f in filas]
+
+    async def vigentes(self, hoy: date) -> Sequence[TurnoAuditoria]:
+        filas = await self._todos(
+            f"{_CONSULTA_TURNOS} WHERE t.estado IN ('ASIGNADO', 'ACEPTADO') "
+            "AND t.fin_cierre >= %s ORDER BY t.conjunto_id, t.periodo LIMIT 5000",
+            (hoy,),
+        )
+        return [_turno(f) for f in filas]
+
+    async def revocar(self, turno_id: UUID) -> bool:
+        # Solo un turno que sigue ACEPTADO: si el auditor lo cerró mientras tanto, no se toca.
+        return (
+            await self._ejecutar(
+                "UPDATE turnos_auditoria SET estado = 'REVOCADO' "
+                "WHERE id = %s AND estado = 'ACEPTADO'",
+                (turno_id,),
+            )
+            == 1
+        )
 
     async def aceptados_sin_cierre(self, hoy: date) -> Sequence[TurnoAuditoria]:
         filas = await self._todos(
