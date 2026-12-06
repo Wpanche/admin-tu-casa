@@ -195,6 +195,9 @@ class Dependencias:
     fuente_tasa: FuenteTasaReferencia | None = None
     # Trabajos de documentos que procesa cada ronda del relevo.
     lote_documentos: int = 20
+    # Copias de datos de los titulares («Mis datos») que prepara cada ronda (usan la misma
+    # política de reintentos que los documentos).
+    lote_copias_titular: int = 5
     # Intentos de generar un documento y espera exponencial entre ellos (relevo en línea y
     # worker); al agotarlos, el trabajo queda FALLIDO.
     reintentos_documentos: PoliticaReintentos = field(

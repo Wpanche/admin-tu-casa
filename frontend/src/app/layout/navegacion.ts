@@ -260,6 +260,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['CONSEJO'],
   },
   {
+    ruta: '/solicitudes-titular',
+    grupo: 'Administración',
+    texto: 'Datos personales',
+    icono: 'privacy_tip',
+    roles: ['ADMIN'],
+  },
+  {
     ruta: '/suscripcion',
     grupo: 'Administración',
     texto: 'Suscripción',
@@ -273,6 +280,12 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
+  {
+    ruta: '/plataforma/solicitudes-titular',
+    texto: 'Solicitudes de datos',
+    icono: 'privacy_tip',
+    roles: [],
+  },
   { ruta: '/plataforma/ia', texto: 'Vigilancia con IA', icono: 'smart_toy', roles: [] },
   { ruta: '/plataforma/comercio', texto: 'Comercio vecinal', icono: 'storefront', roles: [] },
   {
