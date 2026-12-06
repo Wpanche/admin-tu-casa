@@ -299,7 +299,7 @@ async def publicar_mensuales(
     conjunto va en su propio punto de guardado: si uno falla, los demás se publican."""
     periodo = periodo_de(hoy.replace(day=1) - timedelta(days=1))
     publicados = 0
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION or not conjunto.activo:
             continue
         try:

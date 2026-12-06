@@ -326,6 +326,11 @@ class DetalleFacturaSalida(Esquema):
         )
 
 
+class ConjuntoSinSuscripcionSalida(Esquema):
+    id: UUID
+    nombre: str
+
+
 class MetricasSalida(Esquema):
     conjuntos_activos: int
     viviendas_totales: int
@@ -333,6 +338,8 @@ class MetricasSalida(Esquema):
     ingresos_recurrentes_mensuales: int
     saldo_vencido: int
     recaudado_mes: int
+    # Conjuntos activos sin suscripción: operan con acceso total y sin cobro.
+    sin_suscripcion: list[ConjuntoSinSuscripcionSalida]
 
     @classmethod
     def desde(cls, m: MetricasPlataforma) -> "MetricasSalida":
@@ -343,6 +350,9 @@ class MetricasSalida(Esquema):
             ingresos_recurrentes_mensuales=int(m.ingresos_recurrentes_mensuales),
             saldo_vencido=m.saldo_vencido,
             recaudado_mes=m.recaudado_mes,
+            sin_suscripcion=[
+                ConjuntoSinSuscripcionSalida(id=c.id, nombre=c.nombre) for c in m.sin_suscripcion
+            ],
         )
 
 

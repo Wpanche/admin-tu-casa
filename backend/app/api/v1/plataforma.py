@@ -123,13 +123,19 @@ async def subir_acta(
 
 
 @router.get("/conjuntos/{conjunto_id}/propietarios", response_model=list[MiembroSalida])
-async def listar_propietarios(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[MiembroSalida]:
-    return [MiembroSalida.desde(m) for m in await organos.propietarios(uow, conjunto_id)]
+async def listar_propietarios(
+    conjunto_id: UUID, uow: Uow, super_admin: SuperAdmin
+) -> list[MiembroSalida]:
+    return [
+        MiembroSalida.desde(m) for m in await organos.propietarios(uow, super_admin, conjunto_id)
+    ]
 
 
 @router.get("/conjuntos/{conjunto_id}/organos", response_model=list[MiembroSalida])
-async def listar_organos(conjunto_id: UUID, uow: Uow, _: SuperAdmin) -> list[MiembroSalida]:
-    return [MiembroSalida.desde(m) for m in await organos.organos(uow, conjunto_id)]
+async def listar_organos(
+    conjunto_id: UUID, uow: Uow, super_admin: SuperAdmin
+) -> list[MiembroSalida]:
+    return [MiembroSalida.desde(m) for m in await organos.organos(uow, super_admin, conjunto_id)]
 
 
 @router.post("/conjuntos/{conjunto_id}/consejeros", response_model=MiembroSalida, status_code=201)

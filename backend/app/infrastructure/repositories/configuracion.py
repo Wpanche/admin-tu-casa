@@ -293,8 +293,12 @@ class RepositorioCorreosPostgres(RepositorioBase):
             """
             SELECT id, destinatario::text AS destinatario, asunto, cuerpo, intentos,
                    adjunto_llave, adjunto_nombre
-              FROM envios_correo
+              FROM envios_correo e
              WHERE estado = %s
+               -- Un conjunto inactivo (suscripción cancelada) no recibe correos, salvo las
+               -- facturas de suscripción que tuCasa aún le cobra.
+               AND (e.conjunto_id IS NULL OR e.tipo = 'FACTURA_SUSCRIPCION'
+                    OR EXISTS (SELECT 1 FROM conjuntos c WHERE c.id = e.conjunto_id AND c.activo))
              ORDER BY creado_en
              LIMIT %s
                FOR UPDATE SKIP LOCKED

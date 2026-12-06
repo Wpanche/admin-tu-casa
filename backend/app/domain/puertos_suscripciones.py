@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.enums import EstadoSuscripcion, Periodicidad
+from app.domain.enums import EstadoSuscripcion, MetodoPagoSuscripcion, Periodicidad
 from app.domain.suscripciones import (
     CondicionNegociada,
     DatosFacturacion,
@@ -24,15 +24,23 @@ from app.domain.suscripciones import (
 
 
 @dataclass(frozen=True, slots=True)
+class ConjuntoSinSuscripcion:
+    id: UUID
+    nombre: str
+
+
+@dataclass(frozen=True, slots=True)
 class MetricasPlataforma:
     conjuntos_activos: int
     viviendas_totales: int
     # Suscripciones por estado (solo los estados que tienen alguna).
     suscripciones: dict[EstadoSuscripcion, int]
-    # Valor mensual equivalente de la última factura de cada suscripción que se cobra.
+    # Valor mensual equivalente de la última factura de cada suscripción activa o en mora.
     ingresos_recurrentes_mensuales: Decimal
     saldo_vencido: int
     recaudado_mes: int
+    # Conjuntos activos que aún no tienen suscripción (operan sin cobro: decisión pendiente).
+    sin_suscripcion: tuple[ConjuntoSinSuscripcion, ...] = ()
 
 
 class RepositorioSuscripciones(Protocol):
@@ -88,6 +96,12 @@ class RepositorioSuscripciones(Protocol):
         """Unidades activas de tipo APARTAMENTO o CASA (locales y parqueaderos no cuentan)."""
         ...
 
+    async def bloquear_facturacion(self) -> None:
+        """Candado transaccional del consecutivo de facturas. Quien puede emitir lo toma antes
+        de bloquear cualquier suscripción, para que todos tomen los candados en el mismo orden
+        y no haya interbloqueos."""
+        ...
+
     async def crear_factura(self, nueva: NuevaFacturaSuscripcion) -> FacturaSuscripcion:
         """Asigna el siguiente consecutivo de la plataforma."""
         ...
@@ -99,10 +113,6 @@ class RepositorioSuscripciones(Protocol):
     async def facturas(
         self, *, suscripcion_id: UUID | None = None, conjunto_id: UUID | None = None
     ) -> Sequence[FacturaSuscripcion]: ...
-
-    async def ultima_factura(self, suscripcion_id: UUID) -> FacturaSuscripcion | None:
-        """La última factura no anulada (la del periodo más reciente)."""
-        ...
 
     async def vencer_facturas(self, suscripcion_id: UUID, hoy: date) -> int:
         """Pasa a VENCIDA las facturas pendientes con saldo cuyo vencimiento ya pasó."""
@@ -118,6 +128,10 @@ class RepositorioSuscripciones(Protocol):
 
     # -- pagos y métricas ----------------------------------------------------------------
     async def crear_pago(self, nuevo: NuevoPagoSuscripcion) -> PagoSuscripcion: ...
+
+    async def referencia_usada(self, metodo: MetodoPagoSuscripcion, referencia: str) -> bool:
+        """Si ya hay un pago con ese método y esa referencia (sin distinguir mayúsculas)."""
+        ...
 
     async def pagos(self, factura_id: UUID) -> Sequence[PagoSuscripcion]: ...
 

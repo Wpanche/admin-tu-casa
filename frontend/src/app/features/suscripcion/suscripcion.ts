@@ -13,7 +13,7 @@ import {
   NOMBRE_ESTADO_SUSCRIPCION,
   NOMBRE_PERIODICIDAD,
 } from '../../shared/etiquetas';
-import { formatearPesos } from '../parqueaderos/residente-formato';
+import { pesos } from '../../shared/formato';
 
 /** Administración y órganos de control: estado de la suscripción del conjunto y sus facturas. */
 @Component({
@@ -90,7 +90,7 @@ export class SuscripcionDelConjunto {
   private readonly api = inject(SuscripcionesApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
-  protected readonly pesos = formatearPesos;
+  protected readonly pesos = pesos;
   protected readonly nombresEstado = NOMBRE_ESTADO_SUSCRIPCION;
   protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
   protected readonly nombresEstadoFactura = NOMBRE_ESTADO_FACTURA_SUSCRIPCION;

@@ -19,11 +19,13 @@ from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from app.api.deps import Deps, IdentidadActual
+from app.api.deps import Deps, IdentidadActual, exigir_mfa
 from app.application import habeas_data
 from app.application.identidad import contexto_en_conjunto, usuario_actual
 from app.application.parqueaderos import unidades_habitadas
+from app.application.suscripciones import verificar_acceso
 from app.application.tiempo_real import Audiencia, Suscripcion
+from app.domain.enums import ROLES_CON_MFA
 from app.domain.puertos import EventoTiempoReal
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
@@ -79,6 +81,12 @@ async def eventos(
         usuario = await usuario_actual(uow, identidad)
         await habeas_data.exigir_consentimiento(uow, deps.reloj, usuario)
         contexto = await contexto_en_conjunto(uow, usuario, conjunto_id)
+        # Mismas reglas que las rutas del conjunto: el ADMIN necesita MFA y una suscripción
+        # cancelada no deja entrar a nadie (el flujo solo lee, así que la suspendida no
+        # cambia nada).
+        if not contexto.roles.isdisjoint(ROLES_CON_MFA):
+            await exigir_mfa(deps, usuario)
+        await verificar_acceso(uow, conjunto_id, frozenset(contexto.roles), escritura=False)
     audiencia = Audiencia(
         conjunto_id=conjunto_id,
         roles=frozenset(contexto.roles),

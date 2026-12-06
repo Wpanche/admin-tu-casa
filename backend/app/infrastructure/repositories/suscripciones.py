@@ -15,7 +15,7 @@ from app.domain.enums import (
     Periodicidad,
     TipoCondicion,
 )
-from app.domain.puertos_suscripciones import MetricasPlataforma
+from app.domain.puertos_suscripciones import ConjuntoSinSuscripcion, MetricasPlataforma
 from app.domain.suscripciones import (
     CondicionNegociada,
     DatosFacturacion,
@@ -41,8 +41,37 @@ _FACTURA = """
     SELECT f.*, c.nombre AS conjunto_nombre
       FROM facturas_suscripcion f JOIN conjuntos c ON c.id = f.conjunto_id
 """
-# Estados de la suscripción en los que se cobra (ni en prueba ni cancelada).
-_COBRADAS = ("ACTIVA", "EN_MORA", "SUSPENDIDA")
+# Estados que cuentan para el ingreso recurrente (README, 6.9): activa o en mora. Una
+# suspendida no opera y no se da por recurrente hasta que pague.
+_RECURRENTES = ("ACTIVA", "EN_MORA")
+# Llave del candado transaccional del consecutivo de facturas de suscripción.
+_CANDADO_CONSECUTIVO = "tucasa.facturas_suscripcion.numero"
+
+
+def _emisor(datos: object) -> DatosFacturacion | None:
+    if not isinstance(datos, dict):
+        return None
+    return DatosFacturacion(
+        razon_social=str(datos["razon_social"]),
+        nit=str(datos["nit"]),
+        direccion=str(datos["direccion"]),
+        ciudad=str(datos["ciudad"]),
+        telefono=str(datos["telefono"]) if datos.get("telefono") else None,
+        email=str(datos["email"]),
+        instrucciones_pago=str(datos["instrucciones_pago"]),
+    )
+
+
+def _emisor_json(datos: DatosFacturacion) -> dict[str, str | None]:
+    return {
+        "razon_social": datos.razon_social,
+        "nit": datos.nit,
+        "direccion": datos.direccion,
+        "ciudad": datos.ciudad,
+        "telefono": datos.telefono,
+        "email": datos.email,
+        "instrucciones_pago": datos.instrucciones_pago,
+    }
 
 
 def _suscripcion(f: Fila) -> Suscripcion:
@@ -98,6 +127,7 @@ def _factura(f: Fila) -> FacturaSuscripcion:
         emitida_en=f["emitida_en"],
         anulada_en=f["anulada_en"],
         motivo_anulacion=f["motivo_anulacion"],
+        emisor=_emisor(f["emisor"]),
     )
 
 
@@ -362,18 +392,26 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
         )
         return int(fila["n"])
 
+    async def bloquear_facturacion(self) -> None:
+        await self._uno_obligatorio(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0)) IS NULL AS bloqueado",
+            (_CANDADO_CONSECUTIVO,),
+        )
+
     async def crear_factura(self, nueva: NuevaFacturaSuscripcion) -> FacturaSuscripcion:
-        # El consecutivo es de toda la plataforma: se bloquea la tabla para no repetirlo.
-        await self._ejecutar("LOCK TABLE facturas_suscripcion IN SHARE ROW EXCLUSIVE MODE")
+        # El consecutivo es de toda la plataforma: quien emite toma antes el candado
+        # transaccional (``bloquear_facturacion``); aquí se toma también por si acaso (es
+        # reentrante dentro de la misma transacción).
+        await self.bloquear_facturacion()
         liquidacion = nueva.liquidacion
         pagada = liquidacion.valor_total == 0
         fila = await self._uno_obligatorio(
             """
             INSERT INTO facturas_suscripcion (numero, suscripcion_id, conjunto_id, periodo_desde,
                    periodo_hasta, periodicidad, cantidad_viviendas, valor_base, descuentos,
-                   valor_total, fecha_emision, fecha_vencimiento, estado, emitida_en)
+                   valor_total, fecha_emision, fecha_vencimiento, estado, emitida_en, emisor)
             SELECT coalesce(max(numero), 0) + 1, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                   %s, %s
+                   %s, %s, %s
               FROM facturas_suscripcion
             RETURNING id
             """,
@@ -396,6 +434,7 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
                 nueva.fecha_vencimiento,
                 EstadoFacturaSuscripcion.PAGADA if pagada else EstadoFacturaSuscripcion.PENDIENTE,
                 nueva.emitida_en,
+                Jsonb(_emisor_json(nueva.emisor)),
             ),
         )
         creada = await self.factura(fila["id"])
@@ -423,17 +462,6 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             {"suscripcion": suscripcion_id, "conjunto": conjunto_id},
         )
         return [_factura(f) for f in filas]
-
-    async def ultima_factura(self, suscripcion_id: UUID) -> FacturaSuscripcion | None:
-        fila = await self._uno(
-            f"""
-            {_FACTURA}
-             WHERE f.suscripcion_id = %s AND f.estado <> 'ANULADA'
-             ORDER BY f.periodo_desde DESC LIMIT 1
-            """,
-            (suscripcion_id,),
-        )
-        return _factura(fila) if fila else None
 
     async def vencer_facturas(self, suscripcion_id: UUID, hoy: date) -> int:
         return await self._ejecutar(
@@ -508,6 +536,18 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
         )
         return _pago(fila)
 
+    async def referencia_usada(self, metodo: MetodoPagoSuscripcion, referencia: str) -> bool:
+        fila = await self._uno_obligatorio(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM pagos_suscripcion
+                 WHERE metodo = %s AND upper(btrim(referencia)) = upper(btrim(%s))
+            ) AS usada
+            """,
+            (metodo, referencia),
+        )
+        return bool(fila["usada"])
+
     async def pagos(self, factura_id: UUID) -> Sequence[PagoSuscripcion]:
         filas = await self._todos(
             """
@@ -540,9 +580,17 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
                          WHERE suscripcion_id = s.id AND estado <> 'ANULADA'
                          ORDER BY periodo_desde DESC LIMIT 1
                    ) f ON true
-                  WHERE s.estado = ANY(%(cobradas)s)) AS ingresos_recurrentes
+                  WHERE s.estado = ANY(%(recurrentes)s)) AS ingresos_recurrentes
             """,
-            {"desde": desde_mes, "hasta": hasta_mes, "cobradas": list(_COBRADAS)},
+            {"desde": desde_mes, "hasta": hasta_mes, "recurrentes": list(_RECURRENTES)},
+        )
+        sin_suscripcion = await self._todos(
+            """
+            SELECT c.id, c.nombre FROM conjuntos c
+             WHERE c.activo
+               AND NOT EXISTS (SELECT 1 FROM suscripciones s WHERE s.conjunto_id = c.id)
+             ORDER BY c.nombre
+            """
         )
         por_estado = await self._todos(
             "SELECT estado, count(*) AS n FROM suscripciones GROUP BY estado"
@@ -556,4 +604,7 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             ),
             saldo_vencido=int(totales["saldo_vencido"]),
             recaudado_mes=int(totales["recaudado_mes"]),
+            sin_suscripcion=tuple(
+                ConjuntoSinSuscripcion(id=f["id"], nombre=f["nombre"]) for f in sin_suscripcion
+            ),
         )

@@ -105,19 +105,52 @@ async def actas(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[Documento]:
     return await uow.documentos.listar(conjunto_id, frozenset({CategoriaDocumento.ACTA_ASAMBLEA}))
 
 
-async def propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[MiembroConjunto]:
+async def _propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[MiembroConjunto]:
     await _exigir_conjunto(uow, conjunto_id)
     return await uow.membresias.buscar(
         conjunto_id, rol=Rol.RESIDENT, tipo_residente=TipoResidente.PROPIETARIO
     )
 
 
-async def organos(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[MiembroConjunto]:
+async def _registrar_consulta(
+    uow: UnidadDeTrabajo, actor: Usuario, conjunto_id: UUID, accion: str, cantidad: int
+) -> None:
+    """El SUPER_ADMIN ve datos personales de cualquier conjunto sin pertenecer a él: cada
+    consulta queda en la auditoría del conjunto, como las de consejeros y auditores."""
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="conjunto",
+            entidad_id=str(conjunto_id),
+            usuario_id=actor.id,
+            conjunto_id=conjunto_id,
+            datos={"personas": cantidad},
+        )
+    )
+
+
+async def propietarios(
+    uow: UnidadDeTrabajo, actor: Usuario, conjunto_id: UUID
+) -> Sequence[MiembroConjunto]:
+    encontrados = await _propietarios(uow, conjunto_id)
+    await _registrar_consulta(
+        uow, actor, conjunto_id, "CONSULTAR_PROPIETARIOS_PLATAFORMA", len(encontrados)
+    )
+    return encontrados
+
+
+async def organos(
+    uow: UnidadDeTrabajo, actor: Usuario, conjunto_id: UUID
+) -> Sequence[MiembroConjunto]:
     await _exigir_conjunto(uow, conjunto_id)
-    return [
+    encontrados = [
         *await uow.membresias.buscar(conjunto_id, rol=Rol.CONSEJO),
         *await uow.membresias.buscar(conjunto_id, rol=Rol.REVISOR_FISCAL),
     ]
+    await _registrar_consulta(
+        uow, actor, conjunto_id, "CONSULTAR_ORGANOS_PLATAFORMA", len(encontrados)
+    )
+    return encontrados
 
 
 async def registrar_consejero(
@@ -125,7 +158,7 @@ async def registrar_consejero(
 ) -> MiembroConjunto:
     await _exigir_conjunto(uow, conjunto_id)
     await _exigir_acta(uow, conjunto_id, acta_id)
-    if not any(m.usuario.id == usuario_id for m in await propietarios(uow, conjunto_id)):
+    if not any(m.usuario.id == usuario_id for m in await _propietarios(uow, conjunto_id)):
         raise Conflicto(
             "NO_ES_PROPIETARIO", "Solo un propietario activo del conjunto puede ser consejero"
         )
