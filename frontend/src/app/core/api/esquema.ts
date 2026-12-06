@@ -1749,7 +1749,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Cobrar Nequi */
+    /**
+     * Cobrar Nequi
+     * @description El pago se guarda en su propia transacción antes de llamar a Wompi (ver el caso de uso).
+     */
     post: operations['cobrar_nequi_api_v1_parqueaderos_cobros__cobro_id__nequi_post'];
     delete?: never;
     options?: never;
@@ -1768,6 +1771,26 @@ export interface paths {
     put?: never;
     /** Enlace De Pago */
     post: operations['enlace_de_pago_api_v1_parqueaderos_cobros__cobro_id__enlace_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos/{pago_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Pago
+     * @description «Usar otro método»: anula el pago en curso (si Wompi ya lo aprobó, lo devuelve).
+     */
+    post: operations['anular_pago_api_v1_parqueaderos_pagos__pago_id__anulacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1931,6 +1954,26 @@ export interface paths {
     put?: never;
     /** Realizar Sorteo */
     post: operations['realizar_sorteo_api_v1_parqueaderos_sorteos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/{sorteo_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Sorteo
+     * @description Anula el sorteo (con motivo): sus celdas quedan libres para sortearse de nuevo.
+     */
+    post: operations['anular_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__anulacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2485,6 +2528,26 @@ export interface paths {
     put?: never;
     /** Conciliar Pago Parqueadero */
     post: operations['conciliar_pago_parqueadero_api_v1_cartera_conciliacion_parqueadero__pago_id__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cartera/conciliacion-parqueadero/{pago_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Rechazar Pago Parqueadero
+     * @description La transferencia no llegó: el pago se rechaza y el cobro vuelve a quedar pendiente.
+     */
+    post: operations['rechazar_pago_parqueadero_api_v1_cartera_conciliacion_parqueadero__pago_id__rechazo_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6218,6 +6281,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** AnulacionSorteoEntrada */
+    AnulacionSorteoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** AplicacionSalida */
     AplicacionSalida: {
       /**
@@ -7240,6 +7308,8 @@ export interface components {
       tokenComprobante: string;
       /** Ensalida */
       enSalida: boolean;
+      /** Complementacobroid */
+      complementaCobroId?: string | null;
     };
     /** CodigoVinculacionSalida */
     CodigoVinculacionSalida: {
@@ -10884,6 +10954,11 @@ export interface components {
       /** Observacion */
       observacion: string;
     };
+    /** RechazoPagoParqueaderoEntrada */
+    RechazoPagoParqueaderoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** ReenvioFacturaEntrada */
     ReenvioFacturaEntrada: {
       adquiriente: components['schemas']['AdquirienteEntrada'];
@@ -11209,6 +11284,8 @@ export interface components {
       totalEfectivo: number;
       /** Totalwompi */
       totalWompi: number;
+      /** Totalllave */
+      totalLlave: number;
       /** Totalllaveporconciliar */
       totalLlavePorConciliar: number;
       /** Totalcargadoaunidades */
@@ -11530,6 +11607,10 @@ export interface components {
       resultado: components['schemas']['ParejaSorteoSalida'][];
       /** Reproducido */
       reproducido?: boolean | null;
+      /** Anuladoen */
+      anuladoEn?: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion?: string | null;
     };
     /**
      * SuscripcionConjuntoSalida
@@ -16897,6 +16978,39 @@ export interface operations {
       };
     };
   };
+  anular_pago_api_v1_parqueaderos_pagos__pago_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   consultar_pago_api_v1_parqueaderos_pagos__pago_id__get: {
     parameters: {
       query?: never;
@@ -17315,6 +17429,43 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        sorteo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnulacionSorteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
         headers: {
           [name: string]: unknown;
         };
@@ -18421,6 +18572,43 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['ConciliacionParqueaderoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_pago_parqueadero_api_v1_cartera_conciliacion_parqueadero__pago_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RechazoPagoParqueaderoEntrada'];
       };
     };
     responses: {

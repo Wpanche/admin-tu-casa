@@ -1,5 +1,6 @@
 """Parqueaderos: mapa de portería, mi parqueadero, asignaciones, sorteos, cobros y caja."""
 
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.api.deps import Contexto, Deps, Uow, requiere_roles
 from app.api.schemas.parqueaderos import (
+    AnulacionSorteoEntrada,
     AsignacionesSalida,
     AsignacionSalida,
     AsignarCeldaEntrada,
@@ -45,6 +47,8 @@ from app.application.cobros import Pasarela, SalidaParqueadero
 from app.core.errores import Conflicto, DatosInvalidos
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import MetodoCobroParqueadero, OrigenAsignacion, Rol, TipoVehiculo
+from app.domain.puertos import Transacciones, UnidadDeTrabajo
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
 router = APIRouter(tags=["parqueaderos"])
 
@@ -57,6 +61,16 @@ def _pasarela(deps: Deps) -> Pasarela:
     return Pasarela(
         wompi=deps.wompi, secretos=deps.secretos, minutos_enlace=deps.pagos.minutos_enlace
     )
+
+
+def _transacciones(deps: Deps) -> Transacciones:
+    """Transacciones cortas propias, fuera de la de la petición."""
+
+    async def ejecutar[T](trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]) -> T:
+        async with deps.pool.connection() as conexion, conexion.transaction():
+            return await trabajo(UnidadDeTrabajoPostgres(conexion))
+
+    return ejecutar
 
 
 def _salida(deps: Deps, salida: SalidaParqueadero) -> SalidaParqueaderoSalida:
@@ -220,10 +234,17 @@ async def exonerar(
 
 @router.post("/parqueaderos/cobros/{cobro_id}/nequi", response_model=PagoSalida, status_code=201)
 async def cobrar_nequi(
-    cobro_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: NequiEntrada
+    cobro_id: UUID, deps: Deps, contexto: Contexto, entrada: NequiEntrada
 ) -> PagoSalida:
+    """El pago se guarda en su propia transacción antes de llamar a Wompi (ver el caso de uso)."""
     pago = await cobros.cobrar_nequi(
-        uow, deps.reloj, deps.notificaciones, _pasarela(deps), contexto, cobro_id, entrada.celular
+        _transacciones(deps),
+        deps.reloj,
+        deps.notificaciones,
+        _pasarela(deps),
+        contexto,
+        cobro_id,
+        entrada.celular,
     )
     return PagoSalida.desde(pago)
 
@@ -238,6 +259,12 @@ async def enlace_de_pago(
         uow, deps.reloj, _pasarela(deps), contexto, cobro_id, deps.avisos.url_app
     )
     return EnlacePagoSalida.desde(enlace)
+
+
+@router.post("/parqueaderos/pagos/{pago_id}/anulacion", response_model=PagoSalida)
+async def anular_pago(pago_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> PagoSalida:
+    """«Usar otro método»: anula el pago en curso (si Wompi ya lo aprobó, lo devuelve)."""
+    return PagoSalida.desde(await cobros.anular_pago(uow, deps.reloj, contexto, pago_id))
 
 
 @router.get("/parqueaderos/pagos/{pago_id}", response_model=PagoSalida)
@@ -381,6 +408,17 @@ async def realizar_sorteo(
         deps.hoy(),
     )
     return SorteoSalida.verificado(await parqueaderos.ver_sorteo(uow, contexto, sorteo.id))
+
+
+@router.post("/parqueaderos/sorteos/{sorteo_id}/anulacion", response_model=SorteoSalida)
+async def anular_sorteo(
+    sorteo_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: AnulacionSorteoEntrada
+) -> SorteoSalida:
+    """Anula el sorteo (con motivo): sus celdas quedan libres para sortearse de nuevo."""
+    await parqueaderos.anular_sorteo(
+        uow, deps.reloj, deps.notificaciones, contexto, sorteo_id, entrada.motivo
+    )
+    return SorteoSalida.verificado(await parqueaderos.ver_sorteo(uow, contexto, sorteo_id))
 
 
 @router.get("/parqueaderos/sorteos", response_model=list[SorteoSalida])

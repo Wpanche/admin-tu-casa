@@ -390,6 +390,10 @@ class PagoEnRevisionSalida(Esquema):
         )
 
 
+class RechazoPagoParqueaderoEntrada(Esquema):
+    motivo: Motivo
+
+
 class ConciliacionParqueaderoEntrada(Esquema):
     movimiento_id: UUID
 

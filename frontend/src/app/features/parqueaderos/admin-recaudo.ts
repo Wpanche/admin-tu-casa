@@ -198,6 +198,7 @@ export class AdminRecaudo {
     return [
       { etiqueta: 'Efectivo', valor: r.totalEfectivo },
       { etiqueta: 'Wompi', valor: r.totalWompi },
+      { etiqueta: 'Llave Bre-B conciliada', valor: r.totalLlave },
       { etiqueta: 'Llave Bre-B por conciliar', valor: r.totalLlavePorConciliar },
       { etiqueta: 'Cargado a unidades', valor: r.totalCargadoAUnidades },
       { etiqueta: 'Exonerado', valor: r.totalExonerado },

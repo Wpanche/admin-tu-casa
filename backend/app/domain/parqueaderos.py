@@ -33,6 +33,19 @@ from app.domain.enums import (
     UnidadCobro,
 )
 
+# Tipos de aviso de parqueaderos cuyo texto lleva la placa del visitante. Sus correos de
+# respaldo se purgan con la retención de datos de visitantes (Ley 1581), igual que las placas
+# de las ocupaciones y de los cobros.
+TIPOS_CORREO_PARQUEADERO = frozenset(
+    {
+        "VISITANTE_PARQUEADO",
+        "VISITANTE_REASIGNADO",
+        "RESIDENTE_EN_CAMINO",
+        "TIEMPO_EXCEDIDO",
+        "CARGO_PARQUEADERO",
+    }
+)
+
 # -- configuración --------------------------------------------------------------------
 
 
@@ -250,6 +263,10 @@ class Sorteo:
     participantes: tuple[UUID, ...]
     celdas: tuple[UUID, ...]
     resultado: tuple[tuple[UUID, UUID], ...]
+    # Anulación explícita (con motivo): libera las celdas para un nuevo sorteo.
+    anulado_en: datetime | None = None
+    anulado_por_id: UUID | None = None
+    motivo_anulacion: str | None = None
 
 
 # -- estado de la celda ---------------------------------------------------------------
@@ -405,6 +422,9 @@ class Cobro:
     liquidado_por_id: UUID
     en_salida: bool
     creado_en: datetime
+    # Cobro complementario: cobra el tiempo que siguió después de un cobro ya saldado por el
+    # anfitrión (el original). ``None`` en un cobro original.
+    complementa_cobro_id: UUID | None = None
 
     @property
     def consecutivo(self) -> str:
@@ -430,6 +450,7 @@ class NuevoCobro:
     liquidado_por_id: UUID
     en_salida: bool
     creado_en: datetime
+    complementa_cobro_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

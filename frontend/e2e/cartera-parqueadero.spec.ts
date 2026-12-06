@@ -95,3 +95,33 @@ test('el administrador concilia un pago de parqueadero por llave Bre-B', async (
     movimientoId: MOVIMIENTO_ID,
   });
 });
+
+test('el administrador rechaza un pago por llave que no llegó y el cobro se reabre', async ({
+  page,
+}) => {
+  const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+  let pendientes = [{ ...pendiente(), sugeridos: [] }];
+  e.en('GET', '/cartera/conciliacion-parqueadero', () => pendientes).en(
+    'POST',
+    `/cartera/conciliacion-parqueadero/${PAGO_ID}/rechazo`,
+    () => {
+      const pago = pendientes[0].linea.pago;
+      pendientes = [];
+      return { ...pago, estado: 'RECHAZADO' };
+    },
+  );
+  await e.iniciar('/admin/cartera');
+  await page.getByRole('tab', { name: 'Llave Bre-B parqueadero' }).click();
+  // Sin movimientos que coincidan no se concilia, pero sí se puede rechazar.
+  await expect(page.getByText('Referencia: M123456')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Conciliar' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rechazar' }).click();
+  await page.getByLabel('Motivo del rechazo').fill('No aparece en el extracto');
+  await page.getByRole('dialog').getByRole('button', { name: 'Rechazar' }).click();
+  await expect(
+    page.getByText('Pago rechazado. El cobro 2026-000042 quedó pendiente.'),
+  ).toBeVisible();
+  expect(
+    e.enviadas('POST', `/cartera/conciliacion-parqueadero/${PAGO_ID}/rechazo`)[0].cuerpo,
+  ).toEqual({ motivo: 'No aparece en el extracto' });
+});

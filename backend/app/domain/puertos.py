@@ -5,7 +5,7 @@ Los casos de uso dependen de estas abstracciones; las implementaciones
 ``app.api.deps``.
 """
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -1028,6 +1028,12 @@ class RepositorioParqueaderos(Protocol):
 
     async def sorteo(self, conjunto_id: UUID, sorteo_id: UUID) -> Sorteo | None: ...
 
+    async def anular_sorteo(
+        self, conjunto_id: UUID, sorteo_id: UUID, usuario_id: UUID, motivo: str, cuando: datetime
+    ) -> bool:
+        """Marca el sorteo como anulado; falso si ya lo estaba."""
+        ...
+
     async def sorteos(self, conjunto_id: UUID) -> Sequence[Sorteo]: ...
 
 
@@ -1208,7 +1214,9 @@ class RepositorioCobros(Protocol):
 
     async def por_ocupacion(
         self, conjunto_id: UUID, ocupacion_id: UUID, *, bloquear: bool = False
-    ) -> Cobro | None: ...
+    ) -> Cobro | None:
+        """El cobro vigente de la ocupación: el complemento si lo hay, si no el original."""
+        ...
 
     async def por_token(self, token: UUID) -> Cobro | None: ...
 
@@ -1240,6 +1248,10 @@ class RepositorioCobros(Protocol):
         cuando: datetime,
     ) -> None: ...
 
+    async def reabrir(self, conjunto_id: UUID, cobro_id: UUID) -> bool:
+        """Devuelve a PENDIENTE un cobro PAGADO cuyo pago se rechazó."""
+        ...
+
     async def listar(self, conjunto_id: UUID, filtro: FiltroCobros) -> Sequence[Cobro]: ...
 
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
@@ -1263,7 +1275,25 @@ class RepositorioCobros(Protocol):
         estado: EstadoPago,
         wompi_transaccion_id: str | None,
         cuando: datetime,
-    ) -> None: ...
+        *,
+        desde: EstadoPago = EstadoPago.PENDIENTE,
+    ) -> bool:
+        """Cambia el estado solo si el pago sigue en ``desde``; devuelve si lo cambió."""
+        ...
+
+    async def asignar_transaccion(
+        self, conjunto_id: UUID, pago_id: UUID, wompi_transaccion_id: str, cuando: datetime
+    ) -> None:
+        """Guarda el id de la transacción de Wompi si el pago aún no tiene uno."""
+        ...
+
+    async def anular_pendientes(self, conjunto_id: UUID, cobro_id: UUID, cuando: datetime) -> int:
+        """Anula los pagos PENDIENTE del cobro (antes de otro pago o de saldarlo)."""
+        ...
+
+    async def referencia_llave_usada(self, conjunto_id: UUID, referencia: str) -> bool:
+        """Si otro pago vigente por llave Bre-B del conjunto ya tiene esa referencia."""
+        ...
 
     async def pagos_por_conciliar(self, conjunto_id: UUID) -> Sequence[LineaRecaudo]:
         """Pagos por llave Bre-B pendientes de cruzar con el extracto, con su cobro."""
@@ -1300,7 +1330,9 @@ class RepositorioCobros(Protocol):
 
 
 class RepositorioTurnosCaja(Protocol):
-    async def abierto(self, conjunto_id: UUID, guarda_id: UUID) -> TurnoCaja | None: ...
+    async def abierto(
+        self, conjunto_id: UUID, guarda_id: UUID, *, bloquear: bool = False
+    ) -> TurnoCaja | None: ...
 
     async def por_id(
         self, conjunto_id: UUID, turno_id: UUID, *, bloquear: bool = False
@@ -2054,6 +2086,16 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def eventos(self) -> PublicadorEventos: ...
+
+
+class Transacciones(Protocol):
+    """Ejecuta un trabajo en su propia transacción corta, que se confirma al terminar.
+
+    Para los casos de uso que deben dejar algo guardado antes de llamar a un servicio externo
+    (por ejemplo, el pago antes de pedirle el cobro a Wompi).
+    """
+
+    async def __call__[T](self, trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]) -> T: ...
 
 
 class Reloj(Protocol):
