@@ -9581,6 +9581,8 @@ export interface components {
       /** Unidad */
       unidad: string | null;
       tipoResidente: components['schemas']['TipoResidente'] | null;
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
       /** Fechafin */
       fechaFin: string | null;
     };

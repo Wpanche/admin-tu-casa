@@ -53,7 +53,7 @@ interface FilaApp {
   template: `
     <h1 class="tc-titulo-pagina">Mis domicilios</h1>
     @if (unidades().length === 0) {
-      <tc-vacio icono="home">No tienes una unidad asignada en este conjunto.</tc-vacio>
+      <tc-vacio icono="home">No vives en ninguna unidad de este conjunto.</tc-vacio>
     } @else {
       @if (cargando()) {
         <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
@@ -123,9 +123,10 @@ interface FilaApp {
                   <span class="tc-secundario">
                     · {{ estados[d.estado] }}
                     @if (d.llegadaEstimada) {
-                      · llega hacia las {{ d.llegadaEstimada | date: 'HH:mm' }}
+                      · llega el {{ d.llegadaEstimada | date: 'd MMM, HH:mm' }}
                     } @else {
-                      · hasta las {{ d.venceEn | date: 'HH:mm' }}
+                      · del {{ d.desde | date: 'd MMM, HH:mm' }} al
+                      {{ d.venceEn | date: 'd MMM, HH:mm' }}
                     }
                   </span>
                 </span>
@@ -212,7 +213,7 @@ export class Domicilios {
   private readonly dialogo = inject(MatDialog);
   private readonly avisos = inject(MatSnackBar);
 
-  protected readonly unidades = unidadesPropias();
+  protected readonly unidades = unidadesPropias(true);
   protected readonly estados = NOMBRE_ESTADO_DOMICILIO;
   protected readonly descripcion = descripcionDomicilio;
   protected readonly apps = signal<AppEnConjunto[]>([]);

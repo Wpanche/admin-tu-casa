@@ -2,6 +2,7 @@
 recibe la plataforma), en lugares poco invasivos; los emprendimientos son gratis, los aprueba el
 ADMIN y no exponen la unidad sin autorización; los reportes pausan la publicación en el conjunto."""
 
+import io
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -11,13 +12,23 @@ from uuid import UUID
 import httpx
 import psycopg
 import pytest
+from PIL import Image
 
 from app.domain.enums import Rol, TipoResidente
 from tests.api.test_transparencia import _hoy
 from tests.conftest import Escenario, Persona
 
 _PLATAFORMA = "/api/v1/plataforma/comercio"
-_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def _png() -> bytes:
+    """Una foto PNG real: las fotos publicadas se re-codifican para quitarles los metadatos."""
+    salida = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 120, 40)).save(salida, format="PNG")
+    return salida.getvalue()
+
+
+_PNG = _png()
 
 
 @dataclass

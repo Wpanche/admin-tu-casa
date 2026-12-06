@@ -191,6 +191,9 @@ class AlmacenEnMemoria:
             raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "El archivo no existe")
         return f"https://almacen-de-pruebas.invalid/{llave}?expira={segundos}"
 
+    async def eliminar(self, llave: str) -> None:
+        self.objetos.pop(llave, None)
+
 
 class EnviadorEnMemoria:
     """Registra los correos que la aplicación envía."""

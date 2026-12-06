@@ -4,6 +4,8 @@
 - Las visitas vigentes que registró cada uno y sus trasteos por hacer se cancelan: sin
   membresía ya no puede autorizar ingresos a la unidad.
 - Los vehículos que registró cada uno en la unidad se desactivan.
+- Los emprendimientos activos que publicó cada uno se retiran si ya no reside (comercio
+  vecinal): no siguen publicados con el contacto de alguien que dejó el conjunto.
 - El propietario que se queda sin propiedades en el conjunto sale del consejo.
 - La cuenta de quien se queda sin membresías se deshabilita al final del caso de uso.
 """
@@ -12,6 +14,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from app.application.avisos import Avisos
+from app.application.comercio import retirar_de_autor_sin_residencia
 from app.application.configuracion.motor import MotorConfiguracion
 from app.application.cuentas import deshabilitar_si_sin_membresias
 from app.application.efectos import EfectosDiferidos
@@ -59,6 +62,10 @@ async def dar_de_baja_residente(
             await uow.visitas.cancelar_de_creador(conjunto_id, unidad_id, usuario_id)
             await uow.trasteos.cancelar_de_solicitante(conjunto_id, unidad_id, usuario_id)
             await uow.vehiculos.desactivar_de_registrador(conjunto_id, unidad_id, usuario_id)
+    for miembro in afectados:
+        await retirar_de_autor_sin_residencia(
+            uow, actor_id, conjunto_id, miembro.usuario.id, hoy, ahora
+        )
     for miembro in afectados:
         if miembro.membresia.tipo_residente == TipoResidente.PROPIETARIO:
             await retirar_del_consejo_sin_propiedad(

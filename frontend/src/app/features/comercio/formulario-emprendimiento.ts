@@ -17,6 +17,7 @@ import type { NuevoEmprendimiento } from '../../core/api/comercio-api';
 import type { CategoriaComercio, OrigenEmprendimiento } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { VALIDACION } from '../../shared/validacion';
+import { unidadesPropias } from '../visitas/unidades-propias';
 import { NOMBRE_ORIGEN } from './etiquetas-comercio';
 
 const MAX_FOTOS = 5;
@@ -179,19 +180,22 @@ export class FormularioEmprendimiento {
   private readonly sesion = inject(SesionService);
 
   protected readonly maxFotos = MAX_FOTOS;
-  protected readonly origenes = Object.entries(NOMBRE_ORIGEN) as [OrigenEmprendimiento, string][];
-  /** Unidades donde vive quien publica (solo ahí puede atender un emprendimiento propio). */
-  protected readonly unidades = computed(() =>
-    this.sesion
-      .membresiasActivas()
-      .filter((m) => m.rol === 'RESIDENT' && m.unidadId)
-      .map((m) => ({ id: m.unidadId as string, etiqueta: m.unidad ?? '' })),
-  );
+  /**
+   * Unidades donde vive quien publica: solo ahí puede atender un emprendimiento propio. El
+   * propietario que no reside puede recomendar uno del vecindario.
+   */
+  protected readonly unidades = unidadesPropias(true);
+  protected readonly origenes = (
+    Object.entries(NOMBRE_ORIGEN) as [OrigenEmprendimiento, string][]
+  ).filter(([o]) => o !== 'CONJUNTO' || this.unidades().length > 0);
 
   protected readonly formulario = inject(NonNullableFormBuilder).group(
     {
-      origen: ['CONJUNTO' as OrigenEmprendimiento],
-      unidadId: [this.unidades()[0]?.id ?? '', Validators.required],
+      origen: [(this.unidades().length > 0 ? 'CONJUNTO' : 'VECINDARIO') as OrigenEmprendimiento],
+      unidadId: [
+        { value: this.unidades()[0]?.id ?? '', disabled: this.unidades().length === 0 },
+        Validators.required,
+      ],
       nombre: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
       responsableNombre: [
         this.sesion.perfil()?.usuario?.nombreCompleto ?? '',

@@ -23,6 +23,12 @@ from app.domain.enums import (
 MINUTOS_CODIGO = 10
 # Franja máxima de un domicilio manual y anticipación máxima de una llegada estimada.
 HORAS_MAXIMAS_ESPERA = 12
+# Un domicilio que entró y no tiene salida registrada deja la lista de portería a las 24 horas:
+# se cierra como SALIDA sin aviso a la app (la salida real no se conoce).
+HORAS_MAXIMAS_ADENTRO = 24
+# Días que se conservan los eventos cerrados con las apps (y las marcas de pedidos cancelados)
+# antes de purgarlos. Solo llevan el identificador opaco y la referencia del pedido.
+DIAS_RETENCION_EVENTOS = 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +151,19 @@ class PedidoEnCamino:
     domiciliario: Domiciliario
     placa: str | None
     llegada_estimada: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ActualizacionPedido:
+    """Datos que una app puede corregir reenviando ``pedido.en_camino`` mientras el domicilio
+    sigue esperado."""
+
+    comercio: str | None
+    domiciliario_nombre: str
+    domiciliario_documento: str
+    placa: str | None
+    llegada_estimada: datetime
+    vence_en: datetime
 
 
 @dataclass(frozen=True, slots=True)

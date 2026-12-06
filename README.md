@@ -1127,6 +1127,7 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - El **ADMIN** aprueba o rechaza con motivo; puede pausarlo después. Al publicarse, se avisa al autor por push o correo.
 - Solo lo ven los usuarios del conjunto. El número de la unidad **no se muestra** salvo que el emprendedor lo autorice; el contacto es por el canal que él elige.
 - Sin pagos en la app: el residente contacta directo al emprendedor.
+- Un emprendimiento **del conjunto** es de quien **vive** en la unidad; el propietario que no reside puede postular uno del vecindario. Cuando termina la residencia del autor, sus emprendimientos activos se retiran, y los rechazados o retirados pierden sus canales de contacto y sus fotos a los 90 días.
 
 **Tiendas cercanas (pagan por aparecer):**
 
@@ -1161,10 +1162,12 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
   4. El residente desvincula cuando quiera, desde tuCasa; el identificador deja de servir de inmediato.
 - **Eventos entrantes** (`POST /integraciones/domicilios/{proveedor}/eventos`): cuerpo firmado con HMAC-SHA256 y marca de tiempo (se rechaza si tiene más de 5 minutos), idempotentes por `evento_id`.
   - `pedido.en_camino`: identificador de entrega, referencia del pedido, comercio, nombre y documento del domiciliario, placa opcional y hora estimada de llegada. tuCasa crea el `DomicilioEsperado` para la unidad, vigente hasta la hora estimada más un margen configurable, y avisa al residente por push.
-  - `pedido.cancelado`: el domicilio esperado pasa a CANCELADO.
+  - `pedido.cancelado`: el domicilio esperado pasa a CANCELADO. Si llega antes que `pedido.en_camino` (las colas no garantizan el orden), tuCasa recuerda la cancelación y el anuncio posterior se rechaza con `PEDIDO_CANCELADO`.
+  - Reenviar `pedido.en_camino` con la misma referencia mientras el domicilio sigue esperado corrige el domiciliario, la placa, el comercio y la hora estimada; cuando ya entró, salió o se canceló responde `PEDIDO_REPETIDO`.
+  - El cuerpo de una llamada firmada admite máximo 64 KB (`413 CUERPO_DEMASIADO_GRANDE`).
 - **En portería:** el guarda ve el domicilio esperado (app, comercio y domiciliario), verifica la cédula física como siempre y registra la entrada con un toque: se crea el `RegistroAcceso` de tipo DOMICILIO con `metodo_validacion` = `DOMICILIO_ESPERADO`. Se mantiene la meta de 3 clics.
 - **Eventos salientes:** al registrar la entrada y la salida, tuCasa envía `domicilio.ingreso` y `domicilio.salida` firmados a la URL del proveedor, desde una cola con reintentos (`EventoDomicilios`).
-- **Sin integración:** el residente marca «Espero un domicilio» con la app o el comercio opcionales y una franja horaria; sirve con cualquier app. El guarda registra el nombre y el documento al llegar.
+- **Sin integración:** el residente marca «Espero un domicilio» con la app o el comercio opcionales y una franja horaria; sirve con cualquier app. El guarda registra el nombre y el documento al llegar, y solo desde que empieza la franja.
 - Los datos del domiciliario se anonimizan igual que los de los visitantes (`meses_retencion_visitantes`).
 
 ---
@@ -1781,6 +1784,12 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
   - Unitarias: `frontend/src/app/features/comercio/etiquetas-comercio.spec.ts` (enlaces de contacto, distancia, coordenadas y lista de bloqueos).
   - API: `backend/tests/api/test_comercio.py` (cercanía y pago, bloqueo, pausa por reportes, planes y pautas, emprendimientos sin aprobar o de otro conjunto y unidad oculta).
   - E2E: `frontend/e2e/comercio.spec.ts` (la tarjeta se oculta y no aparece en pagos; sin comercio el menú y la ruta no existen; contacto y reporte de una tienda; publicación y aprobación de un emprendimiento) y la fila de «Tiendas cerca», emprendimientos y la consola en `alineacion.spec.ts`.
+- **Revisión del módulo (migración `0029_revision_domicilios.sql`, compartida con la Fase 18):**
+  - **«Vive en la unidad»:** un emprendimiento del conjunto exige que el autor habite la unidad (`ContextoConjunto.habita`; `422 UNIDAD_INVALIDA`). El propietario que no reside puede postular uno del vecindario. `MembresiaSalida` agrega `resideEnUnidad` y el formulario solo ofrece las unidades habitadas (sin ninguna, solo «Del vecindario»).
+  - **Salida del autor:** al terminar o desactivar una membresía (`dar_de_baja_residente`, también desde el cierre automático de arriendos) se retiran los emprendimientos pendientes, publicados o pausados del autor en ese conjunto: los del conjunto si ya no vive en su unidad, los del vecindario si ya no tiene ninguna residencia vigente en el conjunto. Cada retiro queda en la auditoría (`EMPRENDIMIENTO_RETIRADO_POR_SALIDA`). Si la membresía se reactiva, el emprendimiento no se vuelve a publicar solo.
+  - **Retención:** la tarea `emprendimientosAnonimizados` borra los canales de contacto (WhatsApp, teléfono, sitio web) y las fotos (registro en `archivos` y objeto en el almacén) de los emprendimientos rechazados o retirados hace más de `DIAS_RETENCION_EMPRENDIMIENTO_CERRADO` días (política: 90, en `app/domain/comercio.py`). Se conservan el nombre, la categoría, el estado y el motivo. Cada conjunto va en su propio punto de guardado; si el almacén falla, el conjunto se revierte y se reintenta en la siguiente ronda. Nueva columna `emprendimientos.anonimizado_en`; la restricción de contacto obligatorio no aplica a los anonimizados.
+  - **Fotos:** se cuentan antes de leerlas (`422 DEMASIADAS_FOTOS`, máximo `MAX_FOTOS_EMPRENDIMIENTO` = 5) y se guardan re-codificadas con Pillow (puerto `LimpiadorImagenes`, adaptador `app/infrastructure/imagenes.py`): sin EXIF (ubicación GPS, teléfono, fecha), XMP, comentarios ni chunks de texto de PNG, con la orientación ya aplicada. Una imagen que no se puede decodificar responde `422 IMAGEN_INVALIDA`.
+  - **Pruebas:** `backend/tests/api/test_revision_comercio.py`, `backend/tests/unit/test_imagenes.py` y el caso del propietario no residente en `frontend/e2e/comercio.spec.ts`.
 
 ### Fase 18 — Integración abierta de domicilios
 
@@ -1797,6 +1806,16 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - **Pruebas:**
   - API: `backend/tests/api/test_domicilios.py` (firma inválida, marca de tiempo vencida y evento repetido sin efectos; la app nunca recibe datos de la unidad; desvincular invalida el identificador; una app no aceptada no crea domicilios; «Espero un domicilio»; avisos salientes con reintentos).
   - E2E: `frontend/e2e/domicilios.spec.ts` (domicilio anunciado registrado en 3 clics o menos desde portería; aviso manual con datos del domiciliario; «Espero un domicilio» y vinculación del residente; alta de una app con el secreto visible una sola vez) y las filas de las tres pantallas en `alineacion.spec.ts`.
+- **Revisión del módulo (migración `0029_revision_domicilios.sql`):**
+  - **Franja:** la portería solo ve los domicilios cuya franja ya empezó; el residente ve también los que marcó por adelantado (para cancelarlos). Registrar la entrada antes de la franja responde `409 DOMICILIO_FUERA_DE_FRANJA`. La lista muestra la fecha y la franja completa.
+  - **Domicilios adentro:** un domicilio que entró y no tiene salida registrada deja la lista a las `HORAS_MAXIMAS_ADENTRO` (24) horas de la entrada, y la tarea `domiciliosVencidos` lo cierra como `SALIDA` **sin aviso a la app** (la salida real no se conoce; no hace falta otro estado en la base). El registro de acceso sigue abierto en portería. La anonimización por retención también cubre los que siguen en `INGRESO`.
+  - **Apps suspendidas:** el worker no toma avisos de una app suspendida; antes de cada toma los cierra como `FALLIDO` con el motivo `APP_SUSPENDIDA`, así que al reactivarla no recibe avisos viejos.
+  - **Desvincular:** cancela los domicilios esperados que la app anunció con esa vinculación, cierra como `FALLIDO` (`VINCULACION_REVOCADA`) los avisos que estaban por enviarse para ese identificador y no encola avisos nuevos (por ejemplo, la salida de un domicilio que ya estaba adentro).
+  - **Contrato (eventos en desorden):** `pedido.cancelado` de un pedido aún no anunciado se procesa y se guarda en `pedidos_domicilios_cancelados` (por app y referencia); el `pedido.en_camino` posterior se rechaza con `PEDIDO_CANCELADO`. Reenviar `pedido.en_camino` mientras el domicilio sigue esperado actualiza domiciliario, documento, placa, comercio, llegada y vigencia (respuesta `PROCESADO`, sin un segundo aviso al residente); después responde `PEDIDO_REPETIDO`.
+  - **Webhook:** el cuerpo se lee por partes y se corta en 64 KB (`413 CUERPO_DEMASIADO_GRANDE`, también si el `Content-Length` lo anuncia). La firma y la marca de tiempo se revisan (`ProveedorDomicilios.verificar_encabezados`) antes de consultar la base y Secrets Manager. El secreto de firma se guarda en memoria `SEGUNDOS_CACHE_SECRETO` (60) segundos por referencia; rotarlo crea una referencia nueva e invalida la anterior.
+  - **Purga y auditoría:** la tarea `eventosDomiciliosPurgados` borra, app por app y cada una en su punto de guardado, los eventos `PROCESADO`, `RECHAZADO`, `ENVIADO` y `FALLIDO` con más de `DIAS_RETENCION_EVENTOS` (90) días y las marcas de pedidos cancelados de la misma antigüedad. La cancelación del residente queda en la auditoría (`DOMICILIO_CANCELADO`). El contrato no tiene un aviso de cancelación hacia la app (solo `domicilio.ingreso` y `domicilio.salida`): no se le avisa; agregarlo exige versionar el contrato con las apps (pendiente).
+  - **«Vive en la unidad»:** «Mis domicilios» solo ofrece las unidades que la persona habita (`resideEnUnidad`), igual que el backend.
+  - **Pruebas:** `backend/tests/api/test_revision_domicilios.py` (franja, app suspendida, domicilio adentro y anonimización, desvincular, cancelado antes que en camino, reenvío que actualiza, webhook sin secreto con encabezados inválidos y con caché, cuerpos grandes, purga, cancelación auditada y caché del secreto).
 
 ### Fase 19 — Restricción de zonas comunes como sanción de convivencia
 

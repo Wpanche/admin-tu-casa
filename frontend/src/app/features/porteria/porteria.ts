@@ -202,9 +202,11 @@ const REFRESCO_MS = 30_000;
                 }
                 <span class="tc-secundario ml-1">
                   @if (d.llegadaEstimada) {
-                    llega hacia las {{ d.llegadaEstimada | date: 'HH:mm' }}
+                    llega el {{ d.llegadaEstimada | date: 'd MMM, HH:mm' }} · vigente hasta las
+                    {{ d.venceEn | date: 'HH:mm' }}
                   } @else {
-                    hasta las {{ d.venceEn | date: 'HH:mm' }}
+                    franja del {{ d.desde | date: 'd MMM, HH:mm' }} al
+                    {{ d.venceEn | date: 'd MMM, HH:mm' }}
                   }
                 </span>
               </span>

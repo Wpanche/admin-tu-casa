@@ -410,9 +410,10 @@ async def test_firma_invalida_marca_vencida_y_evento_repetido_sin_efectos(
     # El mismo evento otra vez (firma nueva): se reconoce y no hace nada.
     assert (await _evento(cliente, app, datos))["resultado"] == "EVENTO_REPETIDO"
     assert contar() == (1, 1)
-    # Otro evento con el mismo pedido no duplica el domicilio.
+    # Otro evento con el mismo pedido no duplica el domicilio: mientras sigue esperado, solo
+    # actualiza sus datos (revisión del módulo).
     repetido = await _evento(cliente, app, _en_camino(identificador, "PED-2"))
-    assert repetido == {"resultado": "RECHAZADO", "motivo": "PEDIDO_REPETIDO"}
+    assert repetido == {"resultado": "PROCESADO", "motivo": None}
     assert contar() == (2, 1)
     # Los eventos guardados no llevan datos del domiciliario.
     assert (
