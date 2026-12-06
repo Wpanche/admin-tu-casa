@@ -2,16 +2,22 @@
 
 La conexión a la base de datos se usa solo para verificar quién se conecta: el flujo no
 retiene ninguna conexión del pool mientras está abierto.
+
+La suscripción se registra antes de responder: cuando el cliente recibe los encabezados (y
+el comentario ``: conectado``) ya no se pierde ningún evento, así que puede recargar sus
+datos en ese momento sin carreras.
 """
 
 import json
 import time
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from app.api.deps import Deps, IdentidadActual
 from app.application import habeas_data
@@ -22,6 +28,24 @@ from app.domain.puertos import EventoTiempoReal
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
 router = APIRouter(tags=["eventos"])
+
+
+class _RespuestaSSE(StreamingResponse):
+    """Flujo SSE que suelta la suscripción al terminar, aunque el cuerpo nunca empiece."""
+
+    def __init__(self, contenido: AsyncIterator[str], pila: AsyncExitStack) -> None:
+        super().__init__(
+            contenido,
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+        self._pila = pila
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._pila.aclose()
 
 
 def _mensaje(evento: EventoTiempoReal) -> str:
@@ -61,15 +85,9 @@ async def eventos(
         unidad_ids=frozenset(unidades_habitadas(contexto)),
     )
 
-    async def cuerpo() -> AsyncIterator[str]:
-        async with deps.difusion.suscribir(audiencia) as suscripcion:
-            async for parte in _flujo(
-                suscripcion, deps.pagos.sse_keepalive_segundos, deps.pagos.sse_max_segundos
-            ):
-                yield parte
-
-    return StreamingResponse(
-        cuerpo(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    pila = AsyncExitStack()
+    suscripcion = await pila.enter_async_context(deps.difusion.suscribir(audiencia))
+    return _RespuestaSSE(
+        _flujo(suscripcion, deps.pagos.sse_keepalive_segundos, deps.pagos.sse_max_segundos),
+        pila,
     )

@@ -219,7 +219,7 @@ def _asignacion(fila: Fila) -> Asignacion:
 
 _COLUMNAS_SORTEO = (
     "id, conjunto_id, realizado_por_id, fecha, vigencia_hasta, algoritmo, semilla, "
-    "participantes, celdas, resultado"
+    "participantes, celdas, resultado, anulado_en, anulado_por_id, motivo_anulacion"
 )
 
 
@@ -235,6 +235,9 @@ def _sorteo(fila: Fila) -> Sorteo:
         participantes=tuple(UUID(p) for p in fila["participantes"]),
         celdas=tuple(UUID(c) for c in fila["celdas"]),
         resultado=tuple((UUID(r["unidadId"]), UUID(r["parqueaderoId"])) for r in fila["resultado"]),
+        anulado_en=fila["anulado_en"],
+        anulado_por_id=fila["anulado_por_id"],
+        motivo_anulacion=fila["motivo_anulacion"],
     )
 
 
@@ -426,6 +429,21 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
             (conjunto_id, sorteo_id),
         )
         return _sorteo(fila) if fila else None
+
+    async def anular_sorteo(
+        self, conjunto_id: UUID, sorteo_id: UUID, usuario_id: UUID, motivo: str, cuando: datetime
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE sorteos_parqueaderos
+                   SET anulado_en = %s, anulado_por_id = %s, motivo_anulacion = %s
+                 WHERE conjunto_id = %s AND id = %s AND anulado_en IS NULL
+                """,
+                (cuando, usuario_id, motivo, conjunto_id, sorteo_id),
+            )
+            == 1
+        )
 
     async def sorteos(self, conjunto_id: UUID) -> Sequence[Sorteo]:
         filas = await self._todos(

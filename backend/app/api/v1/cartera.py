@@ -34,6 +34,7 @@ from app.api.schemas.cartera import (
     PagoWompiEntrada,
     Periodo,
     RechazoEntrada,
+    RechazoPagoParqueaderoEntrada,
     ResultadoImportacionSalida,
     ResumenFacturacionSalida,
     SolicitudCertificadoEntrada,
@@ -387,6 +388,21 @@ async def conciliar_pago_parqueadero(
 ) -> PagoSalida:
     pago = await conciliacion_parqueadero.conciliar(
         uow, deps.reloj, contexto, pago_id, entrada.movimiento_id
+    )
+    return PagoSalida.desde(pago)
+
+
+@router.post("/cartera/conciliacion-parqueadero/{pago_id}/rechazo", response_model=PagoSalida)
+async def rechazar_pago_parqueadero(
+    pago_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: RechazoPagoParqueaderoEntrada,
+) -> PagoSalida:
+    """La transferencia no llegó: el pago se rechaza y el cobro vuelve a quedar pendiente."""
+    pago = await conciliacion_parqueadero.rechazar(
+        uow, deps.reloj, contexto, pago_id, entrada.motivo
     )
     return PagoSalida.desde(pago)
 

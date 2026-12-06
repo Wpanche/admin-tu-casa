@@ -366,6 +366,10 @@ class ParejaSorteoSalida(Esquema):
     parqueadero_codigo: str
 
 
+class AnulacionSorteoEntrada(Esquema):
+    motivo: Motivo
+
+
 class SorteoSalida(Esquema):
     id: UUID
     fecha: datetime
@@ -377,6 +381,8 @@ class SorteoSalida(Esquema):
     resultado: list[ParejaSorteoSalida]
     # Al repetir el algoritmo con la semilla publicada se obtiene el mismo resultado.
     reproducido: bool | None = None
+    anulado_en: datetime | None = None
+    motivo_anulacion: str | None = None
 
     @classmethod
     def desde(
@@ -406,6 +412,8 @@ class SorteoSalida(Esquema):
                 for u, c in s.resultado
             ],
             reproducido=reproducido,
+            anulado_en=s.anulado_en,
+            motivo_anulacion=s.motivo_anulacion,
         )
 
     @classmethod
@@ -503,6 +511,8 @@ class CobroSalida(Esquema):
     resuelto_en: datetime | None
     token_comprobante: UUID
     en_salida: bool
+    # Cobro complementario: el tiempo que siguió después del cobro que saldó el anfitrión.
+    complementa_cobro_id: UUID | None = None
 
     @classmethod
     def desde(cls, c: Cobro) -> "CobroSalida":
@@ -527,6 +537,7 @@ class CobroSalida(Esquema):
             resuelto_en=c.resuelto_en,
             token_comprobante=c.token_comprobante,
             en_salida=c.en_salida,
+            complementa_cobro_id=c.complementa_cobro_id,
         )
 
 
@@ -708,6 +719,7 @@ class ResumenRecaudoSalida(Esquema):
     lineas: list[LineaRecaudoSalida]
     total_efectivo: int
     total_wompi: int
+    total_llave: int
     total_llave_por_conciliar: int
     total_cargado_a_unidades: int
     total_exonerado: int
@@ -723,6 +735,14 @@ class ResumenRecaudoSalida(Esquema):
             lineas=[LineaRecaudoSalida.desde(linea) for linea in lineas],
             total_efectivo=suma_pagos(MetodoPago.EFECTIVO),
             total_wompi=suma_pagos(MetodoPago.WOMPI_NEQUI, MetodoPago.WOMPI_OTRO),
+            # Llave Bre-B ya conciliada con el extracto (aprobada).
+            total_llave=sum(
+                linea.pago.monto
+                for linea in lineas
+                if linea.pago
+                and linea.pago.metodo == MetodoPago.LLAVE_BRE_B
+                and linea.pago.estado == EstadoPago.APROBADO
+            ),
             total_llave_por_conciliar=sum(
                 linea.pago.monto
                 for linea in lineas

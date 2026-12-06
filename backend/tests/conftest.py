@@ -38,6 +38,7 @@ from tests.dobles import (
     ProveedorFacturacionEnMemoria,
     ProveedorIdentidadEnMemoria,
     ProveedorLlamadasEnMemoria,
+    TransporteAsgiEnVivo,
 )
 
 MIGRACIONES = Path(__file__).resolve().parent.parent / "migrations"
@@ -208,6 +209,17 @@ async def cliente(dependencias: Dependencias) -> AsyncIterator[httpx.AsyncClient
             yield c
     finally:
         await dependencias.oyente.detener()
+
+
+@pytest.fixture
+async def cliente_en_vivo(
+    cliente: httpx.AsyncClient, dependencias: Dependencias
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Cliente que recibe el cuerpo de la respuesta a medida que llega (flujos SSE). Depende
+    de ``cliente`` para que el oyente de eventos esté iniciado."""
+    app = crear_app(dependencias, cors_origins=[])
+    async with httpx.AsyncClient(transport=TransporteAsgiEnVivo(app), base_url="http://api") as c:
+        yield c
 
 
 @dataclass

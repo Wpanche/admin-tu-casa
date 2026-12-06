@@ -16,7 +16,7 @@ _COLUMNAS_COBRO = f"""
     c.unidad_visitada_id, {ETIQUETA_UNIDAD}, c.placa, c.tipo_vehiculo, c.entrada, c.salida,
     c.minutos_totales, c.minutos_gratis, c.minutos_cobrados, c.valor_calculado, c.tarifa_id,
     c.valor_final, c.estado, c.motivo_exoneracion, c.resuelto_en, c.token_comprobante,
-    c.liquidado_por_id, c.en_salida, c.creado_en
+    c.liquidado_por_id, c.en_salida, c.creado_en, c.complementa_cobro_id
 """
 _DESDE_COBROS = """
       FROM cobros_parqueadero c
@@ -56,6 +56,7 @@ def _cobro(fila: Fila, prefijo: str = "") -> Cobro:
         liquidado_por_id=fila[f"{prefijo}liquidado_por_id"],
         en_salida=fila[f"{prefijo}en_salida"],
         creado_en=fila[f"{prefijo}creado_en"],
+        complementa_cobro_id=fila[f"{prefijo}complementa_cobro_id"],
     )
 
 
@@ -108,9 +109,9 @@ class RepositorioCobrosPostgres(RepositorioBase):
                 unidad_visitada_id, placa, tipo_vehiculo, entrada, salida, minutos_totales,
                 minutos_gratis, minutos_cobrados, tarifa_id, modo_inicio_cobro, unidad_cobro,
                 minutos_fraccion, valor_calculado, valor_final, estado, resuelto_en,
-                liquidado_por_id, en_salida, creado_en)
+                liquidado_por_id, en_salida, creado_en, complementa_cobro_id)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s)
+                    %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -137,6 +138,7 @@ class RepositorioCobrosPostgres(RepositorioBase):
                 nuevo.liquidado_por_id,
                 nuevo.en_salida,
                 nuevo.creado_en,
+                nuevo.complementa_cobro_id,
             ),
         )
         cobro = await self.por_id(nuevo.conjunto_id, fila["id"])
@@ -158,8 +160,10 @@ class RepositorioCobrosPostgres(RepositorioBase):
         self, conjunto_id: UUID, ocupacion_id: UUID, *, bloquear: bool = False
     ) -> Cobro | None:
         bloqueo = " FOR UPDATE OF c" if bloquear else ""
+        # El complemento (si existe) es el cobro vigente de la ocupación.
         fila = await self._uno(
-            f"{_CONSULTA_COBROS} WHERE c.conjunto_id = %s AND c.ocupacion_id = %s{bloqueo}",
+            f"{_CONSULTA_COBROS} WHERE c.conjunto_id = %s AND c.ocupacion_id = %s "
+            f"ORDER BY c.complementa_cobro_id IS NULL LIMIT 1{bloqueo}",
             (conjunto_id, ocupacion_id),
         )
         return _cobro(fila) if fila else None
@@ -228,6 +232,19 @@ class RepositorioCobrosPostgres(RepositorioBase):
              WHERE conjunto_id = %s AND id = %s AND estado = 'PENDIENTE'
             """,
             (str(estado), valor_final, motivo, resuelto_por_id, cuando, conjunto_id, cobro_id),
+        )
+
+    async def reabrir(self, conjunto_id: UUID, cobro_id: UUID) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE cobros_parqueadero
+                   SET estado = 'PENDIENTE', resuelto_por_id = NULL, resuelto_en = NULL
+                 WHERE conjunto_id = %s AND id = %s AND estado = 'PAGADO'
+                """,
+                (conjunto_id, cobro_id),
+            )
+            == 1
         )
 
     async def listar(self, conjunto_id: UUID, filtro: FiltroCobros) -> Sequence[Cobro]:
@@ -315,16 +332,54 @@ class RepositorioCobrosPostgres(RepositorioBase):
         estado: EstadoPago,
         wompi_transaccion_id: str | None,
         cuando: datetime,
+        *,
+        desde: EstadoPago = EstadoPago.PENDIENTE,
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE pagos_parqueadero
+                   SET estado = %s, wompi_transaccion_id = coalesce(%s, wompi_transaccion_id),
+                       actualizado_en = %s
+                 WHERE conjunto_id = %s AND id = %s AND estado = %s
+                """,
+                (str(estado), wompi_transaccion_id, cuando, conjunto_id, pago_id, str(desde)),
+            )
+            == 1
+        )
+
+    async def asignar_transaccion(
+        self, conjunto_id: UUID, pago_id: UUID, wompi_transaccion_id: str, cuando: datetime
     ) -> None:
         await self._ejecutar(
             """
-            UPDATE pagos_parqueadero
-               SET estado = %s, wompi_transaccion_id = coalesce(%s, wompi_transaccion_id),
-                   actualizado_en = %s
-             WHERE conjunto_id = %s AND id = %s
+            UPDATE pagos_parqueadero SET wompi_transaccion_id = %s, actualizado_en = %s
+             WHERE conjunto_id = %s AND id = %s AND wompi_transaccion_id IS NULL
             """,
-            (str(estado), wompi_transaccion_id, cuando, conjunto_id, pago_id),
+            (wompi_transaccion_id, cuando, conjunto_id, pago_id),
         )
+
+    async def anular_pendientes(self, conjunto_id: UUID, cobro_id: UUID, cuando: datetime) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE pagos_parqueadero SET estado = 'ANULADO', actualizado_en = %s
+             WHERE conjunto_id = %s AND cobro_id = %s AND estado = 'PENDIENTE'
+            """,
+            (cuando, conjunto_id, cobro_id),
+        )
+
+    async def referencia_llave_usada(self, conjunto_id: UUID, referencia: str) -> bool:
+        fila = await self._uno(
+            """
+            SELECT 1 FROM pagos_parqueadero
+             WHERE conjunto_id = %s AND metodo = 'LLAVE_BRE_B'
+               AND estado IN ('POR_CONCILIAR', 'APROBADO')
+               AND upper(btrim(referencia_transferencia)) = upper(btrim(%s))
+             LIMIT 1
+            """,
+            (conjunto_id, referencia),
+        )
+        return fila is not None
 
     async def pagos_por_conciliar(self, conjunto_id: UUID) -> Sequence[LineaRecaudo]:
         columnas_pago = ", ".join(f"pg.{c} AS pg_{c}" for c in _COLUMNAS_PAGO.split(", "))
@@ -460,10 +515,13 @@ def _turno(fila: Fila) -> TurnoCaja:
 
 
 class RepositorioTurnosCajaPostgres(RepositorioBase):
-    async def abierto(self, conjunto_id: UUID, guarda_id: UUID) -> TurnoCaja | None:
+    async def abierto(
+        self, conjunto_id: UUID, guarda_id: UUID, *, bloquear: bool = False
+    ) -> TurnoCaja | None:
+        bloqueo = " FOR UPDATE OF t" if bloquear else ""
         fila = await self._uno(
             f"{_CONSULTA_TURNOS} WHERE t.conjunto_id = %s AND t.guarda_id = %s "
-            "AND t.cierre IS NULL",
+            f"AND t.cierre IS NULL{bloqueo}",
             (conjunto_id, guarda_id),
         )
         return _turno(fila) if fila else None
