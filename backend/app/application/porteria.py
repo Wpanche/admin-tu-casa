@@ -4,6 +4,7 @@ La correspondencia avisa al hogar tres veces: cuando llega, cuando se entrega (c
 quien la recibió) y, si sigue en portería, cada tantos días como configure el conjunto.
 """
 
+import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -25,13 +26,19 @@ from app.domain.enums import (
     TipoResidente,
 )
 from app.domain.porteria import (
+    AVISO_CORRESPONDENCIA,
+    AVISO_CORRESPONDENCIA_ENTREGADA,
+    AVISO_CORRESPONDENCIA_PENDIENTE,
     AutorizacionVisita,
     Correspondencia,
+    CorrespondenciaPorRecordar,
     EntradaMinuta,
     FiltroMinuta,
     Trasteo,
 )
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, Reloj, UnidadDeTrabajo
+
+_log = logging.getLogger("tucasa.porteria")
 
 _MAX_RESULTADOS = 20
 _MIN_BUSQUEDA = 1
@@ -218,7 +225,7 @@ async def registrar_correspondencia(
         contexto.conjunto_id,
         await residentes_que_habitan(uow, contexto.conjunto_id, unidad_id),
         AvisoInmediato(
-            tipo="CORRESPONDENCIA",
+            tipo=AVISO_CORRESPONDENCIA,
             titulo=f"Llegó {que} a portería",
             cuerpo=f"Para {registro.unidad_etiqueta}"
             + (f", de {registro.remitente}" if registro.remitente else "")
@@ -239,7 +246,13 @@ async def correspondencia(
         return await uow.correspondencia.listar(contexto.conjunto_id, None, estado)
     if not contexto.unidad_ids:
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
-    return await uow.correspondencia.listar(contexto.conjunto_id, contexto.unidad_ids, estado)
+    # La correspondencia es de quien vive en la unidad, no del propietario no residente.
+    habitadas = contexto.unidades_habitadas
+    if not habitadas:
+        raise AccesoDenegado(
+            "NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve su correspondencia"
+        )
+    return await uow.correspondencia.listar(contexto.conjunto_id, habitadas, estado)
 
 
 async def entregar_correspondencia(
@@ -271,7 +284,7 @@ async def entregar_correspondencia(
         contexto.conjunto_id,
         await residentes_que_habitan(uow, contexto.conjunto_id, entregada.unidad_id),
         AvisoInmediato(
-            tipo="CORRESPONDENCIA_ENTREGADA",
+            tipo=AVISO_CORRESPONDENCIA_ENTREGADA,
             titulo=f"Portería entregó {que}",
             cuerpo=f"Lo recibió {quien}"
             + (f" ({entregada.remitente})" if entregada.remitente else "")
@@ -288,32 +301,51 @@ async def recordar_correspondencia(
 ) -> int:
     """Recuerda a cada unidad lo que lleva en portería más días de los configurados.
 
-    Se vuelve a recordar cada vez que pasa ese mismo número de días sin recogerlo.
+    Basta un envío vencido para recordar a la unidad todo lo que tiene en portería, y todo
+    queda marcado como recordado. Se vuelve a recordar cada vez que pasa ese mismo número de
+    días sin recogerlo. Cada unidad va en su propio punto de guardado.
     """
-    pendientes = await uow.correspondencia.por_recordar(ahora)
-    for pendiente in pendientes:
-        cantidad = len(pendiente.ids)
-        dias = max((ahora - pendiente.desde).days, 1)
-        await uow.correspondencia.marcar_recordadas(pendiente.ids, ahora)
-        await notificaciones.notificar(
-            uow,
-            pendiente.conjunto_id,
-            await residentes_que_habitan(uow, pendiente.conjunto_id, pendiente.unidad_id),
-            AvisoInmediato(
-                tipo="CORRESPONDENCIA_PENDIENTE",
-                titulo=(
-                    "Tienes correspondencia en portería"
-                    if cantidad == 1
-                    else f"Tienes {cantidad} envíos en portería"
-                ),
-                cuerpo=f"Para {pendiente.unidad_etiqueta}, "
-                + ("desde hace 1 día" if dias == 1 else f"desde hace {dias} días")
-                + ". Recógela cuando puedas.",
-                ruta="/correspondencia",
-                etiqueta=f"correspondencia-pendiente-{pendiente.unidad_id}",
+    recordadas = 0
+    for pendiente in await uow.correspondencia.por_recordar(ahora):
+        try:
+            async with uow.punto_de_guardado():
+                await _recordar_unidad(uow, notificaciones, pendiente, ahora)
+        except Exception:
+            _log.exception(
+                "No se pudo recordar la correspondencia de la unidad %s", pendiente.unidad_id
+            )
+            continue
+        recordadas += 1
+    return recordadas
+
+
+async def _recordar_unidad(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    pendiente: CorrespondenciaPorRecordar,
+    ahora: datetime,
+) -> None:
+    cantidad = len(pendiente.ids)
+    dias = max((ahora - pendiente.desde).days, 1)
+    await uow.correspondencia.marcar_recordadas(pendiente.ids, ahora)
+    await notificaciones.notificar(
+        uow,
+        pendiente.conjunto_id,
+        await residentes_que_habitan(uow, pendiente.conjunto_id, pendiente.unidad_id),
+        AvisoInmediato(
+            tipo=AVISO_CORRESPONDENCIA_PENDIENTE,
+            titulo=(
+                "Tienes correspondencia en portería"
+                if cantidad == 1
+                else f"Tienes {cantidad} envíos en portería"
             ),
-        )
-    return len(pendientes)
+            cuerpo=f"Para {pendiente.unidad_etiqueta}, "
+            + ("desde hace 1 día" if dias == 1 else f"desde hace {dias} días")
+            + ". Recógela cuando puedas.",
+            ruta="/correspondencia",
+            etiqueta=f"correspondencia-pendiente-{pendiente.unidad_id}",
+        ),
+    )
 
 
 async def foto_correspondencia(
@@ -324,7 +356,7 @@ async def foto_correspondencia(
 ) -> str:
     registro = await uow.correspondencia.por_id(contexto.conjunto_id, correspondencia_id)
     if registro is None or not (
-        contexto.tiene_rol(Rol.GUARD, Rol.ADMIN) or registro.unidad_id in contexto.unidad_ids
+        contexto.tiene_rol(Rol.GUARD, Rol.ADMIN) or contexto.habita(registro.unidad_id)
     ):
         raise NoEncontrado("CORRESPONDENCIA_NO_ENCONTRADA", "El registro no existe")
     return await url_de(almacen, registro.foto)

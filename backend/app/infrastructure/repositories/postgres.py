@@ -623,6 +623,7 @@ class RepositorioMembresiasPostgres(RepositorioBase):
         tipo_residente: TipoResidente | None = None,
         hogar_de_id: UUID | None = None,
         solo_activas: bool = True,
+        incluir_fuera_de_vigencia: bool = False,
     ) -> Sequence[MiembroConjunto]:
         # Cada filtro es un fragmento fijo; los valores van siempre como parámetros.
         condiciones = ["m.conjunto_id = %s"]
@@ -641,6 +642,10 @@ class RepositorioMembresiasPostgres(RepositorioBase):
             parametros.append(hogar_de_id)
         if solo_activas:
             condiciones.append("m.activo")
+            if not incluir_fuera_de_vigencia:
+                # Igual que ``activas_en_conjunto``: la membresía ya empezó y no ha terminado.
+                condiciones.append("m.fecha_inicio <= current_date")
+                condiciones.append("(m.fecha_fin IS NULL OR m.fecha_fin >= current_date)")
         filas = await self._todos(
             f"{_CONSULTA_MIEMBROS} WHERE {' AND '.join(condiciones)} "
             "ORDER BY us.nombre_completo, m.rol",

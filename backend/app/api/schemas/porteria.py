@@ -304,7 +304,7 @@ class TrasteoSalida(Esquema):
     fecha: date
     hora_inicio: time
     hora_fin: time
-    placa_vehiculo: str
+    placa_vehiculo: str | None
     empresa: str | None
     personal: list[PersonaTrasteoEsquema]
     estado: EstadoTrasteo

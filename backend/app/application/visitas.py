@@ -6,6 +6,7 @@ registra el ingreso. Si no hay autorización, el guarda pide la aprobación del 
 momento y, si nadie responde a tiempo, sigue el protocolo del conjunto.
 """
 
+import logging
 import re
 import secrets
 from collections.abc import Sequence
@@ -33,13 +34,18 @@ from app.domain.enums import (
     TipoEventoDomicilios,
 )
 from app.domain.porteria import (
+    AVISO_VISITA_EN_PORTERIA,
+    TIPOS_CORREO_PORTERIA,
     AutorizacionVisita,
+    ConfiguracionPorteria,
     FiltroAccesos,
     NuevaAutorizacion,
     NuevoRegistroAcceso,
     RegistroAcceso,
 )
 from app.domain.puertos import AvisoInmediato, Reloj, UnidadDeTrabajo
+
+_log = logging.getLogger("tucasa.visitas")
 
 # Sin letras ni números que se confundan (0/O, 1/I).
 ALFABETO_CODIGO = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -191,8 +197,21 @@ async def registrar_visita(
     await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
     if fecha_fin <= fecha_inicio:
         raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
-    if fecha_fin <= reloj.ahora():
+    ahora = reloj.ahora()
+    if fecha_fin <= ahora:
         raise DatosInvalidos("FRANJA_VENCIDA", "La franja de la visita ya pasó")
+    configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
+    if fecha_fin - fecha_inicio > timedelta(hours=configuracion.horas_max_duracion_visita):
+        raise DatosInvalidos(
+            "FRANJA_MUY_LARGA",
+            f"Una visita dura máximo {configuracion.horas_max_duracion_visita} horas",
+        )
+    if fecha_inicio > ahora + timedelta(days=configuracion.dias_max_antelacion_visita):
+        raise DatosInvalidos(
+            "ANTELACION_EXCEDIDA",
+            "Las visitas se registran con máximo "
+            f"{configuracion.dias_max_antelacion_visita} días de antelación",
+        )
     datos = _limpiar(visitante)
     return await _crear(
         uow,
@@ -215,7 +234,7 @@ async def registrar_visita(
 async def historial(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
 ) -> Sequence[AutorizacionVisita]:
-    _exigir_residente(contexto, unidad_id)
+    _exigir_habitante(contexto, unidad_id)
     return await uow.visitas.de_unidades(contexto.conjunto_id, frozenset({unidad_id}))
 
 
@@ -225,6 +244,7 @@ async def visita_de_residente(
     visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id)
     if visita is None or not contexto.residencias(visita.unidad_id):
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
+    _exigir_habitante(contexto, visita.unidad_id)
     return visita
 
 
@@ -232,8 +252,12 @@ async def en_porteria(
     uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto
 ) -> Sequence[AutorizacionVisita]:
     """Visitantes que esperan en portería la respuesta del residente."""
-    unidades = frozenset(m.unidad_id for m in contexto.membresias if m.rol == Rol.RESIDENT)
-    unidades_ids = frozenset(u for u in unidades if u is not None)
+    # Solo quien vive en la unidad responde a la portería.
+    unidades_ids = frozenset(
+        m.unidad_id
+        for m in contexto.membresias
+        if m.rol == Rol.RESIDENT and m.reside_en_unidad and m.unidad_id is not None
+    )
     if not unidades_ids:
         return []
     ahora = reloj.ahora()
@@ -368,6 +392,27 @@ async def visita_en_porteria(
     return visita
 
 
+async def _exigir_autorizante_vigente(uow: UnidadDeTrabajo, visita: AutorizacionVisita) -> None:
+    """Quien autorizó (el residente que registró la visita o el que la aprobó en portería)
+    debe seguir viviendo en la unidad: al terminar su membresía, su autorización no vale."""
+    autorizante = (
+        visita.respondida_por_id
+        if visita.origen == OrigenVisita.EN_PORTERIA
+        else visita.creado_por_id
+    )
+    if autorizante is None:
+        return
+    membresias = await uow.membresias.activas_en_conjunto(autorizante, visita.conjunto_id)
+    if not any(
+        m.rol == Rol.RESIDENT and m.unidad_id == visita.unidad_id and m.reside_en_unidad
+        for m in membresias
+    ):
+        raise Conflicto(
+            "AUTORIZANTE_SIN_MEMBRESIA",
+            "Quien autorizó la visita ya no vive en la unidad; pide una nueva autorización",
+        )
+
+
 def _exigir_documento(documento_verificado: bool) -> None:
     if not documento_verificado:
         raise DatosInvalidos(
@@ -404,6 +449,7 @@ async def registrar_ingreso(
         metodo = MetodoValidacion.APROBACION_RESIDENTE
     elif metodo not in _METODOS_CON_AUTORIZACION:
         raise DatosInvalidos("METODO_INVALIDO", "Método de validación no válido")
+    await _exigir_autorizante_vigente(uow, visita)
     await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
     return await uow.accesos.crear(
         NuevoRegistroAcceso(
@@ -464,12 +510,15 @@ async def solicitar_aprobacion(
         contexto.conjunto_id,
         residentes,
         AvisoInmediato(
-            tipo="VISITA_EN_PORTERIA",
+            tipo=AVISO_VISITA_EN_PORTERIA,
             titulo=f"{datos.nombre} está en portería",
             cuerpo="¿Autorizas su ingreso?",
             ruta=f"/visitas/{visita.id}",
             etiqueta=f"visita-{visita.id}",
             acciones=(("aprobar", "Aprobar"), ("rechazar", "Rechazar")),
+            # La espera dura pocos minutos: un correo llegaría tarde y dejaría en la bandeja
+            # el nombre del visitante más allá de la retención.
+            respaldo_correo=False,
         ),
     )
     return visita
@@ -612,15 +661,38 @@ async def vencer_visitas(uow: UnidadDeTrabajo, ahora: datetime) -> int:
     return await uow.visitas.vencer(ahora)
 
 
+async def _anonimizar_conjunto(
+    uow: UnidadDeTrabajo, configuracion: ConfiguracionPorteria, ahora: datetime
+) -> int:
+    limite = restar_meses(ahora, configuracion.meses_retencion_visitantes)
+    conjunto = configuracion.conjunto_id
+    total = await uow.visitas.anonimizar(conjunto, limite, ahora)
+    total += await uow.accesos.anonimizar(conjunto, limite, ahora)
+    total += await uow.trasteos.anonimizar(conjunto, limite.date(), ahora)
+    total += await uow.domicilios.anonimizar(conjunto, limite, ahora)
+    total += await uow.correspondencia.anonimizar(conjunto, limite, ahora)
+    # Los correos de respaldo de estos avisos repiten nombres de visitantes y de quien recibió
+    # la correspondencia: se purgan con la misma retención.
+    await uow.correos.purgar(conjunto, TIPOS_CORREO_PORTERIA, limite)
+    return total
+
+
 async def anonimizar_visitantes(uow: UnidadDeTrabajo, ahora: datetime) -> int:
-    """Borra los datos personales de visitantes, domiciliarios y personal de trasteos fuera de la
-    retención."""
+    """Borra los datos personales de visitantes, domiciliarios, personal de trasteos y quienes
+    reciben correspondencia fuera de la retención.
+
+    Cada conjunto va en su propio punto de guardado: si uno falla, se registra y los demás
+    conservan lo hecho."""
     total = 0
     for configuracion in await uow.configuracion_porteria.todas():
-        limite = restar_meses(ahora, configuracion.meses_retencion_visitantes)
-        conjunto = configuracion.conjunto_id
-        total += await uow.visitas.anonimizar(conjunto, limite, ahora)
-        total += await uow.accesos.anonimizar(conjunto, limite, ahora)
-        total += await uow.trasteos.anonimizar(conjunto, limite.date(), ahora)
-        total += await uow.domicilios.anonimizar(conjunto, limite, ahora)
+        try:
+            async with uow.punto_de_guardado():
+                anonimizados = await _anonimizar_conjunto(uow, configuracion, ahora)
+        except Exception:
+            _log.exception(
+                "No se pudieron anonimizar los visitantes del conjunto %s",
+                configuracion.conjunto_id,
+            )
+            continue
+        total += anonimizados
     return total

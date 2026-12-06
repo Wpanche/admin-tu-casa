@@ -238,12 +238,15 @@ async def test_sin_respuesta_se_sigue_el_protocolo(
         },
     )
     visita = solicitud.json()
-    # Sin push activo, el aviso inmediato sale por correo (README, sección 9).
+    # La espera dura minutos: sin push activo, el aviso no sale por correo (llegaría tarde y
+    # dejaría el nombre del visitante en la bandeja); la portería sigue el protocolo.
     assert push.enviados == []
-    assert escenario.consultar(
-        "SELECT array_agg(destinatario::text) FROM envios_correo WHERE tipo = 'VISITA_EN_PORTERIA'",
-        (),
-    ) == [residente.email]
+    assert (
+        escenario.consultar(
+            "SELECT count(*) FROM envios_correo WHERE tipo = 'VISITA_EN_PORTERIA'", ()
+        )
+        == 0
+    )
 
     antes = await cliente.post(
         f"/api/v1/porteria/visitas/{visita['id']}/protocolo",
@@ -530,3 +533,274 @@ async def test_qr_o_codigo_fuera_de_horario_es_rechazado(
         )
         assert visita["id"] not in [v["id"] for v in por_documento.json()]
     assert escenario.consultar("SELECT count(*) FROM registros_acceso", ()) == 0
+
+
+async def _configurar_porteria(
+    cliente: httpx.AsyncClient, admin: Persona, conjunto: UUID, cambios: dict[str, object]
+) -> httpx.Response:
+    return await cliente.post(
+        "/api/v1/configuracion/cambios",
+        headers=admin.encabezados(conjunto),
+        json={
+            "motivo": "Topes de visitas",
+            "cambios": [{"parametro": f"porteria.{k}", "valor": v} for k, v in cambios.items()],
+        },
+    )
+
+
+async def _visita_con_franja(
+    cliente: httpx.AsyncClient,
+    residente: Persona,
+    conjunto: UUID,
+    unidad: UUID,
+    inicio: datetime,
+    fin: datetime,
+) -> httpx.Response:
+    return await cliente.post(
+        "/api/v1/visitas",
+        headers=residente.encabezados(conjunto),
+        json={
+            "unidadId": str(unidad),
+            "nombreVisitante": "Visitante con franja",
+            "documentoVisitante": "445566",
+            "fechaInicio": inicio.isoformat(),
+            "fechaFin": fin.isoformat(),
+            "avisoPrivacidadInformado": True,
+        },
+    )
+
+
+async def test_topes_de_duracion_y_antelacion_de_la_visita(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, _, residente, conjunto, unidad, _ = _base(escenario)
+    vigente = await cliente.get("/api/v1/configuracion", headers=admin.encabezados(conjunto))
+    seccion = next(s for s in vigente.json()["secciones"] if s["seccion"] == "PORTERIA")
+    valores = {p["parametro"]: p["valor"] for p in seccion["parametros"]}
+    horas = valores["porteria.horas_max_duracion_visita"]
+    dias = valores["porteria.dias_max_antelacion_visita"]
+    assert (horas, dias) == (168, 60)
+
+    ahora = datetime.now(UTC)
+    muy_larga = await _visita_con_franja(
+        cliente, residente, conjunto, unidad, ahora, ahora + timedelta(hours=horas + 1)
+    )
+    assert (muy_larga.status_code, muy_larga.json()["codigo"]) == (422, "FRANJA_MUY_LARGA")
+    lejana = ahora + timedelta(days=dias, hours=1)
+    muy_lejana = await _visita_con_franja(
+        cliente, residente, conjunto, unidad, lejana, lejana + timedelta(hours=2)
+    )
+    assert (muy_lejana.status_code, muy_lejana.json()["codigo"]) == (422, "ANTELACION_EXCEDIDA")
+    en_el_tope = await _visita_con_franja(
+        cliente, residente, conjunto, unidad, ahora, ahora + timedelta(hours=horas)
+    )
+    assert en_el_tope.status_code == 201, en_el_tope.text
+
+    # El conjunto ajusta los topes dentro de sus rangos.
+    for fuera_de_rango in ({"horas_max_duracion_visita": 0}, {"dias_max_antelacion_visita": 366}):
+        rechazado = await _configurar_porteria(cliente, admin, conjunto, fuera_de_rango)
+        assert rechazado.status_code == 422
+    cambio = await _configurar_porteria(
+        cliente, admin, conjunto, {"horas_max_duracion_visita": 2, "dias_max_antelacion_visita": 1}
+    )
+    assert cambio.status_code == 201, cambio.text
+    cuatro_horas = await _visita_con_franja(
+        cliente, residente, conjunto, unidad, ahora, ahora + timedelta(hours=4)
+    )
+    assert cuatro_horas.json()["codigo"] == "FRANJA_MUY_LARGA"
+    pasado_manana = ahora + timedelta(days=2)
+    antelacion = await _visita_con_franja(
+        cliente, residente, conjunto, unidad, pasado_manana, pasado_manana + timedelta(hours=1)
+    )
+    assert antelacion.json()["codigo"] == "ANTELACION_EXCEDIDA"
+
+
+async def test_terminar_ocupante_cancela_sus_visitas_y_trasteos(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, guarda, residente, conjunto, unidad, politica = _base(escenario)
+    arrendatario = escenario.con_consentimiento(escenario.persona(), politica)
+    membresia = escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad, fecha_fin) VALUES (%s, %s, %s, 'RESIDENT', 'ARRENDATARIO', true, "
+        "current_date + 100) RETURNING id",
+        (arrendatario.id, conjunto, unidad),
+    )
+    del_arrendatario = await _registrar_visita(cliente, arrendatario, conjunto, unidad)
+    del_propietario = await _registrar_visita(cliente, residente, conjunto, unidad)
+    manana = dependencias.hoy() + timedelta(days=1)
+    trasteo = escenario.consultar(
+        "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
+        "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, 'SALIDA', "
+        "%s, '08:00', '12:00', 'TRK321', '[]'::jsonb, 'APROBADO') RETURNING id",
+        (conjunto, unidad, arrendatario.id, manana),
+    )
+
+    terminado = await cliente.post(
+        f"/api/v1/ocupantes/{membresia}/terminar", headers=admin.encabezados(conjunto)
+    )
+    assert terminado.status_code == 204, terminado.text
+
+    estados = {
+        v: escenario.consultar("SELECT estado FROM autorizaciones_visita WHERE id = %s", (v,))
+        for v in (del_arrendatario["id"], del_propietario["id"])
+    }
+    assert estados == {del_arrendatario["id"]: "CANCELADO", del_propietario["id"]: "PENDIENTE"}
+    assert escenario.consultar("SELECT estado FROM trasteos WHERE id = %s", (trasteo,)) == (
+        "CANCELADO"
+    )
+    ingreso = await cliente.post(
+        f"/api/v1/porteria/visitas/{del_arrendatario['id']}/ingreso",
+        headers=guarda.encabezados(conjunto),
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert ingreso.status_code == 409
+
+
+async def test_ingreso_exige_que_quien_autorizo_siga_en_la_unidad(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    visita = await _registrar_visita(cliente, residente, conjunto, unidad)
+    # La membresía terminó por fuera del flujo de terminación (la visita sigue pendiente).
+    escenario.consultar(
+        "UPDATE membresias SET activo = false WHERE usuario_id = %s RETURNING id",
+        (residente.id,),
+    )
+    ingreso = await cliente.post(
+        f"/api/v1/porteria/visitas/{visita['id']}/ingreso",
+        headers=guarda.encabezados(conjunto),
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert (ingreso.status_code, ingreso.json()["codigo"]) == (409, "AUTORIZANTE_SIN_MEMBRESIA")
+    assert escenario.consultar("SELECT count(*) FROM registros_acceso", ()) == 0
+
+
+async def test_residente_que_aun_no_llega_no_atiende_la_porteria(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    """Una membresía que empieza en el futuro no cuenta como residente de hoy."""
+    admin, guarda, _, conjunto, _, politica = _base(escenario)
+    otra = escenario.unidad(conjunto, "202")
+    futuro = escenario.con_consentimiento(escenario.persona(), politica)
+    membresia = escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad, fecha_inicio, fecha_fin) VALUES (%s, %s, %s, 'RESIDENT', "
+        "'ARRENDATARIO', true, current_date + 5, current_date + 100) RETURNING id",
+        (futuro.id, conjunto, otra),
+    )
+    solicitud = await cliente.post(
+        "/api/v1/porteria/visitas",
+        headers=guarda.encabezados(conjunto),
+        json={"unidadId": str(otra), "nombreVisitante": "Pedro", "documentoVisitante": "123456"},
+    )
+    assert (solicitud.status_code, solicitud.json()["codigo"]) == (409, "UNIDAD_SIN_RESIDENTES")
+    ficha = await cliente.get(
+        f"/api/v1/porteria/unidades/{otra}", headers=guarda.encabezados(conjunto)
+    )
+    assert ficha.json()["residentes"] == []
+    # La administración sí lo ve entre los ocupantes, para gestionarlo.
+    ocupantes = await cliente.get(
+        f"/api/v1/unidades/{otra}/ocupantes", headers=admin.encabezados(conjunto)
+    )
+    assert [o["membresiaId"] for o in ocupantes.json()] == [str(membresia)]
+
+
+async def test_visita_vigente_vieja_se_anonimiza_y_se_purgan_correos(
+    escenario: Escenario, dependencias: Dependencias, cliente: httpx.AsyncClient
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    vieja = await _registrar_visita(cliente, residente, conjunto, unidad)
+    reciente = await _registrar_visita(cliente, residente, conjunto, unidad)
+    # Pendiente desde hace 14 meses, con una franja que terminó hace 13: sigue sin vencer
+    # (por ejemplo, porque la tarea de vencimiento falló) y debe anonimizarse.
+    escenario.consultar(
+        "UPDATE autorizaciones_visita SET creada_en = now() - interval '14 months', "
+        "fecha_inicio = now() - interval '14 months', fecha_fin = now() - interval '13 months' "
+        "WHERE id = %s RETURNING id",
+        (vieja["id"],),
+    )
+    # Un ingreso viejo con observaciones del guarda.
+    manual = await cliente.post(
+        "/api/v1/porteria/accesos",
+        headers=guarda.encabezados(conjunto),
+        json={
+            "unidadId": str(unidad),
+            "tipo": "PROVEEDOR",
+            "nombrePersona": "Técnico del gas",
+            "documentoVerificado": True,
+            "observaciones": "Vino con su hijo Juan",
+        },
+    )
+    assert manual.status_code == 201, manual.text
+    escenario.consultar(
+        "UPDATE registros_acceso SET hora_entrada = now() - interval '13 months' "
+        "WHERE id = %s RETURNING id",
+        (manual.json()["id"],),
+    )
+    correos = [
+        ("VISITA_EN_PORTERIA", "13 months", "ENVIADO"),
+        ("CORRESPONDENCIA_ENTREGADA", "13 months", "ENTREGADO"),
+        ("CORRESPONDENCIA", "1 month", "ENVIADO"),
+        ("CUENTA_COBRO", "13 months", "ENVIADO"),
+    ]
+    for tipo, antiguedad, estado in correos:
+        escenario.consultar(
+            "INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo, estado, "
+            "creado_en) VALUES (%s, %s, %s, 'Asunto', 'Cuerpo', %s, now() - %s::interval) "
+            "RETURNING id",
+            (conjunto, tipo, residente.email, estado, antiguedad),
+        )
+
+    await ejecutar_tareas_periodicas(dependencias)
+
+    assert escenario.consultar(
+        "SELECT (estado, nombre_visitante IS NULL, anonimizado_en IS NOT NULL) "
+        "FROM autorizaciones_visita WHERE id = %s",
+        (vieja["id"],),
+    ) == ("EXPIRADO", "t", "t")
+    assert escenario.consultar(
+        "SELECT (estado, nombre_visitante) FROM autorizaciones_visita WHERE id = %s",
+        (reciente["id"],),
+    ) == ("PENDIENTE", "Ana María Gómez")
+    assert escenario.consultar(
+        "SELECT (nombre_persona IS NULL, observaciones IS NULL) FROM registros_acceso "
+        "WHERE id = %s",
+        (manual.json()["id"],),
+    ) == ("t", "t")
+    restantes = escenario.consultar(
+        "SELECT array_agg(tipo ORDER BY tipo) FROM envios_correo WHERE conjunto_id = %s",
+        (conjunto,),
+    )
+    assert restantes == ["CORRESPONDENCIA", "CUENTA_COBRO"]
+
+
+async def test_propietario_no_residente_no_ve_visitas_de_la_unidad(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, _, residente, conjunto, unidad, politica = _base(escenario)
+    duenio = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad) VALUES (%s, %s, %s, 'RESIDENT', 'PROPIETARIO', false) RETURNING id",
+        (duenio.id, conjunto, unidad),
+    )
+    visita = await _registrar_visita(cliente, residente, conjunto, unidad)
+    historial = await cliente.get(
+        "/api/v1/visitas", headers=duenio.encabezados(conjunto), params={"unidad_id": str(unidad)}
+    )
+    assert (historial.status_code, historial.json()["codigo"]) == (403, "NO_RESIDE_EN_UNIDAD")
+    detalle = await cliente.get(
+        f"/api/v1/visitas/{visita['id']}", headers=duenio.encabezados(conjunto)
+    )
+    assert detalle.status_code == 403
+    en_porteria = await cliente.get(
+        "/api/v1/visitas/en-porteria", headers=duenio.encabezados(conjunto)
+    )
+    assert en_porteria.json() == []
+    propio = await cliente.get(
+        "/api/v1/visitas",
+        headers=residente.encabezados(conjunto),
+        params={"unidad_id": str(unidad)},
+    )
+    assert [v["id"] for v in propio.json()] == [visita["id"]]

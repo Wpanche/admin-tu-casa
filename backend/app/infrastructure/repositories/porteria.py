@@ -1,7 +1,7 @@
 """Repositorios de portería (SQL explícito, sin ORM)."""
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
@@ -60,13 +60,16 @@ def _configuracion(fila: Fila) -> ConfiguracionPorteria:
         trasteo_hora_fin=fila["trasteo_hora_fin"],
         guarda_puede_exonerar=fila["guarda_puede_exonerar"],
         dias_recordatorio_correspondencia=int(fila["dias_recordatorio_correspondencia"]),
+        horas_max_duracion_visita=int(fila["horas_max_duracion_visita"]),
+        dias_max_antelacion_visita=int(fila["dias_max_antelacion_visita"]),
     )
 
 
 _COLUMNAS_CONFIGURACION = (
     "conjunto_id, minutos_espera_aprobacion, meses_retencion_visitantes, "
     "trasteo_requiere_aprobacion, trasteo_dias, trasteo_hora_inicio, trasteo_hora_fin, "
-    "guarda_puede_exonerar, dias_recordatorio_correspondencia"
+    "guarda_puede_exonerar, dias_recordatorio_correspondencia, horas_max_duracion_visita, "
+    "dias_max_antelacion_visita"
 )
 
 
@@ -85,7 +88,8 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
                SET minutos_espera_aprobacion = %s, meses_retencion_visitantes = %s,
                    trasteo_requiere_aprobacion = %s, trasteo_dias = %s::smallint[],
                    trasteo_hora_inicio = %s, trasteo_hora_fin = %s,
-                   guarda_puede_exonerar = %s, dias_recordatorio_correspondencia = %s
+                   guarda_puede_exonerar = %s, dias_recordatorio_correspondencia = %s,
+                   horas_max_duracion_visita = %s, dias_max_antelacion_visita = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -97,6 +101,8 @@ class RepositorioConfiguracionPorteriaPostgres(RepositorioBase):
                 configuracion.trasteo_hora_fin,
                 configuracion.guarda_puede_exonerar,
                 configuracion.dias_recordatorio_correspondencia,
+                configuracion.horas_max_duracion_visita,
+                configuracion.dias_max_antelacion_visita,
                 configuracion.conjunto_id,
             ),
         )
@@ -262,15 +268,28 @@ class RepositorioVisitasPostgres(RepositorioBase):
         )
 
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
+        # Las que siguen pendientes o esperando se anonimizan cuando también su franja quedó
+        # fuera de la retención; al anonimizarlas dejan de estar vigentes.
         return await self._ejecutar(
             """
             UPDATE autorizaciones_visita
                SET nombre_visitante = NULL, documento_visitante = NULL,
-                   telefono_visitante = NULL, placa_vehiculo = NULL, anonimizado_en = %s
+                   telefono_visitante = NULL, placa_vehiculo = NULL, anonimizado_en = %s,
+                   estado = CASE WHEN estado IN (%s, %s) THEN 'EXPIRADO' ELSE estado END
              WHERE conjunto_id = %s AND anonimizado_en IS NULL AND creada_en < %s
-               AND estado NOT IN (%s, %s)
+               AND (estado NOT IN (%s, %s) OR fecha_fin < %s)
             """,
-            (cuando, conjunto_id, antes_de, *_VIGENTES),
+            (cuando, *_VIGENTES, conjunto_id, antes_de, *_VIGENTES, antes_de),
+        )
+
+    async def cancelar_de_creador(
+        self, conjunto_id: UUID, unidad_id: UUID, creado_por_id: UUID
+    ) -> int:
+        return await self._ejecutar(
+            "UPDATE autorizaciones_visita SET estado = 'CANCELADO' "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND creado_por_id = %s "
+            "AND estado IN (%s, %s)",
+            (conjunto_id, unidad_id, creado_por_id, *_VIGENTES),
         )
 
 
@@ -400,7 +419,8 @@ class RepositorioAccesosPostgres(RepositorioBase):
         return await self._ejecutar(
             """
             UPDATE registros_acceso
-               SET nombre_persona = NULL, documento = NULL, placa = NULL, anonimizado_en = %s
+               SET nombre_persona = NULL, documento = NULL, placa = NULL,
+                   observaciones = NULL, anonimizado_en = %s
              WHERE conjunto_id = %s AND anonimizado_en IS NULL AND hora_entrada < %s
             """,
             (cuando, conjunto_id, antes_de),
@@ -502,6 +522,8 @@ class RepositorioCorrespondenciaPostgres(RepositorioBase):
         )
 
     async def por_recordar(self, ahora: datetime) -> Sequence[CorrespondenciaPorRecordar]:
+        # Unidades con al menos un envío vencido; de cada una se agrega todo lo que sigue en
+        # portería, para recordarlo y marcarlo en un solo aviso.
         filas = await self._todos(
             f"""
             SELECT c.conjunto_id, c.unidad_id, {_ETIQUETA},
@@ -512,9 +534,10 @@ class RepositorioCorrespondenciaPostgres(RepositorioBase):
               JOIN unidades un ON un.id = c.unidad_id
              WHERE c.estado = 'EN_PORTERIA'
                AND cp.dias_recordatorio_correspondencia > 0
-               AND COALESCE(c.recordado_en, c.fecha_recepcion)
-                   <= %s - make_interval(days => cp.dias_recordatorio_correspondencia)
-             GROUP BY c.conjunto_id, c.unidad_id, un.torre_bloque, un.numero
+             GROUP BY c.conjunto_id, c.unidad_id, un.torre_bloque, un.numero,
+                      cp.dias_recordatorio_correspondencia
+            HAVING bool_or(COALESCE(c.recordado_en, c.fecha_recepcion)
+                           <= %s - make_interval(days => cp.dias_recordatorio_correspondencia))
              ORDER BY c.conjunto_id, desde
             """,
             (ahora,),
@@ -532,7 +555,17 @@ class RepositorioCorrespondenciaPostgres(RepositorioBase):
 
     async def marcar_recordadas(self, ids: Sequence[UUID], cuando: datetime) -> None:
         await self._ejecutar(
-            "UPDATE correspondencia SET recordado_en = %s WHERE id = ANY(%s)", (cuando, list(ids))
+            "UPDATE correspondencia SET recordado_en = %s "
+            "WHERE id = ANY(%s) AND estado = 'EN_PORTERIA'",
+            (cuando, list(ids)),
+        )
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
+        return await self._ejecutar(
+            "UPDATE correspondencia SET recibido_por_nombre = NULL, anonimizado_en = %s "
+            "WHERE conjunto_id = %s AND anonimizado_en IS NULL AND estado = 'ENTREGADO' "
+            "AND fecha_entrega < %s",
+            (cuando, conjunto_id, antes_de),
         )
 
 
@@ -777,10 +810,56 @@ class RepositorioTrasteosPostgres(RepositorioBase):
         )
 
     async def anonimizar(self, conjunto_id: UUID, antes_de: date, cuando: datetime) -> int:
+        # La foto de la novedad queda sin referencia; el archivo sigue el ciclo de los archivos.
         return await self._ejecutar(
-            "UPDATE trasteos SET personal = '[]'::jsonb, anonimizado_en = %s "
-            "WHERE conjunto_id = %s AND anonimizado_en IS NULL AND fecha < %s",
+            """
+            UPDATE trasteos
+               SET personal = '[]'::jsonb, placa_vehiculo = NULL, empresa = NULL,
+                   observaciones_porteria = NULL, novedades_danos = NULL,
+                   foto_novedad_archivo_id = NULL, anonimizado_en = %s
+             WHERE conjunto_id = %s AND anonimizado_en IS NULL AND fecha < %s
+            """,
             (cuando, conjunto_id, antes_de),
+        )
+
+    async def bloquear_dia(self, conjunto_id: UUID, fecha: date) -> None:
+        # Serializa las solicitudes y aprobaciones del mismo día del conjunto hasta el fin de la
+        # transacción, para que dos franjas cruzadas no entren a la vez.
+        await self._uno_obligatorio(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0)) IS NULL AS bloqueado",
+            (f"trasteos:{conjunto_id}:{fecha.isoformat()}",),
+        )
+
+    async def cruzado(
+        self,
+        conjunto_id: UUID,
+        fecha: date,
+        hora_inicio: time,
+        hora_fin: time,
+        excluir_id: UUID | None = None,
+    ) -> bool:
+        fila = await self._uno_obligatorio(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM trasteos
+                 WHERE conjunto_id = %s AND fecha = %s
+                   AND estado IN ('SOLICITADO', 'APROBADO', 'EN_CURSO')
+                   AND hora_inicio < %s AND hora_fin > %s
+                   AND id IS DISTINCT FROM %s
+            ) AS cruzado
+            """,
+            (conjunto_id, fecha, hora_fin, hora_inicio, excluir_id),
+        )
+        return bool(fila["cruzado"])
+
+    async def cancelar_de_solicitante(
+        self, conjunto_id: UUID, unidad_id: UUID, solicitado_por_id: UUID
+    ) -> int:
+        return await self._ejecutar(
+            "UPDATE trasteos SET estado = 'CANCELADO' "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND solicitado_por_id = %s "
+            "AND estado IN ('SOLICITADO', 'APROBADO')",
+            (conjunto_id, unidad_id, solicitado_por_id),
         )
 
 
@@ -860,6 +939,16 @@ class RepositorioLlamadasPostgres(RepositorioBase):
             f"{_CONSULTA_LLAMADAS} WHERE l.conjunto_id = %s AND l.unidad_id = ANY(%s) "
             "AND l.estado = 'TIMBRANDO' AND l.inicio >= %s ORDER BY l.inicio",
             (conjunto_id, list(unidad_ids), desde),
+        )
+        return [_llamada(f) for f in filas]
+
+    async def timbrando_desde_antes(self, antes_de: datetime) -> Sequence[LlamadaPorteria]:
+        """Llamadas de todos los conjuntos que siguen timbrando desde antes de ``antes_de``,
+        bloqueadas; las que otra transacción tiene tomadas se dejan para la próxima ronda."""
+        filas = await self._todos(
+            f"{_CONSULTA_LLAMADAS} WHERE l.estado = 'TIMBRANDO' AND l.inicio < %s "
+            "ORDER BY l.inicio LIMIT 500 FOR UPDATE OF l SKIP LOCKED",
+            (antes_de,),
         )
         return [_llamada(f) for f in filas]
 

@@ -610,7 +610,10 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 - **Verificación del documento físico, siempre:** al encontrar la autorización, la pantalla muestra el nombre y el número de documento autorizados, y el guarda confirma que coinciden con la cédula que presenta el visitante (`documento_verificado`). Así un QR reenviado a otra persona no sirve.
 - Si todo cuadra, la autorización pasa a `USADO` y se crea el `RegistroAcceso` con su `metodo_validacion`, en la misma transacción. El QR y el código corto no se pueden usar una segunda vez.
 - Para evitar que se adivinen códigos cortos, el backend limita los intentos fallidos por guarda y por minuto.
-- Las autorizaciones vencidas pasan a `EXPIRADO` (cron, o al consultarlas).
+- Las autorizaciones vencidas pasan a `EXPIRADO` (cron, o al consultarlas). Una espera en portería vencida sin respuesta sigue llevando al protocolo del conjunto.
+- Quien autorizó (el residente que registró la visita o el que la aprobó en portería) debe seguir viviendo en la unidad; al terminar una membresía se cancelan las visitas vigentes y los trasteos por hacer de esa persona.
+- La franja de una visita registrada por el residente no puede durar más de `horas_max_duracion_visita` (168 por defecto) ni empezar con más de `dias_max_antelacion_visita` (60 por defecto) de antelación; ambos se configuran en Portería.
+- El propietario que no reside en la unidad no autoriza visitas ni ve sus visitas, su correspondencia, sus llamadas de portería ni sus trasteos.
 
 #### Datos de los visitantes (Ley 1581)
 
@@ -622,14 +625,14 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 | Foto de la cédula o del rostro | **No se toma**: la imagen del rostro es un dato biométrico, que la ley trata como sensible |
 
 - El residente declara que informó al visitante sobre el uso de sus datos, y la portería muestra un **aviso de privacidad** visible.
-- **Retención:** pasados `meses_retencion_visitantes` (12 por defecto, a validar con el asesor legal del conjunto), un cron **anonimiza** nombre, documento, celular y placa de autorizaciones y registros de acceso. Se conservan la fecha, la unidad y el método para las estadísticas.
+- **Retención:** pasados `meses_retencion_visitantes` (12 por defecto, a validar con el asesor legal del conjunto), un cron **anonimiza** nombre, documento, celular y placa de autorizaciones (también las que siguen pendientes si su franja ya salió de la retención) y registros de acceso (con sus observaciones), el personal, la placa, la empresa, las observaciones, las novedades y la foto de los trasteos, y el nombre de quien recibió la correspondencia; además purga los correos de respaldo de los avisos de visitas y correspondencia. Se conservan la fecha, la unidad y el método para las estadísticas. La minuta es de solo inserción y no se anonimiza (pendiente).
 - El guarda solo ve las visitas de su conjunto, nunca el historial de un visitante en otros conjuntos.
 
 #### Correspondencia
 
 - Registrar correspondencia avisa al hogar que llegó un envío.
 - Al entregarla, portería registra quién la recibió y el hogar recibe el aviso «Portería entregó…» con ese nombre, para que reclame si no reconoce a quien la recogió.
-- Lo que sigue en portería pasados `dias_recordatorio_correspondencia` (3 por defecto, 0 = no recordar; se configura en Portería) se le recuerda al hogar en un solo aviso por unidad, y el recordatorio se repite cada tantos días mientras no la recojan.
+- Lo que sigue en portería pasados `dias_recordatorio_correspondencia` (3 por defecto, 0 = no recordar; se configura en Portería) se le recuerda al hogar en un solo aviso por unidad con todo lo que tiene en portería (basta un envío vencido), y el recordatorio se repite cada tantos días mientras no la recojan.
 - El residente ve en su lista cuánto lleva cada envío en portería («llegó hoy», «hace N días»).
 
 ### 6.7 Habeas Data y privacidad (Ley 1581 de 2012)

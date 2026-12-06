@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 import httpx
+import pytest
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
@@ -542,3 +543,385 @@ async def test_unidad_en_mora_solicita_y_realiza_su_trasteo(
         escenario.consultar("SELECT estado_cartera FROM unidades WHERE id = %s", (unidad,))
         == "EN_MORA"
     )
+
+
+def _trasteos_todo_el_dia() -> dict[str, object]:
+    return {
+        "trasteo_hora_inicio": "00:00",
+        "trasteo_hora_fin": "23:30",
+        "trasteo_dias": list(range(1, 8)),
+    }
+
+
+def _solicitud_trasteo(unidad: UUID, fecha: date, inicio: str, fin: str) -> dict[str, object]:
+    return {
+        "unidadId": str(unidad),
+        "tipo": "ENTRADA",
+        "fecha": fecha.isoformat(),
+        "horaInicio": inicio,
+        "horaFin": fin,
+        "placaVehiculo": "ABC123",
+        "personal": [{"nombre": "Operario", "documento": "123456"}],
+    }
+
+
+async def test_trasteos_cruzados_y_franjas_pasadas_se_rechazan(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, _, residente, conjunto, unidad, politica = _base(escenario)
+    vecino = escenario.con_consentimiento(escenario.persona(), politica)
+    otra = escenario.unidad(conjunto, "102")
+    escenario.membresia(vecino, conjunto, Rol.RESIDENT, otra, TipoResidente.PROPIETARIO)
+    configurado = await _configurar_porteria(cliente, admin, conjunto, _trasteos_todo_el_dia())
+    assert configurado.status_code == 201, configurado.text
+    manana = dependencias.hoy() + timedelta(days=1)
+
+    primero = await cliente.post(
+        "/api/v1/trasteos",
+        headers=residente.encabezados(conjunto),
+        json=_solicitud_trasteo(unidad, manana, "08:00", "12:00"),
+    )
+    assert primero.status_code == 201, primero.text
+    cruzado = await cliente.post(
+        "/api/v1/trasteos",
+        headers=vecino.encabezados(conjunto),
+        json=_solicitud_trasteo(otra, manana, "11:00", "14:00"),
+    )
+    assert (cruzado.status_code, cruzado.json()["codigo"]) == (409, "TRASTEO_CRUZADO")
+    contiguo = await cliente.post(
+        "/api/v1/trasteos",
+        headers=vecino.encabezados(conjunto),
+        json=_solicitud_trasteo(otra, manana, "12:00", "14:00"),
+    )
+    assert contiguo.status_code == 201, contiguo.text
+
+    # Una franja de hoy que ya terminó no se puede pedir.
+    hoy = dependencias.hoy()
+    terminada_hoy = await cliente.post(
+        "/api/v1/trasteos",
+        headers=residente.encabezados(conjunto),
+        json=_solicitud_trasteo(unidad, hoy, "00:00", "00:01"),
+    )
+    assert (terminada_hoy.status_code, terminada_hoy.json()["codigo"]) == (422, "FECHA_PASADA")
+
+    # Una solicitud que quedó de un día que ya pasó no se puede aprobar.
+    ayer = hoy - timedelta(days=1)
+    vieja = escenario.consultar(
+        "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
+        "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, "
+        "'ENTRADA', %s, '08:00', '12:00', 'ABC123', '[]'::jsonb, 'SOLICITADO') RETURNING id",
+        (conjunto, unidad, residente.id, ayer),
+    )
+    aprobar_vieja = await cliente.post(
+        f"/api/v1/trasteos/{vieja}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    assert (aprobar_vieja.status_code, aprobar_vieja.json()["codigo"]) == (422, "FECHA_PASADA")
+    # Rechazarla sí se puede.
+    rechazar_vieja = await cliente.post(
+        f"/api/v1/trasteos/{vieja}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": False, "motivo": "Ya pasó la fecha"},
+    )
+    assert rechazar_vieja.json()["estado"] == "RECHAZADO"
+
+    # Al aprobar se revisa de nuevo el cruce (por ejemplo, con solicitudes anteriores).
+    cruzada = escenario.consultar(
+        "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
+        "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, "
+        "'ENTRADA', %s, '09:00', '10:00', 'ABC123', '[]'::jsonb, 'SOLICITADO') RETURNING id",
+        (conjunto, otra, vecino.id, manana),
+    )
+    aprobar_cruzada = await cliente.post(
+        f"/api/v1/trasteos/{cruzada}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    assert aprobar_cruzada.json()["codigo"] == "TRASTEO_CRUZADO"
+    # Mientras la solicitud cruzada siga abierta, tampoco se aprueba la otra.
+    bloqueado = await cliente.post(
+        f"/api/v1/trasteos/{primero.json()['id']}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    assert bloqueado.json()["codigo"] == "TRASTEO_CRUZADO"
+    await cliente.post(
+        f"/api/v1/trasteos/{cruzada}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": False, "motivo": "Se cruza con otro trasteo"},
+    )
+    aprobar_primero = await cliente.post(
+        f"/api/v1/trasteos/{primero.json()['id']}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    assert aprobar_primero.status_code == 200, aprobar_primero.text
+
+
+async def test_trasteo_no_inicia_fuera_de_su_franja(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    await _configurar_porteria(cliente, admin, conjunto, _trasteos_todo_el_dia())
+    # Aprobado para hoy en una franja que ya terminó (por ejemplo, quedó de la mañana).
+    trasteo = escenario.consultar(
+        "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
+        "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, "
+        "'ENTRADA', %s, '00:00', '00:01', 'ABC123', '[]'::jsonb, 'APROBADO') RETURNING id",
+        (conjunto, unidad, residente.id, dependencias.hoy()),
+    )
+    fuera = await cliente.post(
+        f"/api/v1/trasteos/{trasteo}/inicio",
+        headers=guarda.encabezados(conjunto),
+        json={"personalVerificado": True},
+    )
+    assert (fuera.status_code, fuera.json()["codigo"]) == (409, "TRASTEO_FUERA_DE_FRANJA")
+    assert escenario.consultar("SELECT estado FROM trasteos WHERE id = %s", (trasteo,)) == (
+        "APROBADO"
+    )
+
+
+async def test_anonimizacion_de_trasteos_y_correspondencia(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    await _configurar_porteria(cliente, admin, conjunto, _trasteos_todo_el_dia())
+    hoy = dependencias.hoy()
+    creado = await cliente.post(
+        "/api/v1/trasteos",
+        headers=residente.encabezados(conjunto),
+        json={
+            **_solicitud_trasteo(unidad, hoy, "00:00", "23:30"),
+            "empresa": "Mudanzas Pérez",
+        },
+    )
+    assert creado.status_code == 201, creado.text
+    trasteo = creado.json()["id"]
+    await cliente.post(
+        f"/api/v1/trasteos/{trasteo}/resolucion",
+        headers=admin.encabezados(conjunto),
+        json={"aprobar": True},
+    )
+    await cliente.post(
+        f"/api/v1/trasteos/{trasteo}/inicio",
+        headers=guarda.encabezados(conjunto),
+        json={"personalVerificado": True, "observaciones": "Llegó con el señor Gómez"},
+    )
+    terminado = await cliente.post(
+        f"/api/v1/trasteos/{trasteo}/fin",
+        headers=guarda.encabezados(conjunto),
+        data={"novedadesDanos": "Rayón causado por Carlos"},
+        files={"foto": ("rayon.png", PNG, "image/png")},
+    )
+    assert terminado.status_code == 200, terminado.text
+
+    paquete = await cliente.post(
+        "/api/v1/correspondencia",
+        headers=guarda.encabezados(conjunto),
+        data={"unidadId": str(unidad), "tipo": "PAQUETE"},
+    )
+    entregado = await cliente.post(
+        f"/api/v1/correspondencia/{paquete.json()['id']}/entrega",
+        headers=guarda.encabezados(conjunto),
+        json={"recibidoPor": "Marta Vecina"},
+    )
+    assert entregado.status_code == 200, entregado.text
+    reciente = await cliente.post(
+        "/api/v1/correspondencia",
+        headers=guarda.encabezados(conjunto),
+        data={"unidadId": str(unidad), "tipo": "SOBRE"},
+    )
+    await cliente.post(
+        f"/api/v1/correspondencia/{reciente.json()['id']}/entrega",
+        headers=guarda.encabezados(conjunto),
+        json={"recibidoPor": "Residente"},
+    )
+
+    escenario.consultar(
+        "UPDATE trasteos SET fecha = fecha - 400 WHERE id = %s RETURNING id", (trasteo,)
+    )
+    escenario.consultar(
+        "UPDATE correspondencia SET fecha_recepcion = now() - interval '14 months', "
+        "fecha_entrega = now() - interval '13 months' WHERE id = %s RETURNING id",
+        (paquete.json()["id"],),
+    )
+    await ejecutar_tareas_periodicas(dependencias)
+
+    anonimizado = await cliente.get(
+        f"/api/v1/trasteos/{trasteo}", headers=admin.encabezados(conjunto)
+    )
+    datos = anonimizado.json()
+    assert datos["personal"] == []
+    assert datos["placaVehiculo"] is None
+    assert datos["empresa"] is None
+    assert datos["observacionesPorteria"] is None
+    assert datos["novedadesDanos"] is None
+    assert datos["tieneFotoNovedad"] is False
+    entregas = await cliente.get("/api/v1/correspondencia", headers=admin.encabezados(conjunto))
+    recibido_por = {c["id"]: c["recibidoPorNombre"] for c in entregas.json()}
+    assert recibido_por == {paquete.json()["id"]: None, reciente.json()["id"]: "Residente"}
+    assert (
+        escenario.consultar(
+            "SELECT anonimizado_en IS NOT NULL FROM correspondencia WHERE id = %s",
+            (paquete.json()["id"],),
+        )
+        is True
+    )
+
+
+async def test_recordatorio_agrupa_todo_lo_pendiente_de_la_unidad(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    ids = []
+    for tipo in ("PAQUETE", "SOBRE"):
+        registro = await cliente.post(
+            "/api/v1/correspondencia",
+            headers=guarda.encabezados(conjunto),
+            data={"unidadId": str(unidad), "tipo": tipo},
+        )
+        ids.append(registro.json()["id"])
+    # Solo el paquete está vencido; el sobre llegó hoy.
+    escenario.consultar(
+        "UPDATE correspondencia SET fecha_recepcion = now() - interval '4 days' "
+        "WHERE id = %s RETURNING id",
+        (ids[0],),
+    )
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["correspondenciaPendiente"] == 1
+    assert (
+        escenario.consultar(
+            "SELECT asunto FROM envios_correo WHERE destinatario = %s "
+            "AND tipo = 'CORRESPONDENCIA_PENDIENTE'",
+            (residente.email,),
+        )
+        == "Tienes 2 envíos en portería"
+    )
+    assert (
+        escenario.consultar(
+            "SELECT count(*) FROM correspondencia WHERE unidad_id = %s AND recordado_en IS NULL",
+            (unidad,),
+        )
+        == 0
+    )
+
+
+async def test_propietario_no_residente_no_ve_la_porteria_de_la_unidad(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    admin, guarda, residente, conjunto, unidad, politica = _base(escenario)
+    duenio = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.consultar(
+        "INSERT INTO membresias (usuario_id, conjunto_id, unidad_id, rol, tipo_residente, "
+        "reside_en_unidad) VALUES (%s, %s, %s, 'RESIDENT', 'PROPIETARIO', false) RETURNING id",
+        (duenio.id, conjunto, unidad),
+    )
+    paquete = await cliente.post(
+        "/api/v1/correspondencia",
+        headers=guarda.encabezados(conjunto),
+        data={"unidadId": str(unidad), "tipo": "PAQUETE"},
+        files={"foto": ("paquete.png", PNG, "image/png")},
+    )
+    correspondencia = await cliente.get(
+        "/api/v1/correspondencia", headers=duenio.encabezados(conjunto)
+    )
+    assert (correspondencia.status_code, correspondencia.json()["codigo"]) == (
+        403,
+        "NO_RESIDE_EN_UNIDAD",
+    )
+    foto = await cliente.get(
+        f"/api/v1/correspondencia/{paquete.json()['id']}/foto",
+        headers=duenio.encabezados(conjunto),
+    )
+    assert foto.status_code == 404
+
+    llamada = await cliente.post(
+        "/api/v1/llamadas", headers=guarda.encabezados(conjunto), json={"unidadId": str(unidad)}
+    )
+    assert llamada.status_code == 201, llamada.text
+    entrantes = await cliente.get(
+        "/api/v1/llamadas/entrantes", headers=duenio.encabezados(conjunto)
+    )
+    assert entrantes.json() == []
+    historial = await cliente.get(
+        "/api/v1/llamadas", headers=duenio.encabezados(conjunto), params={"unidad_id": str(unidad)}
+    )
+    assert (historial.status_code, historial.json()["codigo"]) == (403, "NO_RESIDE_EN_UNIDAD")
+
+    await _configurar_porteria(cliente, admin, conjunto, _trasteos_todo_el_dia())
+    trasteo = await cliente.post(
+        "/api/v1/trasteos",
+        headers=residente.encabezados(conjunto),
+        json=_solicitud_trasteo(unidad, dependencias.hoy() + timedelta(days=1), "08:00", "12:00"),
+    )
+    assert trasteo.status_code == 201, trasteo.text
+    trasteos = await cliente.get("/api/v1/trasteos", headers=duenio.encabezados(conjunto))
+    assert (trasteos.status_code, trasteos.json()["codigo"]) == (403, "NO_RESIDE_EN_UNIDAD")
+    detalle = await cliente.get(
+        f"/api/v1/trasteos/{trasteo.json()['id']}", headers=duenio.encabezados(conjunto)
+    )
+    assert detalle.status_code == 404
+    # Quien vive en la unidad sí ve todo.
+    propia = await cliente.get("/api/v1/correspondencia", headers=residente.encabezados(conjunto))
+    assert [c["id"] for c in propia.json()] == [paquete.json()["id"]]
+
+
+async def test_llamadas_sin_contestar_se_cierran_solas(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    salas: ProveedorLlamadasEnMemoria,
+) -> None:
+    _, guarda, _, conjunto, unidad, _ = _base(escenario)
+    vieja = await cliente.post(
+        "/api/v1/llamadas", headers=guarda.encabezados(conjunto), json={"unidadId": str(unidad)}
+    )
+    reciente = await cliente.post(
+        "/api/v1/llamadas", headers=guarda.encabezados(conjunto), json={"unidadId": str(unidad)}
+    )
+    escenario.consultar(
+        "UPDATE llamadas_porteria SET inicio = now() - interval '10 minutes' "
+        "WHERE id = %s RETURNING id",
+        (vieja.json()["llamada"]["id"],),
+    )
+    resultado = await ejecutar_tareas_periodicas(dependencias)
+    assert resultado["llamadasNoContestadas"] == 1
+    estados = {
+        llamada["llamada"]["id"]: escenario.consultar(
+            "SELECT estado FROM llamadas_porteria WHERE id = %s", (llamada["llamada"]["id"],)
+        )
+        for llamada in (vieja.json(), reciente.json())
+    }
+    assert estados == {
+        vieja.json()["llamada"]["id"]: "NO_CONTESTADA",
+        reciente.json()["llamada"]["id"]: "TIMBRANDO",
+    }
+    assert salas.cerradas == [vieja.json()["sala"]["MeetingId"]]
+
+
+async def test_llamada_que_falla_cierra_la_sala(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    salas: ProveedorLlamadasEnMemoria,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, guarda, _, conjunto, unidad, _ = _base(escenario)
+
+    async def falla(sala_id: str, referencia: str) -> dict[str, object]:
+        raise RuntimeError("El proveedor no respondió")
+
+    monkeypatch.setattr(salas, "agregar_participante", falla)
+    try:
+        respuesta = await cliente.post(
+            "/api/v1/llamadas",
+            headers=guarda.encabezados(conjunto),
+            json={"unidadId": str(unidad)},
+        )
+    except RuntimeError:
+        pass
+    else:
+        assert respuesta.status_code == 500
+    assert list(salas.salas) == salas.cerradas
+    assert len(salas.cerradas) == 1
+    assert escenario.consultar("SELECT count(*) FROM llamadas_porteria", ()) == 0

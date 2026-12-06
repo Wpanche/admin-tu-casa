@@ -18,6 +18,21 @@ from app.domain.enums import (
     TipoTrasteo,
 )
 
+# Tipos de aviso de portería con datos de visitantes o de quien recibe la correspondencia. Sus
+# correos de respaldo se purgan con la retención de datos de visitantes (Ley 1581).
+AVISO_VISITA_EN_PORTERIA = "VISITA_EN_PORTERIA"
+AVISO_CORRESPONDENCIA = "CORRESPONDENCIA"
+AVISO_CORRESPONDENCIA_ENTREGADA = "CORRESPONDENCIA_ENTREGADA"
+AVISO_CORRESPONDENCIA_PENDIENTE = "CORRESPONDENCIA_PENDIENTE"
+TIPOS_CORREO_PORTERIA = frozenset(
+    {
+        AVISO_VISITA_EN_PORTERIA,
+        AVISO_CORRESPONDENCIA,
+        AVISO_CORRESPONDENCIA_ENTREGADA,
+        AVISO_CORRESPONDENCIA_PENDIENTE,
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class ConfiguracionPorteria:
@@ -33,6 +48,10 @@ class ConfiguracionPorteria:
     guarda_puede_exonerar: bool
     # Días en portería tras los que se recuerda al residente lo que no ha recogido (0 = nunca).
     dias_recordatorio_correspondencia: int
+    # Duración máxima (en horas) de la franja de una visita registrada por el residente.
+    horas_max_duracion_visita: int
+    # Antelación máxima (en días) con que puede empezar una visita registrada por el residente.
+    dias_max_antelacion_visita: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +200,8 @@ class DatosTrasteo:
     fecha: date
     hora_inicio: time
     hora_fin: time
-    placa_vehiculo: str
+    # ``None`` una vez anonimizado el trasteo.
+    placa_vehiculo: str | None
     empresa: str | None
     personal: tuple[PersonaTrasteo, ...]
 

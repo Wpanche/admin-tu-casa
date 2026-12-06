@@ -5,6 +5,7 @@ ella. Nadie ve el número de nadie: el audio pasa por una sala del proveedor. No
 audio; solo queda el registro de la llamada.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -17,6 +18,11 @@ from app.domain.entidades import ContextoConjunto
 from app.domain.enums import EstadoLlamada, Rol
 from app.domain.porteria import LlamadaPorteria
 from app.domain.puertos import AvisoInmediato, ProveedorLlamadas, UnidadDeTrabajo
+
+_log = logging.getLogger("tucasa.llamadas")
+# Factor del timbre tras el que la tarea periódica cierra una llamada sin contestar: el doble
+# del timbre deja de margen otro timbre completo.
+_MARGEN_TIMBRE = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,34 +59,51 @@ async def llamar(
             "Nadie de la unidad usa tuCasa; sigue el protocolo del conjunto",
         )
     sala = await proveedor.crear_sala(str(uuid4()))
-    participante = await proveedor.agregar_participante(sala.id, f"guarda-{contexto.usuario.id}")
-    llamada = await uow.llamadas.crear(
-        contexto.conjunto_id, unidad_id, contexto.usuario.id, autorizacion_id, sala, ahora
-    )
-    await notificaciones.notificar(
-        uow,
-        contexto.conjunto_id,
-        residentes,
-        AvisoInmediato(
-            tipo="LLAMADA_PORTERIA",
-            titulo="Llamada de portería",
-            cuerpo=f"La portería está llamando a {llamada.unidad_etiqueta}.",
-            ruta=f"/llamadas/{llamada.id}",
-            etiqueta=f"llamada-{llamada.id}",
-            acciones=(("contestar", "Contestar"),),
-            respaldo_correo=False,
-        ),
-    )
+    try:
+        participante = await proveedor.agregar_participante(
+            sala.id, f"guarda-{contexto.usuario.id}"
+        )
+        llamada = await uow.llamadas.crear(
+            contexto.conjunto_id, unidad_id, contexto.usuario.id, autorizacion_id, sala, ahora
+        )
+        await notificaciones.notificar(
+            uow,
+            contexto.conjunto_id,
+            residentes,
+            AvisoInmediato(
+                tipo="LLAMADA_PORTERIA",
+                titulo="Llamada de portería",
+                cuerpo=f"La portería está llamando a {llamada.unidad_etiqueta}.",
+                ruta=f"/llamadas/{llamada.id}",
+                etiqueta=f"llamada-{llamada.id}",
+                acciones=(("contestar", "Contestar"),),
+                respaldo_correo=False,
+            ),
+        )
+    except Exception:
+        # La sala ya existe en el proveedor y la transacción no guardará la llamada: nadie más
+        # la cerraría.
+        await _cerrar_sala(proveedor, sala.id)
+        raise
     return Conexion(llamada=llamada, sala=sala.datos, participante=participante)
+
+
+async def _cerrar_sala(proveedor: ProveedorLlamadas, sala_id: str) -> None:
+    try:
+        await proveedor.cerrar_sala(sala_id)
+    except Exception:
+        _log.exception("No se pudo cerrar la sala de llamada %s", sala_id)
 
 
 async def entrantes(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, ahora: datetime, timbre_segundos: int
 ) -> Sequence[LlamadaPorteria]:
-    if not contexto.unidad_ids:
+    # Las llamadas entran a quien vive en la unidad, no al propietario no residente.
+    habitadas = contexto.unidades_habitadas
+    if not habitadas:
         return []
     return await uow.llamadas.timbrando(
-        contexto.conjunto_id, contexto.unidad_ids, ahora - timedelta(seconds=timbre_segundos)
+        contexto.conjunto_id, habitadas, ahora - timedelta(seconds=timbre_segundos)
     )
 
 
@@ -182,4 +205,33 @@ async def historial(
         return await uow.llamadas.listar(contexto.conjunto_id, unidad_id)
     if unidad_id is None or unidad_id not in contexto.unidad_ids:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    if not contexto.habita(unidad_id):
+        raise AccesoDenegado(
+            "NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve sus llamadas de portería"
+        )
     return await uow.llamadas.listar(contexto.conjunto_id, unidad_id)
+
+
+async def cerrar_no_contestadas(
+    uow: UnidadDeTrabajo,
+    proveedor: ProveedorLlamadas,
+    ahora: datetime,
+    timbre_segundos: int,
+) -> int:
+    """Tarea periódica: da por no contestadas las llamadas que siguen timbrando después del
+    timbre (con un margen igual, para no ganarle a quien contesta en el último segundo) y
+    cierra su sala en el proveedor. Cada llamada va en su propio punto de guardado."""
+    limite = ahora - timedelta(seconds=timbre_segundos * _MARGEN_TIMBRE)
+    cerradas = 0
+    for llamada in await uow.llamadas.timbrando_desde_antes(limite):
+        try:
+            async with uow.punto_de_guardado():
+                await uow.llamadas.cambiar_estado(
+                    llamada.conjunto_id, llamada.id, EstadoLlamada.NO_CONTESTADA, ahora
+                )
+        except Exception:
+            _log.exception("No se pudo cerrar la llamada sin contestar %s", llamada.id)
+            continue
+        await _cerrar_sala(proveedor, llamada.sala_id)
+        cerradas += 1
+    return cerradas

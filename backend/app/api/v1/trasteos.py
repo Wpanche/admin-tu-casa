@@ -35,8 +35,9 @@ async def solicitar(
         empresa=entrada.empresa,
         personal=tuple(PersonaTrasteo(p.nombre, p.documento) for p in entrada.personal),
     )
+    ahora = deps.ahora_local()
     trasteo = await trasteos.solicitar(
-        uow, deps.notificaciones, contexto, entrada.unidad_id, datos, deps.hoy()
+        uow, deps.notificaciones, contexto, entrada.unidad_id, datos, ahora.date(), ahora.time()
     )
     return TrasteoSalida.desde(trasteo)
 
@@ -62,8 +63,16 @@ async def obtener(trasteo_id: UUID, uow: Uow, contexto: Contexto) -> TrasteoSali
 async def resolver(
     trasteo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: ResolucionTrasteoEntrada
 ) -> TrasteoSalida:
+    ahora = deps.ahora_local()
     trasteo = await trasteos.resolver(
-        uow, deps.notificaciones, contexto, trasteo_id, entrada.aprobar, entrada.motivo
+        uow,
+        deps.notificaciones,
+        contexto,
+        trasteo_id,
+        entrada.aprobar,
+        entrada.motivo,
+        ahora.date(),
+        ahora.time(),
     )
     return TrasteoSalida.desde(trasteo)
 
@@ -77,6 +86,7 @@ async def cancelar(trasteo_id: UUID, uow: Uow, contexto: Contexto) -> None:
 async def iniciar(
     trasteo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: InicioTrasteoEntrada
 ) -> TrasteoSalida:
+    local = deps.ahora_local()
     trasteo = await trasteos.iniciar(
         uow,
         contexto,
@@ -84,7 +94,8 @@ async def iniciar(
         entrada.personal_verificado,
         entrada.observaciones,
         deps.reloj.ahora(),
-        deps.hoy(),
+        local.date(),
+        local.time(),
     )
     return TrasteoSalida.desde(trasteo)
 

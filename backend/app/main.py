@@ -63,6 +63,7 @@ from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
 from app.application.egresos import revisar_votaciones
 from app.application.informes import publicar_mensuales
+from app.application.llamadas import cerrar_no_contestadas
 from app.application.mantenimientos import alertar_vencimientos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
@@ -428,6 +429,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.avisos, ahora.date()
         ),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
+        "llamadasNoContestadas": lambda uow: cerrar_no_contestadas(
+            uow, dependencias.llamadas, ahora, dependencias.porteria.timbre_segundos
+        ),
         "domiciliosVencidos": lambda uow: domicilios_casos.vencer(uow, ahora),
         "secretosReemplazados": lambda uow: limpiar_reemplazados(
             uow, dependencias.secretos, ahora, dependencias.dias_recuperacion_secretos
