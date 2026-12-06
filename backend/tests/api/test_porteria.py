@@ -1,5 +1,5 @@
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 import httpx
@@ -13,6 +13,22 @@ from tests.dobles import AlmacenEnMemoria, CanalPushEnMemoria, ProveedorLlamadas
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 ENDPOINT = "https://push-de-pruebas.invalid/suscripcion/"
+
+
+class _RelojFijo:
+    def __init__(self, instante: datetime) -> None:
+        self._instante = instante
+
+    def ahora(self) -> datetime:
+        return self._instante
+
+
+@pytest.fixture
+def mediodia(dependencias: Dependencias, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fija el reloj al mediodía local de hoy: las franjas de trasteo no dependen de la hora."""
+    hoy = dependencias.hoy()
+    instante = datetime.combine(hoy, time(12), dependencias.zona_horaria).astimezone(UTC)
+    monkeypatch.setattr(dependencias, "reloj", _RelojFijo(instante))
 
 
 def _base(escenario: Escenario) -> tuple[Persona, Persona, Persona, UUID, UUID, UUID]:
@@ -248,6 +264,7 @@ async def test_minuta_con_filtros(cliente: httpx.AsyncClient, escenario: Escenar
     assert residente_no_ve.status_code == 403
 
 
+@pytest.mark.usefixtures("mediodia")
 async def test_trasteo_con_aprobacion_y_salida_de_arrendatario(
     cliente: httpx.AsyncClient,
     escenario: Escenario,
@@ -473,6 +490,7 @@ async def test_llamada_de_porteria(
     assert sorted(l["estado"] for l in historial.json()) == ["NO_CONTESTADA", "TERMINADA"]  # noqa: E741
 
 
+@pytest.mark.usefixtures("mediodia")
 async def test_unidad_en_mora_solicita_y_realiza_su_trasteo(
     cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
 ) -> None:
@@ -565,6 +583,7 @@ def _solicitud_trasteo(unidad: UUID, fecha: date, inicio: str, fin: str) -> dict
     }
 
 
+@pytest.mark.usefixtures("mediodia")
 async def test_trasteos_cruzados_y_franjas_pasadas_se_rechazan(
     cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
 ) -> None:
@@ -659,6 +678,7 @@ async def test_trasteos_cruzados_y_franjas_pasadas_se_rechazan(
     assert aprobar_primero.status_code == 200, aprobar_primero.text
 
 
+@pytest.mark.usefixtures("mediodia")
 async def test_trasteo_no_inicia_fuera_de_su_franja(
     cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
 ) -> None:
