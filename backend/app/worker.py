@@ -1,6 +1,7 @@
 """Worker: genera los documentos PDF que llegan por SQS, registra los eventos de entrega de
 SES, despacha la cola de correos y la de avisos push, envía las facturas electrónicas al
-proveedor tecnológico y procesa las revisiones de fraude con IA. Corre como servicio ECS
+proveedor tecnológico, procesa las revisiones de fraude con IA y prepara las copias de datos
+que piden los titulares («Mis datos»). Corre como servicio ECS
 (``python -m app.cli worker``); cada mensaje se procesa en su propia transacción y solo se
 borra de la cola si se procesó bien (los fallidos vuelven a la cola y, tras varios intentos,
 pasan a la DLQ)."""
@@ -18,6 +19,7 @@ from app.main import (
     en_transaccion,
     enviar_avisos_domicilios,
     enviar_facturas_electronicas,
+    preparar_copias_titular,
     procesar_avisos_push,
     procesar_revision_ia,
     relevar_documentos,
@@ -88,6 +90,7 @@ async def ejecutar_worker(
             enviar_facturas_electronicas,
             enviar_avisos_domicilios,
             procesar_revision_ia,
+            preparar_copias_titular,
         ):
             try:
                 await paso(dependencias)

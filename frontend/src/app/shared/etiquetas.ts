@@ -31,6 +31,9 @@ import type {
   TipoResidente,
   TipoUnidad,
   TipoVehiculo,
+  EstadoCopiaDatos,
+  EstadoSolicitudTitular,
+  TipoSolicitudTitular,
 } from '../core/api/tipos';
 
 export const NOMBRE_ROL: Record<Rol, string> = {
@@ -302,4 +305,26 @@ export const NOMBRE_ESTADO_FACTURA_SUSCRIPCION: Record<EstadoFacturaSuscripcion,
 export const NOMBRE_METODO_PAGO_SUSCRIPCION: Record<MetodoPagoSuscripcion, string> = {
   TRANSFERENCIA: 'Transferencia',
   CONSIGNACION: 'Consignación',
+};
+
+// «Mis datos» (Ley 1581 de 2012).
+export const NOMBRE_TIPO_SOLICITUD_TITULAR: Record<TipoSolicitudTitular, string> = {
+  CONSULTA: 'Consulta',
+  RECTIFICACION: 'Rectificación',
+  SUPRESION: 'Supresión',
+  REVOCACION: 'Revocación de la autorización',
+};
+
+export const NOMBRE_ESTADO_SOLICITUD_TITULAR: Record<EstadoSolicitudTitular, string> = {
+  RADICADA: 'Radicada',
+  EN_TRAMITE: 'En trámite',
+  RESUELTA: 'Resuelta',
+  RECHAZADA: 'No procede',
+};
+
+export const NOMBRE_ESTADO_COPIA_DATOS: Record<EstadoCopiaDatos, string> = {
+  PENDIENTE: 'En preparación',
+  LISTA: 'Lista para descargar',
+  FALLIDA: 'No se pudo preparar',
+  EXPIRADA: 'Vencida',
 };

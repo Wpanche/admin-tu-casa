@@ -1,6 +1,8 @@
 import httpx
 
+from app.api.deps import Dependencias
 from app.domain.enums import Rol
+from tests.api.test_suscripciones import _EMISOR, _tarifa, suscripcion_inicial
 from tests.conftest import Escenario, Persona
 from tests.dobles import ProveedorIdentidadEnMemoria
 
@@ -32,9 +34,16 @@ async def test_usuario_comun_no_accede_a_la_plataforma(
 
 
 async def test_crea_conjunto_e_invita_a_su_administrador(
-    cliente: httpx.AsyncClient, escenario: Escenario, identidad: ProveedorIdentidadEnMemoria
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    identidad: ProveedorIdentidadEnMemoria,
+    dependencias: Dependencias,
 ) -> None:
     super_admin = _super_admin(escenario)
+    sa = super_admin.encabezados()
+    hoy = dependencias.hoy()
+    await cliente.post("/api/v1/plataforma/tarifas", headers=sa, json=_tarifa(hoy, diasPrueba=30))
+    await cliente.put("/api/v1/plataforma/datos-facturacion", headers=sa, json=_EMISOR)
     creado = await cliente.post(
         "/api/v1/plataforma/conjuntos",
         json={
@@ -42,8 +51,9 @@ async def test_crea_conjunto_e_invita_a_su_administrador(
             "nit": "900123456-7",
             "direccion": "Dirección registrada",
             "ciudad": "Ciudad registrada",
+            **await suscripcion_inicial(cliente, sa, hoy),
         },
-        headers=super_admin.encabezados(),
+        headers=sa,
     )
     assert creado.status_code == 201, creado.text
     conjunto_id = creado.json()["id"]
@@ -51,7 +61,7 @@ async def test_crea_conjunto_e_invita_a_su_administrador(
 
     duplicado = await cliente.post(
         "/api/v1/plataforma/conjuntos",
-        json={**creado.json(), "nit": "900123456-7"},
+        json={**creado.json(), **await suscripcion_inicial(cliente, sa, hoy)},
         headers=super_admin.encabezados(),
     )
     assert duplicado.status_code == 409

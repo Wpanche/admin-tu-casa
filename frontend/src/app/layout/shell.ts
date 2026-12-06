@@ -199,6 +199,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
               }
               <a mat-menu-item routerLink="/cuenta/perfil">Mi perfil</a>
               <a mat-menu-item routerLink="/cuenta/seguridad">Seguridad</a>
+              <a mat-menu-item routerLink="/cuenta/mis-datos">Mis datos</a>
               <a mat-menu-item routerLink="/cuenta/notificaciones">Notificaciones e instalación</a>
               <a mat-menu-item routerLink="/auth/salir">Cerrar sesión</a>
             </mat-menu>

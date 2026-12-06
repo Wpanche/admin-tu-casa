@@ -50,6 +50,19 @@ _EMISOR = {
 }
 
 
+async def suscripcion_inicial(
+    cliente: httpx.AsyncClient, sa: dict[str, str], hoy: date
+) -> dict[str, str]:
+    """Datos de la suscripción con la que se da de alta un conjunto: la tarifa vigente hoy (ya
+    registrada), periodicidad mensual e inicio hoy."""
+    tarifas = (await cliente.get("/api/v1/plataforma/tarifas", headers=sa)).json()
+    vigente = max(
+        (t for t in tarifas if t["vigenteDesde"] <= hoy.isoformat()),
+        key=lambda t: t["vigenteDesde"],
+    )
+    return {"tarifaId": vigente["id"], "periodicidad": "MENSUAL", "fechaInicio": hoy.isoformat()}
+
+
 class _Conjunto:
     def __init__(self, escenario: Escenario, super_admin: Persona, politica: UUID) -> None:
         self.id = escenario.conjunto(super_admin)
