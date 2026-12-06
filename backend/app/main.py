@@ -215,6 +215,7 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         fuente_tasa=_fuente_tasa(settings),
         analizador_ia=analizador_ia(settings),
         ia_minutos_abandono=settings.ia_minutos_abandono,
+        ia_max_intentos=settings.ia_max_intentos,
         facturador=ProveedorFactus(
             settings.factus_url_pruebas,
             settings.factus_url_produccion,
@@ -357,8 +358,23 @@ async def enviar_avisos_domicilios(dependencias: Dependencias) -> int:
 
 
 async def procesar_revision_ia(dependencias: Dependencias) -> int:
-    """Toma una revisión de fraude en una transacción, la analiza sin transacción abierta (la
-    IA tarda) y guarda el resultado en otra."""
+    """Cierra las revisiones abandonadas sin intentos, toma una revisión de fraude en una
+    transacción, la analiza sin transacción abierta (la IA tarda; cada llamada guarda su gasto
+    y renueva el latido en una transacción corta) y guarda el resultado en otra."""
+
+    async def agotar(uow: UnidadDeTrabajo) -> int:
+        return await fraude.agotar_abandonadas(
+            uow,
+            dependencias.notificaciones,
+            _correos_super_admin(dependencias),
+            dependencias.avisos.url_app,
+            dependencias.hoy(),
+            dependencias.reloj.ahora(),
+            dependencias.ia_minutos_abandono,
+            dependencias.ia_max_intentos,
+        )
+
+    await en_transaccion(dependencias, agotar)
     tomadas: list[fraude.TrabajoRevision] = []
 
     async def tomar(uow: UnidadDeTrabajo) -> int:
@@ -368,6 +384,7 @@ async def procesar_revision_ia(dependencias: Dependencias) -> int:
             dependencias.hoy(),
             dependencias.zona_horaria,
             dependencias.ia_minutos_abandono,
+            dependencias.ia_max_intentos,
         )
         tomadas.extend([trabajo] if trabajo else [])
         return len(tomadas)
@@ -376,7 +393,14 @@ async def procesar_revision_ia(dependencias: Dependencias) -> int:
         return 0
     trabajo = tomadas[0]
     estado, resultado = await fraude.analizar_revision(
-        trabajo, dependencias.analizador_ia, dependencias.almacen
+        trabajo,
+        dependencias.analizador_ia,
+        dependencias.almacen,
+        fraude.SeguimientoEnBase(
+            lambda paso: en_transaccion(dependencias, paso),
+            trabajo.revision,
+            dependencias.reloj.ahora,
+        ),
     )
 
     async def cerrar(uow: UnidadDeTrabajo) -> int:
@@ -507,6 +531,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             hoy,
             ahora,
             dependencias.zona_horaria,
+            dependencias.ia_max_intentos,
         ),
     }
     resultado: dict[str, int] = {}

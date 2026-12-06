@@ -9,14 +9,17 @@ from uuid import UUID
 
 from app.domain.enums import EstadoRevisionIA, EstadoSenal
 from app.domain.fraude import (
+    ConsumoLlamada,
     ConsumoMensual,
     DatosRevision,
     EntradaBitacora,
     HabilitacionIA,
     NuevaEntradaBitacora,
     NuevaHabilitacion,
+    PeriodoRevisado,
     ResultadoRevision,
     RevisionIA,
+    SenalDetectada,
     SenalRiesgo,
 )
 
@@ -27,6 +30,15 @@ class ResumenSenales:
 
     revisadas: int
     convertidas: int
+
+
+@dataclass(frozen=True, slots=True)
+class EgresosLeidos:
+    """Egresos cuyos soportes ya leyó la IA: en intentos anteriores de la misma revisión
+    (``propios``) y en otras revisiones del calendario del mismo periodo (``del_periodo``)."""
+
+    propios: frozenset[UUID]
+    del_periodo: frozenset[UUID]
 
 
 class RepositorioFraude(Protocol):
@@ -61,24 +73,60 @@ class RepositorioFraude(Protocol):
         hasta: date,
         ahora: datetime,
         solicitada_por_id: UUID | None,
+        *,
+        reintento: bool = False,
     ) -> RevisionIA | None:
-        """None si ya hay una revisión pendiente en el conjunto o la del calendario para ese
-        periodo ya existe."""
+        """None si ya hay una revisión pendiente en el conjunto o si el periodo del calendario ya
+        tiene una revisión vigente. Sin ``reintento``, el calendario solo encola un periodo que no
+        tenga ninguna revisión (salvo canceladas)."""
         ...
 
-    async def tomar(self, ahora: datetime, abandonada_antes: datetime) -> RevisionIA | None:
-        """Toma la revisión pendiente más antigua (o una en proceso abandonada) y la deja
-        EN_PROCESO, sin bloquear a otros workers."""
+    async def periodos_por_reintentar(self, conjunto_id: UUID) -> Sequence[PeriodoRevisado]:
+        """Periodos del calendario cuya última revisión quedó FALLIDA o detenida por el tope."""
+        ...
+
+    async def tomar(
+        self, ahora: datetime, abandonada_antes: datetime, max_intentos: int
+    ) -> RevisionIA | None:
+        """Toma la revisión pendiente más antigua (o una en proceso sin latido desde
+        ``abandonada_antes`` y con menos de ``max_intentos``) y la deja EN_PROCESO con un intento
+        más, sin bloquear a otros workers."""
+        ...
+
+    async def agotadas(self, abandonada_antes: datetime, max_intentos: int) -> Sequence[RevisionIA]:
+        """Revisiones abandonadas que ya usaron todos sus intentos (bloqueadas para cerrarlas)."""
+        ...
+
+    async def latir(self, revision_id: UUID, intento: int, ahora: datetime) -> bool:
+        """Renueva el latido. False si la revisión ya no está EN_PROCESO en ese intento."""
+        ...
+
+    async def registrar_consumo(
+        self, revision_id: UUID, intento: int, consumo: ConsumoLlamada, ahora: datetime
+    ) -> None:
+        """Suma el gasto, el egreso leído y las señales de una llamada a la IA."""
+        ...
+
+    async def senales_ia_pendientes(self, revision_id: UUID) -> Sequence[SenalDetectada]:
+        """Señales de la IA guardadas llamada por llamada que aún no son señales de riesgo."""
+        ...
+
+    async def egresos_leidos(self, revision: RevisionIA) -> EgresosLeidos: ...
+
+    async def cancelar_pendientes(self, conjunto_id: UUID, motivo: str, ahora: datetime) -> int:
+        """Deja CANCELADA las revisiones EN_COLA y EN_PROCESO del conjunto."""
         ...
 
     async def terminar(
         self,
         revision_id: UUID,
+        intento: int,
         estado: EstadoRevisionIA,
         resultado: ResultadoRevision,
         ahora: datetime,
-    ) -> RevisionIA:
-        """Guarda el resultado y las señales de la revisión en una sola operación."""
+    ) -> RevisionIA | None:
+        """Guarda el resultado y las señales si la revisión sigue EN_PROCESO en ese intento;
+        None si otro worker ya la cerró, la retomó o se canceló."""
         ...
 
     async def revision(self, revision_id: UUID) -> RevisionIA | None: ...
@@ -96,15 +144,23 @@ class RepositorioFraude(Protocol):
         hasta: date,
         historial_desde: date,
         consignaciones_hasta: date,
+        pagos_desde: date,
     ) -> DatosRevision:
         """Foto de lo que se revisa. ``consignaciones_hasta`` limita los créditos del extracto
-        sin conciliar con los que se compara el efectivo recibido."""
+        sin conciliar con los que se compara el efectivo recibido; ``pagos_desde`` es desde
+        cuándo se cargan los pagos de cuota."""
         ...
 
     # -- señales -----------------------------------------------------------------------
     async def senales(
-        self, conjunto_id: UUID, estado: EstadoSenal | None, limite: int
-    ) -> Sequence[SenalRiesgo]: ...
+        self,
+        conjunto_id: UUID,
+        estado: EstadoSenal | None,
+        limite: int,
+        excluir_involucrado: UUID | None = None,
+    ) -> Sequence[SenalRiesgo]:
+        """Sin las señales en las que ``excluir_involucrado`` está involucrado."""
+        ...
 
     async def senal(
         self, conjunto_id: UUID, senal_id: UUID, *, bloquear: bool = False

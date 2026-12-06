@@ -144,6 +144,8 @@ async def test_habilitacion_revision_y_bandeja_de_senales(  # noqa: PLR0915
     for llamada in analizador.llamadas:
         assert llamada.documentos[0].contenido == FACTURA
         assert "Jardines del Valle" not in llamada.contexto
+        # Ni el NIT del proveedor (puede ser la cédula de una persona natural).
+        assert "900555111" not in llamada.contexto
         assert c.admin.email not in llamada.contexto
         assert all(egreso not in llamada.contexto for egreso in egresos)
 
@@ -161,9 +163,10 @@ async def test_habilitacion_revision_y_bandeja_de_senales(  # noqa: PLR0915
     assert isinstance(senales_contadas, int)
     assert senales_contadas >= 2
 
-    # El administrador y el residente no ven las señales; el consejo y el auditor sí.
+    # El administrador y el residente no ven las señales (el mismo 404 que con la vigilancia
+    # apagada, para no revelar si está encendida); el consejo y el auditor sí.
     for persona in (c.admin, c.residente):
-        assert (await cliente.get("/api/v1/senales", headers=c.de(persona))).status_code == 403
+        assert (await cliente.get("/api/v1/senales", headers=c.de(persona))).status_code == 404
     respuesta = await cliente.get("/api/v1/senales", headers=c.de(c.consejeros[0]))
     assert respuesta.status_code == 200, respuesta.text
     senales = respuesta.json()

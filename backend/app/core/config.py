@@ -132,6 +132,10 @@ class Settings(SettingsFactus):
     bedrock_timeout_segundos: float = Field(default=120, gt=0)
     # Minutos tras los cuales una revisión EN_PROCESO se considera abandonada y se retoma.
     ia_minutos_abandono: int = Field(default=60, gt=0)
+    # Veces que se toma una revisión abandonada antes de dejarla FALLIDA, y veces que el
+    # calendario reintenta un periodo cuya revisión quedó FALLIDA (un día más de espera por
+    # cada falla).
+    ia_max_intentos: int = Field(default=3, gt=0, le=10)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

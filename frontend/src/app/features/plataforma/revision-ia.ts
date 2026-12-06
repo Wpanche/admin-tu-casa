@@ -88,53 +88,60 @@ const MESES_CONSUMO = 6;
       Es un complemento: apagado, el conjunto no ve nada de él. Al encenderlo se avisa al consejo,
       al auditor y al revisor fiscal, y cada cambio queda en la bitácora. Las reglas y la
       estadística revisan todos los registros del periodo; la IA lee solo los soportes de los
-      egresos priorizados. Al llegar al tope del mes las revisiones se pausan y solo se le avisa
-      a tuCasa.
+      egresos priorizados. Al llegar al tope del mes las revisiones se pausan y solo se le avisa a
+      tuCasa.
     </p>
 
-    <div class="tc-tabla-contenedor max-w-5xl" role="region" aria-label="Vigilancia por conjunto" tabindex="0">
-    <table class="tc-tabla w-full">
-      <thead>
-        <tr>
-          <th scope="col">Conjunto</th>
-          <th scope="col">Estado</th>
-          <th scope="col">Frecuencia</th>
-          <th scope="col">Costo del mes / tope (USD)</th>
-          <th scope="col"><span class="sr-only">Acciones</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (f of filas(); track f.conjunto.id) {
+    <div
+      class="tc-tabla-contenedor max-w-5xl"
+      role="region"
+      aria-label="Vigilancia por conjunto"
+      tabindex="0"
+    >
+      <table class="tc-tabla w-full">
+        <thead>
           <tr>
-            <td>{{ f.conjunto.nombre }}</td>
-            <td>
-              @if (f.habilitacion; as h) {
-                <span class="tc-pastilla" [class.tc-ok]="h.habilitada && !pausada(h)">
-                  {{ h.habilitada ? (pausada(h) ? 'Pausada por tope' : 'Encendida') : 'Apagada' }}
-                </span>
-              } @else {
-                Nunca encendida
-              }
-            </td>
-            <td>{{ f.habilitacion ? frecuencia[f.habilitacion.frecuencia] : '—' }}</td>
-            <td>
-              @if (f.habilitacion; as h) {
-                {{ h.costoMesUsd }} / {{ h.limiteMensualUsd }}
-              } @else {
-                —
-              }
-            </td>
-            <td>
-              <button mat-button type="button" (click)="seleccionar(f.conjunto)">Gestionar</button>
-            </td>
+            <th scope="col">Conjunto</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Frecuencia</th>
+            <th scope="col">Costo del mes / tope (USD)</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
-        } @empty {
-          <tr>
-            <td colspan="5">No hay conjuntos.</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (f of filas(); track f.conjunto.id) {
+            <tr>
+              <td>{{ f.conjunto.nombre }}</td>
+              <td>
+                @if (f.habilitacion; as h) {
+                  <span class="tc-pastilla" [class.tc-ok]="h.habilitada && !pausada(h)">
+                    {{ h.habilitada ? (pausada(h) ? 'Pausada por tope' : 'Encendida') : 'Apagada' }}
+                  </span>
+                } @else {
+                  Nunca encendida
+                }
+              </td>
+              <td>{{ f.habilitacion ? frecuencia[f.habilitacion.frecuencia] : '—' }}</td>
+              <td>
+                @if (f.habilitacion; as h) {
+                  {{ h.costoMesUsd }} / {{ h.limiteMensualUsd }}
+                } @else {
+                  —
+                }
+              </td>
+              <td>
+                <button mat-button type="button" (click)="seleccionar(f.conjunto)">
+                  Gestionar
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">No hay conjuntos.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
 
     @if (seleccionado(); as c) {
@@ -190,10 +197,7 @@ const MESES_CONSUMO = 6;
             </p>
           }
           <div>
-            <button
-              mat-flat-button
-              type="submit"
-              [disabled]="ocupado() || !estado()?.configurada">
+            <button mat-flat-button type="submit" [disabled]="ocupado() || !estado()?.configurada">
               {{ habilitacionSeleccionada()?.habilitada ? 'Guardar cambios' : 'Encender' }}
             </button>
           </div>
@@ -216,7 +220,8 @@ const MESES_CONSUMO = 6;
                 mat-stroked-button
                 class="tc-boton-peligro"
                 type="submit"
-                [disabled]="ocupado()">
+                [disabled]="ocupado()"
+              >
                 Apagar la vigilancia
               </button>
             </div>
@@ -246,92 +251,98 @@ const MESES_CONSUMO = 6;
 
         <h3 class="mt-4 text-base">Revisiones</h3>
         <div class="tc-tabla-contenedor" role="region" aria-label="Revisiones" tabindex="0">
-        <table class="tc-tabla w-full">
-          <thead>
-            <tr>
-              <th scope="col">Periodo</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Registros</th>
-              <th scope="col">Soportes leídos</th>
-              <th scope="col">Tokens (entrada / salida)</th>
-              <th scope="col">Costo (USD)</th>
-              <th scope="col">Señales</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of revisiones(); track r.id) {
+          <table class="tc-tabla w-full">
+            <thead>
               <tr>
-                <td>
-                  {{ r.periodoDesde | date: 'dd/MM/yyyy' }} a
-                  {{ r.periodoHasta | date: 'dd/MM/yyyy' }}
-                  @if (r.manual) {
-                    <br /><span class="text-sm">Manual</span>
-                  }
-                </td>
-                <td>
-                  <span
-                    class="tc-pastilla"
-                    [class.tc-ok]="r.estado === 'COMPLETADA'"
-                    [class.tc-mal]="r.estado === 'FALLIDA'"
-                  >
-                    {{ estadoRevision[r.estado] }}
-                  </span>
-                  @if (r.limiteAlcanzado) {
-                    <br /><span class="text-sm">Se detuvo por el tope de costo</span>
-                  }
-                  @if (r.error) {
-                    <br /><span class="text-sm">{{ r.error }}</span>
-                  }
-                </td>
-                <td>{{ r.registrosRevisados }}</td>
-                <td>{{ r.documentosLeidos }}</td>
-                <td>{{ r.tokensEntrada }} / {{ r.tokensSalida }}</td>
-                <td>{{ r.costoEstimadoUsd }}</td>
-                <td>{{ r.senales }}</td>
+                <th scope="col">Periodo</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Registros</th>
+                <th scope="col">Soportes leídos</th>
+                <th scope="col">Tokens (entrada / salida)</th>
+                <th scope="col">Costo (USD)</th>
+                <th scope="col">Señales</th>
               </tr>
-            } @empty {
-              <tr>
-                <td colspan="7">Sin revisiones.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of revisiones(); track r.id) {
+                <tr>
+                  <td>
+                    {{ r.periodoDesde | date: 'dd/MM/yyyy' }} a
+                    {{ r.periodoHasta | date: 'dd/MM/yyyy' }}
+                    @if (r.manual) {
+                      <br /><span class="text-sm">Manual</span>
+                    }
+                  </td>
+                  <td>
+                    <span
+                      class="tc-pastilla"
+                      [class.tc-ok]="r.estado === 'COMPLETADA'"
+                      [class.tc-mal]="r.estado === 'FALLIDA'"
+                    >
+                      {{ estadoRevision[r.estado] }}
+                    </span>
+                    @if (r.limiteAlcanzado) {
+                      <br /><span class="text-sm">Se detuvo por el tope de costo</span>
+                    }
+                    @if (r.casosIaSinSenal > 0) {
+                      <br /><span class="text-sm"
+                        >La IA no encontró nada en {{ r.casosIaSinSenal }} casos que las reglas ya
+                        habían señalado</span
+                      >
+                    }
+                    @if (r.error) {
+                      <br /><span class="text-sm">{{ r.error }}</span>
+                    }
+                  </td>
+                  <td>{{ r.registrosRevisados }}</td>
+                  <td>{{ r.documentosLeidos }}</td>
+                  <td>{{ r.tokensEntrada }} / {{ r.tokensSalida }}</td>
+                  <td>{{ r.costoEstimadoUsd }}</td>
+                  <td>{{ r.senales }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="7">Sin revisiones.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
 
         <h3 class="mt-4 text-base">Bitácora</h3>
         <div class="tc-tabla-contenedor" role="region" aria-label="Bitácora" tabindex="0">
-        <table class="tc-tabla w-full" data-testid="bitacora-vigilancia">
-          <thead>
-            <tr>
-              <th scope="col">Fecha</th>
-              <th scope="col">Acción</th>
-              <th scope="col">Motivo</th>
-              <th scope="col">Tope (USD)</th>
-              <th scope="col">Registró</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (b of bitacora(); track b.id) {
+          <table class="tc-tabla w-full" data-testid="bitacora-vigilancia">
+            <thead>
               <tr>
-                <td>{{ b.registradaEn | date: 'dd/MM/yyyy HH:mm' }}</td>
-                <td>{{ accion[b.accion] }}</td>
-                <td>
-                  @if (b.accion === 'PAUSADA_POR_TOPE') {
-                    Consumo de {{ b.mes }}: {{ b.costoMesUsd }} USD
-                  } @else {
-                    {{ b.motivo }}
-                  }
-                </td>
-                <td>{{ b.limiteMensualUsd ?? '—' }}</td>
-                <td>{{ b.registradaPorNombre ?? 'tuCasa (automático)' }}</td>
+                <th scope="col">Fecha</th>
+                <th scope="col">Acción</th>
+                <th scope="col">Motivo</th>
+                <th scope="col">Tope (USD)</th>
+                <th scope="col">Registró</th>
               </tr>
-            } @empty {
-              <tr>
-                <td colspan="5">Sin cambios registrados.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (b of bitacora(); track b.id) {
+                <tr>
+                  <td>{{ b.registradaEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ accion[b.accion] }}</td>
+                  <td>
+                    @if (b.accion === 'PAUSADA_POR_TOPE') {
+                      Consumo de {{ b.mes }}: {{ b.costoMesUsd }} USD
+                    } @else {
+                      {{ b.motivo }}
+                    }
+                  </td>
+                  <td>{{ b.limiteMensualUsd ?? '—' }}</td>
+                  <td>{{ b.registradaPorNombre ?? 'tuCasa (automático)' }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">Sin cambios registrados.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
       </section>
     }
@@ -340,34 +351,34 @@ const MESES_CONSUMO = 6;
       <h2 id="consumo-ia" class="text-lg">Consumo por conjunto</h2>
       <p class="m-0 text-sm">Últimos {{ mesesConsumo }} meses, para facturar el complemento.</p>
       <div class="tc-tabla-contenedor" role="region" aria-label="Consumo por conjunto" tabindex="0">
-      <table class="tc-tabla w-full" data-testid="consumo-ia">
-        <thead>
-          <tr>
-            <th scope="col">Mes</th>
-            <th scope="col">Conjunto</th>
-            <th scope="col">Revisiones</th>
-            <th scope="col">Soportes leídos</th>
-            <th scope="col">Tokens (entrada / salida)</th>
-            <th scope="col">Costo (USD)</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (m of consumo(); track m.conjuntoId + m.mes) {
+        <table class="tc-tabla w-full" data-testid="consumo-ia">
+          <thead>
             <tr>
-              <td>{{ m.mes }}</td>
-              <td>{{ m.conjuntoNombre }}</td>
-              <td>{{ m.revisiones }}</td>
-              <td>{{ m.documentosLeidos }}</td>
-              <td>{{ m.tokensEntrada }} / {{ m.tokensSalida }}</td>
-              <td>{{ m.costoUsd }}</td>
+              <th scope="col">Mes</th>
+              <th scope="col">Conjunto</th>
+              <th scope="col">Revisiones</th>
+              <th scope="col">Soportes leídos</th>
+              <th scope="col">Tokens (entrada / salida)</th>
+              <th scope="col">Costo (USD)</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="6">Sin consumo en el periodo.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (m of consumo(); track m.conjuntoId + m.mes) {
+              <tr>
+                <td>{{ m.mes }}</td>
+                <td>{{ m.conjuntoNombre }}</td>
+                <td>{{ m.revisiones }}</td>
+                <td>{{ m.documentosLeidos }}</td>
+                <td>{{ m.tokensEntrada }} / {{ m.tokensSalida }}</td>
+                <td>{{ m.costoUsd }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">Sin consumo en el periodo.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
     </section>
   `,

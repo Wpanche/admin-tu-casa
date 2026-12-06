@@ -8506,7 +8506,7 @@ export interface components {
      * EstadoRevisionIA
      * @enum {string}
      */
-    EstadoRevisionIA: 'EN_COLA' | 'EN_PROCESO' | 'COMPLETADA' | 'FALLIDA';
+    EstadoRevisionIA: 'EN_COLA' | 'EN_PROCESO' | 'COMPLETADA' | 'FALLIDA' | 'CANCELADA';
     /**
      * EstadoRubro
      * @enum {string}
@@ -11277,6 +11277,8 @@ export interface components {
       iniciadaEn: string | null;
       /** Terminadaen */
       terminadaEn: string | null;
+      /** Casosiasinsenal */
+      casosIaSinSenal: number;
     };
     /** RevisionManualEntrada */
     RevisionManualEntrada: {
