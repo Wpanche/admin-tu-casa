@@ -379,12 +379,30 @@ class RepositorioConjuntosPostgres(RepositorioBase):
         return _conjunto(fila) if fila else None
 
     async def por_nit(self, nit: str) -> Conjunto | None:
-        fila = await self._uno(f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos WHERE nit = %s", (nit,))
+        # Se compara sin dígito de verificación ni ceros a la izquierda (índice
+        # conjuntos_nit_normalizado_idx de la migración 0028).
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos "
+            "WHERE ltrim(split_part(nit, '-', 1), '0') = ltrim(split_part(%s, '-', 1), '0') "
+            "ORDER BY nombre LIMIT 1",
+            (nit,),
+        )
         return _conjunto(fila) if fila else None
 
     async def listar(self) -> Sequence[Conjunto]:
         filas = await self._todos(f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos ORDER BY nombre")
         return [_conjunto(fila) for fila in filas]
+
+    async def activos(self) -> Sequence[Conjunto]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_CONJUNTO} FROM conjuntos WHERE activo ORDER BY nombre"
+        )
+        return [_conjunto(fila) for fila in filas]
+
+    async def cambiar_activo(self, conjunto_id: UUID, activo: bool) -> None:
+        await self._ejecutar(
+            "UPDATE conjuntos SET activo = %s WHERE id = %s", (activo, conjunto_id)
+        )
 
     async def bloquear(self, conjunto_id: UUID) -> Conjunto | None:
         fila = await self._uno(
@@ -578,6 +596,21 @@ class RepositorioMembresiasPostgres(RepositorioBase):
             (usuario_id, conjunto_id),
         )
         return [_membresia(fila) for fila in filas]
+
+    async def vigente_en_conjunto_inactivo(self, usuario_id: UUID, conjunto_id: UUID) -> bool:
+        fila = await self._uno_obligatorio(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM membresias m
+                  JOIN conjuntos c ON c.id = m.conjunto_id AND NOT c.activo
+                 WHERE m.usuario_id = %s AND m.conjunto_id = %s AND m.activo
+                   AND m.fecha_inicio <= current_date
+                   AND (m.fecha_fin IS NULL OR m.fecha_fin >= current_date)
+            ) AS existe
+            """,
+            (usuario_id, conjunto_id),
+        )
+        return bool(fila["existe"])
 
     async def por_id(self, conjunto_id: UUID, membresia_id: UUID) -> Membresia | None:
         fila = await self._uno(

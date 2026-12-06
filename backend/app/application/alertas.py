@@ -108,7 +108,7 @@ async def revisar_controles(
     """Tarea diaria: registra y avisa las alertas nuevas de los conjuntos en operación."""
     nuevas = 0
     desde = hoy - timedelta(days=VENTANA_DIAS)
-    for conjunto in await uow.conjuntos.listar():
+    for conjunto in await uow.conjuntos.activos():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION:
             continue
         configuracion = await uow.auditores.configuracion(conjunto.id)

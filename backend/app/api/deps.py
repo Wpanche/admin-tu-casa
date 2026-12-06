@@ -258,7 +258,7 @@ async def obtener_usuario_con_consentimiento(
 UsuarioConsentido = Annotated[Usuario, Depends(obtener_usuario_con_consentimiento)]
 
 
-async def _exigir_mfa(deps: Dependencias, usuario: Usuario) -> None:
+async def exigir_mfa(deps: Dependencias, usuario: Usuario) -> None:
     if not await deps.verificador_mfa.activo(usuario.cognito_sub):
         raise AccesoDenegado(
             "MFA_REQUERIDO", "Debes activar la verificación en dos pasos para continuar"
@@ -271,7 +271,7 @@ async def obtener_super_admin_sin_consentimiento(
     """SUPER_ADMIN con MFA. Solo para publicar la política de datos."""
     if not es_super_admin(identidad):
         raise AccesoDenegado("SOLO_SUPER_ADMIN", "Acción reservada a la plataforma")
-    await _exigir_mfa(deps, usuario)
+    await exigir_mfa(deps, usuario)
     return usuario
 
 
@@ -305,7 +305,7 @@ async def obtener_contexto_base(
     debe tenerlo activo en cualquier ruta del conjunto, aunque tenga otros roles."""
     contexto = await contexto_en_conjunto(uow, usuario, conjunto_id)
     if not contexto.roles.isdisjoint(ROLES_CON_MFA):
-        await _exigir_mfa(deps, usuario)
+        await exigir_mfa(deps, usuario)
     return contexto
 
 

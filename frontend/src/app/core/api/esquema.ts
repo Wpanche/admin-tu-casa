@@ -7530,6 +7530,16 @@ export interface components {
       /** Activo */
       activo: boolean;
     };
+    /** ConjuntoSinSuscripcionSalida */
+    ConjuntoSinSuscripcionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+    };
     /** ConsejeroEntrada */
     ConsejeroEntrada: {
       /**
@@ -9665,6 +9675,8 @@ export interface components {
       saldoVencido: number;
       /** Recaudadomes */
       recaudadoMes: number;
+      /** Sinsuscripcion */
+      sinSuscripcion: components['schemas']['ConjuntoSinSuscripcionSalida'][];
     };
     /** MiCeldaSalida */
     MiCeldaSalida: {

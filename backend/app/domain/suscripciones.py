@@ -373,6 +373,19 @@ def fin_de_periodo(inicio: date, periodicidad: Periodicidad, ancla: date) -> dat
 
 
 @dataclass(frozen=True, slots=True)
+class DatosFacturacion:
+    """Datos de tuCasa como emisor de la factura de suscripción."""
+
+    razon_social: str
+    nit: str
+    direccion: str
+    ciudad: str
+    telefono: str | None
+    email: str
+    instrucciones_pago: str
+
+
+@dataclass(frozen=True, slots=True)
 class NuevaFacturaSuscripcion:
     suscripcion_id: UUID
     conjunto_id: UUID
@@ -383,6 +396,8 @@ class NuevaFacturaSuscripcion:
     fecha_emision: date
     fecha_vencimiento: date
     emitida_en: datetime
+    # Foto de los datos de tuCasa como emisor al momento de emitir.
+    emisor: DatosFacturacion
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +421,8 @@ class FacturaSuscripcion:
     emitida_en: datetime
     anulada_en: datetime | None
     motivo_anulacion: str | None
+    # Foto del emisor al emitir (``None`` solo en facturas anteriores sin foto).
+    emisor: DatosFacturacion | None = None
 
     @property
     def saldo(self) -> int:
@@ -433,19 +450,6 @@ class PagoSuscripcion:
     fecha_pago: date
     registrado_por_nombre: str
     registrado_en: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class DatosFacturacion:
-    """Datos de tuCasa como emisor de la factura de suscripción."""
-
-    razon_social: str
-    nit: str
-    direccion: str
-    ciudad: str
-    telefono: str | None
-    email: str
-    instrucciones_pago: str
 
 
 def estado_segun_facturas(
