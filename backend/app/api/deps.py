@@ -34,6 +34,7 @@ from app.application.configuracion.motor import MotorConfiguracion
 from app.application.configuracion.parqueaderos import SeccionParqueaderos
 from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
+from app.application.configuracion.retencion import SeccionRetencion
 from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
 from app.application.domicilios import CacheSecretosFirma, ParametrosEnvioDomicilios
@@ -241,6 +242,7 @@ class Dependencias:
                 SeccionAuditoria(),
                 SeccionComercio(self.reloj),
                 SeccionDomicilios(self.reloj),
+                SeccionRetencion(),
                 SeccionContabilidad(self.reloj, self.secretos, self.facturador),
             ],
             self.avisos,

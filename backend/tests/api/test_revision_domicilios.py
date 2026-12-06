@@ -20,7 +20,7 @@ import pytest
 from app.api.deps import Dependencias
 from app.application import domicilios as domicilios_casos
 from app.application.visitas import anonimizar_visitantes
-from app.domain.domicilios import DIAS_RETENCION_EVENTOS, HORAS_MAXIMAS_ADENTRO
+from app.domain.domicilios import HORAS_MAXIMAS_ADENTRO
 from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 from app.main import ejecutar_tareas_periodicas, enviar_avisos_domicilios
 from tests.api.test_domicilios import (
@@ -385,15 +385,22 @@ async def test_eventos_viejos_se_purgan(
     [esperado] = await _esperados(cliente, c, c.guarda)
     await _ingreso(cliente, c, esperado["id"])
     with psycopg.connect(dsn, autocommit=True) as conexion:
+        # Un día más que el plazo vigente de la plataforma (90 por defecto, migración 0036).
+        conexion.execute("INSERT INTO retencion_plataforma DEFAULT VALUES ON CONFLICT DO NOTHING")
+        fila = conexion.execute(
+            "SELECT dias_eventos_domicilios FROM retencion_plataforma"
+        ).fetchone()
+        assert fila is not None and fila[0] == 90
+        dias = int(fila[0]) + 1
         conexion.execute(
             "UPDATE eventos_domicilios SET actualizado_en = now() - make_interval(days => %s) "
             "WHERE proveedor_id = %s",
-            (DIAS_RETENCION_EVENTOS + 1, app.id),
+            (dias, app.id),
         )
         conexion.execute(
             "UPDATE pedidos_domicilios_cancelados "
             "SET cancelado_en = now() - make_interval(days => %s) WHERE proveedor_id = %s",
-            (DIAS_RETENCION_EVENTOS + 1, app.id),
+            (dias, app.id),
         )
 
     resultado = await ejecutar_tareas_periodicas(dependencias)

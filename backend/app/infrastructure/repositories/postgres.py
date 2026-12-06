@@ -103,6 +103,7 @@ from app.infrastructure.repositories.registros import (
     RepositorioMascotasPostgres,
     RepositorioVehiculosPostgres,
 )
+from app.infrastructure.repositories.retencion import RepositorioRetencionPostgres
 from app.infrastructure.repositories.secretos import RepositorioReferenciasSecretosPostgres
 from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
 
@@ -819,6 +820,7 @@ class UnidadDeTrabajoPostgres:
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
         self.fraude = RepositorioFraudePostgres(conexion)
         self.avisos_push = RepositorioAvisosPushPostgres(conexion)
+        self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()

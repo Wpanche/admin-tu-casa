@@ -1,17 +1,11 @@
 """Reglas comunes de las bandejas de salida (correos, avisos push y trabajos de documentos):
-reintentos con espera exponencial, retención, lista de supresión y servicios de push
-admitidos."""
+reintentos con espera exponencial, lista de supresión y servicios de push admitidos. Los
+plazos de retención están en la base (``app/domain/retencion.py``)."""
 
 import ipaddress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
-
-# Retención (README, «Revisión del módulo de documentos y notificaciones»): pasados estos días se
-# vacían el asunto y el cuerpo de los correos ya despachados (se conservan el estado, el
-# destinatario, el tipo y las fechas como evidencia), y se borran los avisos push cerrados.
-DIAS_RETENCION_CUERPO_CORREO = 90
-DIAS_RETENCION_AVISOS_PUSH = 30
 
 # Servicios de push de los navegadores (protocolo Web Push, RFC 8030): Chrome y Edge (FCM),
 # Safari (Apple), Firefox (Mozilla) y Edge heredado (WNS). Un nombre que empieza con «.»

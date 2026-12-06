@@ -419,6 +419,55 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page), 'apps de domicilios').toEqual([]);
     });
 
+    test(`retención de datos del conjunto y de la plataforma a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
+      admin.en('GET', '/configuracion', () => ({
+        ...configuracionConvivencia(),
+        secciones: [
+          {
+            seccion: 'RETENCION',
+            parametros: [
+              {
+                parametro: 'retencion.dias_emprendimientos_cerrados',
+                etiqueta: 'Días para anonimizar emprendimientos cerrados',
+                valor: 90,
+                pendiente: false,
+              },
+            ],
+          },
+        ],
+      }));
+      await admin.iniciar('/admin/configuracion');
+      await page.getByRole('tab', { name: 'Retención de datos' }).click();
+      await expect(page.getByLabel('Días para anonimizar emprendimientos cerrados')).toHaveValue(
+        '90',
+      );
+      expect(await desalineados(page), 'retención del conjunto').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const plataforma = new Escenario(page, { ...perfil('Plataforma', []), superAdmin: true });
+      plataforma.en('GET', '/plataforma/retencion', () => ({
+        diasEventosDomicilios: 90,
+        diasCuerpoCorreos: 90,
+        diasAvisosPush: 30,
+        actualizadoEn: null,
+      }));
+      await plataforma.iniciar('/plataforma/retencion');
+      await expect(page.getByLabel('Avisos push cerrados (días)')).toHaveValue('30');
+      expect(await desalineados(page), 'retención de la plataforma').toEqual([]);
+      // Ninguna ayuda se monta sobre el campo siguiente.
+      const cajas = await page
+        .locator('main .mat-mdc-form-field')
+        .evaluateAll((campos) => campos.map((c) => c.getBoundingClientRect()));
+      for (let i = 1; i < cajas.length; i++) {
+        expect(cajas[i]!.top).toBeGreaterThanOrEqual(cajas[i - 1]!.bottom - 1);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    });
+
     test(`restricción por sanción: conductas, zonas y reservas a ${ancho} px`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
       const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
