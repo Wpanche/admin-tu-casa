@@ -16,6 +16,7 @@ from app.api.schemas.transparencia import (
     AceptacionTurnoEntrada,
     AlertaSalida,
     CategoriaEgresoSalida,
+    CompromisoAuditoriaSalida,
     DetalleEgresoSalida,
     DetalleHallazgoSalida,
     EgresoSalida,
@@ -262,6 +263,32 @@ async def inscribirse(
 async def retirarse(uow: Uow, deps: Deps, contexto: Contexto) -> Response:
     await auditores.retirarse(uow, contexto, deps.reloj.ahora())
     return Response(status_code=204)
+
+
+@router.get("/auditoria/compromisos", response_model=list[CompromisoAuditoriaSalida])
+async def compromisos_sorteo(
+    uow: Uow, contexto: Contexto, periodo: Periodo | None = None
+) -> list[CompromisoAuditoriaSalida]:
+    """Compromisos previos del sorteo de auditores: el hash antes del sorteo y la semilla
+    revelada con su verificación después."""
+    return [
+        CompromisoAuditoriaSalida.desde(c)
+        for c in await auditores.compromisos(uow, contexto, periodo)
+    ]
+
+
+@router.post(
+    "/auditoria/compromisos/{compromiso_id}/anulacion", response_model=CompromisoAuditoriaSalida
+)
+async def anular_compromiso_sorteo(
+    compromiso_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: MotivoEntrada
+) -> CompromisoAuditoriaSalida:
+    """Anula el compromiso publicado (administración o consejo); la siguiente corrida de la
+    tarea publica uno nuevo con la lista de elegibles de ese momento."""
+    compromiso = await auditores.anular_compromiso(
+        uow, contexto, compromiso_id, entrada.motivo, deps.reloj.ahora()
+    )
+    return CompromisoAuditoriaSalida.desde(auditores.verificar(compromiso, None))
 
 
 @router.get("/auditoria/turnos", response_model=list[TurnoSalida])

@@ -1,7 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import type { DetalleAsamblea } from '../src/app/core/api/tipos';
+import type {
+  CompromisoAuditoria,
+  CompromisoSorteo,
+  DetalleAsamblea,
+  PagoDuplicado,
+} from '../src/app/core/api/tipos';
 import { configuracionConvivencia, ZONA } from './soporte/datos';
-import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, perfil } from './soporte/escenario';
+import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, membresia, perfil } from './soporte/escenario';
 
 /**
  * En cada fila (flex o grid) que tiene un campo de Material como hijo directo, los botones, casillas
@@ -445,6 +450,177 @@ test.describe('Alineación de filas con campos', () => {
       await residente.iniciar('/zonas-comunes');
       await page.getByRole('region', { name: 'Restricción por sanción' }).waitFor();
       expect(await desalineados(page), 'reservas con restricción').toEqual([]);
+    });
+  }
+});
+
+const HASH = 'a'.repeat(64);
+const CELDA_ID = '00000000-0000-4000-8000-000000000901';
+const ALGORITMO = 'sha256(semilla + salto de línea + lista canónica)';
+
+function compromisoParqueadero(): CompromisoSorteo {
+  return {
+    id: '00000000-0000-4000-8000-000000000902',
+    publicadoEn: new Date().toISOString(),
+    vigenciaHasta: fechaEn(180),
+    hash: HASH,
+    algoritmoCompromiso: ALGORITMO,
+    listaCanonica: `vivienda:${UNIDAD_ID}\ncelda:${CELDA_ID}`,
+    participantes: [UNIDAD_ID],
+    celdas: [CELDA_ID],
+    estado: 'PUBLICADO',
+    semilla: null,
+    hashCoincide: null,
+    sorteoId: null,
+    ejecutadoEn: null,
+    anuladoEn: null,
+    motivoAnulacion: null,
+  };
+}
+
+function pagoDuplicado(): PagoDuplicado {
+  return {
+    id: '00000000-0000-4000-8000-000000000903',
+    pagoId: '00000000-0000-4000-8000-000000000904',
+    cobroId: '00000000-0000-4000-8000-000000000905',
+    cobroConsecutivo: 'PQ-2026-0001',
+    unidadId: UNIDAD_ID,
+    unidadEtiqueta: 'Torre 1 101',
+    metodo: 'WOMPI_NEQUI',
+    referencia: 'ref-e2e',
+    wompiTransaccionId: 'trx-e2e-1',
+    monto: 120_000,
+    causa: 'COBRO_SALDADO',
+    detectadoEn: new Date().toISOString(),
+    estado: 'ABIERTO',
+    resolucion: null,
+    motivo: null,
+    fechaResolucion: null,
+    cerradoPorNombre: null,
+    cerradoEn: null,
+  };
+}
+
+function compromisoAuditoria(): CompromisoAuditoria {
+  const usuarioId = '00000000-0000-4000-8000-000000000301';
+  return {
+    id: '00000000-0000-4000-8000-000000000906',
+    periodo: '2026-12',
+    publicadoEn: new Date().toISOString(),
+    ejecutableDesde: new Date(Date.now() + 86_400_000).toISOString(),
+    hash: HASH,
+    algoritmoCompromiso: ALGORITMO,
+    listaCanonica: `periodo:2026-12\ncandidato:${usuarioId}|${UNIDAD_ID}|0|-`,
+    candidatos: [{ usuarioId, unidadId: UNIDAD_ID, turnos: 0, ultimoPeriodo: null }],
+    estado: 'PUBLICADO',
+    semilla: null,
+    hashCoincide: null,
+    reproducido: null,
+    ejecutadoEn: null,
+    anuladoEn: null,
+    motivoAnulacion: null,
+  };
+}
+
+test.describe('Alineación de sorteos con compromiso, pagos duplicados y vehículos', () => {
+  for (const ancho of [1280, 375]) {
+    test(`compromiso del sorteo y bandeja de pagos duplicados a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/parqueaderos/sorteos', () => [])
+        .en('GET', '/parqueaderos/sorteos/compromisos', () => [compromisoParqueadero()])
+        .en('GET', '/parqueaderos/asignaciones', () => ({ celdas: [], asignaciones: [] }))
+        .en('GET', '/unidades', () => [])
+        .en('GET', '/parqueaderos/pagos-duplicados', () => [pagoDuplicado()]);
+
+      await e.iniciar('/admin/parqueaderos?pestana=sorteo');
+      await page.getByRole('heading', { name: 'Compromiso publicado' }).waitFor();
+      await expect(page.getByText(HASH)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Realizar sorteo' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Anular compromiso' })).toBeVisible();
+      expect(await desalineados(page), 'compromiso publicado').toEqual([]);
+
+      await page.getByRole('tab', { name: 'Pagos duplicados' }).click();
+      await page.getByRole('region', { name: 'Pagos duplicados' }).waitFor();
+      await expect(page.getByText('PQ-2026-0001')).toBeVisible();
+      expect(await desalineados(page), 'pagos duplicados').toEqual([]);
+
+      await page.getByRole('button', { name: /Cerrar el pago duplicado/ }).click();
+      const dialogo = page.getByRole('dialog', { name: 'Cerrar pago duplicado' });
+      await dialogo.getByLabel('Motivo').waitFor();
+      const desborde = await dialogo.evaluate((d) => d.scrollWidth - d.clientWidth);
+      expect(desborde, 'el diálogo de cierre cabe en la pantalla').toBeLessThanOrEqual(1);
+    });
+
+    test(`compromiso del sorteo de auditores a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/auditoria/hallazgos', () => [])
+        .en('GET', '/auditoria/inscripciones', () => [])
+        .en('GET', '/auditoria/turnos', () => [])
+        .en('GET', '/auditoria/compromisos', () => [compromisoAuditoria()]);
+      await e.iniciar('/control?pestana=auditores');
+      await page.getByRole('heading', { name: 'Compromisos del sorteo' }).waitFor();
+      await expect(page.getByText(HASH)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Anular compromiso' })).toBeVisible();
+      expect(await desalineados(page)).toEqual([]);
+    });
+
+    test(`registro de vehículos solo para quien vive en la unidad a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const conUnidad = (e: Escenario, resideEnUnidad: boolean) =>
+        e
+          .en('GET', `/unidades/${UNIDAD_ID}`, () => ({
+            id: UNIDAD_ID,
+            torreBloque: 'Torre 1',
+            numero: '101',
+            tipo: 'APARTAMENTO',
+            coeficiente: '1.0000',
+            activa: true,
+          }))
+          .en('GET', `/unidades/${UNIDAD_ID}/ocupantes`, () => [
+            {
+              membresiaId: membresia('RESIDENT').id,
+              usuarioId: '00000000-0000-4000-8000-000000000301',
+              nombreCompleto: 'Pedro Propietario',
+              email: 'persona@e2e.local',
+              rol: 'RESIDENT',
+              tipoResidente: 'PROPIETARIO',
+              unidad: 'Torre 1 101',
+              activo: true,
+              cuentaActiva: true,
+              correoSuprimido: false,
+              resideEnUnidad,
+              hogarDeId: null,
+              fechaInicio: fechaEn(-30),
+              fechaFin: null,
+              veFinanzas: true,
+            },
+          ])
+          .en('GET', '/vehiculos', () => [])
+          .en('GET', '/mascotas', () => []);
+
+      await conUnidad(new Escenario(page, perfil('Pedro Propietario', ['RESIDENT'])), true).iniciar(
+        `/unidades/${UNIDAD_ID}`,
+      );
+      await page.getByRole('form', { name: 'Registrar vehículo' }).waitFor();
+      expect(await desalineados(page), 'residente que vive en la unidad').toEqual([]);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+      const propietario = perfil('Pedro Propietario', ['RESIDENT']);
+      const noReside = {
+        ...propietario,
+        membresias: [{ ...membresia('RESIDENT'), resideEnUnidad: false }],
+      };
+      await conUnidad(new Escenario(page, noReside), false).iniciar(`/unidades/${UNIDAD_ID}`);
+      await page.getByRole('heading', { name: 'Vehículos' }).waitFor();
+      await expect(
+        page.getByText('El registro de vehículos es para quien vive en la unidad'),
+      ).toBeVisible();
+      await expect(page.getByRole('form', { name: 'Registrar vehículo' })).toHaveCount(0);
+      expect(await desalineados(page), 'propietario que no vive en la unidad').toEqual([]);
     });
   }
 });

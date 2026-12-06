@@ -70,6 +70,7 @@ from app.domain.enums import (
     CanalPagoCuota,
     CategoriaDocumento,
     CategoriaMinuta,
+    CausaPagoDuplicado,
     EstadoAvisoLlegada,
     EstadoCartera,
     EstadoCertificado,
@@ -80,6 +81,7 @@ from app.domain.enums import (
     EstadoLlamada,
     EstadoPago,
     EstadoPagoCuota,
+    EstadoPagoDuplicado,
     EstadoPrestamo,
     EstadoSolicitud,
     EstadoTrasteo,
@@ -102,7 +104,9 @@ from app.domain.enums import (
 from app.domain.parqueaderos import (
     Asignacion,
     AvisoLlegada,
+    CierrePagoDuplicado,
     Cobro,
+    CompromisoSorteo,
     ConfiguracionParqueaderos,
     ConfiguracionRecaudo,
     DatosCelda,
@@ -111,9 +115,11 @@ from app.domain.parqueaderos import (
     NuevaAsignacion,
     NuevaOcupacion,
     NuevoCobro,
+    NuevoCompromisoSorteo,
     NuevoPago,
     Ocupacion,
     Pago,
+    PagoDuplicado,
     Parqueadero,
     Prestamo,
     SecretosWompi,
@@ -1165,6 +1171,39 @@ class RepositorioParqueaderos(Protocol):
 
     async def sorteos(self, conjunto_id: UUID) -> Sequence[Sorteo]: ...
 
+    async def publicar_compromiso(self, nuevo: NuevoCompromisoSorteo) -> CompromisoSorteo | None:
+        """None si el conjunto ya tiene un compromiso publicado."""
+        ...
+
+    async def compromiso(
+        self, conjunto_id: UUID, compromiso_id: UUID, *, bloquear: bool = False
+    ) -> CompromisoSorteo | None: ...
+
+    async def compromiso_de_sorteo(
+        self, conjunto_id: UUID, sorteo_id: UUID
+    ) -> CompromisoSorteo | None: ...
+
+    async def compromisos(self, conjunto_id: UUID) -> Sequence[CompromisoSorteo]:
+        """Los más recientes primero."""
+        ...
+
+    async def marcar_compromiso_ejecutado(
+        self, conjunto_id: UUID, compromiso_id: UUID, sorteo_id: UUID, cuando: datetime
+    ) -> bool:
+        """Marca el compromiso EJECUTADO si seguía publicado; devuelve si lo marcó."""
+        ...
+
+    async def anular_compromiso(
+        self,
+        conjunto_id: UUID,
+        compromiso_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        cuando: datetime,
+    ) -> bool:
+        """Anula el compromiso si seguía publicado; devuelve si lo anuló."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class UsoPorHora:
@@ -1444,6 +1483,28 @@ class RepositorioCobros(Protocol):
     async def recaudo(
         self, conjunto_id: UUID, desde: datetime, hasta: datetime
     ) -> Sequence[LineaRecaudo]: ...
+
+    async def registrar_duplicado(
+        self, pago: Pago, causa: CausaPagoDuplicado, cuando: datetime
+    ) -> bool:
+        """Lleva el pago a la bandeja de duplicados; falso si ya estaba en ella."""
+        ...
+
+    async def duplicados(
+        self, conjunto_id: UUID, estado: EstadoPagoDuplicado | None = None
+    ) -> Sequence[PagoDuplicado]:
+        """Los abiertos primero y, dentro de cada estado, los más recientes."""
+        ...
+
+    async def duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, *, bloquear: bool = False
+    ) -> PagoDuplicado | None: ...
+
+    async def cerrar_duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, cierre: CierrePagoDuplicado
+    ) -> bool:
+        """Cierra el duplicado si seguía abierto; devuelve si lo cerró."""
+        ...
 
     async def registrar_evento_wompi(
         self,

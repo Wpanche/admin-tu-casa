@@ -17,6 +17,7 @@ from app.domain.enums import (
     CategoriaParqueadero,
     EstadoAvisoLlegada,
     EstadoCelda,
+    EstadoCompromisoSorteo,
     EstadoPrestamo,
     OrigenAsignacion,
     Rol,
@@ -29,9 +30,11 @@ from app.domain.parqueaderos import (
     ALGORITMO_SORTEO,
     Asignacion,
     AvisoLlegada,
+    CompromisoSorteo,
     ConfiguracionParqueaderos,
     NuevaAsignacion,
     NuevaOcupacion,
+    NuevoCompromisoSorteo,
     Ocupacion,
     Parqueadero,
     Prestamo,
@@ -53,6 +56,7 @@ from app.domain.puertos import (
     UsoCelda,
     UsoPorHora,
 )
+from app.domain.sorteos import coincide, huella, lista_parqueaderos
 
 ROLES_PORTERIA = frozenset({Rol.GUARD, Rol.ADMIN})
 ROLES_CONTROL = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
@@ -1026,7 +1030,22 @@ async def _celdas_para_sorteo(
     return celdas
 
 
-async def realizar_sorteo(
+async def _validar_participantes(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    celda_ids: Sequence[UUID],
+    unidad_ids: Sequence[UUID],
+) -> list[Parqueadero]:
+    """Bloquea y valida las celdas (comunales, libres, sin sorteo vigente) y las viviendas."""
+    celdas = await _celdas_para_sorteo(uow, conjunto_id, celda_ids)
+    for unidad_id in unidad_ids:
+        unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
+        if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
+            raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las viviendas no existe")
+    return celdas
+
+
+async def publicar_compromiso_sorteo(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
     notificaciones: ServicioNotificaciones,
@@ -1035,7 +1054,10 @@ async def realizar_sorteo(
     unidad_ids: Sequence[UUID],
     vigencia_hasta: date,
     hoy: date,
-) -> Sorteo:
+) -> CompromisoSorteo:
+    """Publica el compromiso previo del sorteo: el hash de una semilla secreta y de la lista
+    canónica de viviendas y celdas. La lista ya no cambia: para cambiarla se anula el
+    compromiso y se publica otro."""
     exigir_roles(contexto, Rol.ADMIN)
     conjunto_id = contexto.conjunto_id
     await configuracion_habilitada(uow, conjunto_id)
@@ -1045,27 +1067,127 @@ async def realizar_sorteo(
         raise DatosInvalidos("SORTEO_VACIO", "Elige las celdas y las viviendas participantes")
     if len(set(celda_ids)) != len(celda_ids) or len(set(unidad_ids)) != len(unidad_ids):
         raise DatosInvalidos("SORTEO_REPETIDO", "Hay celdas o viviendas repetidas")
-    celdas = await _celdas_para_sorteo(uow, conjunto_id, celda_ids)
-    for unidad_id in unidad_ids:
-        unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
-        if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
-            raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las viviendas no existe")
+    celdas = await _validar_participantes(uow, conjunto_id, celda_ids, unidad_ids)
     celdas.sort(key=lambda c: c.codigo)
-    participantes = sorted(unidad_ids, key=str)
-    semilla = secrets.token_hex(16)
-    resultado = sortear(semilla, participantes, [c.id for c in celdas])
+    participantes = tuple(sorted(unidad_ids, key=str))
+    orden_celdas = tuple(c.id for c in celdas)
+    semilla = secrets.token_hex(32)
+    lista = lista_parqueaderos(participantes, orden_celdas)
+    compromiso = await uow.parqueaderos.publicar_compromiso(
+        NuevoCompromisoSorteo(
+            conjunto_id=conjunto_id,
+            publicado_por_id=contexto.usuario.id,
+            publicado_en=reloj.ahora(),
+            vigencia_hasta=vigencia_hasta,
+            hash=huella(semilla, lista),
+            semilla=semilla,
+            participantes=participantes,
+            celdas=orden_celdas,
+            lista_canonica=lista,
+        )
+    )
+    if compromiso is None:
+        raise Conflicto(
+            "COMPROMISO_VIGENTE",
+            "Ya hay un compromiso de sorteo publicado: para cambiar la lista de participantes "
+            "anúlalo y publica uno nuevo",
+        )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="COMPROMISO_SORTEO_PARQUEADEROS_PUBLICADO",
+            entidad="compromiso_sorteo_parqueaderos",
+            entidad_id=str(compromiso.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "hash": compromiso.hash,
+                "listaCanonica": lista,
+                "vigenciaHasta": vigencia_hasta.isoformat(),
+            },
+        )
+    )
+    for unidad_id in participantes:
+        await notificaciones.notificar(
+            uow,
+            conjunto_id,
+            await residentes_que_habitan(uow, conjunto_id, unidad_id),
+            AvisoInmediato(
+                tipo="SORTEO_PARQUEADEROS",
+                titulo="Sorteo de parqueaderos anunciado",
+                cuerpo=(
+                    f"Tu vivienda participa en un sorteo de {len(orden_celdas)} celdas. "
+                    f"Compromiso publicado (SHA-256): {compromiso.hash}. Con él podrás "
+                    "verificar el resultado."
+                ),
+                ruta="/parqueadero",
+                etiqueta=f"compromiso-{compromiso.id}",
+            ),
+        )
+    return compromiso
+
+
+async def _compromiso_publicado(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, compromiso_id: UUID
+) -> CompromisoSorteo:
+    compromiso = await uow.parqueaderos.compromiso(conjunto_id, compromiso_id, bloquear=True)
+    if compromiso is None:
+        raise NoEncontrado("COMPROMISO_NO_ENCONTRADO", "El compromiso de sorteo no existe")
+    if compromiso.estado == EstadoCompromisoSorteo.EJECUTADO:
+        raise Conflicto("COMPROMISO_EJECUTADO", "El sorteo de este compromiso ya se realizó")
+    if compromiso.estado == EstadoCompromisoSorteo.ANULADO:
+        raise Conflicto("COMPROMISO_ANULADO", "El compromiso está anulado")
+    return compromiso
+
+
+async def ejecutar_compromiso_sorteo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    compromiso_id: UUID,
+    hoy: date,
+) -> Sorteo:
+    """Realiza el sorteo comprometido: usa la semilla publicada en el hash, la revela y deja
+    el resultado reproducible. Si algo de la lista ya no se puede sortear (una celda ocupada,
+    una vivienda retirada), no se sortea: se anula el compromiso y se publica otro."""
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    await configuracion_habilitada(uow, conjunto_id)
+    compromiso = await _compromiso_publicado(uow, conjunto_id, compromiso_id)
+    if not compromiso_integro(compromiso):
+        raise Conflicto("COMPROMISO_ALTERADO", "El compromiso no coincide con su hash")
+    if compromiso.vigencia_hasta <= hoy:
+        raise Conflicto(
+            "COMPROMISO_INVALIDO",
+            "La vigencia del compromiso ya terminó: anúlalo y publica uno nuevo",
+        )
+    try:
+        celdas = await _validar_participantes(
+            uow, conjunto_id, compromiso.celdas, compromiso.participantes
+        )
+    except (Conflicto, NoEncontrado) as error:
+        raise Conflicto(
+            "COMPROMISO_INVALIDO", f"{error.mensaje}. Anula el compromiso y publica uno nuevo"
+        ) from error
+    semilla, participantes = compromiso.semilla, compromiso.participantes
+    resultado = sortear(semilla, participantes, compromiso.celdas)
     ahora = reloj.ahora()
     sorteo = await uow.parqueaderos.registrar_sorteo(
         conjunto_id,
         contexto.usuario.id,
         ahora,
-        vigencia_hasta,
+        compromiso.vigencia_hasta,
         ALGORITMO_SORTEO,
         semilla,
         participantes,
-        [c.id for c in celdas],
+        compromiso.celdas,
         resultado,
     )
+    if not await uow.parqueaderos.marcar_compromiso_ejecutado(
+        conjunto_id, compromiso.id, sorteo.id, ahora
+    ):
+        raise Conflicto("COMPROMISO_EJECUTADO", "El sorteo de este compromiso ya se realizó")
+    vigencia_hasta = compromiso.vigencia_hasta
     por_id = {c.id: c for c in celdas}
     for celda in celdas:
         actual = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
@@ -1094,9 +1216,11 @@ async def realizar_sorteo(
             conjunto_id=conjunto_id,
             datos={
                 "algoritmo": ALGORITMO_SORTEO,
+                "compromisoId": str(compromiso.id),
+                "hash": compromiso.hash,
                 "semilla": semilla,
                 "participantes": [str(u) for u in participantes],
-                "celdas": [str(c.id) for c in celdas],
+                "celdas": [str(c) for c in compromiso.celdas],
                 "resultado": [{"unidadId": str(u), "parqueaderoId": str(p)} for u, p in resultado],
                 "vigenciaHasta": vigencia_hasta.isoformat(),
             },
@@ -1124,6 +1248,66 @@ async def realizar_sorteo(
         )
     await publicar(uow, conjunto_id, EVENTO_CELDAS, participantes)
     return sorteo
+
+
+async def anular_compromiso_sorteo(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    contexto: ContextoConjunto,
+    compromiso_id: UUID,
+    motivo: str,
+) -> CompromisoSorteo:
+    """Anula un compromiso publicado, con motivo: revela su semilla (para que se vea que no
+    se descartó un resultado) y deja publicar otro con una lista distinta."""
+    exigir_roles(contexto, Rol.ADMIN)
+    conjunto_id = contexto.conjunto_id
+    motivo = motivo.strip()
+    if not motivo:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo de la anulación")
+    compromiso = await _compromiso_publicado(uow, conjunto_id, compromiso_id)
+    if not await uow.parqueaderos.anular_compromiso(
+        conjunto_id, compromiso.id, contexto.usuario.id, motivo, reloj.ahora()
+    ):
+        raise Conflicto("COMPROMISO_ANULADO", "El compromiso está anulado")
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="ANULAR_COMPROMISO_SORTEO_PARQUEADEROS",
+            entidad="compromiso_sorteo_parqueaderos",
+            entidad_id=str(compromiso.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "antes": {"estado": str(compromiso.estado), "hash": compromiso.hash},
+                "despues": {
+                    "estado": str(EstadoCompromisoSorteo.ANULADO),
+                    "motivo": motivo,
+                    "semilla": compromiso.semilla,
+                },
+            },
+        )
+    )
+    anulado = await uow.parqueaderos.compromiso(conjunto_id, compromiso.id)
+    if anulado is None:
+        raise NoEncontrado("COMPROMISO_NO_ENCONTRADO", "El compromiso de sorteo no existe")
+    return anulado
+
+
+def compromiso_integro(compromiso: CompromisoSorteo) -> bool:
+    """La lista guardada es la de sus viviendas y celdas, y el hash es el de la semilla."""
+    return compromiso.lista_canonica == lista_parqueaderos(
+        compromiso.participantes, compromiso.celdas
+    ) and coincide(compromiso.hash, compromiso.semilla, compromiso.lista_canonica)
+
+
+def hash_verificado(compromiso: CompromisoSorteo) -> bool | None:
+    """Con la semilla revelada, si el hash coincide; None mientras la semilla sea secreta."""
+    return None if compromiso.semilla_revelada is None else compromiso_integro(compromiso)
+
+
+async def compromisos_sorteo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto
+) -> Sequence[CompromisoSorteo]:
+    return await uow.parqueaderos.compromisos(contexto.conjunto_id)
 
 
 async def anular_sorteo(
@@ -1202,6 +1386,10 @@ async def anular_sorteo(
 class SorteoVerificado:
     sorteo: Sorteo
     reproducido: bool
+    # Compromiso previo del sorteo (los anteriores a su implementación no lo tienen) y si su
+    # hash coincide con la semilla y las listas del sorteo.
+    compromiso: CompromisoSorteo | None
+    hash_coincide: bool | None
     etiquetas_unidades: dict[UUID, str]
     codigos_celdas: dict[UUID, str]
 
@@ -1220,9 +1408,20 @@ async def ver_sorteo(
     }
     todas = await uow.parqueaderos.listar(contexto.conjunto_id, solo_activos=False)
     celdas = {c.id: c.codigo for c in todas}
+    compromiso = await uow.parqueaderos.compromiso_de_sorteo(contexto.conjunto_id, sorteo.id)
+    hash_coincide = (
+        None
+        if compromiso is None
+        else compromiso.semilla == sorteo.semilla
+        and compromiso.participantes == sorteo.participantes
+        and compromiso.celdas == sorteo.celdas
+        and compromiso_integro(compromiso)
+    )
     return SorteoVerificado(
         sorteo=sorteo,
         reproducido=tuple(repetido) == sorteo.resultado,
+        compromiso=compromiso,
+        hash_coincide=hash_coincide,
         etiquetas_unidades={u: unidades.get(u, "") for u in sorteo.participantes},
         codigos_celdas={c: celdas.get(c, "") for c in sorteo.celdas},
     )

@@ -7,6 +7,7 @@ import type {
   AdquirienteEntrada,
   AlertaControl,
   CategoriaEgreso,
+  CompromisoAuditoria,
   DecisionVoto,
   Descarga,
   DetalleEgreso,
@@ -198,6 +199,23 @@ export class TransparenciaApi {
       this.http.post<TurnoAuditoria>(
         `${this.api}/auditoria/turnos/${encodeURIComponent(id)}/cierre`,
         { informe },
+      ),
+    );
+  }
+
+  /** Compromisos previos (hash) del sorteo de auditores, con su verificación. */
+  compromisosSorteo(periodo: string | null = null): Promise<CompromisoAuditoria[]> {
+    const params = periodo ? new HttpParams().set('periodo', periodo) : undefined;
+    return firstValueFrom(
+      this.http.get<CompromisoAuditoria[]>(`${this.api}/auditoria/compromisos`, { params }),
+    );
+  }
+
+  anularCompromisoSorteo(id: string, motivo: string): Promise<CompromisoAuditoria> {
+    return firstValueFrom(
+      this.http.post<CompromisoAuditoria>(
+        `${this.api}/auditoria/compromisos/${encodeURIComponent(id)}/anulacion`,
+        { motivo },
       ),
     );
   }

@@ -12,6 +12,7 @@ from app.domain.entidades import ContextoConjunto
 from app.domain.enums import (
     ROLES_DE_CONTROL,
     DecisionVoto,
+    EstadoCompromisoSorteo,
     EstadoEgreso,
     EstadoFactura,
     EstadoHallazgo,
@@ -31,6 +32,7 @@ from app.domain.enums import (
     TipoEvidencia,
     TipoInforme,
 )
+from app.domain.sorteos import unir
 
 # -- egresos ---------------------------------------------------------------------------------
 
@@ -206,6 +208,8 @@ class ConfiguracionAuditoria:
     umbral_exoneracion: int | None
     dias_respaldo_pagos: int
     dias_ligar_debitos: int
+    # Horas entre la publicación del compromiso del sorteo y su ejecución.
+    horas_compromiso_sorteo: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +261,52 @@ def ordenar_candidatos(
     return ordenados
 
 
+def lista_auditores(periodo: str, candidatos: Sequence[Candidato]) -> str:
+    """Lista canónica del sorteo de auditores: el periodo y, por usuario, su unidad, los turnos
+    cumplidos y el último periodo auditado (todo lo que decide el orden)."""
+    return unir(
+        [f"periodo:{periodo}"]
+        + [
+            f"candidato:{c.usuario_id}|{c.unidad_id}|{c.turnos}|{c.ultimo_periodo or '-'}"
+            for c in sorted(candidatos, key=lambda c: str(c.usuario_id))
+        ]
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class NuevoCompromisoAuditoria:
+    conjunto_id: UUID
+    periodo: str
+    publicado_en: datetime
+    ejecutable_desde: datetime
+    hash: str
+    semilla: str
+    candidatos: tuple[Candidato, ...]
+    lista_canonica: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompromisoSorteoAuditoria:
+    id: UUID
+    conjunto_id: UUID
+    periodo: str
+    publicado_en: datetime
+    ejecutable_desde: datetime
+    hash: str
+    semilla: str
+    candidatos: tuple[Candidato, ...]
+    lista_canonica: str
+    estado: EstadoCompromisoSorteo
+    ejecutado_en: datetime | None
+    anulado_en: datetime | None
+    anulado_por_id: UUID | None
+    motivo_anulacion: str | None
+
+    @property
+    def semilla_revelada(self) -> str | None:
+        return None if self.estado == EstadoCompromisoSorteo.PUBLICADO else self.semilla
+
+
 @dataclass(frozen=True, slots=True)
 class NuevoTurno:
     conjunto_id: UUID
@@ -270,6 +320,7 @@ class NuevoTurno:
     inicio: date
     fin: date
     fin_cierre: date
+    compromiso_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +344,7 @@ class TurnoAuditoria:
     membresia_id: UUID | None
     informe_cierre: str | None
     cerrado_en: datetime | None
+    compromiso_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

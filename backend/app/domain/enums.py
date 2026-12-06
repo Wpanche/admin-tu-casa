@@ -309,6 +309,33 @@ class EstadoPago(StrEnum):
 PAGOS_EFECTIVOS = frozenset({EstadoPago.APROBADO, EstadoPago.POR_CONCILIAR})
 
 
+class CausaPagoDuplicado(StrEnum):
+    # El cobro ya estaba saldado cuando llegó la aprobación del pago.
+    COBRO_SALDADO = "COBRO_SALDADO"
+    # El cobro seguía pendiente, pero el valor del pago ya no coincidía con el del cobro.
+    VALOR_DISTINTO = "VALOR_DISTINTO"
+
+
+class EstadoPagoDuplicado(StrEnum):
+    ABIERTO = "ABIERTO"
+    CERRADO = "CERRADO"
+
+
+class ResolucionPagoDuplicado(StrEnum):
+    DEVUELTO = "DEVUELTO"
+    ABONADO_A_UNIDAD = "ABONADO_A_UNIDAD"
+    OTRO = "OTRO"
+
+
+class EstadoCompromisoSorteo(StrEnum):
+    """Compromiso previo de un sorteo: publicado (hash visible, semilla secreta), ejecutado
+    (semilla revelada y sorteo hecho) o anulado (semilla revelada, sin sorteo)."""
+
+    PUBLICADO = "PUBLICADO"
+    EJECUTADO = "EJECUTADO"
+    ANULADO = "ANULADO"
+
+
 class ModoWompi(StrEnum):
     PRUEBAS = "PRUEBAS"
     PRODUCCION = "PRODUCCION"

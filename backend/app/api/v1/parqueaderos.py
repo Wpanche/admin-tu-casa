@@ -16,9 +16,11 @@ from app.api.schemas.parqueaderos import (
     AsignarVisitanteEntrada,
     AvisoLlegadaSalida,
     CeldaSalida,
+    CierrePagoDuplicadoEntrada,
     CierreTurnoEntrada,
     CobroSalida,
     ComprobanteSalida,
+    CompromisoSorteoSalida,
     EnlacePagoSalida,
     ExoneracionEntrada,
     LlaveBreBEntrada,
@@ -28,6 +30,7 @@ from app.api.schemas.parqueaderos import (
     MiTurnoSalida,
     NequiEntrada,
     OcupacionSalida,
+    PagoDuplicadoSalida,
     PagoSalida,
     PrestamoEntrada,
     PrestamoSalida,
@@ -43,10 +46,17 @@ from app.api.schemas.parqueaderos import (
     VoyLlegandoEntrada,
 )
 from app.application import cobros, pagos_cuota, parqueaderos
+from app.application import pagos_duplicados as pagos_duplicados_app
 from app.application.cobros import Pasarela, SalidaParqueadero
 from app.core.errores import Conflicto, DatosInvalidos
 from app.domain.entidades import ContextoConjunto
-from app.domain.enums import MetodoCobroParqueadero, OrigenAsignacion, Rol, TipoVehiculo
+from app.domain.enums import (
+    EstadoPagoDuplicado,
+    MetodoCobroParqueadero,
+    OrigenAsignacion,
+    Rol,
+    TipoVehiculo,
+)
 from app.domain.puertos import Transacciones, UnidadDeTrabajo
 
 router = APIRouter(tags=["parqueaderos"])
@@ -392,11 +402,15 @@ async def liberar_celda(parqueadero_id: UUID, uow: Uow, deps: Deps, contexto: So
     await parqueaderos.liberar_celda(uow, deps.reloj, contexto, parqueadero_id)
 
 
-@router.post("/parqueaderos/sorteos", response_model=SorteoSalida, status_code=201)
-async def realizar_sorteo(
+@router.post(
+    "/parqueaderos/sorteos/compromisos", response_model=CompromisoSorteoSalida, status_code=201
+)
+async def publicar_compromiso_sorteo(
     uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: SorteoEntrada
-) -> SorteoSalida:
-    sorteo = await parqueaderos.realizar_sorteo(
+) -> CompromisoSorteoSalida:
+    """Publica el compromiso previo (hash) del sorteo. La lista ya no cambia: para cambiarla se
+    anula el compromiso y se publica otro (409 COMPROMISO_VIGENTE mientras haya uno)."""
+    compromiso = await parqueaderos.publicar_compromiso_sorteo(
         uow,
         deps.reloj,
         deps.notificaciones,
@@ -406,7 +420,43 @@ async def realizar_sorteo(
         entrada.vigencia_hasta,
         deps.hoy(),
     )
+    return CompromisoSorteoSalida.desde(compromiso)
+
+
+@router.get("/parqueaderos/sorteos/compromisos", response_model=list[CompromisoSorteoSalida])
+async def compromisos_sorteo(uow: Uow, contexto: Contexto) -> list[CompromisoSorteoSalida]:
+    return [
+        CompromisoSorteoSalida.desde(c)
+        for c in await parqueaderos.compromisos_sorteo(uow, contexto)
+    ]
+
+
+@router.post(
+    "/parqueaderos/sorteos/compromisos/{compromiso_id}/ejecucion",
+    response_model=SorteoSalida,
+    status_code=201,
+)
+async def ejecutar_compromiso_sorteo(
+    compromiso_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin
+) -> SorteoSalida:
+    """Realiza el sorteo con la semilla del compromiso y la revela."""
+    sorteo = await parqueaderos.ejecutar_compromiso_sorteo(
+        uow, deps.reloj, deps.notificaciones, contexto, compromiso_id, deps.hoy()
+    )
     return SorteoSalida.verificado(await parqueaderos.ver_sorteo(uow, contexto, sorteo.id))
+
+
+@router.post(
+    "/parqueaderos/sorteos/compromisos/{compromiso_id}/anulacion",
+    response_model=CompromisoSorteoSalida,
+)
+async def anular_compromiso_sorteo(
+    compromiso_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: AnulacionSorteoEntrada
+) -> CompromisoSorteoSalida:
+    compromiso = await parqueaderos.anular_compromiso_sorteo(
+        uow, deps.reloj, contexto, compromiso_id, entrada.motivo
+    )
+    return CompromisoSorteoSalida.desde(compromiso)
 
 
 @router.post("/parqueaderos/sorteos/{sorteo_id}/anulacion", response_model=SorteoSalida)
@@ -438,6 +488,46 @@ async def reporte_ocupacion(
         uow, contexto, desde, hasta, deps.zona_horaria.key
     )
     return ReporteOcupacionSalida.de(reporte)
+
+
+# -- pagos duplicados --------------------------------------------------------------------
+
+
+@router.get("/parqueaderos/pagos-duplicados", response_model=list[PagoDuplicadoSalida])
+async def pagos_duplicados(
+    uow: Uow, contexto: Contexto, estado: EstadoPagoDuplicado | None = None
+) -> list[PagoDuplicadoSalida]:
+    """Bandeja de pagos duplicados: la administración y, en solo lectura, los órganos de
+    control."""
+    return [
+        PagoDuplicadoSalida.desde(d)
+        for d in await pagos_duplicados_app.listar(uow, contexto, estado)
+    ]
+
+
+@router.post(
+    "/parqueaderos/pagos-duplicados/{duplicado_id}/cierre", response_model=PagoDuplicadoSalida
+)
+async def cerrar_pago_duplicado(
+    duplicado_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: CierrePagoDuplicadoEntrada,
+) -> PagoDuplicadoSalida:
+    """Cierra el pago duplicado con su resolución, motivo y fecha. Es definitivo: un segundo
+    cierre responde 409 DUPLICADO_CERRADO."""
+    duplicado = await pagos_duplicados_app.cerrar(
+        uow,
+        contexto,
+        duplicado_id,
+        entrada.resolucion,
+        entrada.motivo,
+        entrada.fecha_resolucion,
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
+    return PagoDuplicadoSalida.desde(duplicado)
 
 
 # -- caja y recaudo ----------------------------------------------------------------------

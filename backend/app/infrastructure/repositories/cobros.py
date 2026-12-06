@@ -4,8 +4,26 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from app.domain.enums import EstadoCobro, EstadoPago, MetodoPago, ModoWompi, TipoVehiculo
-from app.domain.parqueaderos import Cobro, Liquidacion, NuevoCobro, NuevoPago, Pago, TurnoCaja
+from app.domain.enums import (
+    CausaPagoDuplicado,
+    EstadoCobro,
+    EstadoPago,
+    EstadoPagoDuplicado,
+    MetodoPago,
+    ModoWompi,
+    ResolucionPagoDuplicado,
+    TipoVehiculo,
+)
+from app.domain.parqueaderos import (
+    CierrePagoDuplicado,
+    Cobro,
+    Liquidacion,
+    NuevoCobro,
+    NuevoPago,
+    Pago,
+    PagoDuplicado,
+    TurnoCaja,
+)
 from app.domain.puertos import FiltroCobros, LineaRecaudo
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, Filtros, RepositorioBase
 
@@ -87,6 +105,47 @@ def _pago(fila: Fila, prefijo: str = "") -> Pago:
         actualizado_en=fila[f"{prefijo}actualizado_en"],
         movimiento_bancario_id=fila[f"{prefijo}movimiento_bancario_id"],
         conciliado_en=fila[f"{prefijo}conciliado_en"],
+    )
+
+
+_CONSULTA_DUPLICADOS = f"""
+    SELECT d.id, d.conjunto_id, d.pago_id, d.cobro_id,
+           c.anio || '-' || lpad(c.numero::text, 6, '0') AS cobro_consecutivo,
+           c.unidad_visitada_id AS unidad_id, {ETIQUETA_UNIDAD}, pa.metodo, pa.referencia,
+           pa.wompi_transaccion_id, d.monto, d.causa, d.detectado_en, d.estado, d.resolucion,
+           d.motivo, d.fecha_resolucion, d.cerrado_por_id, us.nombre_completo AS cerrado_por,
+           d.cerrado_en
+      FROM pagos_parqueadero_duplicados d
+      JOIN pagos_parqueadero pa ON pa.id = d.pago_id
+      JOIN cobros_parqueadero c ON c.id = d.cobro_id
+      JOIN unidades un ON un.id = c.unidad_visitada_id
+      LEFT JOIN usuarios us ON us.id = d.cerrado_por_id
+"""
+
+
+def _duplicado(fila: Fila) -> PagoDuplicado:
+    resolucion = fila["resolucion"]
+    return PagoDuplicado(
+        id=fila["id"],
+        conjunto_id=fila["conjunto_id"],
+        pago_id=fila["pago_id"],
+        cobro_id=fila["cobro_id"],
+        cobro_consecutivo=fila["cobro_consecutivo"],
+        unidad_id=fila["unidad_id"],
+        unidad_etiqueta=fila["unidad_etiqueta"],
+        metodo=MetodoPago(fila["metodo"]),
+        referencia=fila["referencia"],
+        wompi_transaccion_id=fila["wompi_transaccion_id"],
+        monto=int(fila["monto"]),
+        causa=CausaPagoDuplicado(fila["causa"]),
+        detectado_en=fila["detectado_en"],
+        estado=EstadoPagoDuplicado(fila["estado"]),
+        resolucion=ResolucionPagoDuplicado(resolucion) if resolucion else None,
+        motivo=fila["motivo"],
+        fecha_resolucion=fila["fecha_resolucion"],
+        cerrado_por_id=fila["cerrado_por_id"],
+        cerrado_por_nombre=fila["cerrado_por"],
+        cerrado_en=fila["cerrado_en"],
     )
 
 
@@ -462,6 +521,69 @@ class RepositorioCobrosPostgres(RepositorioBase):
             )
             for f in filas
         ]
+
+    async def registrar_duplicado(
+        self, pago: Pago, causa: CausaPagoDuplicado, cuando: datetime
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                INSERT INTO pagos_parqueadero_duplicados (conjunto_id, pago_id, cobro_id, monto,
+                    causa, detectado_en)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (pago_id) DO NOTHING
+                """,
+                (pago.conjunto_id, pago.id, pago.cobro_id, pago.monto, str(causa), cuando),
+            )
+            == 1
+        )
+
+    async def duplicados(
+        self, conjunto_id: UUID, estado: EstadoPagoDuplicado | None = None
+    ) -> Sequence[PagoDuplicado]:
+        filtros = Filtros("d.conjunto_id = %s", conjunto_id)
+        if estado is not None:
+            filtros.y("d.estado = %s", str(estado))
+        filas = await self._todos(
+            f"{_CONSULTA_DUPLICADOS} WHERE {filtros.sql} "
+            "ORDER BY d.estado = 'CERRADO', d.detectado_en DESC LIMIT 500",
+            filtros.parametros,
+        )
+        return [_duplicado(f) for f in filas]
+
+    async def duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, *, bloquear: bool = False
+    ) -> PagoDuplicado | None:
+        bloqueo = " FOR UPDATE OF d" if bloquear else ""
+        fila = await self._uno(
+            f"{_CONSULTA_DUPLICADOS} WHERE d.conjunto_id = %s AND d.id = %s{bloqueo}",
+            (conjunto_id, duplicado_id),
+        )
+        return _duplicado(fila) if fila else None
+
+    async def cerrar_duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, cierre: CierrePagoDuplicado
+    ) -> bool:
+        return (
+            await self._ejecutar(
+                """
+                UPDATE pagos_parqueadero_duplicados
+                   SET estado = 'CERRADO', resolucion = %s, motivo = %s, fecha_resolucion = %s,
+                       cerrado_por_id = %s, cerrado_en = %s
+                 WHERE conjunto_id = %s AND id = %s AND estado = 'ABIERTO'
+                """,
+                (
+                    str(cierre.resolucion),
+                    cierre.motivo,
+                    cierre.fecha_resolucion,
+                    cierre.cerrado_por_id,
+                    cierre.cerrado_en,
+                    conjunto_id,
+                    duplicado_id,
+                ),
+            )
+            == 1
+        )
 
     async def registrar_evento_wompi(
         self,
