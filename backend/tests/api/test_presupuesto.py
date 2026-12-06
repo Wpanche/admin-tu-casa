@@ -145,6 +145,12 @@ async def test_presupuesto_aprobado_cuotas_y_ejecucion(  # noqa: PLR0915
     reforma = await _aprobar(cliente, c, anio)
     assert reforma.status_code == 201, reforma.text
     assert [v["version"] for v in reforma.json()["versiones"]] == [2, 1]
+    # Los dos urgentes van al mismo proveedor: el tope cubre su suma.
+    escenario.consultar(
+        "UPDATE configuracion_egresos SET tope_urgente = 1000000 WHERE conjunto_id = %s "
+        "RETURNING 1",
+        (c.id,),
+    )
     await _pagar_urgente(cliente, c, 300_000)
     alertas = (await cliente.get("/api/v1/alertas", headers=c.de(c.consejeros[0]))).json()
     excedidas = [a for a in alertas if a["tipo"] == "PRESUPUESTO_EXCEDIDO"]

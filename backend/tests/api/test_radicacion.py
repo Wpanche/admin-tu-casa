@@ -271,3 +271,28 @@ async def test_el_proveedor_radica_con_su_enlace(
     assert (
         await cliente.get("/api/v1/publico/radicacion/token-que-no-existe-en-la-base")
     ).status_code == 404
+
+
+async def test_por_el_enlace_solo_entra_la_factura_validada_por_la_dian(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    nit = str(escenario.consultar("SELECT nit FROM conjuntos WHERE id = %s", (c.id,)))
+    creado = await cliente.post(
+        "/api/v1/radicacion/enlaces",
+        headers=c.de(c.admin),
+        json={"proveedorId": c.proveedor, "correo": CORREO_PROVEEDOR, "dias": 30},
+    )
+    publica = f"/api/v1/publico/radicacion/{creado.json()['url'].rsplit('/', 1)[-1]}"
+    suelta = await cliente.post(
+        publica,
+        data={"tipo": "FACTURA_ELECTRONICA"},
+        files={"factura": ("f.xml", invoice(_factura(nit)).encode(), "text/xml")},
+    )
+    assert suelta.json()["codigo"] == "FACTURA_SIN_VALIDACION_DIAN"
+    sin_respuesta = await cliente.post(
+        publica,
+        data={"tipo": "FACTURA_ELECTRONICA"},
+        files={"factura": ("f.xml", adjunto(_factura(nit), codigo_dian=None), "text/xml")},
+    )
+    assert sin_respuesta.json()["codigo"] == "FACTURA_SIN_VALIDACION_DIAN"

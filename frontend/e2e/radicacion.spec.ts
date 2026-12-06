@@ -77,6 +77,7 @@ function egreso(): Egreso {
     enviadoEn: null,
     resueltoEn: null,
     fechaPago: null,
+    retenciones: 0,
     motivoAnulacion: null,
     registradoPorNombre: 'Ana Administradora',
     registradoEn: new Date().toISOString(),

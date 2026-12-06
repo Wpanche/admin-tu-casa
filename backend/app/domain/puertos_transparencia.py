@@ -105,6 +105,13 @@ class RepositorioEgresos(Protocol):
         envíos simultáneos al mismo proveedor se sumen entre sí."""
         ...
 
+    async def urgentes_proveedor(
+        self, conjunto_id: UUID, proveedor_id: UUID, pagados_desde: date, excluir: UUID
+    ) -> int:
+        """Suma de los pagos urgentes al proveedor con fecha de pago desde ``pagados_desde``.
+        Bloquea al proveedor hasta el fin de la transacción."""
+        ...
+
     async def enviar(self, conjunto_id: UUID, egreso_id: UUID, envio: EnvioEgreso) -> None: ...
 
     async def resolver(

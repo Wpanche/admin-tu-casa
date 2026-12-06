@@ -6652,6 +6652,11 @@ export interface components {
       comprobante: string;
       /** Movimientoid */
       movimientoId?: string | null;
+      /**
+       * Retenciones
+       * @default 0
+       */
+      retenciones: number;
     };
     /** Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post */
     Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post: {
@@ -6666,6 +6671,11 @@ export interface components {
       comprobante: string;
       /** Movimientoid */
       movimientoId?: string | null;
+      /**
+       * Retenciones
+       * @default 0
+       */
+      retenciones: number;
     };
     /** Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post */
     Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post: {
@@ -8017,6 +8027,8 @@ export interface components {
       resueltoEn: string | null;
       /** Fechapago */
       fechaPago: string | null;
+      /** Retenciones */
+      retenciones: number;
       /** Motivoanulacion */
       motivoAnulacion: string | null;
       /** Registradopornombre */

@@ -76,6 +76,7 @@ class EgresoSalida(Esquema):
     enviado_en: datetime | None
     resuelto_en: datetime | None
     fecha_pago: date | None
+    retenciones: int
     motivo_anulacion: str | None
     registrado_por_nombre: str
     registrado_en: datetime
@@ -107,6 +108,7 @@ class EgresoSalida(Esquema):
             enviado_en=e.enviado_en,
             resuelto_en=e.resuelto_en,
             fecha_pago=e.fecha_pago,
+            retenciones=e.retenciones,
             motivo_anulacion=e.motivo_anulacion,
             registrado_por_nombre=e.registrado_por_nombre,
             registrado_en=e.registrado_en,

@@ -27,8 +27,14 @@ class RepositorioPresupuestos(Protocol):
     async def aprobar(self, nuevo: NuevoPresupuestoAprobado) -> PresupuestoAprobado: ...
 
     async def movimientos(
-        self, conjunto_id: UUID, anio: int, hasta: date
+        self, conjunto_id: UUID, anio: int, hasta: date, anio_en_curso: int
     ) -> Mapping[UUID, MovimientosCategoria]:
         """Por categoría: lo pagado en cada mes del año hasta ``hasta``, lo aprobado sin pagar
-        y lo que está en votación del consejo (egresos fechados en el año)."""
+        y lo que está en votación del consejo. Lo que aún no se paga cuenta en el año de su
+        fecha o, si esa fecha ya pasó, en ``anio_en_curso``: es allí donde se pagará."""
+        ...
+
+    async def bloquear_categoria(self, conjunto_id: UUID, categoria_id: UUID) -> None:
+        """Bloquea la categoría hasta el fin de la transacción: dos pagos simultáneos de la
+        misma categoría se suman en orden."""
         ...

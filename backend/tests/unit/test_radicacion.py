@@ -55,6 +55,7 @@ def test_lee_el_attached_document_validado_por_la_dian() -> None:
     assert (leida.valor, leida.iva) == (1_190_000, 190_000)
     # Las descripciones repetidas de las líneas no se duplican en el concepto.
     assert leida.concepto == "Poda de zonas verdes; Retiro de residuos vegetales"
+    assert leida.validada_dian
     assert paquete.pdf is None
 
 
@@ -62,6 +63,7 @@ def test_lee_el_invoice_suelto_con_bom_y_redondea_a_pesos() -> None:
     xml = b"\xef\xbb\xbf\n" + invoice(_factura(total="1000.50", iva=None, vence=None)).encode()
     leida = LectorFacturaDian(MAX_BYTES).leer(xml).factura
     assert (leida.valor, leida.iva, leida.fecha_vencimiento) == (1001, 0, None)
+    assert not leida.validada_dian
 
 
 def test_lee_el_zip_del_correo_con_xml_y_pdf() -> None:
@@ -76,6 +78,12 @@ def test_rechaza_lo_que_no_es_una_factura_valida() -> None:
     with pytest.raises(DatosInvalidos) as no_validada:
         lector.leer(adjunto(_factura(), codigo_dian="04"))
     assert _codigo(no_validada) == "FACTURA_NO_VALIDADA"
+    with pytest.raises(DatosInvalidos) as sin_respuesta:
+        lector.leer(adjunto(_factura(), codigo_dian=None))
+    assert _codigo(sin_respuesta) == "FACTURA_SIN_VALIDACION_DIAN"
+    with pytest.raises(DatosInvalidos) as de_otra:
+        lector.leer(adjunto(_factura(), cufe_validado="a" * 96))
+    assert _codigo(de_otra) == "FACTURA_NO_VALIDADA"
     with pytest.raises(DatosInvalidos) as dolares:
         lector.leer(invoice(_factura(moneda="USD")).encode())
     assert _codigo(dolares) == "MONEDA_NO_SOPORTADA"

@@ -395,7 +395,7 @@ async def ejecucion(
         )
     corte = mes_de_corte(anio, hoy)
     hasta = min(hoy, date(anio, 12, 31))
-    movimientos = await uow.presupuestos.movimientos(contexto.conjunto_id, anio, hasta)
+    movimientos = await uow.presupuestos.movimientos(contexto.conjunto_id, anio, hasta, hoy.year)
     presupuestado = cuota + valor_fondo(cuota, proyecto.porcentaje_fondo)
     ingresos = []
     for mes in range(1, corte + 1):
@@ -427,7 +427,11 @@ async def alertar_si_excede(
     if not versiones:
         return
     rubro = next((g for g in versiones[0].proyecto.gastos if g.categoria_id == categoria_id), None)
-    movimientos = await uow.presupuestos.movimientos(conjunto_id, anio, date(anio, 12, 31))
+    # Con la categoría bloqueada, un segundo pago simultáneo espera y ve este ya sumado.
+    await uow.presupuestos.bloquear_categoria(conjunto_id, categoria_id)
+    movimientos = await uow.presupuestos.movimientos(
+        conjunto_id, anio, date(anio, 12, 31), fecha_pago.year
+    )
     datos = movimientos.get(categoria_id)
     pagado = sum(datos.pagado_por_mes.values()) if datos else 0
     limite = rubro.valor if rubro else 0

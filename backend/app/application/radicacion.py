@@ -246,6 +246,12 @@ async def _datos_factura(
             f"(NIT {quien.conjunto.nit}). Pídele al proveedor que la expida a nombre del conjunto.",
         )
     if quien.enlace is not None:
+        if not factura.validada_dian:
+            raise DatosInvalidos(
+                "FACTURA_SIN_VALIDACION_DIAN",
+                "Sube el XML (o el ZIP) que llegó en el correo de la factura: trae la validación "
+                "de la DIAN. El XML de la factura suelto no se acepta por este enlace.",
+            )
         if not mismo_nit(factura.nit_emisor, quien.enlace.proveedor_nit):
             raise DatosInvalidos(
                 "FACTURA_DE_OTRO_EMISOR",

@@ -106,6 +106,10 @@ class Egreso:
     resuelto_en: datetime | None
     fecha_pago: date | None
     pagado_en: datetime | None
+    pagado_por_id: UUID | None
+    # Lo que el conjunto retuvo al pagar (retención en la fuente, ICA...): el banco debita el
+    # valor menos las retenciones.
+    retenciones: int
     motivo_anulacion: str | None
     anulado_en: datetime | None
     registrado_por_id: UUID
@@ -131,6 +135,7 @@ class PagoEgreso:
     fecha_pago: date
     comprobante_archivo_id: UUID
     movimiento_bancario_id: UUID | None
+    retenciones: int
     pagado_por_id: UUID
     cuando: datetime
 

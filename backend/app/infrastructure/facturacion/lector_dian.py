@@ -99,14 +99,24 @@ def _documento_interno(raiz: Element, etiqueta: str) -> Element | None:
     return None
 
 
-def _validar_respuesta_dian(raiz: Element) -> None:
+def _validar_respuesta_dian(raiz: Element, cufe: str) -> None:
+    """Exige la respuesta de la DIAN con «Documento validado» para el CUFE de esta factura."""
     respuesta = _documento_interno(raiz, _RESPUESTA)
     if respuesta is None:
-        return
+        raise DatosInvalidos(
+            "FACTURA_SIN_VALIDACION_DIAN",
+            "El documento no trae la respuesta de validación de la DIAN",
+        )
     codigo = _texto(respuesta, "cac:DocumentResponse/cac:Response/cbc:ResponseCode")
     if codigo != _VALIDADO:
         raise DatosInvalidos(
             "FACTURA_NO_VALIDADA", "La DIAN no validó esta factura (revisa la respuesta adjunta)"
+        )
+    validado = _texto(respuesta, "cac:DocumentResponse/cac:DocumentReference/cbc:UUID")
+    if validado is None or validado.lower() != cufe:
+        raise DatosInvalidos(
+            "FACTURA_NO_VALIDADA",
+            "La respuesta de la DIAN adjunta corresponde a otra factura (el CUFE no coincide)",
         )
 
 
@@ -144,9 +154,9 @@ def _concepto(factura: Element, numero: str) -> str:
 
 def leer_factura(xml: bytes) -> FacturaLeida:
     raiz = _parsear(xml)
-    if raiz.tag == _ATTACHED:
-        _validar_respuesta_dian(raiz)
-        factura = _documento_interno(raiz, _INVOICE)
+    adjunto = raiz if raiz.tag == _ATTACHED else None
+    if adjunto is not None:
+        factura = _documento_interno(adjunto, _INVOICE)
         if factura is None:
             raise DatosInvalidos("NO_ES_FACTURA", "El documento adjunto no es una factura de venta")
     elif raiz.tag == _INVOICE:
@@ -167,6 +177,8 @@ def leer_factura(xml: bytes) -> FacturaLeida:
     cufe = _obligatorio(factura, "cbc:UUID", "CUFE").lower()
     if not _CUFE.match(cufe):
         raise _invalido("El CUFE de la factura no tiene el formato de la DIAN")
+    if adjunto is not None:
+        _validar_respuesta_dian(adjunto, cufe)
     emision = _fecha(_obligatorio(factura, "cbc:IssueDate", "fecha de emisión"), "fecha")
     vence_texto = _texto(factura, "cbc:DueDate") or _texto(
         factura, "cac:PaymentMeans/cbc:PaymentDueDate"
@@ -195,6 +207,7 @@ def leer_factura(xml: bytes) -> FacturaLeida:
         valor=valor,
         iva=iva,
         concepto=_concepto(factura, numero),
+        validada_dian=adjunto is not None,
     )
 
 

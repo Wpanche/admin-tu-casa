@@ -232,6 +232,11 @@ class RepositorioRadicacionPostgres(RepositorioConConsecutivos):
         return _radicado(f) if f else None
 
     async def contar_de_enlace(self, enlace_id: UUID, desde: datetime) -> int:
+        # El enlace queda bloqueado hasta el fin de la transacción: las radicaciones simultáneas
+        # con el mismo enlace se cuentan en orden y no pasan juntas el límite diario.
+        await self._uno_obligatorio(
+            "SELECT id FROM enlaces_radicacion WHERE id = %s FOR UPDATE", (enlace_id,)
+        )
         f = await self._uno_obligatorio(
             "SELECT count(*) AS n FROM radicados_proveedor "
             "WHERE enlace_id = %s AND radicado_en >= %s",
