@@ -502,4 +502,51 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page), 'tarifa y parámetros').toEqual([]);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`«Mis datos» y solicitudes de los titulares a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const solicitud = {
+        id: '00000000-0000-4000-8000-000000000d01',
+        radicado: 'HD-2026-0001',
+        conjuntoId: CONJUNTO_ID,
+        conjuntoNombre: 'Conjunto de pruebas E2E',
+        titularNombre: 'Ana Titular',
+        titularEmail: 'ana@e2e.local',
+        tipo: 'CONSULTA' as const,
+        descripcion: 'Qué datos míos guardan.',
+        estado: 'RADICADA' as const,
+        radicadaEn: new Date().toISOString(),
+        venceEl: fechaEn(5),
+        prorrogadaEn: null,
+        motivoProrroga: null,
+        respuesta: null,
+        respondidaPor: null,
+        resueltaEn: null,
+        conservado: [],
+        supresionAplicadaEn: null,
+      };
+      const detalle = { solicitud, alcance: null, diasHabilesRestantes: 3, porVencer: false };
+      const e = new Escenario(page, perfil('Admin', ['ADMIN', 'RESIDENT']));
+      e.en('GET', '/me/datos', () => ({
+        ambitos: [{ conjuntoId: CONJUNTO_ID, nombre: 'Conjunto de pruebas E2E', vigente: true }],
+        copias: [],
+        solicitudes: [solicitud],
+        diasRetencionCopia: 7,
+      }))
+        .en('GET', '/solicitudes-titular', () => [detalle])
+        .en('GET', `/solicitudes-titular/${solicitud.id}`, () => detalle);
+
+      await e.iniciar('/cuenta/mis-datos');
+      await page.getByLabel('Descripción').waitFor();
+      expect(await desalineados(page), 'mis datos').toEqual([]);
+
+      for (const ruta of ['/solicitudes-titular', `/solicitudes-titular/${solicitud.id}`]) {
+        await page.evaluate((r) => history.pushState({}, '', r), ruta);
+        await page.evaluate(() => dispatchEvent(new PopStateEvent('popstate')));
+        await page.locator('main .mat-mdc-form-field').first().waitFor();
+        expect(await desalineados(page), ruta).toEqual([]);
+      }
+    });
+  }
 });

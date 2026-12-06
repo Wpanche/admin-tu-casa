@@ -642,6 +642,27 @@ La pantalla de portería ofrece, en este orden, las formas de encontrar la autor
 - Los archivos (comprobantes, evidencias) se sirven solo con URLs firmadas de corta duración.
 - Cognito almacena el mínimo de datos personales (email y nombre). Teléfono, documento de identidad y demás datos de la copropiedad viven en la base de datos de tuCasa. La política de tratamiento de datos debe mencionar a AWS como encargado del tratamiento.
 
+#### Derechos del titular (Mis datos)
+
+Cada usuario (también el SUPER_ADMIN) tiene en **Mi cuenta → Mis datos** (`/cuenta/mis-datos`) los derechos de los arts. 8, 14 y 15 de la Ley 1581. Migración `0031_derechos_titular.sql`.
+
+- **Copia de los datos (acceso):** `POST /me/datos/copias` encola la copia y el worker arma un ZIP con un JSON por módulo: en la raíz lo de la plataforma (perfil, consentimientos, membresías, correos y avisos recibidos, dispositivos y sus propias solicitudes) y en `conjuntos/<conjunto>/` lo de cada conjunto (unidades, vehículos, mascotas, visitas autorizadas, reservas, PQRS, cuentas de cobro, pagos, procesos de convivencia, emprendimientos, domicilios, trasteos, asistencia, votos y poderes de asambleas). Respeta la misma visibilidad que el residente tiene en pantalla: el arrendatario recibe la cartera solo desde que empezó su arriendo y el historial solo de la unidad en la que reside; nunca incluye códigos de acceso. El ZIP queda en el bucket privado bajo `titulares/<usuario>/`, se descarga con URL firmada de corta duración y se borra al vencer la retención (7 días por defecto). Una sola copia en preparación por usuario; pedirla, generarla y descargarla queda en `audit_log`.
+- **Solicitudes:** CONSULTA, RECTIFICACION, SUPRESION y REVOCACION, ante un conjunto (la atiende su ADMIN en `/solicitudes-titular`) o ante tuCasa (la atiende el SUPER_ADMIN en `/plataforma/solicitudes-titular`). Radicado por conjunto y año local (`HD-AAAA-0001`; `HDP-AAAA-0001` en la plataforma). Estados RADICADA → EN_TRAMITE → RESUELTA o RECHAZADA. Plazo de **10 días hábiles** para consultas y **15** para reclamos, prorrogable una vez antes del vencimiento (**5** y **8** días hábiles) con motivo que se le comunica al titular. Los días hábiles descuentan sábados, domingos y los festivos de Colombia (Ley 51 de 1983, calculados con la Pascua en `app/domain/calendario.py`). Acuse de radicación, prórroga y respuesta llegan por correo y notificación. Los listados marcan las solicitudes por vencer o vencidas y una tarea periódica avisa a quienes atienden, una sola vez por solicitud y por aviso. La administración las atiende aunque la suscripción del conjunto esté suspendida.
+- **Plazos configurables:** los días de plazo, prórroga y aviso, la retención de las copias y la vigencia de su enlace viven en `configuracion_derechos_titular` (una sola fila con los valores por defecto de la migración).
+- **Rectificación:** el ADMIN corrige el dato en las pantallas existentes y cierra la solicitud con su respuesta.
+- **Supresión y revocación:** la revocación equivale a una supresión. El titular sigue entrando mientras se tramita; se aplica cuando quien atiende responde que procede. Antes de responder, el detalle muestra el alcance: obligaciones que impiden suprimir todo, familiares del hogar que salen con el titular y roles vigentes. Si el titular tiene un rol distinto de residente (ADMIN, GUARD, CONSEJO…), la supresión se rechaza con `409 TITULAR_CON_ROLES` hasta que se retire por el flujo de configuración.
+
+| Se anonimiza o elimina | Se conserva y por qué |
+|---|---|
+| Membresías de residente: se terminan con la misma baja de la pantalla de unidades (el hogar sale con el titular) | Historial de membresías y del registro de propietarios (Ley 675 de 2001) |
+| Emprendimientos: responsable, contactos y fotos; pasan a retirados | Cuentas de cobro, pagos, recibos y certificados: soportes contables por diez años (Ley 962 de 2005, art. 28) |
+| PQRS y sus mensajes: descripción y adjuntos, salvo los ligados a un proceso de convivencia | Asistencia, votos y poderes de asambleas (Ley 675, art. 47) |
+| Observaciones de reservas | Procesos de convivencia y sanciones (Ley 675, arts. 59 y 60) |
+| Correos en cola (se descartan) y el asunto y cuerpo de los enviados | Registros de portería y visitas hasta su anonimización por retención |
+| Avisos push, suscripciones push y copias de los datos | `audit_log` y la constancia de que se enviaron correos (sin contenido) |
+| Archivos en S3 (fotos, adjuntos) | La propia solicitud y su respuesta (art. 15) y las aceptaciones de la política (art. 9) |
+| En la plataforma, sin obligaciones: nombre, correo, teléfono y documento de la cuenta; la cuenta se deshabilita y se borra de Cognito | Con obligaciones (propiedad vigente, saldo pendiente o proceso abierto) la supresión es **parcial**: se conservan nombre, correo y documento, se borra el teléfono y la respuesta explica qué se conserva y por qué |
+
 ### 6.8 Documentos PDF y envío por correo
 
 Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y se envía por correo:
@@ -1284,7 +1305,8 @@ frontend/
 | `/auth/**` | Público | Login, nueva contraseña, MFA, recuperación (detalle en la [sección 4.1](#41-autenticación-con-amazon-cognito)) |
 | `/habeas-data` | Autenticado | Consentimiento obligatorio |
 | `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
-| `/cuenta/**` | Autenticado | Perfil y seguridad de la cuenta |
+| `/cuenta/**` | Autenticado | Perfil, seguridad, notificaciones y «Mis datos» (copia de los datos y solicitudes del titular) |
+| `/solicitudes-titular/**` | ADMIN | Solicitudes de los titulares ante el conjunto, con alerta de vencimiento |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
 | `/verificar/:codigo` | Público | Verificación de un paz y salvo o certificado de deuda (sin montos) |
@@ -1294,7 +1316,7 @@ frontend/
 | `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
 | `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos, alertas, señales de IA (si está habilitada) e informe de cierre del turno |
 | `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
-| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones y facturas |
+| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones, facturas y solicitudes de los titulares ante tuCasa |
 
 ### 7.4 Flujo de contrato API → frontend
 
