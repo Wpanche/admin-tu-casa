@@ -8,6 +8,7 @@ import { SuscripcionesApi } from '../../core/api/suscripciones-api';
 import type { EstadoSuscripcion, MetricasPlataforma, Suscripcion } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_SUSCRIPCION, NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
+import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
 
 const ESTADOS: readonly EstadoSuscripcion[] = [
@@ -68,13 +69,19 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
         <section class="mt-6" aria-labelledby="sin-suscripcion">
           <h2 id="sin-suscripcion" class="text-lg">Conjuntos sin suscripción</h2>
           <p class="text-sm">
-            Estos conjuntos usan tuCasa con acceso completo y sin cobro. Crea su suscripción desde
-            el conjunto.
+            Están en prueba desde su creación. Al terminar la prueba, su administración queda en
+            solo lectura hasta que crees la suscripción desde el conjunto.
           </p>
           <ul class="m-0 list-none p-0">
             @for (c of m.sinSuscripcion; track c.id) {
-              <li>
+              <li class="flex flex-wrap items-center gap-2">
                 <a mat-button [routerLink]="['/plataforma/conjuntos', c.id]">{{ c.nombre }}</a>
+                @if (c.graciaHasta) {
+                  <span class="tc-pastilla" [class.tc-mal]="c.graciaHasta < hoy">
+                    {{ c.graciaHasta < hoy ? 'Prueba terminada el' : 'En prueba hasta el' }}
+                    {{ c.graciaHasta | date: 'dd/MM/yyyy' }}
+                  </span>
+                }
               </li>
             }
           </ul>
@@ -126,6 +133,7 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
 export class Suscripciones implements OnInit {
   private readonly api = inject(SuscripcionesApi);
   protected readonly pesos = pesos;
+  protected readonly hoy = aFechaLocal(new Date());
   protected readonly estados = ESTADOS;
   protected readonly nombresEstado = NOMBRE_ESTADO_SUSCRIPCION;
   protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;

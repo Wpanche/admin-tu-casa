@@ -66,6 +66,7 @@ from app.infrastructure.repositories.configuracion import (
 from app.infrastructure.repositories.contabilidad import RepositorioContabilidadPostgres
 from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
+from app.infrastructure.repositories.derechos_titular import RepositorioDerechosTitularPostgres
 from app.infrastructure.repositories.domicilios import RepositorioDomiciliosPostgres
 from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
 from app.infrastructure.repositories.fraude import RepositorioFraudePostgres
@@ -820,6 +821,7 @@ class UnidadDeTrabajoPostgres:
         self.fraude = RepositorioFraudePostgres(conexion)
         self.avisos_push = RepositorioAvisosPushPostgres(conexion)
         self.retencion = RepositorioRetencionPostgres(conexion)
+        self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()
 

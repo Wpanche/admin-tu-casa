@@ -41,9 +41,9 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
       <h2 id="tarifa-vigente" class="text-lg">Versiones de la tarifa base</h2>
       <p class="max-w-3xl text-sm">
         Cada cambio crea una versión nueva con su fecha de vigencia. Las facturas ya emitidas no
-        cambian. El cobro es escalonado: las viviendas llenan los tramos en orden y cada una paga
-        el valor del tramo en el que cae (por ejemplo, con tramos de 1 a 50 y de 51 en adelante,
-        un conjunto de 120 paga 50 al primer valor y 70 al segundo).
+        cambian. El cobro es escalonado: las viviendas llenan los tramos en orden y cada una paga el
+        valor del tramo en el que cae (por ejemplo, con tramos de 1 a 50 y de 51 en adelante, un
+        conjunto de 120 paga 50 al primer valor y 70 al segundo).
       </p>
       @for (t of tarifas(); track t.id) {
         <article class="tc-tarjeta mb-3">
@@ -149,9 +149,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           <button mat-stroked-button type="button" (click)="agregarTramo()">
             <mat-icon>add</mat-icon> Agregar tramo
           </button>
-          <button mat-flat-button type="submit" [disabled]="ocupado()">
-            Crear versión
-          </button>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Crear versión</button>
         </div>
       </form>
     </section>
@@ -207,9 +205,45 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div>
-          <button mat-flat-button type="submit" [disabled]="ocupado()">
-            Guardar datos
-          </button>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Guardar datos</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="sin-suscripcion" class="mt-6">
+      <h2 id="sin-suscripcion" class="text-lg">Conjuntos sin suscripción</h2>
+      <p class="max-w-3xl text-sm">
+        Los conjuntos nuevos se crean con su suscripción. Los que ya existían sin ella están en
+        prueba desde su creación con los días de prueba de la tarifa vigente ese día; si entonces no
+        había tarifa, con los días de gracia de abajo. Al terminar, su administración queda en solo
+        lectura hasta que se registre la suscripción.
+      </p>
+      <form
+        [formGroup]="parametros"
+        class="flex max-w-4xl flex-col gap-1"
+        (ngSubmit)="guardarParametros()"
+      >
+        <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+          <mat-form-field>
+            <mat-label>Días de gracia sin tarifa</mat-label>
+            <input
+              matInput
+              type="number"
+              formControlName="diasGraciaSinSuscripcion"
+              min="0"
+              max="365"
+            />
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Días de anticipación del aviso</mat-label>
+            <input matInput type="number" formControlName="diasAvisoFinGracia" min="1" max="60" />
+            <mat-hint>Se avisa a la administración antes de terminar la prueba.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+        </div>
+        <div>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Guardar parámetros</button>
         </div>
       </form>
     </section>
@@ -246,6 +280,11 @@ export class Tarifas implements OnInit {
     instruccionesPago: ['', [Validators.required, Validators.maxLength(1000)]],
   });
 
+  protected readonly parametros = this.fb.group({
+    diasGraciaSinSuscripcion: [0, [Validators.required, Validators.min(0), Validators.max(365)]],
+    diasAvisoFinGracia: [1, [Validators.required, Validators.min(1), Validators.max(60)]],
+  });
+
   protected get tramos(): FormArray {
     return this.tarifa.controls.tramos;
   }
@@ -270,9 +309,14 @@ export class Tarifas implements OnInit {
 
   private async cargar(): Promise<void> {
     try {
-      const [tarifas, datos] = await Promise.all([this.api.tarifas(), this.api.datosFacturacion()]);
+      const [tarifas, datos, parametros] = await Promise.all([
+        this.api.tarifas(),
+        this.api.datosFacturacion(),
+        this.api.parametros(),
+      ]);
       this.tarifas.set(tarifas);
       if (datos) this.emisor.reset({ ...datos, telefono: datos.telefono ?? '' });
+      this.parametros.reset(parametros);
     } catch (e) {
       this.error.set(mensajeDeError(e));
     }
@@ -297,6 +341,15 @@ export class Tarifas implements OnInit {
     await this.ejecutar(async () => {
       await this.api.guardarDatosFacturacion({ ...v, telefono: v.telefono.trim() || null });
       this.aviso.open('Datos de facturación guardados.', 'Cerrar', { duration: 4000 });
+    });
+  }
+
+  protected async guardarParametros(): Promise<void> {
+    if (this.parametros.invalid) return;
+    const v = this.parametros.getRawValue();
+    await this.ejecutar(async () => {
+      await this.api.guardarParametros(v);
+      this.aviso.open('Parámetros guardados.', 'Cerrar', { duration: 4000 });
     });
   }
 

@@ -31,6 +31,7 @@ from app.api.v1 import (
     conjunto,
     contabilidad,
     cuenta,
+    derechos_titular,
     domicilios,
     eventos,
     gestion,
@@ -73,6 +74,10 @@ from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_
 from app.application.comercio import anonimizar_emprendimientos
 from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
+from app.application.derechos_titular import (
+    alertar_vencimientos as alertar_solicitudes_titular,
+)
+from app.application.derechos_titular import expirar_copias, procesar_copias
 from app.application.documentos_pdf import informe_recaudo, relevar_trabajos
 from app.application.egresos import revisar_votaciones
 from app.application.informes import publicar_mensuales
@@ -307,6 +312,22 @@ async def en_transaccion[T](
     dependencias: Dependencias, trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]
 ) -> T:
     return await dependencias.en_transaccion(trabajo)
+
+
+async def preparar_copias_titular(dependencias: Dependencias) -> int:
+    """Prepara las copias de datos que pidieron los titulares («Mis datos»)."""
+
+    async def preparar(uow: UnidadDeTrabajo) -> int:
+        return await procesar_copias(
+            uow,
+            dependencias.almacen,
+            dependencias.notificaciones,
+            dependencias.reintentos_documentos,
+            dependencias.reloj.ahora(),
+            dependencias.lote_copias_titular,
+        )
+
+    return await en_transaccion(dependencias, preparar)
 
 
 async def relevar_documentos(dependencias: Dependencias) -> int:
@@ -554,6 +575,21 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             uow, dependencias.secretos, ahora, dependencias.dias_recuperacion_secretos
         ),
         "datosVisitantesAnonimizados": lambda uow: anonimizar_visitantes(uow, ahora),
+        # «Mis datos»: copias por preparar y vencidas, y solicitudes por vencer o vencidas.
+        "copiasDatosTitular": lambda uow: procesar_copias(
+            uow,
+            dependencias.almacen,
+            dependencias.notificaciones,
+            dependencias.reintentos_documentos,
+            ahora,
+            dependencias.lote_copias_titular,
+        ),
+        "copiasDatosTitularVencidas": lambda uow: expirar_copias(
+            uow, dependencias.almacen, ahora, dependencias.lote_copias_titular
+        ),
+        "solicitudesTitularPorVencer": lambda uow: alertar_solicitudes_titular(
+            uow, dependencias.notificaciones, _correos_super_admin(dependencias), hoy, ahora
+        ),
         "tiemposExcedidos": lambda uow: alertar_tiempos_excedidos(
             uow, dependencias.notificaciones, ahora
         ),
@@ -679,6 +715,10 @@ async def _despachador(dependencias: Dependencias) -> None:
             await despachar_cola(dependencias)
         except Exception:
             _log.exception("Falló el despacho de la cola de correos")
+        try:
+            await preparar_copias_titular(dependencias)
+        except Exception:
+            _log.exception("Falló la preparación de las copias de datos")
         await asyncio.sleep(dependencias.correo.intervalo_segundos)
 
 
@@ -760,6 +800,7 @@ def _construir(app: FastAPI) -> FastAPI:
         comercio.router,
         domicilios.router,
         eventos.router,
+        derechos_titular.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

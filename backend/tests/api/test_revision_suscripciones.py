@@ -16,7 +16,14 @@ from app.domain.enums import Periodicidad, Rol
 from app.domain.suscripciones import fin_de_periodo, sumar_meses
 from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
 from app.main import ejecutar_tareas_periodicas, facturar_y_avisar_suscripciones
-from tests.api.test_suscripciones import _EMISOR, _Conjunto, _ok, _super_admin, _tarifa
+from tests.api.test_suscripciones import (
+    _EMISOR,
+    _Conjunto,
+    _ok,
+    _super_admin,
+    _tarifa,
+    suscripcion_inicial,
+)
 from tests.conftest import Escenario, Persona
 from tests.dobles import AlmacenEnMemoria
 from tests.pdf_texto import normalizado, texto_pdf
@@ -548,7 +555,13 @@ async def test_el_nit_del_conjunto_se_compara_normalizado(
     cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
 ) -> None:
     p = _Plataforma(cliente, escenario, dependencias)
-    datos = {"nombre": "Conjunto NIT", "direccion": "Dirección", "ciudad": "Ciudad"}
+    await p.preparar()
+    datos = {
+        "nombre": "Conjunto NIT",
+        "direccion": "Dirección",
+        "ciudad": "Ciudad",
+        **await suscripcion_inicial(cliente, p.sa, p.hoy),
+    }
     await _ok(
         await cliente.post(
             "/api/v1/plataforma/conjuntos", headers=p.sa, json={**datos, "nit": "900123456-7"}
