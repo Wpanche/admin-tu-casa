@@ -8,7 +8,8 @@ export const ROLES_VIGILANCIA: readonly Rol[] = ['CONSEJO', 'AUDITOR', 'REVISOR_
 
 /**
  * Si la vigilancia antifraude (complemento de tuCasa) está encendida en el conjunto activo y
- * quien entra revisa señales. Apagada, la API responde 404 y nada de ella se muestra.
+ * quien entra revisa señales. Apagada (o para quien no revisa señales), la API responde 404 y
+ * nada de ella se muestra.
  */
 @Injectable({ providedIn: 'root' })
 export class VigilanciaService {

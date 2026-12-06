@@ -215,6 +215,8 @@ class RevisionIASalida(Esquema):
     encolada_en: datetime
     iniciada_en: datetime | None
     terminada_en: datetime | None
+    # Casos con señales de reglas o estadística en los que la IA no encontró nada.
+    casos_ia_sin_senal: int
 
     @classmethod
     def desde(cls, r: RevisionIA) -> "RevisionIASalida":
@@ -240,6 +242,7 @@ class RevisionIASalida(Esquema):
             encolada_en=r.encolada_en,
             iniciada_en=r.iniciada_en,
             terminada_en=r.terminada_en,
+            casos_ia_sin_senal=r.casos_ia_sin_senal,
         )
 
 

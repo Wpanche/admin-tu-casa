@@ -300,7 +300,12 @@ async def test_asamblea_con_poderes_quorum_y_votaciones(  # noqa: PLR0915
     hoy = datetime.now(UTC).date()
     async with dependencias.pool.connection() as conexion:
         datos = await UnidadDeTrabajoPostgres(conexion).fraude.datos(
-            c.id, hoy - timedelta(days=1), hoy + timedelta(days=1), hoy - timedelta(days=90), hoy
+            c.id,
+            hoy - timedelta(days=1),
+            hoy + timedelta(days=1),
+            hoy - timedelta(days=90),
+            hoy,
+            hoy - timedelta(days=90),
         )
     [revisada] = [a for a in datos.asambleas if str(a.id) == url.rsplit("/", 1)[1]]
     assert revisada.poderes
@@ -310,6 +315,8 @@ async def test_asamblea_con_poderes_quorum_y_votaciones(  # noqa: PLR0915
     con_mesa = [v for v in revisada.votaciones if v.votos_mesa]
     assert con_mesa
     assert all(v.votos_mesa_una_persona == v.votos_mesa <= v.votos for v in con_mesa)
+    # Y se sabe quién es esa persona, para no mostrarle una señal que la involucre.
+    assert all(v.registrador_principal is not None for v in con_mesa)
 
 
 async def test_sin_quorum_segunda_convocatoria_y_recordatorio(

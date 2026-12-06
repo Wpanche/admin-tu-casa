@@ -69,6 +69,7 @@ export const NOMBRE_ESTADO_REVISION: Record<EstadoRevisionIA, string> = {
   EN_PROCESO: 'En proceso',
   COMPLETADA: 'Completada',
   FALLIDA: 'Fallida',
+  CANCELADA: 'Cancelada',
 };
 
 export const NOMBRE_FRECUENCIA: Record<FrecuenciaRevision, string> = {

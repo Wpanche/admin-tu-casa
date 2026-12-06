@@ -16,6 +16,7 @@ from app.domain.fraude import (
     Seudonimos,
     contexto_para_ia,
     costo_usd,
+    datos_del_contexto,
     periodo_a_revisar,
     problema_parametros,
     validar_respuesta_ia,
@@ -101,7 +102,10 @@ def test_contexto_para_ia_no_lleva_identificadores_reales() -> None:
     contexto = contexto_para_ia(caso, datos, [], Seudonimos(), 10)
     assert str(caso.id) not in contexto
     assert str(caso.proveedor_id) not in contexto
-    assert json.loads(contexto)["egreso"]["ref"] == "E1"
+    # Los datos van delimitados (antes eran el JSON suelto).
+    egreso = datos_del_contexto(contexto)["egreso"]
+    assert egreso["ref"] == "E1"
+    assert egreso["proveedor"] == "P1"
 
 
 async def test_conjunto_de_casos_aciertos_y_falsas_alarmas() -> None:

@@ -193,6 +193,7 @@ test.describe('Vigilancia antifraude con IA', () => {
         encoladaEn: new Date().toISOString(),
         iniciadaEn: new Date().toISOString(),
         terminadaEn: new Date().toISOString(),
+        casosIaSinSenal: 1,
       },
     ];
     e.en('GET', '/plataforma/ia', () => ({ configurada: true, modelo: 'modelo-e2e' }))
@@ -261,6 +262,7 @@ test.describe('Vigilancia antifraude con IA', () => {
     await expect(page.getByTestId('consumo-ia').getByText('12000 / 900')).toBeVisible();
     await page.getByRole('button', { name: 'Gestionar' }).click();
     await expect(page.getByText('El modelo no respondió')).toBeVisible();
+    await expect(page.getByText('La IA no encontró nada en 1 casos')).toBeVisible();
     await page.getByLabel('Motivo', { exact: true }).fill('Piloto aprobado');
     await page.getByLabel('Tope mensual (USD)').fill('25.00');
     await page.getByLabel('Frecuencia').click();
