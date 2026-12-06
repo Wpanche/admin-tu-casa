@@ -101,3 +101,20 @@ def test_detecta_datos_quemados(tmp_path: Path, linea: str) -> None:
     archivo = tmp_path / "modulo.py"
     archivo.write_text(linea + "\n", encoding="utf-8")
     assert _hallazgos(archivo, tmp_path)
+
+
+# Plazos de retención que viven en la base (migración 0036): no deben volver a ser constantes
+# del código.
+_PLAZOS_EN_BASE = re.compile(
+    r"^\s*_?DIAS_RETENCION_(?:EMPRENDIMIENTO_CERRADO|EVENTOS|CUERPO_CORREO|AVISOS_PUSH)\s*=",
+    re.MULTILINE,
+)
+
+
+def test_los_plazos_de_retencion_no_estan_quemados() -> None:
+    hallazgos = [
+        str(ruta.relative_to(RAIZ))
+        for ruta in (RAIZ / "backend" / "app").rglob("*.py")
+        if _PLAZOS_EN_BASE.search(ruta.read_text(encoding="utf-8"))
+    ]
+    assert hallazgos == []

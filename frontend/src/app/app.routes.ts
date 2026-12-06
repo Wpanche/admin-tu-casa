@@ -379,6 +379,12 @@ export const routes: Routes = [
             title: 'Tasas de referencia · tuCasa',
           },
           {
+            path: 'plataforma/retencion',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/retencion').then((m) => m.RetencionDatos),
+            title: 'Retención de datos · tuCasa',
+          },
+          {
             path: 'plataforma/ia',
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/revision-ia').then((m) => m.RevisionIA),

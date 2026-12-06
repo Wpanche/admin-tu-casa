@@ -90,6 +90,7 @@ export const NOMBRE_SECCION: Record<SeccionConfiguracion, string> = {
   CONTABILIDAD: 'Contabilidad',
   COMERCIO: 'Comercio vecinal',
   DOMICILIOS: 'Domicilios',
+  RETENCION: 'Retención de datos',
 };
 
 export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {

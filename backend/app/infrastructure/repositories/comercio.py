@@ -796,16 +796,23 @@ class RepositorioComercioPostgres(RepositorioBase):
         )
         return [f["id"] for f in filas]
 
-    async def conjuntos_con_cerrados(self, antes_de: datetime) -> Sequence[UUID]:
+    async def conjuntos_con_cerrados(self, ahora: datetime) -> Sequence[tuple[UUID, datetime]]:
         filas = await self._todos(
             """
-            SELECT DISTINCT conjunto_id FROM emprendimientos
-             WHERE anonimizado_en IS NULL AND estado IN ('RECHAZADO', 'RETIRADO')
-               AND actualizado_en < %s
+            SELECT r.conjunto_id,
+                   %(ahora)s::timestamptz
+                       - make_interval(days => r.dias_emprendimientos_cerrados) AS antes_de
+              FROM configuracion_retencion r
+             WHERE EXISTS (
+                   SELECT 1 FROM emprendimientos e
+                    WHERE e.conjunto_id = r.conjunto_id AND e.anonimizado_en IS NULL
+                      AND e.estado IN ('RECHAZADO', 'RETIRADO')
+                      AND e.actualizado_en < %(ahora)s::timestamptz
+                          - make_interval(days => r.dias_emprendimientos_cerrados))
             """,
-            (antes_de,),
+            {"ahora": ahora},
         )
-        return [f["conjunto_id"] for f in filas]
+        return [(f["conjunto_id"], f["antes_de"]) for f in filas]
 
     async def anonimizar_cerrados(
         self, conjunto_id: UUID, antes_de: datetime, ahora: datetime
