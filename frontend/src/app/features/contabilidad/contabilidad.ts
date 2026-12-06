@@ -351,8 +351,7 @@ export class Contabilidad {
     const { periodo, formato } = this.formulario.getRawValue();
     this.ocupado.set(true);
     try {
-      const generada = await this.api.exportar(periodo, formato || null);
-      abrirDescarga(generada.url);
+      await abrirDescarga(async () => (await this.api.exportar(periodo, formato || null)).url);
       this.avisos.open(`Exportación de ${periodo} generada.`, 'Cerrar', { duration: 5000 });
       await this.cargarExportaciones();
     } catch (error) {
@@ -364,7 +363,7 @@ export class Contabilidad {
 
   protected async descargar(id: string): Promise<void> {
     try {
-      abrirDescarga((await this.api.archivoExportacion(id)).url);
+      await abrirDescarga(async () => (await this.api.archivoExportacion(id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

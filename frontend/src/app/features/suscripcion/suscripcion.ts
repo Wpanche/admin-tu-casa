@@ -119,7 +119,7 @@ export class SuscripcionDelConjunto {
 
   protected async descargar(factura: FacturaSuscripcion): Promise<void> {
     try {
-      abrirDescarga((await this.api.pdfFacturaConjunto(factura.id)).url);
+      await abrirDescarga(async () => (await this.api.pdfFacturaConjunto(factura.id)).url);
     } catch (e) {
       this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     }

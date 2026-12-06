@@ -370,6 +370,8 @@ async def _radicar(
         documento[1],
         permitidos,
         max_bytes,
+        # Documento del proveedor (factura o cuenta de cobro): se guarda tal como se recibió.
+        conservar_original=True,
     )
     xml_id: UUID | None = None
     if xml is not None:

@@ -396,6 +396,7 @@ async def test_el_radicado_usa_el_anio_local(
         pqrs = await radicar(
             uow,
             dependencias.almacen,
+            dependencias.imagenes,
             dependencias.notificaciones,
             await contexto_en_conjunto(uow, residente, c.id),
             c.unidad,

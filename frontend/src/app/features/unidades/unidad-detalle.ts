@@ -379,7 +379,7 @@ export class UnidadDetalle {
 
   protected async descargar(m: Mascota, tipo: TipoAdjuntoMascota): Promise<void> {
     try {
-      abrirDescarga((await this.registrosApi.descargaAdjuntoMascota(m.id, tipo)).url);
+      await abrirDescarga(async () => (await this.registrosApi.descargaAdjuntoMascota(m.id, tipo)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

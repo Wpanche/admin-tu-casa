@@ -361,7 +361,7 @@ export class Trasteos {
 
   protected async foto(trasteo: Trasteo): Promise<void> {
     try {
-      abrirDescarga((await this.api.foto(trasteo.id)).url);
+      await abrirDescarga(async () => (await this.api.foto(trasteo.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

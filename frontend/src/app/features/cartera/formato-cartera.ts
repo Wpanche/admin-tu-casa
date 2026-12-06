@@ -101,11 +101,14 @@ export function leerMonto(texto: string): number | null {
 
 export const NOMBRE_ESTADO_CORREO: Record<EstadoCorreo, string> = {
   EN_COLA: 'En cola',
+  ENVIANDO: 'Enviando',
   ENVIADO: 'Enviado',
   ENTREGADO: 'Entregado',
   REBOTADO: 'Rebotado',
   QUEJA: 'Marcado como spam',
   FALLIDO: 'Falló',
+  SUPRIMIDO: 'No enviado: correo suprimido',
+  DESCARTADO: 'Descartado: conjunto inactivo',
 };
 
 /** Estado público de un certificado verificado por su código. */

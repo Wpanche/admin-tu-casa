@@ -7,11 +7,16 @@ import pytest
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
-from app.main import ejecutar_tareas_periodicas
+from app.main import ejecutar_tareas_periodicas, procesar_avisos_push
 from tests.conftest import Escenario, Persona
-from tests.dobles import AlmacenEnMemoria, CanalPushEnMemoria, ProveedorLlamadasEnMemoria
+from tests.dobles import (
+    AlmacenEnMemoria,
+    CanalPushEnMemoria,
+    ProveedorLlamadasEnMemoria,
+    png_real,
+)
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+PNG = png_real()
 ENDPOINT = "https://push-de-pruebas.invalid/suscripcion/"
 
 
@@ -437,6 +442,7 @@ async def test_trasteo_sin_aprobacion_y_fecha_pasada(
 async def test_llamada_de_porteria(
     cliente: httpx.AsyncClient,
     escenario: Escenario,
+    dependencias: Dependencias,
     push: CanalPushEnMemoria,
     salas: ProveedorLlamadasEnMemoria,
 ) -> None:
@@ -458,6 +464,7 @@ async def test_llamada_de_porteria(
     conexion = llamada.json()
     assert conexion["llamada"]["estado"] == "TIMBRANDO"
     assert conexion["participante"]["ExternalUserId"] == f"guarda-{guarda.id}"
+    await procesar_avisos_push(dependencias)
     aviso = json.loads(push.enviados[-1][1])["notification"]
     assert aviso["title"] == "Llamada de portería"
 

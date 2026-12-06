@@ -203,7 +203,7 @@ export class PqrsDetalle {
 
   protected async descargar(mensajeId: string | null): Promise<void> {
     await this.ejecutar(async () =>
-      abrirDescarga((await this.api.evidenciaPqrs(this.pqrsId(), mensajeId)).url),
+      await abrirDescarga(async () => (await this.api.evidenciaPqrs(this.pqrsId(), mensajeId)).url),
     );
   }
 

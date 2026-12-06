@@ -19,7 +19,7 @@ from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncont
 from app.domain.entidades import ContextoConjunto, Membresia
 from app.domain.enums import EstadoTrasteo, Rol, TipoResidente, TipoTrasteo
 from app.domain.porteria import DatosTrasteo, PersonaTrasteo, Trasteo
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
 _MAX_PERSONAL = 30
 _MAX_TEXTO = 2000
@@ -309,6 +309,7 @@ async def iniciar(
 async def terminar(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     trasteo_id: UUID,
@@ -335,6 +336,7 @@ async def terminar(
             contenido,
             PDF_O_IMAGEN,
             max_bytes,
+            limpiador=limpiador,
         )
         archivo_id = archivo.id
     novedades = _texto(novedades_danos)

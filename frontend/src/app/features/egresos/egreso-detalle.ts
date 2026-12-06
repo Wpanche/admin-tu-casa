@@ -448,7 +448,7 @@ export class EgresoDetalle {
 
   protected async descargar(cual: 'soporte' | 'comprobante'): Promise<void> {
     try {
-      abrirDescarga((await this.api.archivoEgreso(this.egresoId(), cual)).url);
+      await abrirDescarga(async () => (await this.api.archivoEgreso(this.egresoId(), cual)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

@@ -14,7 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
-from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
+from app.api.deps import (
+    Dependencias,
+    ParametrosCorreo,
+    ParametrosPagos,
+    ParametrosPorteria,
+    ParametrosPush,
+)
 from app.api.v1 import (
     asambleas,
     cartera,
@@ -52,7 +58,12 @@ from app.application import fraude
 from app.application.alertas import revisar_controles
 from app.application.asambleas import recordar_asambleas
 from app.application.auditores import gestionar_turnos
-from app.application.avisos import Avisos, despachar_correos
+from app.application.avisos import (
+    Avisos,
+    depurar_correos,
+    descartar_correos_inactivos,
+    despachar_correos,
+)
 from app.application.cartera import (
     cargar_tasa_referencia,
     facturacion_automatica,
@@ -67,7 +78,12 @@ from app.application.egresos import revisar_votaciones
 from app.application.informes import publicar_mensuales
 from app.application.llamadas import cerrar_no_contestadas
 from app.application.mantenimientos import alertar_vencimientos
-from app.application.notificaciones import AvisosDiferidos
+from app.application.notificaciones import (
+    AvisosDiferidos,
+    despachar_avisos_push,
+    purgar_avisos_push,
+    purgar_suscripciones_inactivas,
+)
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
     alertar_tiempos_excedidos,
@@ -89,6 +105,7 @@ from app.core.config import Settings, obtener_settings
 from app.core.errores import ErrorDominio
 from app.domain.domicilios import EnvioPendiente
 from app.domain.enums import GRUPO_SUPER_ADMIN
+from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import UnidadDeTrabajo
 from app.domain.puertos_domicilios import ProveedorDomicilios
 from app.domain.puertos_facturacion import ProveedorFacturacion
@@ -110,7 +127,6 @@ from app.infrastructure.ia.bedrock import AnalizadorBedrock
 from app.infrastructure.pdf.generador import GeneradorPdfWeasyprint
 from app.infrastructure.push.web_push import CanalWebPush
 from app.infrastructure.reloj import RelojSistema
-from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 from app.infrastructure.tasas.fuente_http import CamposTasa, FuenteTasaHttp
 from app.infrastructure.wompi.cliente import PasarelaWompiHttp
 
@@ -185,6 +201,9 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             lote=settings.correo_lote,
             max_intentos=settings.correo_max_intentos,
             despachar_en_segundo_plano=settings.despachar_correos,
+            segundos_reintento=settings.correo_segundos_reintento,
+            max_segundos_reintento=settings.correo_max_segundos_reintento,
+            minutos_abandono=settings.correo_minutos_abandono,
         ),
         archivo_max_bytes=settings.archivo_max_bytes,
         push=CanalWebPush(
@@ -192,6 +211,7 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
             settings.vapid_llave_privada.get_secret_value(),
             settings.vapid_contacto,
             settings.push_timeout_segundos,
+            settings.push_hosts_permitidos,
         ),
         llamadas=ProveedorLlamadasChime(settings.aws_region),
         porteria=ParametrosPorteria(
@@ -215,13 +235,27 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
         ),
         difusion=difusion,
         oyente=OyenteEventosPostgres(settings.dsn, difusion),
-        generador_pdf=GeneradorPdfWeasyprint(),
+        generador_pdf=GeneradorPdfWeasyprint(ZoneInfo(settings.zona_horaria)),
         mfa_cache_segundos=settings.mfa_cache_segundos,
         cola_documentos=cola_documentos,
         fuente_tasa=_fuente_tasa(settings),
         analizador_ia=analizador_ia(settings),
         ia_minutos_abandono=settings.ia_minutos_abandono,
         ia_max_intentos=settings.ia_max_intentos,
+        reintentos_documentos=PoliticaReintentos(
+            settings.documentos_max_intentos,
+            settings.documentos_segundos_reintento,
+            settings.documentos_max_segundos_reintento,
+        ),
+        parametros_push=ParametrosPush(
+            lote=settings.push_lote,
+            concurrencia=settings.push_concurrencia,
+            max_intentos=settings.push_max_intentos,
+            segundos_reintento=settings.push_segundos_reintento,
+            max_segundos_reintento=settings.push_max_segundos_reintento,
+            minutos_abandono=settings.push_minutos_abandono,
+            hosts_permitidos=settings.push_hosts_permitidos,
+        ),
         facturador=ProveedorFactus(
             settings.factus_url_pruebas,
             settings.factus_url_produccion,
@@ -242,23 +276,37 @@ def dependencias_de_produccion(settings: Settings) -> Dependencias:
 
 
 async def despachar_cola(dependencias: Dependencias) -> int:
-    """Envía un lote de la cola de correos en su propia transacción."""
-    async with dependencias.pool.connection() as conexion, conexion.transaction():
-        return await despachar_correos(
-            UnidadDeTrabajoPostgres(conexion),
-            dependencias.enviador_correo,
-            dependencias.almacen,
-            dependencias.reloj,
-            dependencias.correo.lote,
-            dependencias.correo.max_intentos,
-        )
+    """Envía un lote de la cola de correos: lo toma en una transacción corta, envía sin
+    transacción abierta y cierra cada correo en la suya."""
+    return await despachar_correos(
+        dependencias.en_transaccion,
+        dependencias.enviador_correo,
+        dependencias.almacen,
+        dependencias.reloj,
+        dependencias.correo.lote,
+        dependencias.correo.reintentos,
+        dependencias.correo.minutos_abandono,
+    )
 
 
-async def en_transaccion(
-    dependencias: Dependencias, trabajo: Callable[[UnidadDeTrabajo], Awaitable[int]]
-) -> int:
-    async with dependencias.pool.connection() as conexion, conexion.transaction():
-        return await trabajo(UnidadDeTrabajoPostgres(conexion))
+async def procesar_avisos_push(dependencias: Dependencias) -> int:
+    """Envía un lote de la bandeja de salida de avisos push."""
+    parametros = dependencias.parametros_push
+    return await despachar_avisos_push(
+        dependencias.en_transaccion,
+        dependencias.notificaciones,
+        dependencias.reloj,
+        parametros.reintentos,
+        parametros.lote,
+        parametros.concurrencia,
+        parametros.minutos_abandono,
+    )
+
+
+async def en_transaccion[T](
+    dependencias: Dependencias, trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]
+) -> T:
+    return await dependencias.en_transaccion(trabajo)
 
 
 async def relevar_documentos(dependencias: Dependencias) -> int:
@@ -269,6 +317,7 @@ async def relevar_documentos(dependencias: Dependencias) -> int:
         dependencias.documentos,
         dependencias.reloj,
         dependencias.lote_documentos,
+        dependencias.reintentos_documentos,
     )
 
 
@@ -448,13 +497,13 @@ async def facturar_y_avisar_suscripciones(
 ) -> int:
     """Revisa las suscripciones en una transacción y, ya confirmada, avisa los cambios de
     estado en otra: un aviso nunca sale por un cambio que luego se revirtió."""
-    async with dependencias.pool.connection() as conexion, conexion.transaction():
-        resultado = await facturar_suscripciones(UnidadDeTrabajoPostgres(conexion), hoy, ahora)
+    async with dependencias.transaccion() as uow:
+        resultado = await facturar_suscripciones(uow, hoy, ahora)
     if resultado.avisos:
         try:
-            async with dependencias.pool.connection() as conexion, conexion.transaction():
+            async with dependencias.transaccion() as uow:
                 await avisar_cambios_suscripcion(
-                    UnidadDeTrabajoPostgres(conexion),
+                    uow,
                     dependencias.notificaciones,
                     resultado.avisos,
                 )
@@ -467,8 +516,8 @@ async def _entregar_diferidos(
     dependencias: Dependencias, nombre: str, avisos: AvisosDiferidos
 ) -> None:
     try:
-        async with dependencias.pool.connection() as conexion, conexion.transaction():
-            await avisos.entregar(UnidadDeTrabajoPostgres(conexion), dependencias.notificaciones)
+        async with dependencias.transaccion() as uow:
+            await avisos.entregar(uow, dependencias.notificaciones)
     except Exception:
         _log.exception("No se pudieron enviar los avisos de la tarea periódica %s", nombre)
 
@@ -564,6 +613,12 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "pagosCuotaWompiConciliados": lambda uow: conciliar_pagos_cuota_wompi(
             uow, dependencias.reloj, _pasarela(dependencias), hoy, ahora
         ),
+        # Retención de la mensajería: cuerpos de correos viejos, correos en cola de conjuntos
+        # inactivos, avisos push cerrados y suscripciones push de cuentas deshabilitadas.
+        "correosDepurados": lambda uow: depurar_correos(uow, ahora),
+        "correosDescartados": lambda uow: descartar_correos_inactivos(uow, ahora),
+        "avisosPushPurgados": lambda uow: purgar_avisos_push(uow, ahora),
+        "suscripcionesPushInactivas": purgar_suscripciones_inactivas,
         "informeRecaudo": lambda uow: informe_recaudo(
             uow, dependencias.documentos, dependencias.reloj, hoy
         ),
@@ -584,8 +639,8 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
     resultado: dict[str, int] = {}
     for nombre, tarea in tareas.items():
         try:
-            async with dependencias.pool.connection() as conexion, conexion.transaction():
-                resultado[nombre] = await tarea(UnidadDeTrabajoPostgres(conexion))
+            async with dependencias.transaccion() as uow:
+                resultado[nombre] = await tarea(uow)
         except Exception:
             _log.exception("Falló la tarea periódica %s", nombre)
             resultado[nombre] = -1
@@ -606,6 +661,11 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         _log.exception("Falló el relevo de documentos")
         resultado["documentosRelevados"] = -1
     resultado["correosEnviados"] = await despachar_cola(dependencias)
+    try:
+        resultado["avisosPush"] = await procesar_avisos_push(dependencias)
+    except Exception:
+        _log.exception("Falló el despacho de avisos push")
+        resultado["avisosPush"] = -1
     return resultado
 
 
@@ -620,6 +680,22 @@ async def _despachador(dependencias: Dependencias) -> None:
         except Exception:
             _log.exception("Falló el despacho de la cola de correos")
         await asyncio.sleep(dependencias.correo.intervalo_segundos)
+
+
+async def _despachador_push(dependencias: Dependencias) -> None:
+    """Envía los avisos push apenas una petición los confirma (``despertar_push``) y, por si
+    acaso, cada ``intervalo_segundos`` (reintentos y avisos de otros procesos)."""
+    while True:
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(
+                dependencias.despertar_push.wait(), dependencias.correo.intervalo_segundos
+            )
+        dependencias.despertar_push.clear()
+        try:
+            while await procesar_avisos_push(dependencias) >= dependencias.parametros_push.lote:
+                pass
+        except Exception:
+            _log.exception("Falló el despacho de avisos push")
 
 
 def _construir(app: FastAPI) -> FastAPI:
@@ -698,15 +774,18 @@ def crear_app(dependencias: Dependencias, cors_origins: list[str]) -> FastAPI:
     async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         await dependencias.pool.open(wait=True)
         await dependencias.oyente.iniciar()
-        tarea = (
-            asyncio.create_task(_despachador(dependencias))
+        tareas = (
+            [
+                asyncio.create_task(_despachador(dependencias)),
+                asyncio.create_task(_despachador_push(dependencias)),
+            ]
             if dependencias.correo.despachar_en_segundo_plano
-            else None
+            else []
         )
         try:
             yield
         finally:
-            if tarea is not None:
+            for tarea in tareas:
                 tarea.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await tarea

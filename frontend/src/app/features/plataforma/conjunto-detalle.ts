@@ -55,6 +55,10 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
           @for (o of organos(); track o.membresiaId) {
             <li class="flex flex-wrap items-center gap-2">
               {{ nombresRol[o.rol] }}: {{ o.nombreCompleto }} ({{ o.email }})
+              @if (o.correoSuprimido) {
+                <span class="text-sm tc-error">Correo suprimido</span>
+                <button mat-button type="button" (click)="quitarSupresion(o)">Volver a enviarle correos</button>
+              }
               <button mat-button type="button" (click)="retirar(o)">Retirar</button>
             </li>
           } @empty {
@@ -227,6 +231,10 @@ export class ConjuntoDetalle {
 
   protected async retirar(o: Miembro): Promise<void> {
     await this.accion(() => this.api.retirarOrgano(this.conjuntoId(), o.membresiaId), 'Retiro registrado.');
+  }
+
+  protected async quitarSupresion(o: Miembro): Promise<void> {
+    await this.accion(() => this.api.quitarSupresionCorreo(o.email), 'El correo volverá a recibir mensajes.');
   }
 
   private async accion(ejecutar: () => Promise<unknown>, mensaje: string): Promise<boolean> {

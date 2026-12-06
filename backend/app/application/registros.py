@@ -18,6 +18,7 @@ from app.domain.entidades import ContextoConjunto, DatosMascota, EventoAuditoria
 from app.domain.enums import Rol, TipoVehiculo
 from app.domain.puertos import (
     AlmacenArchivos,
+    LimpiadorImagenes,
     TipoVencimiento,
     UnidadDeTrabajo,
     VencimientoMascota,
@@ -250,6 +251,7 @@ async def actualizar_mascota(
 async def adjuntar_a_mascota(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     mascota_id: UUID,
     tipo: TipoVencimiento,
@@ -268,6 +270,7 @@ async def adjuntar_a_mascota(
         contenido,
         PDF_O_IMAGEN,
         max_bytes,
+        limpiador=limpiador,
     )
     return await uow.mascotas.asignar_archivo(contexto.conjunto_id, mascota_id, tipo, archivo.id)
 

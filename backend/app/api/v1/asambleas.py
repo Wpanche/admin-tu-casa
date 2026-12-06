@@ -176,6 +176,7 @@ async def registrar_poder(
     poder = await asambleas.registrar_poder(
         uow,
         deps.almacen,
+        deps.imagenes,
         contexto,
         asamblea_id,
         unidad_id,

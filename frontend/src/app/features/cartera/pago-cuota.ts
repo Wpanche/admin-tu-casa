@@ -83,7 +83,7 @@ export class PagoCuotaRetorno implements OnInit {
 
   protected async descargarRecibo(id: string): Promise<void> {
     try {
-      abrirDescarga(await this.api.recibo(id));
+      await abrirDescarga(() => this.api.recibo(id));
     } catch (e) {
       this.error.set(mensajeDeError(e));
     }

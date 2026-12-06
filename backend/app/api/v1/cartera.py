@@ -504,6 +504,8 @@ async def registrar_movimiento_fondo(
             contenido,
             PDF_O_IMAGEN,
             deps.archivo_max_bytes,
+            # Soporte contable del fondo: se guarda tal como se recibió.
+            conservar_original=True,
         )
         soporte_id = archivo.id
     movimiento = await cartera.registrar_movimiento_fondo(

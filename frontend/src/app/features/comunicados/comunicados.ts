@@ -243,7 +243,7 @@ export class Comunicados {
 
   protected async adjunto(c: Comunicado): Promise<void> {
     try {
-      abrirDescarga((await this.api.adjuntoComunicado(c.id)).url);
+      await abrirDescarga(async () => (await this.api.adjuntoComunicado(c.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

@@ -118,6 +118,7 @@ async def terminar(
     trasteo = await trasteos.terminar(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         trasteo_id,

@@ -25,7 +25,7 @@ from app.domain.enums import (
     TipoEvidencia,
     TipoResidente,
 )
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 from app.domain.transparencia import Evidencia, Hallazgo, NuevoHallazgo, RespuestaHallazgo
 
 ROLES_AUTORES = (Rol.AUDITOR, Rol.REVISOR_FISCAL)
@@ -281,6 +281,7 @@ async def detalle(
 async def responder(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     hallazgo_id: UUID,
@@ -304,6 +305,7 @@ async def responder(
         archivo = await guardar_archivo(
             uow, almacen, contexto.conjunto_id, contexto.usuario.id, "hallazgos", nombre,
             contenido, PDF_O_IMAGEN, max_bytes,
+            limpiador=limpiador,
         )  # fmt: skip
         adjunto_id = archivo.id
     rol = _rol_que_responde(contexto, hallazgo)

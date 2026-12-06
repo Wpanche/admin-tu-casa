@@ -435,7 +435,7 @@ export class Radicacion {
   }
 
   protected async ver(r: Radicado, xml: boolean): Promise<void> {
-    await this.ejecutar(async () => abrirDescarga((await this.api.documento(r.id, xml)).url));
+    await this.ejecutar(() => abrirDescarga(async () => (await this.api.documento(r.id, xml)).url));
   }
 
   protected async radicar(datos: DocumentoARadicar): Promise<void> {

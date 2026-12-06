@@ -13,6 +13,7 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from app.application.efectos import Efecto, EfectosDiferidos
 from app.domain.entidades import (
     Conjunto,
     EventoAuditoria,
@@ -84,6 +85,7 @@ from app.infrastructure.repositories.parqueaderos import (
 )
 from app.infrastructure.repositories.porteria import (
     RepositorioAccesosPostgres,
+    RepositorioAvisosPushPostgres,
     RepositorioConfiguracionPorteriaPostgres,
     RepositorioCorrespondenciaPostgres,
     RepositorioLlamadasPostgres,
@@ -815,9 +817,41 @@ class UnidadDeTrabajoPostgres:
         self.informes = RepositorioInformesPostgres(conexion)
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
         self.fraude = RepositorioFraudePostgres(conexion)
+        self.avisos_push = RepositorioAvisosPushPostgres(conexion)
         self._conexion = conexion
+        self._efectos = EfectosDiferidos()
 
     @asynccontextmanager
     async def punto_de_guardado(self) -> AsyncIterator[None]:
-        async with self._conexion.transaction():
-            yield
+        marca = self._efectos.marca()
+        try:
+            async with self._conexion.transaction():
+                yield
+        except BaseException:
+            await self._efectos.revertir_desde(marca)
+            raise
+
+    def al_revertir(self, compensacion: Efecto) -> None:
+        self._efectos.al_revertir(compensacion)
+
+    async def revertir_efectos(self) -> None:
+        """Ejecuta las compensaciones pendientes: la transacción se revirtió."""
+        await self._efectos.revertir()
+
+    async def confirmar_efectos(self) -> None:
+        """La transacción se confirmó: las compensaciones ya no aplican."""
+        await self._efectos.confirmar()
+
+
+@asynccontextmanager
+async def transaccion(conexion: AsyncConnection[Fila]) -> AsyncIterator[UnidadDeTrabajoPostgres]:
+    """Unidad de trabajo en una transacción: si se revierte, compensa los efectos externos que
+    registró (por ejemplo, borra del almacenamiento los archivos que alcanzó a subir)."""
+    uow = UnidadDeTrabajoPostgres(conexion)
+    try:
+        async with conexion.transaction():
+            yield uow
+    except BaseException:
+        await uow.revertir_efectos()
+        raise
+    await uow.confirmar_efectos()

@@ -142,7 +142,7 @@ export class CarteraBandeja implements OnInit {
   }
 
   protected verComprobante(pagoId: string): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.comprobante(pagoId)));
+    return this.accion(() => abrirDescarga(() => this.api.comprobante(pagoId)));
   }
 
   protected aprobar(item: PagoEnRevision): Promise<void> {

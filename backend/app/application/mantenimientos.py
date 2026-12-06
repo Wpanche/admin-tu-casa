@@ -48,7 +48,7 @@ from app.domain.comunidad import (
 )
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import Rol
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
 ROLES_LECTURA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
@@ -138,6 +138,7 @@ async def _guardar(
     archivo: tuple[str, bytes],
     max_bytes: int,
     solo_pdf: bool,
+    limpiador: LimpiadorImagenes | None = None,
 ) -> UUID:
     nombre, contenido = archivo
     guardado = await guardar_archivo(
@@ -150,6 +151,7 @@ async def _guardar(
         contenido,
         SOLO_PDF if solo_pdf else PDF_O_IMAGEN,
         max_bytes,
+        limpiador,
     )
     return guardado.id
 
@@ -512,6 +514,7 @@ async def actualizar_plan(
 async def registrar_ejecucion(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     plan_id: UUID,
     fecha: date,
@@ -554,7 +557,9 @@ async def registrar_ejecucion(
         e.fecha <= fecha for e in await uow.mantenimiento.ejecuciones(conjunto_id, plan.id)
     )
     soporte_id = (
-        await _guardar(uow, almacen, contexto, "mantenimientos", soporte, max_bytes, False)
+        await _guardar(
+            uow, almacen, contexto, "mantenimientos", soporte, max_bytes, False, limpiador
+        )
         if soporte
         else None
     )

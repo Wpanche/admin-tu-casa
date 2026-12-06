@@ -163,6 +163,7 @@ async def publicar(
     comunicado = await comunicados.publicar(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         DatosComunicado(titulo=titulo, contenido=contenido, categoria=categoria, fijado=fijado),
@@ -216,6 +217,7 @@ async def radicar(
     radicada = await pqrs.radicar(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         unidad_id,
@@ -260,6 +262,7 @@ async def responder_pqrs(
     detalle = await pqrs.responder(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         pqrs_id,

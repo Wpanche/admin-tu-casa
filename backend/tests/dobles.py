@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import io
 import time
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -13,6 +14,7 @@ from typing import Any
 import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
+from PIL import Image
 
 from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado, ServicioNoDisponible
 from app.domain.facturacion_electronica import (
@@ -196,33 +198,41 @@ class AlmacenEnMemoria:
 
 
 class EnviadorEnMemoria:
-    """Registra los correos que la aplicación envía."""
+    """Registra los correos que la aplicación envía. A los destinatarios listados en
+    ``fallan`` el envío falla (como un error de SES)."""
 
     def __init__(self) -> None:
         self.enviados: list[tuple[str, str, str]] = []
         # Nombres de los adjuntos de cada correo, en el mismo orden de ``enviados``.
         self.adjuntos: list[list[str]] = []
+        self.fallan: set[str] = set()
 
     async def enviar(
         self, destinatario: str, asunto: str, cuerpo: str, adjuntos: Sequence[Adjunto] = ()
     ) -> str:
+        if destinatario in self.fallan:
+            raise ServicioNoDisponible("CORREO_NO_DISPONIBLE", "El servicio de correo falló")
         self.enviados.append((destinatario, asunto, cuerpo))
         self.adjuntos.append([a.nombre for a in adjuntos])
         return uuid.uuid4().hex
 
 
 class CanalPushEnMemoria:
-    """Registra los avisos push. Los endpoints listados en ``caducados`` responden 410."""
+    """Registra los avisos push. Los endpoints listados en ``caducados`` responden 410 y los
+    de ``fallan``, un error transitorio."""
 
     llave_publica = "llave-publica-de-pruebas"
 
     def __init__(self) -> None:
         self.enviados: list[tuple[str, str]] = []
         self.caducados: set[str] = set()
+        self.fallan: set[str] = set()
 
     async def enviar(self, suscripcion: SuscripcionPush, contenido: str) -> ResultadoPush:
         if suscripcion.endpoint in self.caducados:
             return ResultadoPush.CADUCADA
+        if suscripcion.endpoint in self.fallan:
+            return ResultadoPush.FALLO
         self.enviados.append((suscripcion.endpoint, contenido))
         return ResultadoPush.ENTREGADO
 
@@ -607,3 +617,10 @@ class TransporteAsgiEnVivo(httpx.AsyncBaseTransport):
             headers=respuesta.get("headers", []),
             stream=_CuerpoEnVivo(partes, desconectado, tarea),
         )
+
+
+def png_real() -> bytes:
+    """Una foto PNG real: las fotos se re-codifican para quitarles los metadatos (EXIF)."""
+    salida = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 120, 40)).save(salida, format="PNG")
+    return salida.getvalue()

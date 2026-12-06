@@ -12,12 +12,19 @@ import httpx
 import psycopg
 import pytest
 
-from app.api.deps import Dependencias, ParametrosCorreo, ParametrosPagos, ParametrosPorteria
+from app.api.deps import (
+    Dependencias,
+    ParametrosCorreo,
+    ParametrosPagos,
+    ParametrosPorteria,
+    ParametrosPush,
+)
 from app.application.avisos import Avisos
 from app.application.domicilios import ParametrosEnvioDomicilios
 from app.application.facturacion_electronica import ParametrosEnvio
 from app.application.tiempo_real import Difusion
 from app.domain.enums import GRUPO_SUPER_ADMIN, Rol, TipoResidente
+from app.domain.mensajeria import HOSTS_PUSH_CONOCIDOS
 from app.infrastructure.cognito.verificador import VerificadorAccessTokenCognito
 from app.infrastructure.db.migrador import migrar
 from app.infrastructure.db.oyente import OyenteEventosPostgres
@@ -138,6 +145,7 @@ URL_APP_PRUEBAS = "https://app-de-pruebas.invalid"
 # Zona horaria de operación: la misma para la aplicación y para las conexiones a la base.
 ZONA_PRUEBAS = "America/Bogota"
 MAX_BYTES_PRUEBAS = 200_000
+HOST_PUSH_PRUEBAS = "push-de-pruebas.invalid"
 
 
 @pytest.fixture
@@ -187,7 +195,7 @@ def dependencias(
         pagos=ParametrosPagos(minutos_enlace=30, sse_keepalive_segundos=1, sse_max_segundos=3),
         difusion=difusion,
         oyente=OyenteEventosPostgres(dsn, difusion),
-        generador_pdf=GeneradorPdfWeasyprint(),
+        generador_pdf=GeneradorPdfWeasyprint(ZoneInfo(ZONA_PRUEBAS)),
         mfa_cache_segundos=0,
         facturador=facturador,
         envio_facturas=ParametrosEnvio(minutos_abandono=10, max_minutos_reintento=60),
@@ -195,6 +203,8 @@ def dependencias(
         envio_domicilios=ParametrosEnvioDomicilios(
             minutos_abandono=10, max_intentos=3, max_minutos_reintento=60
         ),
+        # Los dobles de push usan un host de pruebas que no resuelve (``.invalid``).
+        parametros_push=ParametrosPush(hosts_permitidos=(*HOSTS_PUSH_CONOCIDOS, HOST_PUSH_PRUEBAS)),
     )
 
 

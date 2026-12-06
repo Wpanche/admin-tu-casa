@@ -140,6 +140,7 @@ async def descargos(
     resultado = await convivencia.presentar_descargos(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         proceso_id,
@@ -174,6 +175,7 @@ async def prueba(
     resultado = await convivencia.agregar_prueba(
         uow,
         deps.almacen,
+        deps.imagenes,
         contexto,
         proceso_id,
         texto,
@@ -233,6 +235,7 @@ async def recurso(
     resultado = await convivencia.interponer_recurso(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         proceso_id,
@@ -519,6 +522,7 @@ async def registrar_ejecucion(
     ejecucion = await mantenimientos.registrar_ejecucion(
         uow,
         deps.almacen,
+        deps.imagenes,
         contexto,
         plan_id,
         fecha,

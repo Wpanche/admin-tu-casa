@@ -61,7 +61,7 @@ from app.domain.enums import (
     TipoConcepto,
     TipoDocumentoGenerado,
 )
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
 _MAX_TEXTO = 5000
@@ -261,6 +261,7 @@ async def _actuar(
 async def _adjunto(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     adjunto: tuple[str, bytes] | None,
     max_bytes: int,
@@ -278,6 +279,7 @@ async def _adjunto(
         contenido,
         PDF_O_IMAGEN,
         max_bytes,
+        limpiador=limpiador,
     )
     return archivo.id
 
@@ -467,6 +469,7 @@ async def _abrir_ronda(
 async def presentar_descargos(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     proceso_id: UUID,
@@ -485,7 +488,7 @@ async def presentar_descargos(
         raise Conflicto("ESTADO_INVALIDO", "El proceso no está en etapa de descargos")
     if proceso.plazo_descargos is not None and hoy > proceso.plazo_descargos:
         raise Conflicto("PLAZO_VENCIDO", "El plazo para presentar descargos ya venció")
-    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
         uow, proceso, TipoActuacion.DESCARGOS, contexto.usuario.id, _texto(texto), ahora, archivo_id
     )
@@ -519,6 +522,7 @@ async def pasar_a_decision(
 async def agregar_prueba(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     proceso_id: UUID,
     texto: str,
@@ -531,7 +535,7 @@ async def agregar_prueba(
     proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
     if proceso.estado not in _ABIERTOS:
         raise Conflicto("PROCESO_CERRADO", "El proceso ya no admite pruebas")
-    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
         uow, proceso, TipoActuacion.PRUEBA, contexto.usuario.id, _texto(texto), ahora, archivo_id
     )
@@ -736,6 +740,7 @@ async def _resolver(
 async def interponer_recurso(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     proceso_id: UUID,
@@ -752,7 +757,7 @@ async def interponer_recurso(
         raise Conflicto("ESTADO_INVALIDO", "Solo se recurre una sanción que no está en firme")
     if proceso.plazo_recurso is not None and hoy > proceso.plazo_recurso:
         raise Conflicto("PLAZO_VENCIDO", "El plazo para interponer el recurso ya venció")
-    archivo_id = await _adjunto(uow, almacen, contexto, adjunto, max_bytes)
+    archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
         uow, proceso, TipoActuacion.RECURSO, contexto.usuario.id, _texto(texto), ahora, archivo_id
     )

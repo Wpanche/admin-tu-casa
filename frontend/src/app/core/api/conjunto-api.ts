@@ -121,5 +121,6 @@ export type AccionMembresia =
   | 'reenviar-invitacion'
   | 'restablecer-contrasena'
   | 'restablecer-mfa'
+  | 'quitar-supresion-correo'
   | 'desactivar'
   | 'reactivar';

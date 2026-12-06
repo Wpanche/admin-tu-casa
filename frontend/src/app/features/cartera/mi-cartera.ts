@@ -336,15 +336,15 @@ export class MiCartera {
   }
 
   protected pdfCuenta(id: string): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.pdfCuenta(id)));
+    return this.accion(() => abrirDescarga(() => this.api.pdfCuenta(id)));
   }
 
   protected recibo(id: string): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.recibo(id)));
+    return this.accion(() => abrirDescarga(() => this.api.recibo(id)));
   }
 
   protected pdfCertificado(id: string): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.pdfCertificado(id)));
+    return this.accion(() => abrirDescarga(() => this.api.pdfCertificado(id)));
   }
 
   private async accion(trabajo: () => Promise<void>): Promise<void> {

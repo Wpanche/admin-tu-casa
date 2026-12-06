@@ -20,6 +20,7 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import GRUPO_SUPER_ADMIN, ROLES_OPERATIVOS, Rol, TipoResidente
+from app.domain.mensajeria import normalizar_correo
 from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
 
 
@@ -279,3 +280,50 @@ async def reactivar_membresia(
             await uow.usuarios.cambiar_activo(usuario.id, True)
         efectos.al_confirmar(partial(identidad.habilitar, usuario.cognito_sub))
     return actualizada
+
+
+# -- lista de supresión de correos ---------------------------------------------------------------
+
+
+async def correos_suprimidos(
+    uow: UnidadDeTrabajo, miembros: Sequence[MiembroConjunto]
+) -> frozenset[str]:
+    """Correos (normalizados) de los miembros que están en la lista de supresión: no reciben
+    correos por un rebote permanente o una queja."""
+    return await uow.correos.suprimidos([m.usuario.email for m in miembros])
+
+
+async def quitar_supresion_de_miembro(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, membresia_id: UUID
+) -> None:
+    """El ADMIN saca de la lista de supresión el correo de un miembro del conjunto (por
+    ejemplo, después de que la persona corrigió su buzón). Queda en la auditoría."""
+    membresia = await uow.membresias.por_id(contexto.conjunto_id, membresia_id)
+    if membresia is None:
+        raise NoEncontrado("MEMBRESIA_NO_ENCONTRADA", "La membresía no existe en este conjunto")
+    usuario = await uow.usuarios.por_id(membresia.usuario_id)
+    if usuario is None:
+        raise NoEncontrado("USUARIO_NO_ENCONTRADO", "El usuario no existe")
+    await _quitar_supresion(uow, usuario.email, contexto.usuario.id, contexto.conjunto_id)
+
+
+async def quitar_supresion(uow: UnidadDeTrabajo, super_admin: Usuario, email: str) -> None:
+    """El SUPER_ADMIN saca una dirección de la lista de supresión. Queda en la auditoría."""
+    await _quitar_supresion(uow, email, super_admin.id, None)
+
+
+async def _quitar_supresion(
+    uow: UnidadDeTrabajo, email: str, usuario_id: UUID, conjunto_id: UUID | None
+) -> None:
+    if not await uow.correos.quitar_supresion(email):
+        raise NoEncontrado("CORREO_NO_SUPRIMIDO", "El correo no está en la lista de supresión")
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="QUITAR_SUPRESION_CORREO",
+            entidad="correo",
+            entidad_id=None,
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos={"email": normalizar_correo(email)},
+        )
+    )

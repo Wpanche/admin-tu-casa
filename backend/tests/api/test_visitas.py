@@ -6,7 +6,7 @@ import httpx
 
 from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
-from app.main import ejecutar_tareas_periodicas
+from app.main import ejecutar_tareas_periodicas, procesar_avisos_push
 from tests.conftest import Escenario, Persona
 from tests.dobles import CanalPushEnMemoria
 
@@ -164,7 +164,10 @@ async def test_codigo_corto_y_documento_y_limite_de_intentos(
 
 
 async def test_aprobacion_en_el_momento_por_push(
-    cliente: httpx.AsyncClient, escenario: Escenario, push: CanalPushEnMemoria
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    push: CanalPushEnMemoria,
 ) -> None:
     _, guarda, residente, conjunto, unidad, _ = _base(escenario)
     suscrito = await cliente.post(
@@ -190,6 +193,9 @@ async def test_aprobacion_en_el_momento_por_push(
     assert solicitud.status_code == 201, solicitud.text
     visita = solicitud.json()
     assert visita["estado"] == "ESPERANDO_RESIDENTE"
+    # El aviso queda en la bandeja de salida y lo envía el despachador.
+    assert push.enviados == []
+    assert await procesar_avisos_push(dependencias) == 1
     assert len(push.enviados) == 1
     aviso = json.loads(push.enviados[0][1])["notification"]
     assert aviso["title"] == "Carlos Ruiz está en portería"
@@ -391,7 +397,10 @@ async def test_vencimiento_y_anonimizacion(
 
 
 async def test_suscripciones_push_y_cobertura(
-    cliente: httpx.AsyncClient, escenario: Escenario, push: CanalPushEnMemoria
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    push: CanalPushEnMemoria,
 ) -> None:
     admin, guarda, residente, conjunto, unidad, politica = _base(escenario)
     otro = escenario.con_consentimiento(escenario.persona(), politica)
@@ -418,6 +427,7 @@ async def test_suscripciones_push_y_cobertura(
         headers=guarda.encabezados(conjunto),
         json={"unidadId": str(unidad), "nombreVisitante": "Pedro", "documentoVisitante": "123456"},
     )
+    await procesar_avisos_push(dependencias)
     cobertura = await cliente.get("/api/v1/push/cobertura", headers=admin.encabezados(conjunto))
     assert cobertura.json() == {"conPush": 1, "total": 2}
 

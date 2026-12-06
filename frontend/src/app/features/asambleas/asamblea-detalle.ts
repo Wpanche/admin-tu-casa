@@ -456,7 +456,7 @@ export class AsambleaDetalle {
 
   protected async verActa(): Promise<void> {
     try {
-      abrirDescarga((await this.api.acta(this.asambleaId())).url);
+      await abrirDescarga(async () => (await this.api.acta(this.asambleaId())).url);
     } catch (error) {
       this.aviso.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

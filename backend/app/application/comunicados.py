@@ -15,7 +15,7 @@ from app.core.errores import AccesoDenegado, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import Comunicado, DatosComunicado
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import CategoriaComunicado, Rol
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
 _MAX_TITULO = 150
 _MAX_CONTENIDO = 10_000
@@ -51,6 +51,7 @@ async def _miembros(uow: UnidadDeTrabajo, conjunto_id: UUID) -> list[Usuario]:
 async def publicar(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     datos: DatosComunicado,
@@ -73,6 +74,7 @@ async def publicar(
             contenido,
             PDF_O_IMAGEN,
             max_bytes,
+            limpiador=limpiador,
         )
         archivo_id = archivo.id
     comunicado = await uow.comunicados.crear(

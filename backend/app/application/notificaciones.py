@@ -3,22 +3,32 @@
 Cada aviso va por Web Push a todos los dispositivos de la persona. Si no tiene push activo
 (o ningún envío llega), se intenta por los canales adicionales configurados (WhatsApp, cuando
 exista un proveedor) y, como último recurso, por correo, si el aviso lo admite.
+
+Los avisos no se envían dentro de la transacción que los origina: se encolan en la bandeja de
+salida ``avisos_push`` (si la transacción se revierte, no sale nada) y un despachador los envía
+después, sin transacción abierta, con concurrencia acotada y reintentos con espera exponencial.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 from app.domain.entidades import NuevoCorreo, Usuario
+from app.domain.mensajeria import DIAS_RETENCION_AVISOS_PUSH, PoliticaReintentos
 from app.domain.puertos import (
     AvisoInmediato,
+    AvisoPushTomado,
     CanalAdicional,
     CanalPush,
+    EstadoAvisoPush,
     Reloj,
     ResultadoPush,
+    Transacciones,
     UnidadDeTrabajo,
 )
 
@@ -59,6 +69,50 @@ def contenido_push(aviso: AvisoInmediato) -> str:
     )
 
 
+def aviso_a_datos(aviso: AvisoInmediato) -> dict[str, object]:
+    """Forma en que el aviso se guarda en la bandeja de salida."""
+    return {
+        "tipo": aviso.tipo,
+        "titulo": aviso.titulo,
+        "cuerpo": aviso.cuerpo,
+        "ruta": aviso.ruta,
+        "etiqueta": aviso.etiqueta,
+        "acciones": [[accion, texto] for accion, texto in aviso.acciones],
+        "respaldoCorreo": aviso.respaldo_correo,
+    }
+
+
+def aviso_de_datos(datos: dict[str, object]) -> AvisoInmediato:
+    acciones = datos.get("acciones")
+    return AvisoInmediato(
+        tipo=str(datos["tipo"]),
+        titulo=str(datos["titulo"]),
+        cuerpo=str(datos["cuerpo"]),
+        ruta=str(datos["ruta"]),
+        etiqueta=str(datos["etiqueta"]),
+        acciones=tuple(
+            (str(par[0]), str(par[1]))
+            for par in (acciones if isinstance(acciones, list) else [])
+            if isinstance(par, list) and len(par) == 2  # noqa: PLR2004 - (acción, texto)
+        ),
+        respaldo_correo=bool(datos.get("respaldoCorreo", True)),
+    )
+
+
+@dataclass(slots=True)
+class ResultadoAvisoPush:
+    """Lo que pasó al enviar un aviso tomado (sin transacción abierta)."""
+
+    entregadas: list[UUID] = field(default_factory=list)
+    caducadas: list[UUID] = field(default_factory=list)
+    fallos: int = 0
+    # Lo entregó un canal adicional (cuando no llegó por push).
+    por_adicional: bool = False
+    # La cuenta está deshabilitada: no se envía nada.
+    descartado: bool = False
+    error: str | None = None
+
+
 class ServicioNotificaciones:
     def __init__(
         self,
@@ -76,17 +130,6 @@ class ServicioNotificaciones:
     def llave_publica(self) -> str:
         return self._push.llave_publica
 
-    async def _por_push(self, uow: UnidadDeTrabajo, usuario: Usuario, contenido: str) -> bool:
-        entregado = False
-        for suscripcion in await uow.suscripciones_push.de_usuario(usuario.id):
-            resultado = await self._push.enviar(suscripcion, contenido)
-            if resultado == ResultadoPush.CADUCADA:
-                await uow.suscripciones_push.eliminar_por_id(suscripcion.id)
-            elif resultado == ResultadoPush.ENTREGADO:
-                await uow.suscripciones_push.marcar_usada(suscripcion.id, self._reloj.ahora())
-                entregado = True
-        return entregado
-
     async def notificar(
         self,
         uow: UnidadDeTrabajo,
@@ -94,40 +137,178 @@ class ServicioNotificaciones:
         usuarios: Iterable[Usuario],
         aviso: AvisoInmediato,
     ) -> int:
-        """Envía el aviso a cada persona una sola vez. Devuelve cuántas lo recibieron por push."""
-        contenido = contenido_push(aviso)
-        por_push = 0
+        """Encola el aviso para cada persona una sola vez, en la transacción de ``uow``. Quien
+        no tiene ningún dispositivo suscrito (ni canal adicional) recibe de una vez el correo de
+        respaldo, si el aviso lo admite. Devuelve cuántos avisos push quedaron en cola."""
+        datos = aviso_a_datos(aviso)
+        encolados = 0
         vistos: set[UUID] = set()
+        ahora = self._reloj.ahora()
         for usuario in usuarios:
             if usuario.id in vistos or not usuario.activo:
                 continue
             vistos.add(usuario.id)
-            if await self._por_push(uow, usuario, contenido):
-                por_push += 1
-                continue
-            if await self._por_adicionales(usuario, aviso):
-                continue
-            if aviso.respaldo_correo:
-                await uow.correos.encolar(
-                    NuevoCorreo(
-                        conjunto_id=conjunto_id,
-                        tipo=aviso.tipo,
-                        destinatario=usuario.email,
-                        asunto=aviso.titulo,
-                        cuerpo=(
-                            f"{aviso.cuerpo}\n\nÁbrelo en {self._url}{aviso.ruta}\n\n"
-                            "Activa las notificaciones de tuCasa en tu celular para recibir "
-                            "estos avisos al instante." + _FIRMA
-                        ),
-                    )
-                )
-        return por_push
+            if self._adicionales or await uow.suscripciones_push.de_usuario(usuario.id):
+                await uow.avisos_push.encolar(usuario.id, conjunto_id, aviso.tipo, datos, ahora)
+                encolados += 1
+            elif aviso.respaldo_correo:
+                await self._encolar_respaldo(uow, conjunto_id, usuario, aviso)
+        return encolados
+
+    async def _encolar_respaldo(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto_id: UUID | None,
+        usuario: Usuario,
+        aviso: AvisoInmediato,
+    ) -> None:
+        await uow.correos.encolar(
+            NuevoCorreo(
+                conjunto_id=conjunto_id,
+                tipo=aviso.tipo,
+                destinatario=usuario.email,
+                asunto=aviso.titulo,
+                cuerpo=(
+                    f"{aviso.cuerpo}\n\nÁbrelo en {self._url}{aviso.ruta}\n\n"
+                    "Activa las notificaciones de tuCasa en tu celular para recibir "
+                    "estos avisos al instante." + _FIRMA
+                ),
+            )
+        )
+
+    async def enviar(self, tomado: AvisoPushTomado) -> ResultadoAvisoPush:
+        """Envía un aviso tomado a todos los dispositivos de la persona (sin transacción
+        abierta). Si no llegó a ninguno y no queda nada por reintentar, prueba los canales
+        adicionales."""
+        resultado = ResultadoAvisoPush()
+        if not tomado.usuario.activo:
+            resultado.descartado = True
+            return resultado
+        try:
+            aviso = aviso_de_datos(tomado.aviso)
+        except (KeyError, TypeError, ValueError) as error:
+            resultado.error = f"Aviso con formato inválido: {error}"
+            return resultado
+        contenido = contenido_push(aviso)
+        for suscripcion in tomado.suscripciones:
+            try:
+                estado = await self._push.enviar(suscripcion, contenido)
+            except Exception as error:
+                _log.warning("Falló un envío push: %s", error)
+                estado = ResultadoPush.FALLO
+            if estado == ResultadoPush.ENTREGADO:
+                resultado.entregadas.append(suscripcion.id)
+            elif estado == ResultadoPush.CADUCADA:
+                resultado.caducadas.append(suscripcion.id)
+            else:
+                resultado.fallos += 1
+        if not resultado.entregadas and not resultado.fallos:
+            resultado.por_adicional = await self._por_adicionales(tomado.usuario, aviso)
+        return resultado
+
+    async def cerrar(
+        self,
+        uow: UnidadDeTrabajo,
+        tomado: AvisoPushTomado,
+        resultado: ResultadoAvisoPush,
+        politica: PoliticaReintentos,
+    ) -> EstadoAvisoPush | None:
+        """Guarda el resultado del envío: borra las suscripciones caducadas, marca las usadas y
+        cierra o reprograma el aviso. Sin entrega, el aviso sale por correo si lo admite.
+        Devuelve el estado final (``None`` si se reprogramó)."""
+        ahora = self._reloj.ahora()
+        for suscripcion_id in resultado.caducadas:
+            await uow.suscripciones_push.eliminar_por_id(suscripcion_id)
+        for suscripcion_id in resultado.entregadas:
+            await uow.suscripciones_push.marcar_usada(suscripcion_id, ahora)
+        intentos = tomado.intentos + 1
+        if resultado.descartado:
+            estado = EstadoAvisoPush.DESCARTADO
+        elif resultado.entregadas:
+            estado = EstadoAvisoPush.ENVIADO
+        elif resultado.por_adicional:
+            estado = EstadoAvisoPush.RESPALDO
+        elif resultado.fallos and not politica.agotado(intentos):
+            await uow.avisos_push.reprogramar(
+                tomado.id,
+                f"{resultado.fallos} envíos fallidos",
+                politica.proximo_intento(intentos, ahora),
+            )
+            return None
+        elif resultado.error is None and aviso_de_datos(tomado.aviso).respaldo_correo:
+            await self._encolar_respaldo(
+                uow, tomado.conjunto_id, tomado.usuario, aviso_de_datos(tomado.aviso)
+            )
+            estado = EstadoAvisoPush.RESPALDO
+        else:
+            estado = EstadoAvisoPush.FALLIDO
+        await uow.avisos_push.cerrar(tomado.id, estado, resultado.error, ahora)
+        return estado
 
     async def _por_adicionales(self, usuario: Usuario, aviso: AvisoInmediato) -> bool:
         for canal in self._adicionales:
-            if await canal.notificar(usuario, aviso):
-                return True
+            try:
+                if await canal.notificar(usuario, aviso):
+                    return True
+            except Exception:
+                _log.exception("Falló un canal adicional de avisos")
         return False
+
+
+async def despachar_avisos_push(
+    transacciones: Transacciones,
+    servicio: ServicioNotificaciones,
+    reloj: Reloj,
+    politica: PoliticaReintentos,
+    lote: int,
+    concurrencia: int,
+    minutos_abandono: int,
+) -> int:
+    """Toma un lote de la bandeja de salida en una transacción corta, lo envía sin transacción
+    abierta (a lo sumo ``concurrencia`` personas a la vez) y guarda el resultado de cada aviso
+    en su propia transacción. Devuelve cuántos avisos cerró o reprogramó."""
+    ahora = reloj.ahora()
+
+    async def tomar(uow: UnidadDeTrabajo) -> Sequence[AvisoPushTomado]:
+        return await uow.avisos_push.tomar(lote, ahora, ahora - timedelta(minutes=minutos_abandono))
+
+    tomados = await transacciones(tomar)
+    if not tomados:
+        return 0
+    semaforo = asyncio.Semaphore(concurrencia)
+
+    async def enviar(tomado: AvisoPushTomado) -> ResultadoAvisoPush:
+        async with semaforo:
+            return await servicio.enviar(tomado)
+
+    resultados = await asyncio.gather(*(enviar(t) for t in tomados))
+    cerrados = 0
+    for tomado, resultado in zip(tomados, resultados, strict=True):
+
+        async def cerrar(
+            uow: UnidadDeTrabajo,
+            tomado: AvisoPushTomado = tomado,
+            resultado: ResultadoAvisoPush = resultado,
+        ) -> EstadoAvisoPush | None:
+            return await servicio.cerrar(uow, tomado, resultado, politica)
+
+        try:
+            await transacciones(cerrar)
+            cerrados += 1
+        except Exception:
+            # Queda tomado: otro despachador lo retoma cuando se dé por abandonado.
+            _log.exception("No se pudo guardar el resultado del aviso push %s", tomado.id)
+    return cerrados
+
+
+async def purgar_avisos_push(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    """Tarea periódica: borra los avisos cerrados hace más de ``DIAS_RETENCION_AVISOS_PUSH``."""
+    return await uow.avisos_push.purgar(ahora - timedelta(days=DIAS_RETENCION_AVISOS_PUSH))
+
+
+async def purgar_suscripciones_inactivas(uow: UnidadDeTrabajo) -> int:
+    """Tarea periódica: borra las suscripciones push de las cuentas deshabilitadas."""
+    return await uow.suscripciones_push.eliminar_de_inactivos()
 
 
 class Notificador(Protocol):

@@ -685,6 +685,8 @@ class TrabajoDocumento:
     tipo: TipoDocumentoGenerado
     entidad_id: UUID
     enviar_correo: bool
+    # Intentos fallidos de generación (relevo en línea o worker).
+    intentos: int = 0
 
 
 @dataclass(frozen=True, slots=True)

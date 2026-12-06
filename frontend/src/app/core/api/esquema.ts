@@ -212,6 +212,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/correos-suprimidos/quitar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Quitar Supresion Correo
+     * @description Saca una dirección de la lista de supresión de correos (rebote permanente o queja).
+     */
+    post: operations['quitar_supresion_correo_api_v1_plataforma_correos_suprimidos_quitar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/conjuntos/{conjunto_id}/consejeros': {
     parameters: {
       query?: never;
@@ -326,6 +346,26 @@ export interface paths {
     get: operations['listar_usuarios_api_v1_usuarios_get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/usuarios/{membresia_id}/quitar-supresion-correo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Quitar Supresion Correo
+     * @description Vuelve a enviar correos a la persona (su dirección rebotó o se quejó y ya la corrigió).
+     */
+    post: operations['quitar_supresion_correo_api_v1_usuarios__membresia_id__quitar_supresion_correo_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -7675,6 +7715,14 @@ export interface components {
       /** Asambleapreviaid */
       asambleaPreviaId?: string | null;
     };
+    /** CorreoSuprimidoEntrada */
+    CorreoSuprimidoEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+    };
     /** CorrespondenciaSalida */
     CorrespondenciaSalida: {
       /**
@@ -8456,7 +8504,16 @@ export interface components {
      * EstadoCorreo
      * @enum {string}
      */
-    EstadoCorreo: 'EN_COLA' | 'ENVIADO' | 'ENTREGADO' | 'REBOTADO' | 'QUEJA' | 'FALLIDO';
+    EstadoCorreo:
+      | 'EN_COLA'
+      | 'ENVIANDO'
+      | 'ENVIADO'
+      | 'ENTREGADO'
+      | 'REBOTADO'
+      | 'QUEJA'
+      | 'FALLIDO'
+      | 'SUPRIMIDO'
+      | 'DESCARTADO';
     /**
      * EstadoCorrespondencia
      * @enum {string}
@@ -9768,6 +9825,11 @@ export interface components {
       activo: boolean;
       /** Cuentaactiva */
       cuentaActiva: boolean;
+      /**
+       * Correosuprimido
+       * @default false
+       */
+      correoSuprimido: boolean;
     };
     /** MinutaSalida */
     MinutaSalida: {
@@ -10011,6 +10073,11 @@ export interface components {
       activo: boolean;
       /** Cuentaactiva */
       cuentaActiva: boolean;
+      /**
+       * Correosuprimido
+       * @default false
+       */
+      correoSuprimido: boolean;
       /** Resideenunidad */
       resideEnUnidad: boolean;
       /** Hogardeid */
@@ -13503,6 +13570,37 @@ export interface operations {
       };
     };
   };
+  quitar_supresion_correo_api_v1_plataforma_correos_suprimidos_quitar_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CorreoSuprimidoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   registrar_consejero_api_v1_plataforma_conjuntos__conjunto_id__consejeros_post: {
     parameters: {
       query?: never;
@@ -13754,6 +13852,37 @@ export interface operations {
         content: {
           'application/json': components['schemas']['MiembroSalida'][];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_supresion_correo_api_v1_usuarios__membresia_id__quitar_supresion_correo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {
