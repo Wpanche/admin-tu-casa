@@ -263,3 +263,18 @@ def test_parqueadero_gravado_cargado_a_la_unidad_separa_el_iva_en_la_causacion()
     assert asiento.cuadrado
     lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
     assert lineas == {("130505", 11_900, 0), ("417010", 0, 10_000), ("240805", 0, 1_900)}
+
+
+def test_devolucion_de_reserva_reversa_el_ingreso_y_el_iva_en_un_egreso() -> None:
+    libro = construir_libro(
+        "2026-11",
+        [_hecho(TipoHechoContable.REEMBOLSO_RESERVA, 119_000, tercero=_PROPIETARIO, iva=19_000)],
+        [*_MAPEOS, _base(CuentaBase.INGRESO_ZONAS, "417015")],
+    )
+    assert libro.faltantes == ()
+    [asiento] = libro.asientos
+    assert asiento.comprobante == TipoComprobante.EGRESO
+    assert asiento.cuadrado
+    assert asiento.descripcion.startswith("Devolución")
+    lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
+    assert lineas == {("417015", 100_000, 0), ("240805", 19_000, 0), ("111005", 0, 119_000)}

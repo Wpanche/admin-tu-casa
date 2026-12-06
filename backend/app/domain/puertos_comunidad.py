@@ -3,7 +3,7 @@
 Se separan de ``puertos.py`` para que cada módulo dependa solo de lo que usa.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
@@ -15,6 +15,7 @@ from app.domain.comunidad import (
     Comunicado,
     Conducta,
     ConfiguracionConvivencia,
+    ConfiguracionZonas,
     Contrato,
     DatosActivo,
     DatosComunicado,
@@ -62,6 +63,10 @@ class RepositorioZonas(Protocol):
 
     async def actualizar(self, conjunto_id: UUID, zona_id: UUID, datos: DatosZona) -> None: ...
 
+    async def configuracion(self, conjunto_id: UUID) -> ConfiguracionZonas: ...
+
+    async def guardar_configuracion(self, configuracion: ConfiguracionZonas) -> None: ...
+
 
 class RepositorioReservas(Protocol):
     async def crear(self, nueva: NuevaReserva) -> Reserva: ...
@@ -82,17 +87,38 @@ class RepositorioReservas(Protocol):
         zona_id: UUID | None = None,
         unidad_ids: frozenset[UUID] | None = None,
         estados: frozenset[EstadoReserva] | None = None,
-    ) -> Sequence[Reserva]: ...
+        historial: Mapping[UUID, date | None] | None = None,
+    ) -> Sequence[Reserva]:
+        """``historial``: por unidad, desde qué fecha de creación se ven (``None``: todas)."""
+        ...
 
     async def resolver(
         self,
         conjunto_id: UUID,
         reserva_id: UUID,
         estado: EstadoReserva,
-        resuelta_por_id: UUID,
+        resuelta_por_id: UUID | None,
         motivo: str | None,
         cuando: datetime,
+        pagada_en: datetime | None = None,
+    ) -> None:
+        """Cambia el estado; ``pagada_en`` fija el recaudo del alquiler (no se borra después)."""
+        ...
+
+    async def registrar_reembolso(
+        self, conjunto_id: UUID, reserva_id: UUID, valor: int, por_id: UUID, cuando: datetime
     ) -> None: ...
+
+    async def activas_de_unidad(
+        self, conjunto_id: UUID, zona_id: UUID, unidad_id: UUID, hoy: date
+    ) -> int:
+        """Reservas pendientes o confirmadas de la unidad en la zona desde ``hoy``."""
+        ...
+
+    async def pendientes_vencidas(self, ahora_local: datetime) -> Sequence[Reserva]:
+        """Reservas pendientes de todos los conjuntos que superaron su plazo de espera o cuya
+        franja ya empezó, bloqueadas (salta las tomadas por otra transacción)."""
+        ...
 
     async def pendientes(self, conjunto_id: UUID) -> int: ...
 
@@ -132,9 +158,11 @@ class RepositorioPqrs(Protocol):
     async def listar(
         self,
         conjunto_id: UUID,
-        unidad_ids: frozenset[UUID] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
         estados: frozenset[EstadoPqrs] | None = None,
-    ) -> Sequence[Pqrs]: ...
+    ) -> Sequence[Pqrs]:
+        """``historial``: por unidad, desde qué fecha de radicación se ven (``None``: todas)."""
+        ...
 
     async def cambiar_estado(
         self, conjunto_id: UUID, pqrs_id: UUID, estado: EstadoPqrs, cuando: datetime
@@ -142,6 +170,7 @@ class RepositorioPqrs(Protocol):
 
     async def agregar_mensaje(
         self,
+        conjunto_id: UUID,
         pqrs_id: UUID,
         autor_id: UUID,
         mensaje: str,
@@ -151,7 +180,7 @@ class RepositorioPqrs(Protocol):
         cuando: datetime,
     ) -> MensajePqrs: ...
 
-    async def mensajes(self, pqrs_id: UUID) -> Sequence[MensajePqrs]: ...
+    async def mensajes(self, conjunto_id: UUID, pqrs_id: UUID) -> Sequence[MensajePqrs]: ...
 
     async def resumen(self, conjunto_id: UUID) -> ResumenPqrs: ...
 
@@ -182,9 +211,11 @@ class RepositorioConvivencia(Protocol):
     async def procesos(
         self,
         conjunto_id: UUID,
-        unidad_ids: frozenset[UUID] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
         estados: frozenset[EstadoSancion] | None = None,
-    ) -> Sequence[ProcesoSancion]: ...
+    ) -> Sequence[ProcesoSancion]:
+        """``historial``: por unidad, desde qué fecha de apertura se ven (``None``: todos)."""
+        ...
 
     async def actualizar_proceso(
         self, conjunto_id: UUID, proceso_id: UUID, cambio: CambioProceso, cuando: datetime
@@ -192,12 +223,15 @@ class RepositorioConvivencia(Protocol):
 
     async def agregar_actuacion(self, nueva: NuevaActuacion) -> Actuacion: ...
 
-    async def actuacion(self, proceso_id: UUID, actuacion_id: UUID) -> Actuacion | None: ...
+    async def actuacion(
+        self, conjunto_id: UUID, proceso_id: UUID, actuacion_id: UUID
+    ) -> Actuacion | None: ...
 
-    async def actuaciones(self, proceso_id: UUID) -> Sequence[Actuacion]: ...
+    async def actuaciones(self, conjunto_id: UUID, proceso_id: UUID) -> Sequence[Actuacion]: ...
 
     async def votar(
         self,
+        conjunto_id: UUID,
         proceso_id: UUID,
         ronda: RondaSancion,
         consejero_id: UUID,
@@ -208,7 +242,9 @@ class RepositorioConvivencia(Protocol):
         """Registra el voto; devuelve ``False`` si el consejero ya había votado."""
         ...
 
-    async def votos(self, proceso_id: UUID, ronda: RondaSancion) -> Sequence[VotoSancion]: ...
+    async def votos(
+        self, conjunto_id: UUID, proceso_id: UUID, ronda: RondaSancion
+    ) -> Sequence[VotoSancion]: ...
 
     async def restricciones_vigentes(
         self, conjunto_id: UUID, unidad_ids: frozenset[UUID] | None, desde: date
@@ -217,7 +253,8 @@ class RepositorioConvivencia(Protocol):
         ...
 
     async def por_firmar(self, hoy: date) -> Sequence[ProcesoSancion]:
-        """Procesos sancionados de todos los conjuntos con el plazo de recurso vencido."""
+        """Procesos sancionados de todos los conjuntos con el plazo de recurso vencido,
+        bloqueados (salta los que otra transacción tiene tomados)."""
         ...
 
     async def rondas_del_consejo_abiertas(self) -> Sequence[ProcesoSancion]:
@@ -226,7 +263,7 @@ class RepositorioConvivencia(Protocol):
 
     async def multas_pendientes(self, conjunto_id: UUID) -> Sequence[MultaPendiente]: ...
 
-    async def incluir_multa(self, proceso_id: UUID, cuenta_id: UUID) -> None: ...
+    async def incluir_multa(self, conjunto_id: UUID, proceso_id: UUID, cuenta_id: UUID) -> None: ...
 
 
 class RepositorioProveedores(Protocol):
@@ -256,13 +293,17 @@ class RepositorioContratos(Protocol):
         """Contratos vigentes de todos los conjuntos dentro de su ventana de alerta, sin aviso."""
         ...
 
-    async def marcar_alerta(self, contrato_id: UUID, cuando: datetime) -> None: ...
+    async def marcar_alerta(
+        self, conjunto_id: UUID, contrato_id: UUID, cuando: datetime
+    ) -> None: ...
 
 
 class RepositorioPolizas(Protocol):
     async def listar(self, conjunto_id: UUID) -> Sequence[Poliza]: ...
 
-    async def por_id(self, conjunto_id: UUID, poliza_id: UUID) -> Poliza | None: ...
+    async def por_id(
+        self, conjunto_id: UUID, poliza_id: UUID, *, bloquear: bool = False
+    ) -> Poliza | None: ...
 
     async def crear(
         self, conjunto_id: UUID, datos: DatosPoliza, documento_archivo_id: UUID
@@ -270,10 +311,10 @@ class RepositorioPolizas(Protocol):
 
     async def vigentes_o_recientes(self, hoy: date) -> Sequence[Poliza]:
         """Pólizas de todos los conjuntos que vencen en los próximos 60 días o ya vencieron
-        y aún no tienen el último aviso."""
+        y aún no tienen el último aviso. Las renovadas (otra las reemplaza) no se incluyen."""
         ...
 
-    async def marcar_alerta(self, poliza_id: UUID, dias: int) -> None: ...
+    async def marcar_alerta(self, conjunto_id: UUID, poliza_id: UUID, dias: int) -> None: ...
 
 
 class RepositorioMantenimiento(Protocol):
@@ -306,5 +347,5 @@ class RepositorioMantenimiento(Protocol):
         ...
 
     async def marcar_alerta(
-        self, plan_id: UUID, admin_para: date | None, consejo_para: date | None
+        self, conjunto_id: UUID, plan_id: UUID, admin_para: date | None, consejo_para: date | None
     ) -> None: ...

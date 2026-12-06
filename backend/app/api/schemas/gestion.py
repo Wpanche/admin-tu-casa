@@ -279,6 +279,9 @@ class PolizaSalida(Esquema):
     valor_asegurado: int
     inicio: date
     vence: date
+    # Póliza que esta renueva y la que la renovó (si ya se renovó, no cuenta como vigente).
+    reemplaza_a_id: UUID | None
+    reemplazada_por_id: UUID | None
 
     @classmethod
     def desde(cls, p: Poliza) -> "PolizaSalida":
@@ -291,6 +294,8 @@ class PolizaSalida(Esquema):
             valor_asegurado=d.valor_asegurado,
             inicio=d.inicio,
             vence=d.vence,
+            reemplaza_a_id=d.reemplaza_a_id,
+            reemplazada_por_id=p.reemplazada_por_id,
         )
 
 
@@ -303,6 +308,8 @@ class ActivoEntrada(Esquema):
     ubicacion: str | None = Field(default=None, max_length=150)
     requiere_certificacion: bool
     activo: bool = True
+    # Obligatorio para quitar la exigencia de certificación.
+    motivo: str | None = Field(default=None, max_length=1000)
 
 
 class ActivoSalida(Esquema):
@@ -334,6 +341,8 @@ class PlanEntrada(Esquema):
     proxima_fecha: date
     dias_alerta: int = Field(ge=1, le=365)
     activo: bool = True
+    # Obligatorio para aplazar la próxima fecha o desactivar el plan.
+    motivo: str | None = Field(default=None, max_length=1000)
 
 
 class PlanSalida(Esquema):

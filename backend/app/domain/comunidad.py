@@ -88,6 +88,26 @@ class Reserva:
     estado: EstadoReserva
     motivo: str | None
     creada_en: datetime
+    # Recaudo del alquiler (confirmación del pago) y su devolución al cancelar: fechas fijas
+    # que usa la exportación contable, sin depender del estado actual de la reserva.
+    pagada_en: datetime | None = None
+    reembolsada_en: datetime | None = None
+    reembolso_valor: int | None = None
+
+    @property
+    def pagada(self) -> bool:
+        return self.pagada_en is not None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguracionZonas:
+    """Reglas generales de las reservas del conjunto (sección ZONAS_COMUNES)."""
+
+    conjunto_id: UUID
+    # Horas que una reserva puede esperar el pago o la aprobación antes de vencerse.
+    horas_vencimiento_pendiente: int
+    # Reservas activas (pendientes o confirmadas, aún por usar) por unidad en una misma zona.
+    max_reservas_activas: int
 
 
 # -- comunicados ---------------------------------------------------------------------------
@@ -245,6 +265,10 @@ class ProcesoSancion:
     dias_restriccion: int | None = None
     restriccion_desde: date | None = None
     restriccion_hasta: date | None = None
+    # Copia de la multa y de los días de restricción de la conducta al abrir el proceso: la
+    # decisión usa estos valores aunque la conducta se edite después.
+    multa_conducta: int = 0
+    dias_restriccion_conducta: int = 0
 
     @property
     def radicado(self) -> str:
@@ -284,6 +308,7 @@ def periodo_restriccion(en_firme: date, dias: int | None) -> tuple[date, date] |
 
 @dataclass(frozen=True, slots=True)
 class NuevaActuacion:
+    conjunto_id: UUID
     proceso_id: UUID
     tipo: TipoActuacion
     autor_id: UUID | None
@@ -375,6 +400,8 @@ class DatosPoliza:
     valor_asegurado: int
     inicio: date
     vence: date
+    # Póliza anterior que esta renueva (deja de contar como vigente y de alertar).
+    reemplaza_a_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +411,12 @@ class Poliza:
     datos: DatosPoliza
     documento_archivo_id: UUID
     ultima_alerta_dias: int | None
+    # Póliza que la renovó, si alguna. La regla es la misma en el tablero y en las alertas.
+    reemplazada_por_id: UUID | None = None
+
+    @property
+    def renovada(self) -> bool:
+        return self.reemplazada_por_id is not None
 
 
 @dataclass(frozen=True, slots=True)

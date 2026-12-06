@@ -101,7 +101,8 @@ async def abrir_proceso(
         entrada.hechos,
         entrada.origen,
         entrada.pqrs_id,
-        deps.reloj.ahora(),
+        # Hora local: el año del radicado es el del conjunto, no el de UTC.
+        deps.ahora_local(),
     )
     return ProcesoSalida.desde(proceso)
 
@@ -387,6 +388,7 @@ async def crear_poliza(
     inicio: Annotated[date, Form()],
     vence: Annotated[date, Form()],
     documento: Annotated[UploadFile, File()],
+    reemplaza_a_id: Annotated[UUID | None, Form(alias="reemplazaAId")] = None,
 ) -> PolizaSalida:
     datos = DatosPoliza(
         tipo=tipo,
@@ -395,6 +397,7 @@ async def crear_poliza(
         valor_asegurado=valor_asegurado,
         inicio=inicio,
         vence=vence,
+        reemplaza_a_id=reemplaza_a_id,
     )
     poliza = await mantenimientos.crear_poliza(
         uow,
@@ -456,7 +459,9 @@ async def actualizar_activo(
     activo_id: UUID, uow: Uow, contexto: Contexto, entrada: ActivoEntrada
 ) -> ActivoSalida:
     return ActivoSalida.desde(
-        await mantenimientos.actualizar_activo(uow, contexto, activo_id, _activo(entrada))
+        await mantenimientos.actualizar_activo(
+            uow, contexto, activo_id, _activo(entrada), entrada.motivo
+        )
     )
 
 
@@ -472,10 +477,18 @@ async def crear_plan(uow: Uow, contexto: Contexto, entrada: PlanEntrada) -> Plan
 
 @router.put("/mantenimientos/planes/{plan_id}", response_model=PlanSalida)
 async def actualizar_plan(
-    plan_id: UUID, uow: Uow, contexto: Contexto, entrada: PlanEntrada
+    plan_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: PlanEntrada
 ) -> PlanSalida:
     return PlanSalida.desde(
-        await mantenimientos.actualizar_plan(uow, contexto, plan_id, _plan(entrada))
+        await mantenimientos.actualizar_plan(
+            uow,
+            deps.notificaciones,
+            contexto,
+            plan_id,
+            _plan(entrada),
+            entrada.motivo,
+            deps.hoy(),
+        )
     )
 
 

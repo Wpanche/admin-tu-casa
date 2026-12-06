@@ -13,8 +13,20 @@ import { mensajeDeError } from '../../shared/errores';
 import { claveConcepto } from './seccion-cartera';
 import { VALIDACION } from '../../shared/validacion';
 
+const PREFIJO = 'zonas.';
 const ZONA = 'zonas.zona.';
 const ZONA_NUEVA = 'zonas.zona.nueva.';
+/** Reglas generales de reservas: etiqueta y rango (el servidor valida lo mismo). */
+const REGLAS = {
+  horas_vencimiento_pendiente: {
+    etiqueta: 'Horas para confirmar una reserva pendiente',
+    min: 1,
+    max: 720,
+  },
+  max_reservas_activas: { etiqueta: 'Reservas activas por unidad en una zona', min: 1, max: 50 },
+} as const;
+type Regla = keyof typeof REGLAS;
+const LISTA_REGLAS = Object.keys(REGLAS) as Regla[];
 
 interface ZonaJson {
   nombre: string;
@@ -36,7 +48,8 @@ function esZona(valor: unknown): valor is ZonaJson {
 }
 
 /**
- * Zonas comunes reservables: horario, capacidad, alquiler, aprobación, bloqueo por mora y si la
+ * Reglas generales de reservas (vencimiento de las pendientes y tope de reservas activas por
+ * unidad) y zonas comunes reservables: horario, capacidad, alquiler, aprobación, bloqueo por mora y si la
  * zona es esencial (una esencial nunca se restringe por mora ni por sanción).
  */
 @Component({
@@ -61,6 +74,26 @@ function esZona(valor: unknown): valor is ZonaJson {
         la administración la confirma. Bloquear por mora impide reservar a las unidades con saldo
         vencido. Una zona esencial no se bloquea por mora ni se restringe por una sanción de
         convivencia (Ley 675, art. 59, num. 3).
+      </p>
+      <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+        @for (regla of reglas; track regla) {
+          <mat-form-field>
+            <mat-label>{{ etiquetaRegla(regla) }}</mat-label>
+            <input
+              matInput
+              type="number"
+              [formControlName]="regla"
+              [min]="rango(regla).min"
+              [max]="rango(regla).max"
+            />
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+        }
+      </div>
+      <p class="m-0 text-sm">
+        Una reserva pendiente de pago o de aprobación se cancela sola al pasar ese plazo (o al
+        llegar su hora de inicio). El tope cuenta las reservas pendientes y confirmadas que la
+        unidad aún no ha usado en una misma zona.
       </p>
       <div formArrayName="zonas" class="flex flex-col gap-3">
         @for (grupo of zonas.controls; track grupo; let i = $index) {
@@ -169,9 +202,23 @@ export class SeccionZonas {
 
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
+  protected readonly reglas = LISTA_REGLAS;
   protected readonly formulario = this.fb.group({
+    horas_vencimiento_pendiente: [
+      48,
+      [Validators.required, Validators.min(1), Validators.max(720)],
+    ],
+    max_reservas_activas: [2, [Validators.required, Validators.min(1), Validators.max(50)]],
     zonas: this.fb.array<ReturnType<SeccionZonas['grupo']>>([]),
   });
+
+  protected etiquetaRegla(regla: Regla): string {
+    return REGLAS[regla].etiqueta;
+  }
+
+  protected rango(regla: Regla): { min: number; max: number } {
+    return REGLAS[regla];
+  }
 
   protected get zonas(): FormArray<ReturnType<SeccionZonas['grupo']>> {
     return this.formulario.controls.zonas;
@@ -234,6 +281,14 @@ export class SeccionZonas {
   private cargar(): void {
     this.zonas.clear();
     const bloqueada = this.soloLectura() || this.configuracion().solicitudOperacion !== null;
+    const valores = new Map(this.parametros().map((p) => [p.parametro, p.valor]));
+    for (const regla of LISTA_REGLAS) {
+      const control = this.formulario.controls[regla];
+      const valor = valores.get(`${PREFIJO}${regla}`);
+      if (valor !== undefined) control.setValue(Number(valor));
+      if (bloqueada || this.pendientes().has(`${PREFIJO}${regla}`)) control.disable();
+      else control.enable();
+    }
     for (const p of this.parametros()) {
       if (!p.parametro.startsWith(ZONA) || !esZona(p.valor)) continue;
       const grupo = this.grupo(p.parametro.slice(ZONA.length), p.valor);
@@ -265,6 +320,14 @@ export class SeccionZonas {
   private cambios(): CambioPropuesto[] {
     const anteriores = new Map(this.parametros().map((p) => [p.parametro, p.valor]));
     const cambios: CambioPropuesto[] = [];
+    for (const regla of LISTA_REGLAS) {
+      const control = this.formulario.controls[regla];
+      const parametro = `${PREFIJO}${regla}`;
+      const anterior = anteriores.get(parametro);
+      if (control.enabled && anterior !== undefined && Number(control.value) !== anterior) {
+        cambios.push({ parametro, valor: Number(control.value) });
+      }
+    }
     const usadas = new Set<string>();
     for (const grupo of this.zonas.controls) {
       if (grupo.disabled) continue;

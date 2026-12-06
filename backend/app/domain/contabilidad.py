@@ -28,6 +28,7 @@ _COMPROBANTE_DE: dict[TipoHechoContable, TipoComprobante] = {
     TipoHechoContable.APLICACION_SALDO: TipoComprobante.RECAUDO,
     TipoHechoContable.PAGO_PARQUEADERO: TipoComprobante.RECAUDO,
     TipoHechoContable.RESERVA_ZONA: TipoComprobante.RECAUDO,
+    TipoHechoContable.REEMBOLSO_RESERVA: TipoComprobante.EGRESO,
     TipoHechoContable.EGRESO: TipoComprobante.EGRESO,
 }
 
@@ -255,6 +256,26 @@ def _ingreso_directo(
     )
 
 
+def _devolucion_ingreso(
+    cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable, ingreso: CuentaBase
+) -> None:
+    """Reversa de un ingreso directo devuelto (el alquiler de una reserva cancelada): debita
+    el ingreso y el IVA y acredita la caja o el banco con lo devuelto."""
+    base = hecho.valor - hecho.iva
+    descripcion = f"Devolución {hecho.referencia}"
+    _agregar(
+        borrador,
+        _linea(cuentas.base(ingreso), hecho.tercero, descripcion, debito=base),
+        _linea(
+            cuentas.base(CuentaBase.IVA_POR_PAGAR) if hecho.iva else None,
+            hecho.tercero,
+            f"{descripcion} - IVA",
+            debito=hecho.iva,
+        ),
+        _linea(_disponible(cuentas, hecho), hecho.tercero, descripcion, credito=hecho.valor),
+    )
+
+
 def _egreso(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
     gasto = cuentas.mapeo(
         OrigenMapeo.CATEGORIA_EGRESO,
@@ -283,6 +304,8 @@ def _contabilizar(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) 
             _ingreso_directo(cuentas, borrador, hecho, CuentaBase.INGRESO_PARQUEADERO)
         case TipoHechoContable.RESERVA_ZONA:
             _ingreso_directo(cuentas, borrador, hecho, CuentaBase.INGRESO_ZONAS)
+        case TipoHechoContable.REEMBOLSO_RESERVA:
+            _devolucion_ingreso(cuentas, borrador, hecho, CuentaBase.INGRESO_ZONAS)
         case TipoHechoContable.EGRESO:
             _egreso(cuentas, borrador, hecho)
 
@@ -290,6 +313,8 @@ def _contabilizar(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) 
 def _descripcion(hecho: HechoContable) -> str:
     if hecho.tipo == TipoHechoContable.INTERES:
         return f"Intereses de mora {hecho.referencia}"
+    if hecho.tipo == TipoHechoContable.REEMBOLSO_RESERVA:
+        return f"Devolución {hecho.referencia}"
     return hecho.referencia
 
 

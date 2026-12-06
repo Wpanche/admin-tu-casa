@@ -38,18 +38,10 @@ class Tablero:
 
 
 def _vigentes(polizas: list[Poliza]) -> list[Poliza]:
-    """La vigencia más reciente de cada póliza (tipo y número); las anteriores ya se renovaron.
-
-    Un conjunto puede tener varias pólizas del mismo tipo con números distintos: cada una vence
-    por su cuenta.
-    """
-    ultimas: dict[tuple[str, str], Poliza] = {}
-    for poliza in polizas:
-        clave = (poliza.datos.tipo, poliza.datos.numero)
-        actual = ultimas.get(clave)
-        if actual is None or poliza.datos.vence > actual.datos.vence:
-            ultimas[clave] = poliza
-    return list(ultimas.values())
+    """Las pólizas que nadie ha renovado: la misma regla que usan las alertas de vencimiento
+    (una póliza deja de contar cuando otra la reemplaza explícitamente). Un conjunto puede
+    tener varias pólizas del mismo tipo: cada una vence por su cuenta."""
+    return [p for p in polizas if not p.renovada]
 
 
 async def indicadores(

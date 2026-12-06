@@ -355,7 +355,7 @@ class ServicioDocumentos:
     async def _citacion(self, uow: UnidadDeTrabajo, proceso: ProcesoSancion) -> Contenido | None:
         citaciones = [
             a
-            for a in await uow.convivencia.actuaciones(proceso.id)
+            for a in await uow.convivencia.actuaciones(proceso.conjunto_id, proceso.id)
             if a.tipo == TipoActuacion.CITACION
         ]
         if not citaciones or proceso.plazo_descargos is None:
@@ -380,7 +380,7 @@ class ServicioDocumentos:
         )
 
     async def _decision(self, uow: UnidadDeTrabajo, proceso: ProcesoSancion) -> Contenido | None:
-        actuaciones = list(await uow.convivencia.actuaciones(proceso.id))
+        actuaciones = list(await uow.convivencia.actuaciones(proceso.conjunto_id, proceso.id))
         decisiones = [
             a
             for a in actuaciones

@@ -155,14 +155,15 @@ async def _operaciones_del_mes(cliente: httpx.AsyncClient, escenario: Escenario)
     escenario.consultar(
         "INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id, "
         "fecha_reserva, hora_inicio, hora_fin, asistentes, valor, estado, acepto_reglamento, "
-        "actualizada_en) VALUES (%s, %s, %s, %s, %s, '10:00', '14:00', 20, 120000, "
-        "'CONFIRMADA', true, %s) RETURNING id",
+        "actualizada_en, pagada_en) VALUES (%s, %s, %s, %s, %s, '10:00', '14:00', 20, 120000, "
+        "'CONFIRMADA', true, %s, %s) RETURNING id",
         (
             conjunto,
             zona,
             unidad,
             propietario.id,
             inicio + timedelta(days=20),
+            datetime.combine(inicio, datetime.min.time(), _ZONA) + timedelta(days=19, hours=12),
             datetime.combine(inicio, datetime.min.time(), _ZONA) + timedelta(days=19, hours=12),
         ),
     )
@@ -407,8 +408,9 @@ async def test_facturacion_exige_concepto_y_registra_ingresos_gravados(
     reserva = escenario.consultar(
         "INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id, "
         "fecha_reserva, hora_inicio, hora_fin, asistentes, valor, estado, acepto_reglamento, "
-        "actualizada_en) VALUES (%s, %s, %s, %s, current_date + 10, '10:00', '14:00', 20, "
-        "119000, 'CONFIRMADA', true, now() + interval '1 second') RETURNING id",
+        "actualizada_en, pagada_en) VALUES (%s, %s, %s, %s, current_date + 10, '10:00', "
+        "'14:00', 20, 119000, 'CONFIRMADA', true, now() + interval '1 second', "
+        "now() + interval '1 second') RETURNING id",
         (d.conjunto, zona, unidad, d.propietario.id),
     )
     resultado = await ejecutar_tareas_periodicas(dependencias)
@@ -455,9 +457,9 @@ async def test_cada_cobro_gravado_tiene_su_factura_aceptada_o_rechazada_visible(
             escenario.consultar(
                 "INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id, "
                 "fecha_reserva, hora_inicio, hora_fin, asistentes, valor, estado, "
-                "acepto_reglamento, actualizada_en) VALUES (%s, %s, %s, %s, current_date + %s, "
-                "'10:00', '14:00', 20, 119000, 'CONFIRMADA', true, "
-                "now() + interval '1 second') RETURNING id",
+                "acepto_reglamento, actualizada_en, pagada_en) VALUES (%s, %s, %s, %s, "
+                "current_date + %s, '10:00', '14:00', 20, 119000, 'CONFIRMADA', true, "
+                "now() + interval '1 second', now() + interval '1 second') RETURNING id",
                 (d.conjunto, zona, unidad, d.propietario.id, dias),
             )
         )

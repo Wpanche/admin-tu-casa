@@ -6,7 +6,10 @@ exista un proveedor) y, como último recurso, por correo, si el aviso lo admite.
 """
 
 import json
+import logging
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Protocol
 from uuid import UUID
 
 from app.domain.entidades import NuevoCorreo, Usuario
@@ -18,6 +21,8 @@ from app.domain.puertos import (
     ResultadoPush,
     UnidadDeTrabajo,
 )
+
+_log = logging.getLogger(__name__)
 
 _FIRMA = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
 
@@ -123,6 +128,70 @@ class ServicioNotificaciones:
             if await canal.notificar(usuario, aviso):
                 return True
         return False
+
+
+class Notificador(Protocol):
+    """Quien entrega (o acumula para después) un aviso inmediato."""
+
+    async def notificar(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto_id: UUID | None,
+        usuarios: Iterable[Usuario],
+        aviso: AvisoInmediato,
+    ) -> int: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _AvisoPendiente:
+    conjunto_id: UUID | None
+    usuarios: tuple[Usuario, ...]
+    aviso: AvisoInmediato
+
+
+class AvisosDiferidos:
+    """Acumula avisos para enviarlos cuando lo que anuncian ya quedó guardado.
+
+    Las tareas periódicas procesan cada ítem en un punto de guardado y entregan sus avisos
+    solo si el ítem se guardó; ``main`` entrega los de la tarea después de confirmar su
+    transacción, así nadie recibe un push de un cambio que luego se revirtió.
+    """
+
+    def __init__(self) -> None:
+        self._pendientes: list[_AvisoPendiente] = []
+
+    def __len__(self) -> int:
+        return len(self._pendientes)
+
+    async def notificar(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto_id: UUID | None,
+        usuarios: Iterable[Usuario],
+        aviso: AvisoInmediato,
+    ) -> int:
+        del uow
+        self._pendientes.append(_AvisoPendiente(conjunto_id, tuple(usuarios), aviso))
+        return 0
+
+    def descartar(self) -> None:
+        self._pendientes.clear()
+
+    async def entregar(self, uow: UnidadDeTrabajo, destino: Notificador) -> int:
+        """Pasa los avisos a ``destino``; cada uno en su punto de guardado, para que un envío
+        que falla no deshaga los demás ni lo ya guardado. Devuelve cuántos entregó."""
+        entregados = 0
+        while self._pendientes:
+            pendiente = self._pendientes.pop(0)
+            try:
+                async with uow.punto_de_guardado():
+                    await destino.notificar(
+                        uow, pendiente.conjunto_id, pendiente.usuarios, pendiente.aviso
+                    )
+                entregados += 1
+            except Exception:
+                _log.exception("No se pudo enviar el aviso %s", pendiente.aviso.tipo)
+        return entregados
 
 
 _MAX_EXTRACTO = 140

@@ -230,6 +230,7 @@ export const NOMBRE_ACTUACION: Record<TipoActuacion, string> = {
   DECISION_RECURSO: 'Decisión del recurso',
   ARCHIVO: 'Archivo',
   FIRMEZA: 'Firmeza',
+  IMPEDIMENTO: 'Consejeros impedidos',
 };
 
 export const NOMBRE_TIPO_POLIZA: Record<TipoPoliza, string> = {

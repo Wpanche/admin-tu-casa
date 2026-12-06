@@ -15,7 +15,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_VISITA } from '../../shared/etiquetas';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
 import { DialogoQr } from './dialogo-qr';
-import { unidadesPropias } from './unidades-propias';
+import { unidadesHabitadas } from './unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 
@@ -40,7 +40,7 @@ const HORAS_SUGERIDAS = 4;
   template: `
     <h1 class="text-2xl">Mis visitas</h1>
     @if (unidades().length === 0) {
-      <tc-vacio icono="home">No tienes una unidad asignada en este conjunto.</tc-vacio>
+      <tc-vacio icono="home">No vives en ninguna unidad de este conjunto: solo quien reside en la unidad autoriza visitas.</tc-vacio>
     } @else {
       <section class="max-w-xl" aria-labelledby="nueva-visita">
         <h2 id="nueva-visita" class="text-lg">Autorizar una visita</h2>
@@ -149,7 +149,7 @@ export class Visitas {
   private readonly dialogo = inject(MatDialog);
   private readonly avisos = inject(MatSnackBar);
 
-  protected readonly unidades = unidadesPropias();
+  protected readonly unidades = unidadesHabitadas();
   protected readonly estados = NOMBRE_ESTADO_VISITA;
   protected readonly historialPorUnidad = signal<Visita[]>([]);
   protected readonly historial = computed(() =>

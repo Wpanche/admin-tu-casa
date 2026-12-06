@@ -1,7 +1,7 @@
 """Repositorio PostgreSQL de convivencia: configuración, conductas, procesos de sanción,
 expediente, votos del consejo y multas en firme."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
@@ -48,7 +48,8 @@ _CONSULTA_PROCESOS = f"""
            p.conducta, p.articulo, p.organo_decisor, p.hechos, p.origen, p.pqrs_id, p.estado,
            p.plazo_descargos, p.plazo_recurso, p.ronda, p.consejeros_requeridos, p.valor_multa,
            p.en_firme_en, p.cuenta_cobro_id, p.abierto_en, p.actualizado_en,
-           p.dias_restriccion, p.restriccion_desde, p.restriccion_hasta
+           p.dias_restriccion, p.restriccion_desde, p.restriccion_hasta, p.multa_conducta,
+           p.dias_restriccion_conducta
       FROM procesos_sancion p
       JOIN unidades un ON un.id = p.unidad_id
 """
@@ -82,6 +83,8 @@ def _proceso(f: Fila) -> ProcesoSancion:
         dias_restriccion=f["dias_restriccion"],
         restriccion_desde=f["restriccion_desde"],
         restriccion_hasta=f["restriccion_hasta"],
+        multa_conducta=int(f["multa_conducta"]),
+        dias_restriccion_conducta=f["dias_restriccion_conducta"],
     )
 
 
@@ -187,9 +190,9 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
         fila = await self._uno_obligatorio(
             """
             INSERT INTO procesos_sancion (conjunto_id, anio, numero, unidad_id, conducta_id,
-                conducta, articulo, organo_decisor, hechos, origen, pqrs_id, estado,
-                abierto_por_id, abierto_en, actualizado_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ABIERTO', %s, %s, %s)
+                conducta, articulo, organo_decisor, multa_conducta, dias_restriccion_conducta,
+                hechos, origen, pqrs_id, estado, abierto_por_id, abierto_en, actualizado_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ABIERTO', %s, %s, %s)
             RETURNING id
             """,
             (
@@ -201,6 +204,8 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
                 conducta.nombre,
                 conducta.articulo,
                 str(conducta.organo_decisor),
+                conducta.valor_multa,
+                conducta.dias_restriccion,
                 nuevo.hechos,
                 str(nuevo.origen),
                 nuevo.pqrs_id,
@@ -227,12 +232,12 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
     async def procesos(
         self,
         conjunto_id: UUID,
-        unidad_ids: frozenset[UUID] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
         estados: frozenset[EstadoSancion] | None = None,
     ) -> Sequence[ProcesoSancion]:
         filtros = Filtros("p.conjunto_id = %s", conjunto_id)
-        if unidad_ids is not None:
-            filtros.y("p.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("p.unidad_id", "p.abierto_en", historial)
         if estados is not None:
             filtros.y("p.estado = ANY(%s)", [str(e) for e in estados])
         filas = await self._todos(
@@ -272,11 +277,12 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
     async def agregar_actuacion(self, nueva: NuevaActuacion) -> Actuacion:
         fila = await self._uno_obligatorio(
             """
-            INSERT INTO actuaciones_sancion (proceso_id, tipo, autor_id, texto,
+            INSERT INTO actuaciones_sancion (conjunto_id, proceso_id, tipo, autor_id, texto,
                 adjunto_archivo_id, acta_documento_id, fecha)
-            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
             """,
             (
+                nueva.conjunto_id,
                 nueva.proceso_id,
                 str(nueva.tipo),
                 nueva.autor_id,
@@ -286,27 +292,31 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
                 nueva.fecha,
             ),
         )
-        actuacion = await self.actuacion(nueva.proceso_id, fila["id"])
+        actuacion = await self.actuacion(nueva.conjunto_id, nueva.proceso_id, fila["id"])
         if actuacion is None:
             raise LookupError("No se encontró la actuación recién creada")
         return actuacion
 
-    async def actuacion(self, proceso_id: UUID, actuacion_id: UUID) -> Actuacion | None:
+    async def actuacion(
+        self, conjunto_id: UUID, proceso_id: UUID, actuacion_id: UUID
+    ) -> Actuacion | None:
         fila = await self._uno(
-            f"{_CONSULTA_ACTUACIONES} WHERE a.proceso_id = %s AND a.id = %s",
-            (proceso_id, actuacion_id),
+            f"{_CONSULTA_ACTUACIONES} WHERE a.conjunto_id = %s AND a.proceso_id = %s AND a.id = %s",
+            (conjunto_id, proceso_id, actuacion_id),
         )
         return _actuacion(fila) if fila else None
 
-    async def actuaciones(self, proceso_id: UUID) -> Sequence[Actuacion]:
+    async def actuaciones(self, conjunto_id: UUID, proceso_id: UUID) -> Sequence[Actuacion]:
         filas = await self._todos(
-            f"{_CONSULTA_ACTUACIONES} WHERE a.proceso_id = %s ORDER BY a.fecha, a.id",
-            (proceso_id,),
+            f"{_CONSULTA_ACTUACIONES} WHERE a.conjunto_id = %s AND a.proceso_id = %s "
+            "ORDER BY a.fecha, a.id",
+            (conjunto_id, proceso_id),
         )
         return [_actuacion(f) for f in filas]
 
     async def votar(
         self,
+        conjunto_id: UUID,
         proceso_id: UUID,
         ronda: RondaSancion,
         consejero_id: UUID,
@@ -318,22 +328,28 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
             """
             INSERT INTO votos_sancion (proceso_id, ronda, consejero_id, a_favor, comentario,
                 votado_en)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            SELECT p.id, %s, %s, %s, %s, %s FROM procesos_sancion p
+             WHERE p.conjunto_id = %s AND p.id = %s
             ON CONFLICT (proceso_id, ronda, consejero_id) DO NOTHING
             """,
-            (proceso_id, str(ronda), consejero_id, a_favor, comentario, cuando),
+            (str(ronda), consejero_id, a_favor, comentario, cuando, conjunto_id, proceso_id),
         )
         return filas == 1
 
-    async def votos(self, proceso_id: UUID, ronda: RondaSancion) -> Sequence[VotoSancion]:
+    async def votos(
+        self, conjunto_id: UUID, proceso_id: UUID, ronda: RondaSancion
+    ) -> Sequence[VotoSancion]:
         filas = await self._todos(
             """
             SELECT v.proceso_id, v.ronda, v.consejero_id, u.nombre_completo AS consejero_nombre,
                    v.a_favor, v.comentario, v.votado_en
-              FROM votos_sancion v JOIN usuarios u ON u.id = v.consejero_id
-             WHERE v.proceso_id = %s AND v.ronda = %s ORDER BY v.votado_en
+              FROM votos_sancion v
+              JOIN procesos_sancion p ON p.id = v.proceso_id
+              JOIN usuarios u ON u.id = v.consejero_id
+             WHERE p.conjunto_id = %s AND v.proceso_id = %s AND v.ronda = %s
+             ORDER BY v.votado_en
             """,
-            (proceso_id, str(ronda)),
+            (conjunto_id, proceso_id, str(ronda)),
         )
         return [
             VotoSancion(
@@ -349,9 +365,11 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
         ]
 
     async def por_firmar(self, hoy: date) -> Sequence[ProcesoSancion]:
+        # Bloquea los procesos y salta los que otra transacción tiene tomados (por ejemplo,
+        # un recurso que se está radicando): la tarea los toma en la siguiente corrida.
         filas = await self._todos(
             f"{_CONSULTA_PROCESOS} WHERE p.estado = 'SANCIONADO' AND p.plazo_recurso < %s "
-            "ORDER BY p.plazo_recurso LIMIT 1000",
+            "ORDER BY p.plazo_recurso LIMIT 1000 FOR UPDATE OF p SKIP LOCKED",
             (hoy,),
         )
         return [_proceso(f) for f in filas]
@@ -399,8 +417,8 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
             for f in filas
         ]
 
-    async def incluir_multa(self, proceso_id: UUID, cuenta_id: UUID) -> None:
+    async def incluir_multa(self, conjunto_id: UUID, proceso_id: UUID, cuenta_id: UUID) -> None:
         await self._ejecutar(
-            "UPDATE procesos_sancion SET cuenta_cobro_id = %s WHERE id = %s",
-            (cuenta_id, proceso_id),
+            "UPDATE procesos_sancion SET cuenta_cobro_id = %s WHERE conjunto_id = %s AND id = %s",
+            (cuenta_id, conjunto_id, proceso_id),
         )

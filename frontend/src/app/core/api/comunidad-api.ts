@@ -14,6 +14,7 @@ import type {
   Pqrs,
   Reserva,
   ReservaEntrada,
+  ReservaPorteria,
   ResumenPqrs,
   TipoPqrs,
   ZonaComun,
@@ -63,8 +64,8 @@ export class ComunidadApi {
     );
   }
 
-  reservasDelDia(): Promise<Reserva[]> {
-    return firstValueFrom(this.http.get<Reserva[]>(`${this.api}/porteria/reservas`));
+  reservasDelDia(): Promise<ReservaPorteria[]> {
+    return firstValueFrom(this.http.get<ReservaPorteria[]>(`${this.api}/porteria/reservas`));
   }
 
   resolverReserva(id: string, aprobar: boolean, motivo: string | null): Promise<Reserva> {

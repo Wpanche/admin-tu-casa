@@ -164,6 +164,8 @@ export type EstadoCorreo = Esquema<'EstadoCorreo'>;
 // Fase 6: comunidad (zonas, reservas, comunicados, PQRS) y gestión (convivencia, contratos, mantenimientos).
 export type ZonaComun = Esquema<'ZonaComunSalida'>;
 export type Reserva = Esquema<'ReservaSalida'>;
+/** Lo que la portería ve de una reserva del día: sin valor ni datos del solicitante. */
+export type ReservaPorteria = Esquema<'ReservaPorteriaSalida'>;
 export type ReservaEntrada = Esquema<'ReservaEntrada'>;
 export type EstadoReserva = Esquema<'EstadoReserva'>;
 export type FranjaOcupada = Esquema<'FranjaOcupadaSalida'>;

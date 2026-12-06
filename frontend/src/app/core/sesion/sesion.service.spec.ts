@@ -5,7 +5,7 @@ import type { Membresia, Perfil } from '../api/tipos';
 import { SesionService } from './sesion.service';
 
 function membresia(id: string, conjuntoId: string, rol: Membresia['rol']): Membresia {
-  return { id, conjuntoId, conjuntoNombre: `Conjunto ${conjuntoId}`, rol, unidadId: null, unidad: null, tipoResidente: null, fechaFin: null };
+  return { id, conjuntoId, conjuntoNombre: `Conjunto ${conjuntoId}`, rol, unidadId: null, unidad: null, tipoResidente: null, resideEnUnidad: false, fechaFin: null };
 }
 
 const perfil: Perfil = {

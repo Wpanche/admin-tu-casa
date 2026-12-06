@@ -6,6 +6,11 @@ la administración emite la respuesta oficial, que deja la PQRS ``RESUELTO``. Si
 responde después, vuelve a ``EN_PROCESO``; cualquiera de las partes la cierra una vez resuelta.
 El consejo lee las PQRS; el auditor y el revisor fiscal solo ven las estadísticas.
 
+Quién ve y quién responde: el propietario ve todas las PQRS de su unidad; el arrendatario y el
+familiar, las radicadas desde el inicio de su membresía (no las del ocupante anterior). Además
+de la administración, solo responden o cierran una PQRS quien la radicó y su hogar vigente (el
+titular y los familiares de su mismo hogar en la unidad).
+
 Flujo: ABIERTO → EN_PROCESO (primera respuesta de la administración) → RESUELTO (respuesta
 oficial) → CERRADO. Desde RESUELTO un nuevo mensaje del residente la reabre.
 """
@@ -19,7 +24,7 @@ from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.notificaciones import ServicioNotificaciones, extracto
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import MensajePqrs, NuevaPqrs, Pqrs, ResumenPqrs
-from app.domain.entidades import ContextoConjunto, EventoAuditoria
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
 from app.domain.enums import EstadoPqrs, Rol, TipoPqrs
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
 
@@ -32,6 +37,9 @@ ROLES_ESTADISTICAS = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
 class DetallePqrs:
     pqrs: Pqrs
     mensajes: Sequence[MensajePqrs]
+    # Si quien consulta puede escribir en el hilo y cerrarla (la administración, quien la
+    # radicó o su hogar vigente).
+    puedo_responder: bool = False
 
 
 def _texto(valor: str, codigo: str, nombre: str, maximo: int) -> str:
@@ -136,7 +144,7 @@ async def listar(
         return await uow.pqrs.listar(contexto.conjunto_id, None, estados)
     if not contexto.unidad_ids:
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
-    return await uow.pqrs.listar(contexto.conjunto_id, contexto.unidad_ids, estados)
+    return await uow.pqrs.listar(contexto.conjunto_id, contexto.historial_por_unidad, estados)
 
 
 async def _pqrs(
@@ -144,16 +152,49 @@ async def _pqrs(
 ) -> Pqrs:
     pqrs = await uow.pqrs.por_id(contexto.conjunto_id, pqrs_id, bloquear=bloquear)
     visible = pqrs is not None and (
-        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or pqrs.unidad_id in contexto.unidad_ids
+        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO)
+        or (
+            pqrs.unidad_id in contexto.unidad_ids
+            and contexto.ve_historial(pqrs.unidad_id, pqrs.creado_en)
+        )
     )
     if pqrs is None or not visible:
         raise NoEncontrado("PQRS_NO_ENCONTRADA", "La PQRS no existe")
     return pqrs
 
 
+def _hogar(membresia: Membresia) -> UUID:
+    """Membresía del titular del hogar (el familiar apunta a ella; el titular es la suya)."""
+    return membresia.hogar_de_id or membresia.id
+
+
+async def _es_parte(uow: UnidadDeTrabajo, contexto: ContextoConjunto, pqrs: Pqrs) -> bool:
+    """Si quien consulta es quien radicó la PQRS o pertenece a su hogar vigente en la unidad."""
+    propias = contexto.residencias(pqrs.unidad_id)
+    if not propias:
+        return False
+    if pqrs.creado_por_id == contexto.usuario.id:
+        return True
+    hogares = {_hogar(m) for m in propias}
+    return any(
+        m.usuario.id == pqrs.creado_por_id and _hogar(m.membresia) in hogares
+        for m in await uow.membresias.buscar(
+            contexto.conjunto_id, rol=Rol.RESIDENT, unidad_id=pqrs.unidad_id
+        )
+    )
+
+
+async def _puede_responder(uow: UnidadDeTrabajo, contexto: ContextoConjunto, pqrs: Pqrs) -> bool:
+    return contexto.tiene_rol(Rol.ADMIN) or await _es_parte(uow, contexto, pqrs)
+
+
 async def detalle(uow: UnidadDeTrabajo, contexto: ContextoConjunto, pqrs_id: UUID) -> DetallePqrs:
     pqrs = await _pqrs(uow, contexto, pqrs_id)
-    return DetallePqrs(pqrs=pqrs, mensajes=await uow.pqrs.mensajes(pqrs.id))
+    return DetallePqrs(
+        pqrs=pqrs,
+        mensajes=await uow.pqrs.mensajes(contexto.conjunto_id, pqrs.id),
+        puedo_responder=await _puede_responder(uow, contexto, pqrs),
+    )
 
 
 async def responder(
@@ -171,8 +212,7 @@ async def responder(
     """Agrega un mensaje al hilo. Solo la administración da la respuesta oficial."""
     pqrs = await _pqrs(uow, contexto, pqrs_id, bloquear=True)
     es_admin = contexto.tiene_rol(Rol.ADMIN)
-    es_residente = bool(contexto.residencias(pqrs.unidad_id))
-    if not es_admin and not es_residente:
+    if not await _puede_responder(uow, contexto, pqrs):
         raise AccesoDenegado("SOLO_LECTURA", "Puedes leer esta PQRS, pero no responderla")
     if respuesta_oficial and not es_admin:
         raise AccesoDenegado("SOLO_ADMIN", "Solo la administración da la respuesta oficial")
@@ -182,7 +222,14 @@ async def responder(
     archivo_id = await _guardar(uow, almacen, contexto, adjunto, max_bytes)
     # Si quien escribe es a la vez ADMIN y residente de la unidad, actúa como administración.
     await uow.pqrs.agregar_mensaje(
-        pqrs.id, contexto.usuario.id, texto, archivo_id, es_admin, respuesta_oficial, ahora
+        contexto.conjunto_id,
+        pqrs.id,
+        contexto.usuario.id,
+        texto,
+        archivo_id,
+        es_admin,
+        respuesta_oficial,
+        ahora,
     )
     if respuesta_oficial:
         nuevo_estado = EstadoPqrs.RESUELTO
@@ -228,7 +275,7 @@ async def cerrar(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, pqrs_id: UUID, ahora: datetime
 ) -> DetallePqrs:
     pqrs = await _pqrs(uow, contexto, pqrs_id, bloquear=True)
-    if not contexto.tiene_rol(Rol.ADMIN) and not contexto.residencias(pqrs.unidad_id):
+    if not await _puede_responder(uow, contexto, pqrs):
         raise AccesoDenegado("SOLO_LECTURA", "Puedes leer esta PQRS, pero no cerrarla")
     if pqrs.estado != EstadoPqrs.RESUELTO:
         raise Conflicto("PQRS_SIN_RESOLVER", "Solo se cierra una PQRS con respuesta oficial")
@@ -265,7 +312,8 @@ async def evidencia(
     if mensaje_id is None:
         archivo_id = pqrs.evidencia_archivo_id
     else:
-        mensaje = next((m for m in await uow.pqrs.mensajes(pqrs.id) if m.id == mensaje_id), None)
+        mensajes = await uow.pqrs.mensajes(contexto.conjunto_id, pqrs.id)
+        mensaje = next((m for m in mensajes if m.id == mensaje_id), None)
         archivo_id = mensaje.adjunto_archivo_id if mensaje else None
     if archivo_id is None:
         raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "No hay archivo adjunto")
