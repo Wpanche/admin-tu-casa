@@ -2040,18 +2040,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/parqueaderos/sorteos': {
+  '/api/v1/parqueaderos/sorteos/compromisos': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Sorteos */
-    get: operations['sorteos_api_v1_parqueaderos_sorteos_get'];
+    /** Compromisos Sorteo */
+    get: operations['compromisos_sorteo_api_v1_parqueaderos_sorteos_compromisos_get'];
     put?: never;
-    /** Realizar Sorteo */
-    post: operations['realizar_sorteo_api_v1_parqueaderos_sorteos_post'];
+    /**
+     * Publicar Compromiso Sorteo
+     * @description Publica el compromiso previo (hash) del sorteo. La lista ya no cambia: para cambiarla se
+     *     anula el compromiso y se publica otro (409 COMPROMISO_VIGENTE mientras haya uno).
+     */
+    post: operations['publicar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/compromisos/{compromiso_id}/ejecucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ejecutar Compromiso Sorteo
+     * @description Realiza el sorteo con la semilla del compromiso y la revela.
+     */
+    post: operations['ejecutar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__ejecucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/compromisos/{compromiso_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Anular Compromiso Sorteo */
+    post: operations['anular_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__anulacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2072,6 +2113,23 @@ export interface paths {
      * @description Anula el sorteo (con motivo): sus celdas quedan libres para sortearse de nuevo.
      */
     post: operations['anular_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sorteos */
+    get: operations['sorteos_api_v1_parqueaderos_sorteos_get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2106,6 +2164,48 @@ export interface paths {
     get: operations['reporte_ocupacion_api_v1_parqueaderos_reportes_ocupacion_get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos-duplicados': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Pagos Duplicados
+     * @description Bandeja de pagos duplicados: la administración y, en solo lectura, los órganos de
+     *     control.
+     */
+    get: operations['pagos_duplicados_api_v1_parqueaderos_pagos_duplicados_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos-duplicados/{duplicado_id}/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cerrar Pago Duplicado
+     * @description Cierra el pago duplicado con su resolución, motivo y fecha. Es definitivo: un segundo
+     *     cierre responde 409 DUPLICADO_CERRADO.
+     */
+    post: operations['cerrar_pago_duplicado_api_v1_parqueaderos_pagos_duplicados__duplicado_id__cierre_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3907,6 +4007,48 @@ export interface paths {
     post?: never;
     /** Retirarse */
     delete: operations['retirarse_api_v1_auditoria_inscripciones_mia_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auditoria/compromisos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compromisos Sorteo
+     * @description Compromisos previos del sorteo de auditores: el hash antes del sorteo y la semilla
+     *     revelada con su verificación después.
+     */
+    get: operations['compromisos_sorteo_api_v1_auditoria_compromisos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auditoria/compromisos/{compromiso_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Compromiso Sorteo
+     * @description Anula el compromiso publicado (administración o consejo); la siguiente corrida de la
+     *     tarea publica uno nuevo con la lista de elegibles de ese momento.
+     */
+    post: operations['anular_compromiso_sorteo_api_v1_auditoria_compromisos__compromiso_id__anulacion_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -7525,6 +7667,23 @@ export interface components {
      * @enum {string}
      */
     CanalPagoCuota: 'WOMPI' | 'LLAVE_BRE_B' | 'COMPROBANTE' | 'EFECTIVO' | 'RECAUDO_BANCARIO';
+    /** CandidatoCompromisoSalida */
+    CandidatoCompromisoSalida: {
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Turnos */
+      turnos: number;
+      /** Ultimoperiodo */
+      ultimoPeriodo: string | null;
+    };
     /** CandidatoSorteoSalida */
     CandidatoSorteoSalida: {
       /**
@@ -7603,6 +7762,11 @@ export interface components {
       /** Activa */
       activa: boolean;
     };
+    /**
+     * CausaPagoDuplicado
+     * @enum {string}
+     */
+    CausaPagoDuplicado: 'COBRO_SALDADO' | 'VALOR_DISTINTO';
     /** CeldaMapaSalida */
     CeldaMapaSalida: {
       celda: components['schemas']['CeldaSalida'];
@@ -7674,6 +7838,17 @@ export interface components {
       anuladoEn: string | null;
       /** Motivoanulacion */
       motivoAnulacion: string | null;
+    };
+    /** CierrePagoDuplicadoEntrada */
+    CierrePagoDuplicadoEntrada: {
+      resolucion: components['schemas']['ResolucionPagoDuplicado'];
+      /** Motivo */
+      motivo: string;
+      /**
+       * Fecharesolucion
+       * Format: date
+       */
+      fechaResolucion: string;
     };
     /** CierreTurnoEntrada */
     CierreTurnoEntrada: {
@@ -7788,6 +7963,98 @@ export interface components {
       estado: components['schemas']['EstadoCobro'];
       /** Pagos */
       pagos: components['schemas']['PagoSalida'][];
+    };
+    /**
+     * CompromisoAuditoriaSalida
+     * @description Compromiso previo del sorteo de auditores: el hash se publica antes del sorteo; la
+     *     semilla (nula mientras sea secreta) se revela al sortear o al anular, y con ella cualquiera
+     *     comprueba que SHA-256(semilla + "\n" + listaCanonica) es el hash publicado.
+     */
+    CompromisoAuditoriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Periodo */
+      periodo: string;
+      /**
+       * Publicadoen
+       * Format: date-time
+       */
+      publicadoEn: string;
+      /**
+       * Ejecutabledesde
+       * Format: date-time
+       */
+      ejecutableDesde: string;
+      /** Hash */
+      hash: string;
+      /** Algoritmocompromiso */
+      algoritmoCompromiso: string;
+      /** Listacanonica */
+      listaCanonica: string;
+      /** Candidatos */
+      candidatos: components['schemas']['CandidatoCompromisoSalida'][];
+      estado: components['schemas']['EstadoCompromisoSorteo'];
+      /** Semilla */
+      semilla: string | null;
+      /** Hashcoincide */
+      hashCoincide: boolean | null;
+      /** Reproducido */
+      reproducido: boolean | null;
+      /** Ejecutadoen */
+      ejecutadoEn: string | null;
+      /** Anuladoen */
+      anuladoEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+    };
+    /**
+     * CompromisoSorteoSalida
+     * @description Compromiso previo del sorteo. Mientras está publicado la semilla es secreta (nula); al
+     *     ejecutarlo o anularlo se revela y cualquiera comprueba que
+     *     SHA-256(semilla + "\n" + listaCanonica) es el hash publicado.
+     */
+    CompromisoSorteoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Publicadoen
+       * Format: date-time
+       */
+      publicadoEn: string;
+      /**
+       * Vigenciahasta
+       * Format: date
+       */
+      vigenciaHasta: string;
+      /** Hash */
+      hash: string;
+      /** Algoritmocompromiso */
+      algoritmoCompromiso: string;
+      /** Listacanonica */
+      listaCanonica: string;
+      /** Participantes */
+      participantes: string[];
+      /** Celdas */
+      celdas: string[];
+      estado: components['schemas']['EstadoCompromisoSorteo'];
+      /** Semilla */
+      semilla: string | null;
+      /** Hashcoincide */
+      hashCoincide: boolean | null;
+      /** Sorteoid */
+      sorteoId: string | null;
+      /** Ejecutadoen */
+      ejecutadoEn: string | null;
+      /** Anuladoen */
+      anuladoEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
     };
     /** ComunicadoEntrada */
     ComunicadoEntrada: {
@@ -8938,6 +9205,13 @@ export interface components {
      */
     EstadoCobro: 'PENDIENTE' | 'PAGADO' | 'EXONERADO' | 'CARGADO_A_UNIDAD';
     /**
+     * EstadoCompromisoSorteo
+     * @description Compromiso previo de un sorteo: publicado (hash visible, semilla secreta), ejecutado
+     *     (semilla revelada y sorteo hecho) o anulado (semilla revelada, sin sorteo).
+     * @enum {string}
+     */
+    EstadoCompromisoSorteo: 'PUBLICADO' | 'EJECUTADO' | 'ANULADO';
+    /**
      * EstadoCorreo
      * @enum {string}
      */
@@ -9070,6 +9344,11 @@ export interface components {
      * @enum {string}
      */
     EstadoPagoCuota: 'PENDIENTE_PASARELA' | 'EN_REVISION' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
+    /**
+     * EstadoPagoDuplicado
+     * @enum {string}
+     */
+    EstadoPagoDuplicado: 'ABIERTO' | 'CERRADO';
     /**
      * EstadoParaProveedor
      * @description Lo que ve el proveedor: no conoce el flujo interno del consejo.
@@ -10659,6 +10938,56 @@ export interface components {
        */
       creadoEn: string;
     };
+    /** PagoDuplicadoSalida */
+    PagoDuplicadoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Pagoid
+       * Format: uuid
+       */
+      pagoId: string;
+      /**
+       * Cobroid
+       * Format: uuid
+       */
+      cobroId: string;
+      /** Cobroconsecutivo */
+      cobroConsecutivo: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      metodo: components['schemas']['MetodoPago'];
+      /** Referencia */
+      referencia: string;
+      /** Wompitransaccionid */
+      wompiTransaccionId: string | null;
+      /** Monto */
+      monto: number;
+      causa: components['schemas']['CausaPagoDuplicado'];
+      /**
+       * Detectadoen
+       * Format: date-time
+       */
+      detectadoEn: string;
+      estado: components['schemas']['EstadoPagoDuplicado'];
+      resolucion: components['schemas']['ResolucionPagoDuplicado'] | null;
+      /** Motivo */
+      motivo: string | null;
+      /** Fecharesolucion */
+      fechaResolucion: string | null;
+      /** Cerradopornombre */
+      cerradoPorNombre: string | null;
+      /** Cerradoen */
+      cerradoEn: string | null;
+    };
     /** PagoEnRevisionSalida */
     PagoEnRevisionSalida: {
       pago: components['schemas']['PagoCuotaSalida'];
@@ -11837,6 +12166,11 @@ export interface components {
       nombre: string;
       tipo: components['schemas']['TipoResidente'] | null;
     };
+    /**
+     * ResolucionPagoDuplicado
+     * @enum {string}
+     */
+    ResolucionPagoDuplicado: 'DEVUELTO' | 'ABONADO_A_UNIDAD' | 'OTRO';
     /** ResolucionReservaEntrada */
     ResolucionReservaEntrada: {
       /** Aprobar */
@@ -12389,6 +12723,9 @@ export interface components {
       anuladoEn?: string | null;
       /** Motivoanulacion */
       motivoAnulacion?: string | null;
+      compromiso?: components['schemas']['CompromisoSorteoSalida'] | null;
+      /** Hashcoincide */
+      hashCoincide?: boolean | null;
     };
     /**
      * SuscripcionConjuntoSalida
@@ -13122,6 +13459,8 @@ export interface components {
       informeCierre: string | null;
       /** Cerradoen */
       cerradoEn: string | null;
+      /** Compromisoid */
+      compromisoId?: string | null;
     };
     /** UbicacionConjuntoSalida */
     UbicacionConjuntoSalida: {
@@ -18369,7 +18708,7 @@ export interface operations {
       };
     };
   };
-  sorteos_api_v1_parqueaderos_sorteos_get: {
+  compromisos_sorteo_api_v1_parqueaderos_sorteos_compromisos_get: {
     parameters: {
       query?: never;
       header: {
@@ -18386,7 +18725,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SorteoSalida'][];
+          'application/json': components['schemas']['CompromisoSorteoSalida'][];
         };
       };
       /** @description Validation Error */
@@ -18400,7 +18739,7 @@ export interface operations {
       };
     };
   };
-  realizar_sorteo_api_v1_parqueaderos_sorteos_post: {
+  publicar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos_post: {
     parameters: {
       query?: never;
       header: {
@@ -18421,7 +18760,77 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          'application/json': components['schemas']['CompromisoSorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ejecutar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__ejecucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
           'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnulacionSorteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoSorteoSalida'];
         };
       };
       /** @description Validation Error */
@@ -18459,6 +18868,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  sorteos_api_v1_parqueaderos_sorteos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'][];
         };
       };
       /** @description Validation Error */
@@ -18526,6 +18966,76 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReporteOcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagos_duplicados_api_v1_parqueaderos_pagos_duplicados_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoPagoDuplicado'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoDuplicadoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_pago_duplicado_api_v1_parqueaderos_pagos_duplicados__duplicado_id__cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        duplicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CierrePagoDuplicadoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoDuplicadoSalida'];
         };
       };
       /** @description Validation Error */
@@ -22625,6 +23135,76 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  compromisos_sorteo_api_v1_auditoria_compromisos_get: {
+    parameters: {
+      query?: {
+        periodo?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoAuditoriaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_compromiso_sorteo_api_v1_auditoria_compromisos__compromiso_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoAuditoriaSalida'];
+        };
       };
       /** @description Validation Error */
       422: {

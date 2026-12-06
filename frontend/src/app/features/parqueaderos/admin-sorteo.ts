@@ -19,8 +19,15 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { ParqueaderosApi } from '../../core/api/parqueaderos-api';
-import type { Asignacion, Celda, Sorteo, Unidad } from '../../core/api/tipos';
+import type {
+  Asignacion,
+  Celda,
+  CompromisoSorteo as Compromiso,
+  Sorteo,
+  Unidad,
+} from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
+import { CompromisoSorteo } from '../../shared/compromiso-sorteo';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
@@ -29,8 +36,9 @@ import { aFechaLocal } from '../../shared/fechas';
 const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.trim();
 
 /**
- * Sorteo de celdas comunales. La administración lo realiza; cualquiera con acceso ve la
- * semilla, el algoritmo y el resultado, y si al repetirlo se obtiene lo mismo.
+ * Sorteo de celdas comunales con compromiso previo. La administración publica el hash de una
+ * semilla secreta y de la lista; después sortea con esa semilla y la revela. Cualquiera con
+ * acceso ve el hash, la semilla, el algoritmo y el resultado, y si todo coincide.
  */
 @Component({
   selector: 'tc-admin-sorteo',
@@ -42,6 +50,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    CompromisoSorteo,
   ],
   template: `
     <div class="flex flex-col gap-2 pt-4">
@@ -52,13 +61,44 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
 
-      @if (esAdmin()) {
-        <form class="flex flex-col gap-2" (ngSubmit)="sortear()" aria-labelledby="nuevo-sorteo">
+      @if (publicado(); as c) {
+        <section class="flex flex-col gap-2 rounded-lg border border-solid p-3" aria-labelledby="compromiso-publicado">
+          <h2 id="compromiso-publicado" class="m-0 text-lg">Compromiso publicado</h2>
+          <p class="m-0 text-sm">
+            Publicado el {{ c.publicadoEn | date: 'dd/MM/yyyy HH:mm' }}:
+            {{ c.participantes.length }} viviendas y {{ c.celdas.length }} celdas, vigencia hasta
+            el {{ c.vigenciaHasta | date: 'dd/MM/yyyy' }}. Las viviendas recibieron el hash. La
+            lista ya no cambia: para cambiarla, anula el compromiso y publica otro.
+          </p>
+          <tc-compromiso-sorteo
+            [hash]="c.hash"
+            [semilla]="c.semilla"
+            [listaCanonica]="c.listaCanonica"
+            [estado]="c.estado"
+            [hashCoincide]="c.hashCoincide"
+          />
+          @if (errorSorteo()) {
+            <p class="tc-error m-0" role="alert">{{ errorSorteo() }}</p>
+          }
+          @if (esAdmin()) {
+            <div class="flex flex-wrap gap-2">
+              <button mat-flat-button type="button" [disabled]="ocupado()" (click)="sortear(c)">
+                Realizar sorteo
+              </button>
+              <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="anularCompromiso(c)">
+                Anular compromiso
+              </button>
+            </div>
+          }
+        </section>
+      } @else if (esAdmin()) {
+        <form class="flex flex-col gap-2" (ngSubmit)="publicar()" aria-labelledby="nuevo-sorteo">
           <h2 id="nuevo-sorteo" class="m-0 text-lg">Nuevo sorteo</h2>
           <p class="m-0 text-sm">
-            Se sortean celdas comunales entre las viviendas elegidas. La asignación actual de las
-            celdas sorteadas termina y las viviendas reciben el resultado por notificación. Las
-            celdas ocupadas en este momento no se pueden sortear.
+            Se sortean celdas comunales entre las viviendas elegidas. Primero se publica el
+            compromiso: el hash de una semilla secreta y de la lista, que reciben las viviendas.
+            Al sortear se revela la semilla, la asignación actual de las celdas sorteadas termina y
+            las viviendas reciben el resultado. Las celdas ocupadas no se pueden sortear.
           </p>
           <mat-form-field class="w-full sm:w-56">
             <mat-label>Vigente hasta</mat-label>
@@ -136,7 +176,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
                 unidadesElegidas().size === 0
               "
             >
-              Realizar sorteo
+              Publicar compromiso
             </button>
           </div>
         </form>
@@ -190,6 +230,28 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
         </div>
       }
 
+      @if (anulados().length > 0) {
+        <h2 class="mb-0 mt-4 text-lg">Compromisos anulados</h2>
+        <p class="m-0 text-sm">
+          Un compromiso anulado revela su semilla: así se ve que no se descartó un resultado.
+        </p>
+        @for (c of anulados(); track c.id) {
+          <article class="flex flex-col gap-1 rounded-lg border border-solid p-3" [attr.aria-label]="'Compromiso anulado del ' + (c.publicadoEn | date: 'dd/MM/yyyy')">
+            <p class="m-0 text-sm">
+              Publicado el {{ c.publicadoEn | date: 'dd/MM/yyyy HH:mm' }} y anulado el
+              {{ c.anuladoEn | date: 'dd/MM/yyyy HH:mm' }}. Motivo: {{ c.motivoAnulacion }}
+            </p>
+            <tc-compromiso-sorteo
+              [hash]="c.hash"
+              [semilla]="c.semilla"
+              [listaCanonica]="c.listaCanonica"
+              [estado]="c.estado"
+              [hashCoincide]="c.hashCoincide"
+            />
+          </article>
+        }
+      }
+
       @if (cargandoDetalle()) {
         <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
@@ -234,6 +296,17 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
             Con la semilla y las listas ordenadas de viviendas y celdas, cualquiera puede repetir el
             algoritmo y comprobar el resultado.
           </p>
+          @if (d.compromiso; as c) {
+            <tc-compromiso-sorteo
+              [hash]="c.hash"
+              [semilla]="c.semilla"
+              [listaCanonica]="c.listaCanonica"
+              [estado]="c.estado"
+              [hashCoincide]="d.hashCoincide"
+            />
+          } @else {
+            <p class="m-0 text-sm">Sorteo anterior al compromiso previo: no tiene hash publicado.</p>
+          }
           <div class="overflow-x-auto">
             <table class="tc-tabla w-full">
               <caption class="sr-only">
@@ -290,6 +363,13 @@ export class AdminSorteo {
   protected readonly manana = aFechaLocal(new Date(Date.now() + 86_400_000));
 
   protected readonly sorteos = signal<Sorteo[]>([]);
+  private readonly compromisos = signal<Compromiso[]>([]);
+  protected readonly publicado = computed(
+    () => this.compromisos().find((c) => c.estado === 'PUBLICADO') ?? null,
+  );
+  protected readonly anulados = computed(() =>
+    this.compromisos().filter((c) => c.estado === 'ANULADO'),
+  );
   private readonly celdas = signal<Celda[]>([]);
   private readonly asignaciones = signal<Asignacion[]>([]);
   private readonly unidades = signal<Unidad[]>([]);
@@ -328,17 +408,24 @@ export class AdminSorteo {
     this.error.set('');
     try {
       if (this.esAdmin()) {
-        const [sorteos, asignaciones, unidades] = await Promise.all([
+        const [sorteos, compromisos, asignaciones, unidades] = await Promise.all([
           this.api.sorteos(),
+          this.api.compromisos(),
           this.api.asignaciones(),
           this.conjuntoApi.unidades(),
         ]);
         this.sorteos.set(sorteos);
+        this.compromisos.set(compromisos);
         this.celdas.set(asignaciones.celdas);
         this.asignaciones.set(asignaciones.asignaciones);
         this.unidades.set(unidades);
       } else {
-        this.sorteos.set(await this.api.sorteos());
+        const [sorteos, compromisos] = await Promise.all([
+          this.api.sorteos(),
+          this.api.compromisos(),
+        ]);
+        this.sorteos.set(sorteos);
+        this.compromisos.set(compromisos);
       }
     } catch (error) {
       this.error.set(mensajeDeError(error));
@@ -372,23 +459,61 @@ export class AdminSorteo {
     this.unidadesElegidas.set(new Set(todas ? this.viviendas().map((u) => u.id) : []));
   }
 
-  protected async sortear(): Promise<void> {
+  protected async publicar(): Promise<void> {
     if (!this.vigencia() || this.celdasElegidas().size === 0 || this.unidadesElegidas().size === 0)
       return;
     this.ocupado.set(true);
     this.errorSorteo.set('');
     try {
-      const sorteo = await this.api.realizarSorteo({
+      await this.api.publicarCompromiso({
         celdaIds: [...this.celdasElegidas()],
         unidadIds: [...this.unidadesElegidas()],
         vigenciaHasta: this.vigencia(),
       });
-      this.avisos.open('Sorteo realizado. Las viviendas recibirán el resultado.', 'Cerrar', {
+      this.avisos.open('Compromiso publicado. Las viviendas recibieron el hash.', 'Cerrar', {
         duration: 5000,
       });
       this.celdasElegidas.set(new Set());
       this.unidadesElegidas.set(new Set());
+      await this.cargar();
+    } catch (error) {
+      this.errorSorteo.set(mensajeDeError(error));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async sortear(compromiso: Compromiso): Promise<void> {
+    this.ocupado.set(true);
+    this.errorSorteo.set('');
+    try {
+      const sorteo = await this.api.ejecutarCompromiso(compromiso.id);
+      this.avisos.open('Sorteo realizado. Las viviendas recibirán el resultado.', 'Cerrar', {
+        duration: 5000,
+      });
       this.detalle.set(sorteo);
+      await this.cargar();
+    } catch (error) {
+      this.errorSorteo.set(mensajeDeError(error));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  protected async anularCompromiso(compromiso: Compromiso): Promise<void> {
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: 'Anular el compromiso',
+      etiqueta: 'Motivo de la anulación',
+      descripcion:
+        'Se revela la semilla y no se sortea. Después puedes publicar un compromiso con otra lista. Queda registrado en la auditoría.',
+      accion: 'Anular',
+    });
+    if (!motivo) return;
+    this.ocupado.set(true);
+    this.errorSorteo.set('');
+    try {
+      await this.api.anularCompromiso(compromiso.id, motivo);
+      this.avisos.open('Compromiso anulado.', 'Cerrar', { duration: 5000 });
       await this.cargar();
     } catch (error) {
       this.errorSorteo.set(mensajeDeError(error));

@@ -38,17 +38,23 @@ from app.domain.cartera import periodo_de
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, NuevaMembresia, Usuario
 from app.domain.enums import (
     ROLES_DE_CONTROL,
+    EstadoCompromisoSorteo,
     EstadoTurnoAuditoria,
     EtapaConjunto,
     Rol,
     TipoResidente,
 )
 from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
+from app.domain.sorteos import coincide, huella
 from app.domain.transparencia import (
     Candidato,
+    CandidatoOrdenado,
+    CompromisoSorteoAuditoria,
     Inscripcion,
+    NuevoCompromisoAuditoria,
     NuevoTurno,
     TurnoAuditoria,
+    lista_auditores,
     ordenar_candidatos,
 )
 
@@ -62,6 +68,7 @@ _VIGENTES = frozenset({EstadoTurnoAuditoria.ASIGNADO, EstadoTurnoAuditoria.ACEPT
 _ROLES_INCOMPATIBLES = (Rol.ADMIN, Rol.CONSEJO, Rol.REVISOR_FISCAL)
 # Turnos que no ocupan el cupo del mes: se sortea quien los reemplace.
 _LIBERAN_CUPO = frozenset({EstadoTurnoAuditoria.DECLINADO, EstadoTurnoAuditoria.REVOCADO})
+_SIN_CUPOS = "Los cupos del mes ya están completos"
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +185,14 @@ async def inscribirse(
 
 
 async def retirarse(uow: UnidadDeTrabajo, contexto: ContextoConjunto, ahora: datetime) -> None:
+    # La lista de un compromiso publicado no cambia: retirarse sacaría a alguien de un sorteo
+    # cuyo hash ya se conoce. Se espera al sorteo o se anula el compromiso (con motivo).
+    if await uow.auditores.compromisos_con_usuario(contexto.conjunto_id, contexto.usuario.id):
+        raise Conflicto(
+            "COMPROMISO_PUBLICADO",
+            "Estás en la lista de un sorteo con compromiso publicado: podrás retirarte cuando "
+            "se realice o si la administración o el consejo anulan el compromiso",
+        )
     if not await uow.auditores.retirar(contexto.conjunto_id, contexto.usuario.id, ahora):
         raise NoEncontrado("SIN_INSCRIPCION", "No estás en la lista de disponibilidad")
 
@@ -248,30 +263,8 @@ async def _elegibles(
     return elegibles
 
 
-async def sortear(
-    uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones,
-    conjunto_id: UUID,
-    periodo: str,
-    hoy: date,
-    ahora: datetime,
-) -> list[TurnoAuditoria]:
-    """Completa los cupos del mes con un sorteo. Devuelve los turnos creados."""
-    configuracion = await uow.auditores.configuracion(conjunto_id)
-    vigentes = [
-        t
-        for t in await uow.auditores.turnos(conjunto_id, periodo=periodo)
-        if t.estado not in _LIBERAN_CUPO
-    ]
-    cupos = configuracion.auditores_por_mes - len(vigentes)
-    if cupos <= 0:
-        return []
-    elegibles = await _elegibles(uow, conjunto_id, periodo, hoy)
-    if not elegibles:
-        return []
-    semilla = secrets.token_hex(32)
-    ordenados = ordenar_candidatos(elegibles, semilla, periodo_anterior(periodo))
-    registro = [
+def _registro(ordenados: Sequence[CandidatoOrdenado]) -> list[dict[str, object]]:
+    return [
         {
             "usuarioId": str(o.candidato.usuario_id),
             "turnos": o.candidato.turnos,
@@ -280,6 +273,99 @@ async def sortear(
         }
         for o in ordenados
     ]
+
+
+async def _cupos(uow: UnidadDeTrabajo, conjunto_id: UUID, periodo: str) -> int:
+    configuracion = await uow.auditores.configuracion(conjunto_id)
+    vigentes = [
+        t
+        for t in await uow.auditores.turnos(conjunto_id, periodo=periodo)
+        if t.estado not in _LIBERAN_CUPO
+    ]
+    return configuracion.auditores_por_mes - len(vigentes)
+
+
+async def _auditar_compromiso(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    usuario_id: UUID | None,
+    accion: str,
+    compromiso: CompromisoSorteoAuditoria,
+    datos: dict[str, object],
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="compromiso_sorteo_auditoria",
+            entidad_id=str(compromiso.id),
+            usuario_id=usuario_id,
+            conjunto_id=conjunto_id,
+            datos=datos,
+        )
+    )
+
+
+async def _publicar_compromiso(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, periodo: str, hoy: date, ahora: datetime
+) -> CompromisoSorteoAuditoria | None:
+    """Publica el compromiso del sorteo: la lista de elegibles de hoy y el hash de una semilla
+    nueva, que queda en secreto hasta el sorteo."""
+    elegibles = await _elegibles(uow, conjunto_id, periodo, hoy)
+    if not elegibles:
+        return None
+    configuracion = await uow.auditores.configuracion(conjunto_id)
+    semilla = secrets.token_hex(32)
+    lista = lista_auditores(periodo, elegibles)
+    compromiso = await uow.auditores.publicar_compromiso(
+        NuevoCompromisoAuditoria(
+            conjunto_id=conjunto_id,
+            periodo=periodo,
+            publicado_en=ahora,
+            ejecutable_desde=ahora + timedelta(hours=configuracion.horas_compromiso_sorteo),
+            hash=huella(semilla, lista),
+            semilla=semilla,
+            candidatos=tuple(elegibles),
+            lista_canonica=lista,
+        )
+    )
+    if compromiso is not None:
+        await _auditar_compromiso(
+            uow,
+            conjunto_id,
+            None,
+            "COMPROMISO_SORTEO_AUDITORES_PUBLICADO",
+            compromiso,
+            {
+                "periodo": periodo,
+                "hash": compromiso.hash,
+                "candidatos": len(compromiso.candidatos),
+                "ejecutableDesde": compromiso.ejecutable_desde.isoformat(),
+            },
+        )
+    return compromiso
+
+
+async def _ejecutar_compromiso(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    compromiso: CompromisoSorteoAuditoria,
+    cupos: int,
+    ahora: datetime,
+) -> list[TurnoAuditoria]:
+    """Sortea con la semilla y la lista comprometidas: el resultado es el que cualquiera
+    obtiene al repetirlo con lo publicado. Quien dejó de ser elegible después del compromiso
+    puede salir sorteado; la aceptación y la tarea diaria lo revalidan y sortean un reemplazo."""
+    conjunto_id, periodo = compromiso.conjunto_id, compromiso.periodo
+    if not coincide(compromiso.hash, compromiso.semilla, compromiso.lista_canonica):
+        _log.error("El compromiso de sorteo %s no coincide con su hash", compromiso.id)
+        return []
+    if not await uow.auditores.marcar_compromiso_ejecutado(compromiso.id, ahora):
+        return []
+    configuracion = await uow.auditores.configuracion(conjunto_id)
+    ordenados = ordenar_candidatos(
+        compromiso.candidatos, compromiso.semilla, periodo_anterior(periodo)
+    )
+    registro = _registro(ordenados)
     del_mes = mes(periodo)
     creados: list[TurnoAuditoria] = []
     for elegido in ordenados[:cupos]:
@@ -289,16 +375,24 @@ async def sortear(
                 periodo=periodo,
                 auditor_id=elegido.candidato.usuario_id,
                 unidad_id=elegido.candidato.unidad_id,
-                semilla=semilla,
+                semilla=compromiso.semilla,
                 candidatos=registro,
                 sorteado_en=ahora,
                 acepta_antes_de=ahora + timedelta(days=configuracion.dias_aceptar),
                 inicio=del_mes.inicio,
                 fin=del_mes.fin,
                 fin_cierre=del_mes.fin + timedelta(days=configuracion.dias_cierre),
+                compromiso_id=compromiso.id,
             )
         )
-        await _auditar(uow, conjunto_id, None, "AUDITOR_SORTEADO", turno.id, {"periodo": periodo})
+        await _auditar(
+            uow,
+            conjunto_id,
+            None,
+            "AUDITOR_SORTEADO",
+            turno.id,
+            {"periodo": periodo, "compromisoId": str(compromiso.id)},
+        )
         usuario = await uow.usuarios.por_id(turno.auditor_id)
         if usuario is not None:
             await _avisar(
@@ -311,7 +405,156 @@ async def sortear(
                 f"turno-{turno.id}",
             )
         creados.append(turno)
+    await _auditar_compromiso(
+        uow,
+        conjunto_id,
+        None,
+        "SORTEO_AUDITORES_EJECUTADO",
+        compromiso,
+        {
+            "antes": {"estado": str(EstadoCompromisoSorteo.PUBLICADO)},
+            "despues": {
+                "estado": str(EstadoCompromisoSorteo.EJECUTADO),
+                "semilla": compromiso.semilla,
+                "sorteados": [str(t.auditor_id) for t in creados],
+            },
+        },
+    )
     return creados
+
+
+async def sortear(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    conjunto_id: UUID,
+    periodo: str,
+    hoy: date,
+    ahora: datetime,
+) -> list[TurnoAuditoria]:
+    """Completa los cupos del mes con un sorteo de compromiso previo. Devuelve los turnos
+    creados.
+
+    Si faltan cupos y no hay compromiso publicado, se publica (con los elegibles de hoy) y no
+    se sortea todavía. Pasadas las horas configuradas, una corrida posterior ejecuta el
+    compromiso con su semilla y su lista, y revela la semilla."""
+    cupos = await _cupos(uow, conjunto_id, periodo)
+    compromiso = await uow.auditores.compromiso_publicado(conjunto_id, periodo, bloquear=True)
+    if cupos <= 0:
+        if compromiso is not None and await uow.auditores.anular_compromiso(
+            conjunto_id, compromiso.id, None, _SIN_CUPOS, ahora
+        ):
+            await _auditar_compromiso(
+                uow,
+                conjunto_id,
+                None,
+                "COMPROMISO_SORTEO_AUDITORES_ANULADO",
+                compromiso,
+                _cambio_anulacion(compromiso, _SIN_CUPOS),
+            )
+        return []
+    if compromiso is None:
+        await _publicar_compromiso(uow, conjunto_id, periodo, hoy, ahora)
+        return []
+    if ahora < compromiso.ejecutable_desde:
+        return []
+    return await _ejecutar_compromiso(uow, notificaciones, compromiso, cupos, ahora)
+
+
+def _cambio_anulacion(compromiso: CompromisoSorteoAuditoria, motivo: str) -> dict[str, object]:
+    return {
+        "antes": {"estado": str(EstadoCompromisoSorteo.PUBLICADO), "hash": compromiso.hash},
+        "despues": {
+            "estado": str(EstadoCompromisoSorteo.ANULADO),
+            "motivo": motivo,
+            "semilla": compromiso.semilla,
+        },
+    }
+
+
+async def anular_compromiso(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    compromiso_id: UUID,
+    motivo: str,
+    ahora: datetime,
+) -> CompromisoSorteoAuditoria:
+    """La administración o el consejo anulan un compromiso publicado (por ejemplo, para que
+    entre a la lista quien se inscribió después). La siguiente corrida publica uno nuevo."""
+    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    motivo = motivo.strip()
+    if not motivo:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo de la anulación")
+    conjunto_id = contexto.conjunto_id
+    compromiso = await uow.auditores.compromiso(conjunto_id, compromiso_id, bloquear=True)
+    if compromiso is None:
+        raise NoEncontrado("COMPROMISO_NO_ENCONTRADO", "El compromiso de sorteo no existe")
+    if compromiso.estado != EstadoCompromisoSorteo.PUBLICADO or not (
+        await uow.auditores.anular_compromiso(
+            conjunto_id, compromiso.id, contexto.usuario.id, motivo, ahora
+        )
+    ):
+        raise Conflicto("COMPROMISO_CERRADO", "El compromiso ya se sorteó o ya está anulado")
+    await _auditar_compromiso(
+        uow,
+        conjunto_id,
+        contexto.usuario.id,
+        "COMPROMISO_SORTEO_AUDITORES_ANULADO",
+        compromiso,
+        _cambio_anulacion(compromiso, motivo),
+    )
+    anulado = await uow.auditores.compromiso(conjunto_id, compromiso.id)
+    if anulado is None:
+        raise NoEncontrado("COMPROMISO_NO_ENCONTRADO", "El compromiso de sorteo no existe")
+    return anulado
+
+
+@dataclass(frozen=True, slots=True)
+class CompromisoVerificado:
+    compromiso: CompromisoSorteoAuditoria
+    # Con la semilla revelada: si el hash publicado coincide (None mientras sea secreta).
+    hash_coincide: bool | None
+    # Si al repetir el orden con la semilla salen los mismos sorteados (None sin sorteo).
+    reproducido: bool | None
+
+
+def verificar(
+    compromiso: CompromisoSorteoAuditoria, sorteados: set[UUID] | None
+) -> CompromisoVerificado:
+    hash_coincide: bool | None = None
+    reproducido: bool | None = None
+    if compromiso.semilla_revelada is not None:
+        hash_coincide = compromiso.lista_canonica == lista_auditores(
+            compromiso.periodo, compromiso.candidatos
+        ) and coincide(compromiso.hash, compromiso.semilla, compromiso.lista_canonica)
+    if compromiso.estado == EstadoCompromisoSorteo.EJECUTADO and sorteados:
+        orden = ordenar_candidatos(
+            compromiso.candidatos, compromiso.semilla, periodo_anterior(compromiso.periodo)
+        )
+        reproducido = {o.candidato.usuario_id for o in orden[: len(sorteados)]} == sorteados
+    return CompromisoVerificado(compromiso, hash_coincide, reproducido)
+
+
+async def compromisos(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, periodo: str | None
+) -> list[CompromisoVerificado]:
+    """Los órganos de control y los propietarios inscritos ven los compromisos: el hash antes
+    del sorteo y, después, la semilla revelada con su verificación."""
+    conjunto_id = contexto.conjunto_id
+    if not contexto.tiene_rol(*ROLES_DE_CONTROL) and not await uow.auditores.inscripciones(
+        conjunto_id, usuario_id=contexto.usuario.id
+    ):
+        raise AccesoDenegado(
+            "SOLO_INSCRITOS", "Los compromisos los consultan los inscritos y los órganos de control"
+        )
+    sorteados: dict[UUID, set[UUID]] = {}
+    for turno in await uow.auditores.turnos(conjunto_id, periodo=periodo):
+        if turno.compromiso_id is not None:
+            sorteados.setdefault(turno.compromiso_id, set()).add(turno.auditor_id)
+    return [
+        verificar(c, sorteados.get(c.id))
+        for c in await uow.auditores.compromisos(conjunto_id, periodo)
+    ]
 
 
 # -- turno -----------------------------------------------------------------------------------

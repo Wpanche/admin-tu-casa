@@ -6,10 +6,12 @@ from uuid import UUID
 from pydantic import Field
 
 from app.api.schemas.base import Esquema
+from app.application.auditores import CompromisoVerificado
 from app.application.egresos import DetalleEgreso
 from app.application.hallazgos import DetalleHallazgo
 from app.domain.enums import (
     DecisionVoto,
+    EstadoCompromisoSorteo,
     EstadoEgreso,
     EstadoHallazgo,
     EstadoTurnoAuditoria,
@@ -20,6 +22,7 @@ from app.domain.enums import (
     TipoAlertaControl,
     TipoEvidencia,
 )
+from app.domain.sorteos import ALGORITMO_COMPROMISO
 from app.domain.transparencia import (
     AccesoSensible,
     AlertaControl,
@@ -250,6 +253,8 @@ class TurnoSalida(Esquema):
     aceptado_en: datetime | None
     informe_cierre: str | None
     cerrado_en: datetime | None
+    # Compromiso previo con el que se sorteó (nulo en los turnos anteriores al compromiso).
+    compromiso_id: UUID | None = None
 
     @classmethod
     def desde(cls, t: TurnoAuditoria) -> "TurnoSalida":
@@ -277,6 +282,65 @@ class TurnoSalida(Esquema):
             aceptado_en=t.aceptado_en,
             informe_cierre=t.informe_cierre,
             cerrado_en=t.cerrado_en,
+            compromiso_id=t.compromiso_id,
+        )
+
+
+class CandidatoCompromisoSalida(Esquema):
+    usuario_id: UUID
+    unidad_id: UUID
+    turnos: int
+    ultimo_periodo: str | None
+
+
+class CompromisoAuditoriaSalida(Esquema):
+    """Compromiso previo del sorteo de auditores: el hash se publica antes del sorteo; la
+    semilla (nula mientras sea secreta) se revela al sortear o al anular, y con ella cualquiera
+    comprueba que SHA-256(semilla + "\\n" + listaCanonica) es el hash publicado."""
+
+    id: UUID
+    periodo: str
+    publicado_en: datetime
+    ejecutable_desde: datetime
+    hash: str
+    algoritmo_compromiso: str
+    lista_canonica: str
+    candidatos: list[CandidatoCompromisoSalida]
+    estado: EstadoCompromisoSorteo
+    semilla: str | None
+    hash_coincide: bool | None
+    reproducido: bool | None
+    ejecutado_en: datetime | None
+    anulado_en: datetime | None
+    motivo_anulacion: str | None
+
+    @classmethod
+    def desde(cls, v: CompromisoVerificado) -> "CompromisoAuditoriaSalida":
+        c = v.compromiso
+        return cls(
+            id=c.id,
+            periodo=c.periodo,
+            publicado_en=c.publicado_en,
+            ejecutable_desde=c.ejecutable_desde,
+            hash=c.hash,
+            algoritmo_compromiso=ALGORITMO_COMPROMISO,
+            lista_canonica=c.lista_canonica,
+            candidatos=[
+                CandidatoCompromisoSalida(
+                    usuario_id=x.usuario_id,
+                    unidad_id=x.unidad_id,
+                    turnos=x.turnos,
+                    ultimo_periodo=x.ultimo_periodo,
+                )
+                for x in c.candidatos
+            ],
+            estado=c.estado,
+            semilla=c.semilla_revelada,
+            hash_coincide=v.hash_coincide,
+            reproducido=v.reproducido,
+            ejecutado_en=c.ejecutado_en,
+            anulado_en=c.anulado_en,
+            motivo_anulacion=c.motivo_anulacion,
         )
 
 

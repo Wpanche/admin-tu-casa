@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import psycopg
 
 from app.api.deps import Dependencias
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
@@ -18,6 +19,7 @@ from tests.api.test_parqueaderos import (
     _conjunto,
     _estacionar,
     _mapa,
+    sortear_con_compromiso,
 )
 from tests.conftest import Escenario
 from tests.dobles import PasarelaWompiEnMemoria, evento_wompi
@@ -175,8 +177,86 @@ async def test_salida_sin_diferencia_tras_pago_del_anfitrion(
     assert total == 1
 
 
+async def _cerrar_duplicado(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    c: Conjunto,
+    pago_id: str,
+    cobro: dict[str, Any],
+) -> None:
+    """El pago duplicado espera en la bandeja hasta que la administración registre su cierre,
+    con resolución, motivo y fecha. El cierre es definitivo y queda auditado."""
+    admin = c.admin.encabezados(c.id)
+    ruta = "/api/v1/parqueaderos/pagos-duplicados"
+    [duplicado] = (await cliente.get(ruta, headers=admin)).json()
+    assert (duplicado["pagoId"], duplicado["cobroId"]) == (pago_id, cobro["id"])
+    assert (duplicado["estado"], duplicado["causa"]) == ("ABIERTO", "COBRO_SALDADO")
+    assert duplicado["monto"] == cobro["valorFinal"]
+    assert duplicado["cobroConsecutivo"] == cobro["consecutivo"]
+    for ajeno in (c.guarda, c.residente):
+        assert (await cliente.get(ruta, headers=ajeno.encabezados(c.id))).status_code == 403
+
+    cierre = f"{ruta}/{duplicado['id']}/cierre"
+    hoy = dependencias.hoy()
+    datos = {
+        "resolucion": "DEVUELTO",
+        "motivo": "Reembolso desde Wompi",
+        "fechaResolucion": str(hoy),
+    }
+    assert (
+        await cliente.post(cierre, headers=c.guarda.encabezados(c.id), json=datos)
+    ).status_code == 403
+    sin_motivo = await cliente.post(cierre, headers=admin, json={**datos, "motivo": "  "})
+    assert sin_motivo.status_code == 422
+    futura = await cliente.post(
+        cierre, headers=admin, json={**datos, "fechaResolucion": str(hoy + timedelta(days=1))}
+    )
+    assert (futura.status_code, futura.json()["codigo"]) == (422, "FECHA_FUTURA")
+    otra = await cliente.post(cierre, headers=admin, json={**datos, "resolucion": "REGALADO"})
+    assert otra.status_code == 422
+
+    cerrado = await cliente.post(cierre, headers=admin, json=datos)
+    assert cerrado.status_code == 200, cerrado.text
+    assert (cerrado.json()["estado"], cerrado.json()["resolucion"]) == ("CERRADO", "DEVUELTO")
+    assert cerrado.json()["fechaResolucion"] == str(hoy)
+    assert cerrado.json()["cerradoPorNombre"]
+    repetido = await cliente.post(
+        cierre, headers=admin, json={**datos, "resolucion": "ABONADO_A_UNIDAD"}
+    )
+    assert (repetido.status_code, repetido.json()["codigo"]) == (409, "DUPLICADO_CERRADO")
+    auditado = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE conjunto_id = %s "
+        "AND accion = 'CERRAR_PAGO_DUPLICADO_PARQUEADERO'",
+        (c.id,),
+    )
+    assert auditado["antes"] == {
+        "estado": "ABIERTO",
+        "resolucion": None,
+        "motivo": None,
+        "fechaResolucion": None,
+    }
+    assert auditado["despues"]["estado"] == "CERRADO"
+    assert auditado["despues"]["motivo"] == "Reembolso desde Wompi"
+    assert (await cliente.get(ruta, headers=admin, params={"estado": "ABIERTO"})).json() == []
+    # La base tampoco deja reabrirlo.
+    try:
+        escenario.consultar(
+            "UPDATE pagos_parqueadero_duplicados SET estado = 'ABIERTO', resolucion = NULL, "
+            "motivo = NULL, fecha_resolucion = NULL, cerrado_por_id = NULL, cerrado_en = NULL "
+            "WHERE id = %s RETURNING id",
+            (duplicado["id"],),
+        )
+    except psycopg.errors.RaiseException:
+        return
+    raise AssertionError("Se reabrió un pago duplicado cerrado")
+
+
 async def test_un_solo_pago_abierto_y_pago_duplicado(
-    cliente: httpx.AsyncClient, escenario: Escenario, wompi: PasarelaWompiEnMemoria
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    wompi: PasarelaWompiEnMemoria,
+    dependencias: Dependencias,
 ) -> None:
     """Hallazgos 2 y 3: un pago nuevo anula los pendientes; «usar otro método» anula en el
     servidor; una aprobación tardía reactiva el pago o, si el cobro ya se saldó, avisa."""
@@ -233,6 +313,12 @@ async def test_un_solo_pago_abierto_y_pago_duplicado(
         (cobro["id"],),
     )
     assert recaudo == 1
+
+    # Consultar otra vez el pago no lo duplica en la bandeja ni repite el aviso.
+    otra = await cliente.get(f"/api/v1/parqueaderos/pagos/{nequi.json()['id']}", headers=guarda)
+    assert otra.status_code == 200, otra.text
+    assert _auditorias(escenario, c, "PAGO_DUPLICADO_PARQUEADERO") == 1
+    await _cerrar_duplicado(cliente, escenario, dependencias, c, nequi.json()["id"], cobro)
 
     # Otro cobro: el QR se anula con «usar otro método», pero Wompi lo aprueba después con el
     # cobro aún pendiente: el pago se reactiva y salda el cobro.
@@ -437,7 +523,8 @@ async def test_llave_repetida_rechazo_y_total_de_llave(
 async def test_sorteo_no_se_repite_sin_anulacion(
     cliente: httpx.AsyncClient, escenario: Escenario
 ) -> None:
-    """Hallazgo 9: un doble clic no sortea dos veces y re-sortear exige anular con motivo."""
+    """Hallazgo 9: un doble clic no sortea dos veces y re-sortear exige anular con motivo. La
+    lista comprometida no cambia sin anular el compromiso (y la anulación revela la semilla)."""
     c = await _conjunto(cliente, escenario)
     admin = c.admin.encabezados(c.id)
     cuerpo = {
@@ -445,15 +532,29 @@ async def test_sorteo_no_se_repite_sin_anulacion(
         "unidadIds": [str(c.unidad), str(c.unidad_vecino)],
         "vigenciaHasta": (datetime.now(UTC) + timedelta(days=365)).date().isoformat(),
     }
+    compromisos = "/api/v1/parqueaderos/sorteos/compromisos"
+    publicado = await cliente.post(compromisos, headers=admin, json=cuerpo)
+    assert publicado.status_code == 201, publicado.text
+    compromiso = publicado.json()
+    # Cambiar la lista con un compromiso publicado: 409 hasta anularlo.
+    otra_lista = {**cuerpo, "unidadIds": [str(c.unidad)]}
+    cambio = await cliente.post(compromisos, headers=admin, json=otra_lista)
+    assert (cambio.status_code, cambio.json()["codigo"]) == (409, "COMPROMISO_VIGENTE")
+
+    ejecucion = f"{compromisos}/{compromiso['id']}/ejecucion"
     primero, segundo = await asyncio.gather(
-        cliente.post("/api/v1/parqueaderos/sorteos", headers=admin, json=cuerpo),
-        cliente.post("/api/v1/parqueaderos/sorteos", headers=admin, json=cuerpo),
+        cliente.post(ejecucion, headers=admin), cliente.post(ejecucion, headers=admin)
     )
     estados = sorted([primero.status_code, segundo.status_code])
     assert estados == [201, 409], (primero.text, segundo.text)
     rechazado = primero if primero.status_code == 409 else segundo
-    assert rechazado.json()["codigo"] == "SORTEO_VIGENTE"
+    assert rechazado.json()["codigo"] == "COMPROMISO_EJECUTADO"
     sorteo = (primero if primero.status_code == 201 else segundo).json()
+    assert sorteo["hashCoincide"] is True
+
+    # Sobre celdas con sorteo vigente no se publica otro compromiso.
+    vigente = await cliente.post(compromisos, headers=admin, json=cuerpo)
+    assert (vigente.status_code, vigente.json()["codigo"]) == (409, "SORTEO_VIGENTE")
 
     ruta = f"/api/v1/parqueaderos/sorteos/{sorteo['id']}/anulacion"
     assert (await cliente.post(ruta, headers=admin, json={"motivo": ""})).status_code == 422
@@ -470,8 +571,58 @@ async def test_sorteo_no_se_repite_sin_anulacion(
     repetida = await cliente.post(ruta, headers=admin, json={"motivo": "Otra vez"})
     assert (repetida.status_code, repetida.json()["codigo"]) == (409, "SORTEO_ANULADO")
 
-    nuevo = await cliente.post("/api/v1/parqueaderos/sorteos", headers=admin, json=cuerpo)
-    assert nuevo.status_code == 201, nuevo.text
+    final = await sortear_con_compromiso(cliente, admin, cuerpo)
+    assert final.status_code == 201, final.text
+
+
+async def test_compromiso_anulado_revela_la_semilla_y_no_se_modifica(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    admin = c.admin.encabezados(c.id)
+    compromisos = "/api/v1/parqueaderos/sorteos/compromisos"
+    otra_lista = {
+        "celdaIds": [str(c.celdas["C-01"])],
+        "unidadIds": [str(c.unidad)],
+        "vigenciaHasta": (datetime.now(UTC) + timedelta(days=365)).date().isoformat(),
+    }
+    # Nuevo compromiso; se anula antes de sortear: revela su semilla y no se ejecuta.
+    nuevo = (await cliente.post(compromisos, headers=admin, json=otra_lista)).json()
+    anulacion = f"{compromisos}/{nuevo['id']}/anulacion"
+    del_residente = await cliente.post(
+        anulacion, headers=c.residente.encabezados(c.id), json={"motivo": "Error"}
+    )
+    assert del_residente.status_code == 403
+    anulado_c = await cliente.post(anulacion, headers=admin, json={"motivo": "Faltó la 102"})
+    assert anulado_c.status_code == 200, anulado_c.text
+    assert anulado_c.json()["estado"] == "ANULADO"
+    assert anulado_c.json()["semilla"] is not None
+    assert anulado_c.json()["hashCoincide"] is True
+    otra_vez = await cliente.post(anulacion, headers=admin, json={"motivo": "Otra vez"})
+    assert (otra_vez.status_code, otra_vez.json()["codigo"]) == (409, "COMPROMISO_ANULADO")
+    sin_compromiso = await cliente.post(f"{compromisos}/{nuevo['id']}/ejecucion", headers=admin)
+    assert (sin_compromiso.status_code, sin_compromiso.json()["codigo"]) == (
+        409,
+        "COMPROMISO_ANULADO",
+    )
+    auditado = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE conjunto_id = %s "
+        "AND accion = 'ANULAR_COMPROMISO_SORTEO_PARQUEADEROS'",
+        (c.id,),
+    )
+    assert auditado["antes"]["estado"] == "PUBLICADO"
+    assert auditado["despues"]["estado"] == "ANULADO"
+
+    # La base no deja cambiar lo comprometido ni reabrir un compromiso cerrado.
+    for sql in (
+        "UPDATE compromisos_sorteo_parqueaderos SET participantes = '[]' WHERE id = %s",
+        "UPDATE compromisos_sorteo_parqueaderos SET estado = 'PUBLICADO' WHERE id = %s",
+    ):
+        try:
+            escenario.consultar(sql + " RETURNING id", (nuevo["id"],))
+        except psycopg.errors.RaiseException:
+            continue
+        raise AssertionError(sql)
 
 
 async def test_pago_en_efectivo_y_cierre_de_turno_simultaneos(

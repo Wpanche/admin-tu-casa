@@ -79,8 +79,9 @@ test('el guarda registra un domicilio en 3 clics o menos desde portería', async
   // El nombre recibe el foco al abrir el diálogo: se escribe sin tocar el campo.
   await expect(dialogo.getByLabel('Nombre')).toBeFocused();
   await page.keyboard.type('Rappi Juan');
-  const envio = page.waitForRequest(
-    (r) => r.method() === 'POST' && r.url().endsWith('/porteria/accesos'),
+  // Se espera la respuesta: la llamada queda registrada en el escenario antes de responder.
+  const envio = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/porteria/accesos'),
   );
   await dialogo.getByRole('button', { name: 'Registrar ingreso' }).click();
   await envio;
