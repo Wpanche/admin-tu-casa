@@ -18,6 +18,7 @@ from app.domain.suscripciones import (
     NuevoPagoSuscripcion,
     NuevoPlanTarifario,
     PagoSuscripcion,
+    ParametrosSuscripcion,
     PlanTarifario,
     Suscripcion,
 )
@@ -27,6 +28,26 @@ from app.domain.suscripciones import (
 class ConjuntoSinSuscripcion:
     id: UUID
     nombre: str
+    # Fecha de creación del conjunto: su prueba sin suscripción se cuenta desde ahí.
+    creado_el: date
+    # Último día con acceso completo (lo calcula la aplicación).
+    gracia_hasta: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaReactivacion:
+    suscripcion_id: UUID
+    cancelada_en: datetime
+    motivo_cancelacion: str
+    motivo: str
+    # Nuevo ancla de los periodos (``None`` conserva el inicio original: el cobro no había
+    # empezado al cancelarse).
+    reanudada_desde: date | None
+    # Primer día que se cobra después de reactivar (queda en el historial).
+    inicio_cobro: date
+    estado: EstadoSuscripcion
+    reactivada_por_id: UUID
+    reactivada_en: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +60,8 @@ class MetricasPlataforma:
     ingresos_recurrentes_mensuales: Decimal
     saldo_vencido: int
     recaudado_mes: int
-    # Conjuntos activos que aún no tienen suscripción (operan sin cobro: decisión pendiente).
+    # Conjuntos activos que aún no tienen suscripción: en prueba desde su creación y, al
+    # vencer, con la administración en solo lectura hasta que se registre la suscripción.
     sin_suscripcion: tuple[ConjuntoSinSuscripcion, ...] = ()
 
 
@@ -80,8 +102,37 @@ class RepositorioSuscripciones(Protocol):
 
     async def cancelar(self, suscripcion_id: UUID, motivo: str, cuando: datetime) -> None: ...
 
+    async def reactivar(self, nueva: NuevaReactivacion) -> None:
+        """Deja la suscripción en ``nueva.estado``, borra los datos de la cancelación, fija el
+        nuevo inicio del cobro y guarda la reactivación en el historial."""
+        ...
+
     async def cobrables(self) -> Sequence[UUID]:
         """Suscripciones que la tarea diaria revisa: todas menos las canceladas."""
+        ...
+
+    # -- conjuntos sin suscripción -------------------------------------------------------
+    async def parametros(self) -> ParametrosSuscripcion:
+        """Parámetros de la plataforma; si la fila falta, la crea con los valores por defecto
+        de la tabla."""
+        ...
+
+    async def guardar_parametros(
+        self, parametros: ParametrosSuscripcion, usuario_id: UUID, cuando: datetime
+    ) -> None: ...
+
+    async def creado_el(self, conjunto_id: UUID) -> date | None:
+        """Fecha (en la zona de operación) en que se creó el conjunto."""
+        ...
+
+    async def sin_suscripcion(self) -> Sequence[ConjuntoSinSuscripcion]:
+        """Conjuntos activos que no tienen suscripción."""
+        ...
+
+    async def registrar_aviso_gracia(
+        self, conjunto_id: UUID, motivo: str, gracia_hasta: date, cuando: datetime
+    ) -> bool:
+        """Registra el aviso; ``False`` si ya se había enviado ese mismo aviso."""
         ...
 
     # -- condiciones negociadas ----------------------------------------------------------

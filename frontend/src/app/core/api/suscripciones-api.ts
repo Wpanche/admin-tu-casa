@@ -11,6 +11,7 @@ import type {
   DetalleSuscripcion,
   MetricasPlataforma,
   PagoSuscripcionEntrada,
+  ParametrosSuscripcion,
   Periodicidad,
   Suscripcion,
   SuscripcionConjunto,
@@ -52,6 +53,18 @@ export class SuscripcionesApi {
     return firstValueFrom(this.http.put<DatosFacturacion>(`${this.base}/datos-facturacion`, datos));
   }
 
+  parametros(): Promise<ParametrosSuscripcion> {
+    return firstValueFrom(
+      this.http.get<ParametrosSuscripcion>(`${this.base}/parametros-suscripcion`),
+    );
+  }
+
+  guardarParametros(parametros: ParametrosSuscripcion): Promise<ParametrosSuscripcion> {
+    return firstValueFrom(
+      this.http.put<ParametrosSuscripcion>(`${this.base}/parametros-suscripcion`, parametros),
+    );
+  }
+
   metricas(): Promise<MetricasPlataforma> {
     return firstValueFrom(this.http.get<MetricasPlataforma>(`${this.base}/metricas`));
   }
@@ -79,6 +92,13 @@ export class SuscripcionesApi {
   cancelar(id: string, motivo: string): Promise<Suscripcion> {
     return firstValueFrom(
       this.http.post<Suscripcion>(this.suscripcion(id, 'cancelacion'), { motivo }),
+    );
+  }
+
+  /** Reactiva una suscripción cancelada; responde 409 FACTURAS_PENDIENTES si debe facturas. */
+  reactivar(id: string, motivo: string): Promise<Suscripcion> {
+    return firstValueFrom(
+      this.http.post<Suscripcion>(this.suscripcion(id, 'reactivacion'), { motivo }),
     );
   }
 

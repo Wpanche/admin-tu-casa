@@ -118,7 +118,10 @@ export interface paths {
     /** Listar Conjuntos */
     get: operations['listar_conjuntos_api_v1_plataforma_conjuntos_get'];
     put?: never;
-    /** Crear Conjunto */
+    /**
+     * Crear Conjunto
+     * @description Crea el conjunto y su suscripción en la misma transacción.
+     */
     post: operations['crear_conjunto_api_v1_plataforma_conjuntos_post'];
     delete?: never;
     options?: never;
@@ -4820,6 +4823,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/parametros-suscripcion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener Parametros */
+    get: operations['obtener_parametros_api_v1_plataforma_parametros_suscripcion_get'];
+    /** Guardar Parametros */
+    put: operations['guardar_parametros_api_v1_plataforma_parametros_suscripcion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/metricas': {
     parameters: {
       query?: never;
@@ -4900,6 +4921,28 @@ export interface paths {
     put?: never;
     /** Cancelar Suscripcion */
     post: operations['cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/reactivacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reactivar Suscripcion
+     * @description Reactiva una suscripción cancelada sin facturas vencidas con saldo
+     *     (``409 FACTURAS_PENDIENTES``). Va en su propia transacción y el aviso a la administración
+     *     sale en otra, después de confirmarla: un aviso nunca anuncia algo que se revirtió.
+     */
+    post: operations['reactivar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__reactivacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -7812,7 +7855,11 @@ export interface components {
       secciones: components['schemas']['SeccionSalida'][];
       solicitudOperacion: components['schemas']['SolicitudSalida'] | null;
     };
-    /** ConjuntoEntrada */
+    /**
+     * ConjuntoEntrada
+     * @description Alta de un conjunto: sus datos y la suscripción con la que empieza (en prueba con los
+     *     días de la tarifa elegida, que debe ser la vigente en la fecha de inicio).
+     */
     ConjuntoEntrada: {
       /** Nombre */
       nombre: string;
@@ -7826,6 +7873,17 @@ export interface components {
       telefono?: string | null;
       /** Emailadministracion */
       emailAdministracion?: string | null;
+      /**
+       * Tarifaid
+       * Format: uuid
+       */
+      tarifaId: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Fechainicio
+       * Format: date
+       */
+      fechaInicio: string;
     };
     /** ConjuntoSalida */
     ConjuntoSalida: {
@@ -7859,6 +7917,13 @@ export interface components {
       id: string;
       /** Nombre */
       nombre: string;
+      /**
+       * Creadoel
+       * Format: date
+       */
+      creadoEl: string;
+      /** Graciahasta */
+      graciaHasta: string | null;
     };
     /** ConsejeroEntrada */
     ConsejeroEntrada: {
@@ -10688,6 +10753,17 @@ export interface components {
       /** Mincotizaciones */
       minCotizaciones: number;
     };
+    /**
+     * ParametrosSuscripcionEsquema
+     * @description Conjuntos sin suscripción: días de prueba cuando no había tarifa vigente al crearlos y
+     *     días de anticipación del aviso a la administración.
+     */
+    ParametrosSuscripcionEsquema: {
+      /** Diasgraciasinsuscripcion */
+      diasGraciaSinSuscripcion: number;
+      /** Diasavisofingracia */
+      diasAvisoFinGracia: number;
+    };
     /** ParejaSorteoSalida */
     ParejaSorteoSalida: {
       /**
@@ -12181,6 +12257,18 @@ export interface components {
       finPrueba: string | null;
       /** Facturas */
       facturas: components['schemas']['FacturaSuscripcionSalida'][];
+      /** Graciahasta */
+      graciaHasta?: string | null;
+      /**
+       * Graciaporvencer
+       * @default false
+       */
+      graciaPorVencer: boolean;
+      /**
+       * Graciavencida
+       * @default false
+       */
+      graciaVencida: boolean;
     };
     /** SuscripcionEntrada */
     SuscripcionEntrada: {
@@ -12237,6 +12325,13 @@ export interface components {
       canceladaEn: string | null;
       /** Motivocancelacion */
       motivoCancelacion: string | null;
+      /**
+       * Iniciocobro
+       * Format: date
+       */
+      inicioCobro: string;
+      /** Reanudadadesde */
+      reanudadaDesde: string | null;
     };
     /** TableroSalida */
     TableroSalida: {
@@ -24539,6 +24634,59 @@ export interface operations {
       };
     };
   };
+  obtener_parametros_api_v1_plataforma_parametros_suscripcion_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+        };
+      };
+    };
+  };
+  guardar_parametros_api_v1_plataforma_parametros_suscripcion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   metricas_api_v1_plataforma_metricas_get: {
     parameters: {
       query?: never;
@@ -24679,6 +24827,41 @@ export interface operations {
     };
   };
   cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoSuscripcionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reactivar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__reactivacion_post: {
     parameters: {
       query?: never;
       header?: never;
