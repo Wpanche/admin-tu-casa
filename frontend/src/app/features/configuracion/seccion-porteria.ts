@@ -31,7 +31,9 @@ type Campo =
   | 'trasteo_dias'
   | 'trasteo_hora_inicio'
   | 'trasteo_hora_fin'
-  | 'dias_recordatorio_correspondencia';
+  | 'dias_recordatorio_correspondencia'
+  | 'horas_max_duracion_visita'
+  | 'dias_max_antelacion_visita';
 
 /** Portería: tiempo de espera de aprobación, retención de datos y reglas de trasteos. */
 @Component({
@@ -63,6 +65,18 @@ type Campo =
         <mat-label>{{ etiqueta('dias_recordatorio_correspondencia') }}</mat-label>
         <input matInput type="number" formControlName="dias_recordatorio_correspondencia" />
         <mat-hint>Se le recuerda al hogar lo que sigue sin recoger, y se repite cada tantos días.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
+      </mat-form-field>
+      <mat-form-field class="mt-2">
+        <mat-label>{{ etiqueta('horas_max_duracion_visita') }}</mat-label>
+        <input matInput type="number" formControlName="horas_max_duracion_visita" />
+        <mat-hint>Una visita que registra el residente no puede durar más de estas horas.</mat-hint>
+        <mat-error tcErrorCampo></mat-error>
+      </mat-form-field>
+      <mat-form-field class="mt-2">
+        <mat-label>{{ etiqueta('dias_max_antelacion_visita') }}</mat-label>
+        <input matInput type="number" formControlName="dias_max_antelacion_visita" />
+        <mat-hint>Las visitas se registran como máximo con estos días de anticipación.</mat-hint>
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
 
@@ -124,6 +138,8 @@ export class SeccionPorteria {
     trasteo_hora_inicio: [''],
     trasteo_hora_fin: [''],
     dias_recordatorio_correspondencia: [0, [Validators.required, Validators.min(0), Validators.max(30)]],
+    horas_max_duracion_visita: [0, [Validators.required, Validators.min(1), Validators.max(720)]],
+    dias_max_antelacion_visita: [0, [Validators.required, Validators.min(1), Validators.max(365)]],
   });
 
   protected readonly enOperacion = computed(() => this.configuracion().etapa === 'EN_OPERACION');
@@ -144,6 +160,8 @@ export class SeccionPorteria {
       for (const p of this.parametros()) {
         const campo = p.parametro.replace(PREFIJO, '') as Campo;
         const control = this.formulario.controls[campo];
+        // Parámetros de la sección que se editan en otra pestaña (p. ej. parqueaderos).
+        if (!control) continue;
         control.setValue(this.aFormulario(campo, p.valor) as never);
         if (this.soloLectura() || p.pendiente || this.configuracion().solicitudOperacion) control.disable();
         else control.enable();
@@ -180,7 +198,7 @@ export class SeccionPorteria {
     for (const p of this.parametros()) {
       const campo = p.parametro.replace(PREFIJO, '') as Campo;
       const control = this.formulario.controls[campo];
-      if (control.disabled) continue;
+      if (!control || control.disabled) continue;
       const nuevo = this.aApi(campo, control.value);
       const anterior = this.aApi(campo, this.aFormulario(campo, p.valor));
       if (JSON.stringify(nuevo) !== JSON.stringify(anterior)) {

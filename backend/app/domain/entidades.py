@@ -174,6 +174,15 @@ class ContextoConjunto:
             m for m in self.membresias if m.rol == Rol.RESIDENT and m.unidad_id == unidad_id
         )
 
+    def habita(self, unidad_id: UUID) -> bool:
+        """Si el usuario vive en la unidad (el propietario no residente no la habita)."""
+        return any(m.reside_en_unidad for m in self.residencias(unidad_id))
+
+    @property
+    def unidades_habitadas(self) -> frozenset[UUID]:
+        """Unidades en las que el usuario vive."""
+        return frozenset(u for u in self.unidad_ids if self.habita(u))
+
 
 @dataclass(frozen=True, slots=True)
 class EventoAuditoria:

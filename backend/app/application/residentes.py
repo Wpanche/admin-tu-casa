@@ -132,7 +132,10 @@ async def invitar_residente(
         if fecha_fin < (fecha_inicio or hoy) or fecha_fin < hoy:
             raise DatosInvalidos("PERIODO_INVALIDO", "La fecha de fin del arriendo no es válida")
         if await uow.membresias.buscar(
-            contexto.conjunto_id, unidad_id=unidad_id, tipo_residente=TipoResidente.ARRENDATARIO
+            contexto.conjunto_id,
+            unidad_id=unidad_id,
+            tipo_residente=TipoResidente.ARRENDATARIO,
+            incluir_fuera_de_vigencia=True,
         ):
             raise Conflicto("ARRIENDO_ACTIVO", "La unidad ya tiene un arriendo activo")
         reside = True
@@ -146,7 +149,9 @@ async def invitar_residente(
     )
     if not usuario.activo:
         raise Conflicto("USUARIO_INACTIVO", "La cuenta está desactivada")
-    registrados = await uow.membresias.buscar(contexto.conjunto_id, unidad_id=unidad_id)
+    registrados = await uow.membresias.buscar(
+        contexto.conjunto_id, unidad_id=unidad_id, incluir_fuera_de_vigencia=True
+    )
     if any(m.usuario.id == usuario.id for m in registrados):
         raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya está registrada en esta unidad")
     membresia = await uow.membresias.crear(
@@ -219,7 +224,14 @@ async def ocupantes(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
 ) -> Sequence[MiembroConjunto]:
     _exigir_acceso_a_unidad(contexto, unidad_id)
-    return await uow.membresias.buscar(contexto.conjunto_id, rol=Rol.RESIDENT, unidad_id=unidad_id)
+    # La gestión de ocupantes ve también los que empiezan después (o cuyo arriendo venció sin
+    # cerrarse), para poder terminarlos.
+    return await uow.membresias.buscar(
+        contexto.conjunto_id,
+        rol=Rol.RESIDENT,
+        unidad_id=unidad_id,
+        incluir_fuera_de_vigencia=True,
+    )
 
 
 async def _terminar(
@@ -229,12 +241,25 @@ async def _terminar(
     hoy: date,
     ahora: datetime,
 ) -> list[MiembroConjunto]:
-    """Termina la membresía y la de su hogar; devuelve los terminados."""
+    """Termina la membresía y la de su hogar; devuelve los terminados.
+
+    Las visitas vigentes que registró cada terminado y sus trasteos por hacer se cancelan: sin
+    membresía ya no puede autorizar ingresos a la unidad.
+    """
     conjunto_id = objetivo.membresia.conjunto_id
     terminados = [objetivo]
-    terminados.extend(await uow.membresias.buscar(conjunto_id, hogar_de_id=objetivo.membresia.id))
+    # El hogar incluye a los familiares que aún no empiezan: se terminan con su titular.
+    terminados.extend(
+        await uow.membresias.buscar(
+            conjunto_id, hogar_de_id=objetivo.membresia.id, incluir_fuera_de_vigencia=True
+        )
+    )
     for miembro in terminados:
         await uow.membresias.terminar(conjunto_id, miembro.membresia.id, hoy, ahora)
+        unidad_id = miembro.membresia.unidad_id
+        if unidad_id is not None:
+            await uow.visitas.cancelar_de_creador(conjunto_id, unidad_id, miembro.usuario.id)
+            await uow.trasteos.cancelar_de_solicitante(conjunto_id, unidad_id, miembro.usuario.id)
         await deshabilitar_si_sin_membresias(uow, identidad, miembro.usuario)
     return terminados
 

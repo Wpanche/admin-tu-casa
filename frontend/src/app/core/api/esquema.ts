@@ -12126,7 +12126,7 @@ export interface components {
        */
       horaFin: string;
       /** Placavehiculo */
-      placaVehiculo: string;
+      placaVehiculo: string | null;
       /** Empresa */
       empresa: string | null;
       /** Personal */

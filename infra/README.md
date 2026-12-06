@@ -214,9 +214,12 @@ Para cambiar un parámetro, actualiza `PARAMETROS_INFRA` y vuelve a ejecutar el 
 `compute.yaml` crea la definición de tarea `tucasa-<amb>-tareas`, que ejecuta
 `python -m app.cli tareas-periodicas` con la frecuencia del parámetro `FrecuenciaTareas`:
 vence las solicitudes de cambio sin resolver, recuerda a los consejeros las que siguen
-pendientes, vence las autorizaciones de visita, cierra los arriendos terminados, avisa los
-vencimientos de vacunas y pólizas de mascotas, anonimiza los datos de visitantes y del personal
-de trasteos fuera del plazo de retención del conjunto y despacha la cola de correos.
+pendientes, vence las autorizaciones de visita, da por no contestadas las llamadas de portería
+que siguen timbrando (y cierra su sala de audio), cierra los arriendos terminados, avisa los
+vencimientos de vacunas y pólizas de mascotas, anonimiza los datos de visitantes, del personal
+de trasteos y de quien recibe la correspondencia fuera del plazo de retención del conjunto (y
+purga los correos de portería con esos datos), recuerda la correspondencia que sigue en
+portería y despacha la cola de correos.
 En parqueaderos alerta los tiempos excedidos, vence los avisos de "voy llegando", termina los
 préstamos de celdas y las asignaciones por sorteo vencidas, concilia con Wompi los pagos que
 siguen pendientes (y anula los enlaces vencidos) y anonimiza las placas de visitantes con el

@@ -174,6 +174,8 @@ export class DialogoVisita {
     if (v.estado === 'ESPERANDO_RESIDENTE') {
       return this.ahora() < new Date(v.fechaFin).getTime() ? 'ESPERANDO' : 'PROTOCOLO';
     }
+    // La tarea periódica vence la espera sin respuesta: la portería sigue el protocolo.
+    if (v.estado === 'EXPIRADO' && v.origen === 'EN_PORTERIA') return 'PROTOCOLO';
     if (v.estado === 'RECHAZADO') return 'RECHAZADA';
     if (v.estado === 'PENDIENTE') return v.vigente ? 'INGRESO' : 'NO_VIGENTE';
     return 'CERRADA';
@@ -212,6 +214,8 @@ export class DialogoVisita {
   }
 
   private async consultar(): Promise<void> {
+    // Solo mientras se espera al residente; si la espera vence (EXPIRADO), la fase pasa a
+    // PROTOCOLO y no hay más respuesta que esperar.
     if (this.visita().estado !== 'ESPERANDO_RESIDENTE') return;
     try {
       this.visita.set(await this.api.visita(this.visita().id));

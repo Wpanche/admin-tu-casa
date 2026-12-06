@@ -1,5 +1,5 @@
-"""Sección PORTERIA: tiempos de espera, retención de datos de visitantes, reglas de trasteo y
-recordatorio de la correspondencia que sigue en portería."""
+"""Sección PORTERIA: tiempos de espera, topes de las visitas, retención de datos de visitantes,
+reglas de trasteo y recordatorio de la correspondencia que sigue en portería."""
 
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -21,6 +21,9 @@ _HORA = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 _LIMITES_ESPERA = (1, 30)
 _LIMITES_RETENCION = (1, 120)
 _LIMITES_RECORDATORIO = (0, 30)
+# Los mismos rangos que exige la base (migración 0023).
+_LIMITES_DURACION_VISITA = (1, 720)
+_LIMITES_ANTELACION_VISITA = (1, 365)
 _DIAS_SEMANA = frozenset(range(1, 8))
 
 
@@ -115,6 +118,18 @@ _CAMPOS: dict[
         lambda p, v: _entero(p, v, _LIMITES_RECORDATORIO),
         lambda c: c.dias_recordatorio_correspondencia,
         lambda c, v: replace(c, dias_recordatorio_correspondencia=int(str(v))),
+    ),
+    "horas_max_duracion_visita": (
+        "Horas máximas que dura una visita registrada por el residente",
+        lambda p, v: _entero(p, v, _LIMITES_DURACION_VISITA),
+        lambda c: c.horas_max_duracion_visita,
+        lambda c, v: replace(c, horas_max_duracion_visita=int(str(v))),
+    ),
+    "dias_max_antelacion_visita": (
+        "Días máximos de antelación para registrar una visita",
+        lambda p, v: _entero(p, v, _LIMITES_ANTELACION_VISITA),
+        lambda c: c.dias_max_antelacion_visita,
+        lambda c, v: replace(c, dias_max_antelacion_visita=int(str(v))),
     ),
 }
 

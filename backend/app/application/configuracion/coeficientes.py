@@ -61,7 +61,9 @@ def _datos_nueva(parametro: str, valor: object) -> tuple[TipoUnidad, Decimal]:
 
 
 async def _exigir_sin_ocupantes(uow: UnidadDeTrabajo, unidad: Unidad) -> None:
-    if await uow.membresias.buscar(unidad.conjunto_id, unidad_id=unidad.id):
+    if await uow.membresias.buscar(
+        unidad.conjunto_id, unidad_id=unidad.id, incluir_fuera_de_vigencia=True
+    ):
         raise Conflicto(
             "UNIDAD_CON_OCUPANTES",
             f"La unidad {etiqueta_unidad(unidad.torre_bloque, unidad.numero)} tiene residentes "

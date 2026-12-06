@@ -259,6 +259,14 @@ class RepositorioCorreosPostgres(RepositorioBase):
             ),
         )
 
+    async def purgar(self, conjunto_id: UUID, tipos: frozenset[str], antes_de: datetime) -> int:
+        # Los que siguen en cola los toma el despachador; se purgan en una ronda posterior.
+        return await self._ejecutar(
+            "DELETE FROM envios_correo WHERE conjunto_id = %s AND tipo = ANY(%s) "
+            "AND creado_en < %s AND estado <> 'EN_COLA'",
+            (conjunto_id, sorted(tipos), antes_de),
+        )
+
     async def encolado_desde(self, tipo: str, fecha: date) -> bool:
         fila = await self._uno(
             "SELECT 1 FROM envios_correo WHERE tipo = %s AND creado_en >= %s LIMIT 1",

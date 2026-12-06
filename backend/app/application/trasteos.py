@@ -8,7 +8,7 @@ marca inicio y fin y anota novedades o daños.
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
@@ -57,6 +57,8 @@ def _limpiar(datos: DatosTrasteo) -> DatosTrasteo:
         raise DatosInvalidos("PERSONAL_INVALIDO", "Escribe el nombre de cada persona")
     if datos.hora_fin <= datos.hora_inicio:
         raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
+    if datos.placa_vehiculo is None or not datos.placa_vehiculo.strip():
+        raise DatosInvalidos("PLACA_REQUERIDA", "Escribe la placa del vehículo del trasteo")
     return replace(
         datos,
         placa_vehiculo=normalizar_placa(datos.placa_vehiculo),
@@ -65,8 +67,28 @@ def _limpiar(datos: DatosTrasteo) -> DatosTrasteo:
     )
 
 
+def _exigir_franja_futura(datos: DatosTrasteo, hoy: date, hora_local: time) -> None:
+    if datos.fecha < hoy or (datos.fecha == hoy and datos.hora_fin <= hora_local):
+        raise DatosInvalidos("FECHA_PASADA", "La fecha del trasteo ya pasó")
+
+
+async def _exigir_sin_cruce(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, datos: DatosTrasteo, excluir_id: UUID | None = None
+) -> None:
+    """Bloquea el día del conjunto y rechaza la franja si se cruza con otro trasteo."""
+    await uow.trasteos.bloquear_dia(conjunto_id, datos.fecha)
+    if await uow.trasteos.cruzado(
+        conjunto_id, datos.fecha, datos.hora_inicio, datos.hora_fin, excluir_id
+    ):
+        raise Conflicto(
+            "TRASTEO_CRUZADO",
+            f"Ya hay otro trasteo el {datos.fecha:%d/%m/%Y} en una franja que se cruza con "
+            f"{datos.hora_inicio:%H:%M}–{datos.hora_fin:%H:%M}; elige otra hora",
+        )
+
+
 async def _validar_horario(
-    uow: UnidadDeTrabajo, conjunto_id: UUID, datos: DatosTrasteo, hoy: date
+    uow: UnidadDeTrabajo, conjunto_id: UUID, datos: DatosTrasteo, hoy: date, hora_local: time
 ) -> bool:
     """Valida contra la configuración del conjunto. Devuelve si requiere aprobación."""
     configuracion = await uow.configuracion_porteria.obtener(conjunto_id)
@@ -76,8 +98,7 @@ async def _validar_horario(
             "TRASTEOS_SIN_HORARIO",
             "El conjunto aún no ha definido los días y horarios para trasteos",
         )
-    if datos.fecha < hoy:
-        raise DatosInvalidos("FECHA_PASADA", "La fecha del trasteo ya pasó")
+    _exigir_franja_futura(datos, hoy, hora_local)
     if datos.fecha.isoweekday() not in configuracion.trasteo_dias:
         permitidos = ", ".join(_DIAS[d - 1] for d in configuracion.trasteo_dias)
         raise DatosInvalidos("DIA_NO_PERMITIDO", f"Los trasteos solo se permiten: {permitidos}")
@@ -108,6 +129,7 @@ async def solicitar(
     unidad_id: UUID,
     datos: DatosTrasteo,
     hoy: date,
+    hora_local: time,
 ) -> Trasteo:
     if not any(_puede_solicitar(m) for m in contexto.residencias(unidad_id)):
         raise AccesoDenegado(
@@ -115,7 +137,8 @@ async def solicitar(
             "Solo el propietario que reside o el arrendatario pueden solicitar trasteos",
         )
     limpio = _limpiar(datos)
-    requiere_aprobacion = await _validar_horario(uow, contexto.conjunto_id, limpio, hoy)
+    requiere_aprobacion = await _validar_horario(uow, contexto.conjunto_id, limpio, hoy, hora_local)
+    await _exigir_sin_cruce(uow, contexto.conjunto_id, limpio)
     trasteo = await uow.trasteos.crear(
         contexto.conjunto_id,
         unidad_id,
@@ -153,7 +176,11 @@ async def listar(
         return await uow.trasteos.listar(contexto.conjunto_id, None, fecha, estados)
     if not contexto.unidad_ids:
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
-    return await uow.trasteos.listar(contexto.conjunto_id, contexto.unidad_ids, fecha, estados)
+    # Los trasteos son de quien vive en la unidad, no del propietario no residente.
+    habitadas = contexto.unidades_habitadas
+    if not habitadas:
+        raise AccesoDenegado("NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve sus trasteos")
+    return await uow.trasteos.listar(contexto.conjunto_id, habitadas, fecha, estados)
 
 
 async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> Sequence[Trasteo]:
@@ -171,7 +198,7 @@ async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -
 async def _trasteo(uow: UnidadDeTrabajo, contexto: ContextoConjunto, trasteo_id: UUID) -> Trasteo:
     trasteo = await uow.trasteos.por_id(contexto.conjunto_id, trasteo_id, bloquear=True)
     visible = trasteo is not None and (
-        contexto.tiene_rol(Rol.ADMIN, Rol.GUARD) or trasteo.unidad_id in contexto.unidad_ids
+        contexto.tiene_rol(Rol.ADMIN, Rol.GUARD) or contexto.habita(trasteo.unidad_id)
     )
     if trasteo is None or not visible:
         raise NoEncontrado("TRASTEO_NO_ENCONTRADO", "El trasteo no existe")
@@ -189,6 +216,8 @@ async def resolver(
     trasteo_id: UUID,
     aprobar: bool,
     motivo: str | None,
+    hoy: date,
+    hora_local: time,
 ) -> Trasteo:
     if not contexto.tiene_rol(Rol.ADMIN):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
@@ -198,6 +227,9 @@ async def resolver(
     detalle = _texto(motivo)
     if not aprobar and detalle is None:
         raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    if aprobar:
+        _exigir_franja_futura(trasteo.datos, hoy, hora_local)
+        await _exigir_sin_cruce(uow, contexto.conjunto_id, trasteo.datos, trasteo.id)
     await uow.trasteos.resolver(
         contexto.conjunto_id,
         trasteo.id,
@@ -249,6 +281,7 @@ async def iniciar(
     observaciones: str | None,
     ahora: datetime,
     hoy: date,
+    hora_local: time,
 ) -> Trasteo:
     _exigir_guarda(contexto)
     trasteo = await _trasteo(uow, contexto, trasteo_id)
@@ -256,6 +289,12 @@ async def iniciar(
         raise Conflicto("TRASTEO_NO_APROBADO", "El trasteo no está aprobado")
     if trasteo.datos.fecha != hoy:
         raise Conflicto("TRASTEO_OTRO_DIA", "El trasteo no está programado para hoy")
+    if not trasteo.datos.hora_inicio <= hora_local <= trasteo.datos.hora_fin:
+        raise Conflicto(
+            "TRASTEO_FUERA_DE_FRANJA",
+            f"El trasteo está programado de {trasteo.datos.hora_inicio:%H:%M} a "
+            f"{trasteo.datos.hora_fin:%H:%M}",
+        )
     if not personal_verificado:
         raise DatosInvalidos(
             "PERSONAL_NO_VERIFICADO",

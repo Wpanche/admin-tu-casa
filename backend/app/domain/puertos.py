@@ -8,7 +8,7 @@ Los casos de uso dependen de estas abstracciones; las implementaciones
 from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Protocol
@@ -426,8 +426,14 @@ class RepositorioMembresias(Protocol):
         tipo_residente: TipoResidente | None = None,
         hogar_de_id: UUID | None = None,
         solo_activas: bool = True,
+        incluir_fuera_de_vigencia: bool = False,
     ) -> Sequence[MiembroConjunto]:
-        """Miembros del conjunto que cumplen todos los filtros dados."""
+        """Miembros del conjunto que cumplen todos los filtros dados.
+
+        Con ``solo_activas``, solo las membresías activas y vigentes hoy (ya empezaron y no han
+        terminado). ``incluir_fuera_de_vigencia`` incluye además las activas que empiezan en el
+        futuro o cuyo periodo ya venció sin cerrarse: es para la gestión de ocupantes, que debe
+        ver y terminar también esas."""
         ...
 
     async def miembro(self, conjunto_id: UUID, membresia_id: UUID) -> MiembroConjunto | None: ...
@@ -605,6 +611,11 @@ class RepositorioSolicitudes(Protocol):
 class RepositorioCorreos(Protocol):
     async def encolar(self, nuevo: NuevoCorreo) -> None: ...
 
+    async def purgar(self, conjunto_id: UUID, tipos: frozenset[str], antes_de: datetime) -> int:
+        """Borra los correos ya despachados del conjunto con esos tipos, creados antes de la
+        fecha. Devuelve cuántos borró."""
+        ...
+
     async def encolado_desde(self, tipo: str, fecha: date) -> bool:
         """Si ya se encoló un correo de ese tipo desde esa fecha."""
         ...
@@ -671,7 +682,16 @@ class RepositorioVisitas(Protocol):
         """Marca como expiradas las autorizaciones cuya franja ya terminó."""
         ...
 
-    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
+        """Anonimiza las creadas antes de ``antes_de``; las que siguen vigentes, solo si su
+        franja también terminó antes (y dejan de estar vigentes)."""
+        ...
+
+    async def cancelar_de_creador(
+        self, conjunto_id: UUID, unidad_id: UUID, creado_por_id: UUID
+    ) -> int:
+        """Cancela las autorizaciones vigentes que esa persona registró para la unidad."""
+        ...
 
 
 class RepositorioAccesos(Protocol):
@@ -735,11 +755,15 @@ class RepositorioCorrespondencia(Protocol):
     ) -> bool: ...
 
     async def por_recordar(self, ahora: datetime) -> Sequence[CorrespondenciaPorRecordar]:
-        """Pendientes que llevan en portería (o desde el último recordatorio) los días que
-        configuró su conjunto, agrupadas por unidad."""
+        """Unidades con algún envío que lleva en portería (o desde el último recordatorio) los
+        días que configuró su conjunto, con todo lo que la unidad tiene en portería."""
         ...
 
     async def marcar_recordadas(self, ids: Sequence[UUID], cuando: datetime) -> None: ...
+
+    async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
+        """Borra el nombre de quien recibió lo entregado antes de ``antes_de``."""
+        ...
 
 
 class RepositorioMinuta(Protocol):
@@ -812,6 +836,27 @@ class RepositorioTrasteos(Protocol):
 
     async def anonimizar(self, conjunto_id: UUID, antes_de: date, cuando: datetime) -> int: ...
 
+    async def bloquear_dia(self, conjunto_id: UUID, fecha: date) -> None:
+        """Bloquea los trasteos de ese día del conjunto hasta el fin de la transacción."""
+        ...
+
+    async def cruzado(
+        self,
+        conjunto_id: UUID,
+        fecha: date,
+        hora_inicio: time,
+        hora_fin: time,
+        excluir_id: UUID | None = None,
+    ) -> bool:
+        """Si la franja se cruza con otro trasteo solicitado, aprobado o en curso del día."""
+        ...
+
+    async def cancelar_de_solicitante(
+        self, conjunto_id: UUID, unidad_id: UUID, solicitado_por_id: UUID
+    ) -> int:
+        """Cancela los trasteos solicitados o aprobados que esa persona pidió para la unidad."""
+        ...
+
 
 class RepositorioLlamadas(Protocol):
     async def crear(
@@ -832,6 +877,11 @@ class RepositorioLlamadas(Protocol):
         self, conjunto_id: UUID, unidad_ids: frozenset[UUID], desde: datetime
     ) -> Sequence[LlamadaPorteria]:
         """Llamadas que siguen timbrando y empezaron después de ``desde``."""
+        ...
+
+    async def timbrando_desde_antes(self, antes_de: datetime) -> Sequence[LlamadaPorteria]:
+        """Llamadas de todos los conjuntos que siguen timbrando desde antes de ``antes_de``,
+        bloqueadas para quien las cierra."""
         ...
 
     async def listar(
