@@ -245,6 +245,7 @@ test('el conjunto apaga la publicidad de tiendas cercanas con aprobación del co
       expiraEn: null,
       resueltaEn: null,
       aplicadaEn: null,
+      motivoResolucion: null,
       cambios: [],
       aprobadores: [],
     }));

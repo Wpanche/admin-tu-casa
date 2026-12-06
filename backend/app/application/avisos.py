@@ -7,7 +7,13 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.domain.cartera import CertificadoCartera, PagoCuota, TasaReferencia
-from app.domain.entidades import Conjunto, MiembroConjunto, NuevoCorreo, SolicitudCambio
+from app.domain.entidades import (
+    Conjunto,
+    MiembroConjunto,
+    NuevoCorreo,
+    SolicitudCambio,
+    Usuario,
+)
 from app.domain.enums import EstadoSolicitud, Rol
 from app.domain.puertos import (
     Adjunto,
@@ -130,9 +136,11 @@ class Avisos:
         ]
         rechazos = [a for a in solicitud.aprobadores if a.comentario]
         detalle = "".join(f"\n- {a.nombre}: {a.comentario}" for a in rechazos)
+        resolucion = solicitud.motivo_resolucion
         cuerpo = (
             f"La solicitud de cambio de configuración de {conjunto.nombre} quedó "
             f"{_ESTADO_LEGIBLE[estado]}.\n\nMotivo: {solicitud.motivo}"
+            + (f"\n\nNo se aplicó: {resolucion}" if resolucion else "")
             + (f"\n\nComentarios:{detalle}" if detalle else "")
             + f"\n\nDetalle: {self._url}/admin/configuracion/historial/{solicitud.id}"
         )
@@ -158,6 +166,29 @@ class Avisos:
             "CAMBIO_OCUPANTES",
             await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN),
             f"[{conjunto.nombre}] Cambio de ocupantes",
+            cuerpo,
+        )
+
+    async def consejero_retirado(
+        self, uow: UnidadDeTrabajo, conjunto: Conjunto, consejero: Usuario
+    ) -> None:
+        """El consejero dejó de ser propietario del conjunto y salió del consejo."""
+        cuerpo = (
+            f"{consejero.nombre_completo} dejó de ser propietario en {conjunto.nombre} y, por "
+            "eso, ya no hace parte del consejo de administración. Sus votos pendientes en "
+            "solicitudes de cambio de configuración dejan de contarse.\n\n"
+            f"Consulta los órganos del conjunto en {self._url}"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "CONSEJERO_RETIRADO",
+            [
+                consejero.email,
+                *await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN),
+                *await self._correos_de_rol(uow, conjunto.id, Rol.CONSEJO),
+            ],
+            f"[{conjunto.nombre}] Cambio en el consejo de administración",
             cuerpo,
         )
 

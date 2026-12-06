@@ -49,14 +49,22 @@ async def test_desactivar_residente_deshabilita_su_cuenta_y_cierra_sesiones(
     assert identidad.cuentas[residente.sub].habilitada is False
     assert ("cerrar_sesiones", residente.sub) in identidad.llamadas
 
+    # La cuenta queda inactiva en la base: pierde el acceso sin esperar a que venza su token.
     sin_acceso = await cliente.get("/api/v1/unidades", headers=residente.encabezados(conjunto))
-    assert sin_acceso.status_code == 404
+    assert sin_acceso.status_code == 403
+    assert sin_acceso.json()["codigo"] == "USUARIO_INACTIVO"
+    lista = await cliente.get("/api/v1/usuarios", headers=admin.encabezados(conjunto))
+    fila = next(m for m in lista.json() if m["membresiaId"] == str(membresia))
+    assert fila["activo"] is False
+    assert fila["cuentaActiva"] is False
 
     reactivada = await cliente.post(
         f"/api/v1/usuarios/{membresia}/reactivar", headers=admin.encabezados(conjunto)
     )
     assert reactivada.status_code == 204
     assert identidad.cuentas[residente.sub].habilitada is True
+    con_acceso = await cliente.get("/api/v1/unidades", headers=residente.encabezados(conjunto))
+    assert con_acceso.status_code == 200
 
 
 async def test_admin_no_gestiona_otros_administradores(

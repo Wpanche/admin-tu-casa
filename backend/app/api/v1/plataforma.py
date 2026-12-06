@@ -164,7 +164,6 @@ async def registrar_revisor(
 async def retirar_organo(
     conjunto_id: UUID, membresia_id: UUID, uow: Uow, deps: Deps, super_admin: SuperAdmin
 ) -> None:
-    ahora = deps.reloj.ahora()
     await organos.retirar(
         uow,
         deps.proveedor_identidad,
@@ -172,6 +171,6 @@ async def retirar_organo(
         super_admin,
         conjunto_id,
         membresia_id,
-        ahora.date(),
-        ahora,
+        deps.hoy(),
+        deps.reloj.ahora(),
     )

@@ -1,7 +1,9 @@
 """Vehículos y mascotas de cada unidad.
 
 Los registran los residentes de la unidad o la administración; los guardas consultan los
-vehículos. Las razas potencialmente peligrosas exigen póliza de responsabilidad civil.
+vehículos. Los vehículos solo los registra y edita quien vive en la unidad (o la
+administración): el propietario que no reside no los gestiona. Las razas potencialmente
+peligrosas exigen póliza de responsabilidad civil. Cada alta, edición y retiro queda auditado.
 """
 
 import re
@@ -11,8 +13,8 @@ from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos
-from app.core.errores import DatosInvalidos, NoEncontrado
-from app.domain.entidades import ContextoConjunto, DatosMascota, Mascota, Vehiculo
+from app.core.errores import AccesoDenegado, DatosInvalidos, NoEncontrado
+from app.domain.entidades import ContextoConjunto, DatosMascota, EventoAuditoria, Mascota, Vehiculo
 from app.domain.enums import Rol, TipoVehiculo
 from app.domain.puertos import (
     AlmacenArchivos,
@@ -33,6 +35,61 @@ def _puede_editar(contexto: ContextoConjunto, unidad_id: UUID) -> bool:
 def _exigir_edicion(contexto: ContextoConjunto, unidad_id: UUID) -> None:
     if not _puede_editar(contexto, unidad_id):
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+
+
+def _exigir_habitante(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    """Los vehículos los registra y edita quien vive en la unidad, o la administración."""
+    if contexto.tiene_rol(Rol.ADMIN) or contexto.habita(unidad_id):
+        return
+    raise AccesoDenegado(
+        "SOLO_QUIEN_RESIDE", "Solo quien vive en la unidad puede registrar o editar sus vehículos"
+    )
+
+
+async def _auditar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    accion: str,
+    entidad: str,
+    entidad_id: UUID,
+    **datos: object,
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad=entidad,
+            entidad_id=str(entidad_id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos=dict(datos),
+        )
+    )
+
+
+def _datos_vehiculo(vehiculo: Vehiculo) -> dict[str, object]:
+    return {
+        "unidadId": str(vehiculo.unidad_id),
+        "placa": vehiculo.placa,
+        "tipo": str(vehiculo.tipo),
+        "marcaColor": vehiculo.marca_color,
+    }
+
+
+def _datos_mascota(mascota: Mascota) -> dict[str, object]:
+    datos = mascota.datos
+    return {
+        "unidadId": str(mascota.unidad_id),
+        "nombre": datos.nombre,
+        "especie": datos.especie,
+        "raza": datos.raza,
+        "potencialmentePeligrosa": datos.potencialmente_peligrosa,
+        "vacunasVigentesHasta": _iso(datos.vacunas_vigentes_hasta),
+        "polizaVence": _iso(datos.poliza_vence),
+    }
+
+
+def _iso(fecha: date | None) -> str | None:
+    return fecha.isoformat() if fecha else None
 
 
 async def _exigir_unidad(uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID) -> None:
@@ -81,9 +138,19 @@ async def registrar_vehiculo(
     marca_color: str | None,
 ) -> Vehiculo:
     await _exigir_unidad(uow, contexto, unidad_id)
-    return await uow.vehiculos.crear(
-        contexto.conjunto_id, unidad_id, normalizar_placa(placa), tipo, marca_color
+    _exigir_habitante(contexto, unidad_id)
+    vehiculo = await uow.vehiculos.crear(
+        contexto.conjunto_id,
+        unidad_id,
+        normalizar_placa(placa),
+        tipo,
+        marca_color,
+        contexto.usuario.id,
     )
+    await _auditar(
+        uow, contexto, "REGISTRAR_VEHICULO", "vehiculo", vehiculo.id, **_datos_vehiculo(vehiculo)
+    )
+    return vehiculo
 
 
 async def actualizar_vehiculo(
@@ -94,17 +161,31 @@ async def actualizar_vehiculo(
     tipo: TipoVehiculo,
     marca_color: str | None,
 ) -> Vehiculo:
-    await _vehiculo(uow, contexto, vehiculo_id)
-    return await uow.vehiculos.actualizar(
+    anterior = await _vehiculo(uow, contexto, vehiculo_id)
+    _exigir_habitante(contexto, anterior.unidad_id)
+    vehiculo = await uow.vehiculos.actualizar(
         contexto.conjunto_id, vehiculo_id, normalizar_placa(placa), tipo, marca_color
     )
+    await _auditar(
+        uow,
+        contexto,
+        "ACTUALIZAR_VEHICULO",
+        "vehiculo",
+        vehiculo.id,
+        anterior=_datos_vehiculo(anterior),
+        nuevo=_datos_vehiculo(vehiculo),
+    )
+    return vehiculo
 
 
 async def retirar_vehiculo(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID
 ) -> None:
-    await _vehiculo(uow, contexto, vehiculo_id)
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
     await uow.vehiculos.desactivar(contexto.conjunto_id, vehiculo_id)
+    await _auditar(
+        uow, contexto, "RETIRAR_VEHICULO", "vehiculo", vehiculo.id, **_datos_vehiculo(vehiculo)
+    )
 
 
 # -- mascotas ----------------------------------------------------------------------------
@@ -141,15 +222,29 @@ async def registrar_mascota(
 ) -> Mascota:
     await _exigir_unidad(uow, contexto, unidad_id)
     _validar_mascota(datos)
-    return await uow.mascotas.crear(contexto.conjunto_id, unidad_id, datos)
+    mascota = await uow.mascotas.crear(contexto.conjunto_id, unidad_id, datos)
+    await _auditar(
+        uow, contexto, "REGISTRAR_MASCOTA", "mascota", mascota.id, **_datos_mascota(mascota)
+    )
+    return mascota
 
 
 async def actualizar_mascota(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, mascota_id: UUID, datos: DatosMascota
 ) -> Mascota:
-    await _mascota(uow, contexto, mascota_id)
+    anterior = await _mascota(uow, contexto, mascota_id)
     _validar_mascota(datos)
-    return await uow.mascotas.actualizar(contexto.conjunto_id, mascota_id, datos)
+    mascota = await uow.mascotas.actualizar(contexto.conjunto_id, mascota_id, datos)
+    await _auditar(
+        uow,
+        contexto,
+        "ACTUALIZAR_MASCOTA",
+        "mascota",
+        mascota.id,
+        anterior=_datos_mascota(anterior),
+        nuevo=_datos_mascota(mascota),
+    )
+    return mascota
 
 
 async def adjuntar_a_mascota(
@@ -191,8 +286,11 @@ async def url_adjunto_mascota(
 async def retirar_mascota(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, mascota_id: UUID
 ) -> None:
-    await _mascota(uow, contexto, mascota_id)
+    mascota = await _mascota(uow, contexto, mascota_id)
     await uow.mascotas.desactivar(contexto.conjunto_id, mascota_id)
+    await _auditar(
+        uow, contexto, "RETIRAR_MASCOTA", "mascota", mascota.id, **_datos_mascota(mascota)
+    )
 
 
 async def vencimientos(

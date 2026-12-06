@@ -11559,6 +11559,8 @@ export interface components {
       resueltaEn: string | null;
       /** Aplicadaen */
       aplicadaEn: string | null;
+      /** Motivoresolucion */
+      motivoResolucion: string | null;
       /** Cambios */
       cambios: components['schemas']['CambioSalida'][];
       /** Aprobadores */

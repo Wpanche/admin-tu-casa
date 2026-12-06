@@ -189,6 +189,10 @@ class ProveedorIdentidad(Protocol):
         """Elimina una cuenta recién creada (compensación si falla el registro local)."""
         ...
 
+    async def sub_por_email(self, email: str) -> str:
+        """``sub`` de la cuenta que ya existe con ese correo (si ``invitar`` dijo que existía)."""
+        ...
+
     async def reenviar_invitacion(self, sub: str) -> None: ...
 
     async def agregar_a_grupo(self, sub: str, grupo: str) -> None: ...
@@ -323,6 +327,10 @@ class RepositorioUsuarios(Protocol):
     async def actualizar_email(self, usuario_id: UUID, email: str) -> Usuario: ...
 
     async def tiene_membresia_de_control(self, usuario_id: UUID) -> bool: ...
+
+    async def cambiar_activo(self, usuario_id: UUID, activo: bool) -> Usuario:
+        """Sigue al estado de la cuenta en el proveedor de identidad."""
+        ...
 
 
 class RepositorioPoliticas(Protocol):
@@ -504,6 +512,7 @@ class RepositorioVehiculos(Protocol):
         placa: str,
         tipo: TipoVehiculo,
         marca_color: str | None,
+        registrado_por_id: UUID,
     ) -> Vehiculo: ...
 
     async def actualizar(
@@ -516,6 +525,12 @@ class RepositorioVehiculos(Protocol):
     ) -> Vehiculo: ...
 
     async def desactivar(self, conjunto_id: UUID, vehiculo_id: UUID) -> None: ...
+
+    async def desactivar_de_registrador(
+        self, conjunto_id: UUID, unidad_id: UUID, usuario_id: UUID
+    ) -> int:
+        """Desactiva los vehículos de la unidad que registró esa persona; devuelve cuántos."""
+        ...
 
 
 TipoVencimiento = Literal["VACUNAS", "POLIZA"]
@@ -592,10 +607,21 @@ class RepositorioSolicitudes(Protocol):
     ) -> None: ...
 
     async def resolver(
-        self, solicitud_id: UUID, estado: EstadoSolicitud, cuando: datetime, aplicada: bool
+        self,
+        solicitud_id: UUID,
+        estado: EstadoSolicitud,
+        cuando: datetime,
+        aplicada: bool,
+        motivo_resolucion: str | None = None,
     ) -> None: ...
 
-    async def vencidas(self, ahora: datetime) -> Sequence[SolicitudCambio]: ...
+    async def conjuntos_con_vencidas(self, ahora: datetime) -> Sequence[UUID]:
+        """Conjuntos con solicitudes pendientes ya vencidas (sin bloquear)."""
+        ...
+
+    async def vencidas(self, conjunto_id: UUID, ahora: datetime) -> Sequence[SolicitudCambio]:
+        """Pendientes vencidas del conjunto, bloqueadas. Bloquear antes el conjunto."""
+        ...
 
     async def por_recordar(self, limite_creacion: datetime) -> Sequence[SolicitudCambio]:
         """Pendientes creadas antes del límite que aún no tienen recordatorio."""

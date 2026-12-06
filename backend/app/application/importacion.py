@@ -15,6 +15,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from app.application.configuracion.coeficientes import (
+    SEPARADOR_UBICACION,
     etiqueta_unidad,
     parametro_nueva,
     suma_coeficientes,
@@ -87,6 +88,8 @@ def _validar_fila(
         errores.append("El número es obligatorio")
     if len(torre) > MAX_LARGO or len(numero) > MAX_LARGO:
         errores.append(f"Torre y número admiten máximo {MAX_LARGO} caracteres")
+    if SEPARADOR_UBICACION in torre or SEPARADOR_UBICACION in numero:
+        errores.append(f"Torre y número no admiten el carácter «{SEPARADOR_UBICACION}»")
     if (torre, numero) in vistas:
         errores.append(f"La unidad {etiqueta_unidad(torre, numero)} está repetida en el archivo")
     vistas.add((torre, numero))

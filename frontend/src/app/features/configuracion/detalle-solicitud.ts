@@ -35,6 +35,9 @@ import {
         </mat-card-subtitle>
       </mat-card-header>
       <mat-card-content>
+        @if (s.motivoResolucion) {
+          <p class="tc-aviso mb-3" role="note">{{ s.motivoResolucion }}</p>
+        }
         <div class="tc-tabla-contenedor" role="region" aria-label="Cambios de la solicitud" tabindex="0">
         <table mat-table [dataSource]="s.cambios" class="w-full">
           <ng-container matColumnDef="seccion">

@@ -6,12 +6,13 @@ agregar una nueva basta con implementar ``ManejadorSeccion`` y registrarla (abie
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
+from app.application.efectos import EfectosDiferidos
 from app.core.errores import DatosInvalidos
 from app.domain.entidades import Cambio, Conjunto
 from app.domain.enums import EtapaConjunto, SeccionConfiguracion
@@ -31,6 +32,8 @@ class Parametro:
 class ContextoCambio:
     conjunto: Conjunto
     usuario_id: UUID
+    # Efectos externos (cuentas de usuario) que se ejecutan solo si el cambio queda aplicado.
+    efectos: EfectosDiferidos = field(default_factory=EfectosDiferidos)
 
     @property
     def en_operacion(self) -> bool:
@@ -57,6 +60,56 @@ class ManejadorSeccion(Protocol):
     ) -> None: ...
 
     async def instantanea(self, uow: UnidadDeTrabajo, conjunto: Conjunto) -> list[Parametro]: ...
+
+
+@runtime_checkable
+class ValidadorEstadoFinal(Protocol):
+    """Sección con reglas globales que deben cumplirse después de aplicar sus cambios.
+
+    El motor la invoca dentro de la transacción, con los cambios ya aplicados: si la regla no se
+    cumple (por ejemplo, porque otra solicitud aprobada antes cambió el estado), la solicitud no
+    se aplica.
+    """
+
+    async def validar_estado_final(self, uow: UnidadDeTrabajo, contexto: ContextoCambio) -> None:
+        """Lanza ``DatosInvalidos`` o ``Conflicto`` si el estado resultante no es válido."""
+        ...
+
+
+# Llaves de los valores de una solicitud que nunca se copian a la auditoría.
+_LLAVES_SECRETAS = frozenset({"referencia"})
+_PALABRAS_SECRETAS = ("secret", "contrasena", "password", "privad", "token")
+OCULTO = "[oculto]"
+
+
+def _es_secreta(llave: str) -> bool:
+    minuscula = llave.lower()
+    return llave in _LLAVES_SECRETAS or any(p in minuscula for p in _PALABRAS_SECRETAS)
+
+
+def enmascarar(valor: object) -> object:
+    """Copia del valor sin secretos ni referencias a secretos, para la auditoría."""
+    if isinstance(valor, Mapping):
+        return {str(k): OCULTO if _es_secreta(str(k)) else enmascarar(v) for k, v in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [enmascarar(v) for v in valor]
+    return valor
+
+
+def cambios_para_auditoria(cambios: Sequence[Cambio]) -> list[dict[str, object]]:
+    """Antes y después de cada parámetro, con los secretos enmascarados."""
+    return [
+        {
+            "parametro": c.parametro,
+            "anterior": OCULTO
+            if _es_secreta(c.parametro) and c.anterior is not None
+            else enmascarar(c.anterior),
+            "nuevo": OCULTO
+            if _es_secreta(c.parametro) and c.nuevo is not None
+            else enmascarar(c.nuevo),
+        }
+        for c in cambios
+    ]
 
 
 def invalido(parametro: str, mensaje: str) -> DatosInvalidos:

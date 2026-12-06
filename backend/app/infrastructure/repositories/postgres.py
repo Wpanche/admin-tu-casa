@@ -274,6 +274,17 @@ class RepositorioUsuariosPostgres(RepositorioBase):
         )
         return _usuario(fila)
 
+    async def cambiar_activo(self, usuario_id: UUID, activo: bool) -> Usuario:
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE usuarios SET activo = %s, actualizado_en = now()
+             WHERE id = %s
+            RETURNING {_COLUMNAS_USUARIO}
+            """,
+            (activo, usuario_id),
+        )
+        return _usuario(fila)
+
     async def tiene_membresia_de_control(self, usuario_id: UUID) -> bool:
         fila = await self._uno_obligatorio(
             "SELECT EXISTS (SELECT 1 FROM membresias "

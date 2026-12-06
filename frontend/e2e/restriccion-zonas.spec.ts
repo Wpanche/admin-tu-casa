@@ -21,6 +21,7 @@ function solicitud(): Solicitud {
     expiraEn: null,
     resueltaEn: null,
     aplicadaEn: null,
+    motivoResolucion: null,
     cambios: [],
     aprobadores: [],
   };

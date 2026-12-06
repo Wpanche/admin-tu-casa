@@ -18,7 +18,8 @@ from app.application.configuracion.secciones import (
     texto,
     uuid_de,
 )
-from app.application.usuarios import deshabilitar_si_sin_membresias, invitar_administrador
+from app.application.cuentas import deshabilitar_si_sin_membresias
+from app.application.usuarios import agregar_administrador
 from app.core.errores import Conflicto, NoEncontrado
 from app.domain.entidades import Cambio, Conjunto, EventoAuditoria
 from app.domain.enums import Rol, SeccionConfiguracion
@@ -103,9 +104,10 @@ class SeccionAdministradores:
             raise NoEncontrado("USUARIO_NO_ENCONTRADO", "El usuario no existe")
         for cambio in cambios:
             if cambio.parametro.startswith(_AGREGAR):
-                await invitar_administrador(
+                await agregar_administrador(
                     uow,
                     self._identidad,
+                    contexto.efectos,
                     proponente,
                     conjunto_id,
                     _email(cambio.parametro),
@@ -119,7 +121,9 @@ class SeccionAdministradores:
             await uow.membresias.cambiar_estado(conjunto_id, membresia_id, False)
             usuario = await uow.usuarios.por_id(membresia.usuario_id)
             if usuario is not None:
-                await deshabilitar_si_sin_membresias(uow, self._identidad, usuario)
+                await deshabilitar_si_sin_membresias(
+                    uow, self._identidad, contexto.efectos, usuario
+                )
             await uow.auditoria.registrar(
                 EventoAuditoria(
                     accion="RETIRAR_ADMINISTRADOR",
@@ -129,6 +133,10 @@ class SeccionAdministradores:
                     conjunto_id=conjunto_id,
                 )
             )
+
+    async def validar_estado_final(self, uow: UnidadDeTrabajo, contexto: ContextoCambio) -> None:
+        if not await uow.membresias.buscar(contexto.conjunto.id, rol=Rol.ADMIN):
+            raise Conflicto("SIN_ADMINISTRADOR", "El conjunto debe tener al menos un administrador")
 
     async def instantanea(self, uow: UnidadDeTrabajo, conjunto: Conjunto) -> list[Parametro]:
         return [

@@ -120,6 +120,12 @@ class ProveedorIdentidadEnMemoria:
         self.llamadas.append(("invitar", sub))
         return sub
 
+    async def sub_por_email(self, email: str) -> str:
+        for cuenta in self.cuentas.values():
+            if cuenta.email == email:
+                return cuenta.sub
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta no existe")
+
     async def eliminar(self, sub: str) -> None:
         self.cuentas.pop(sub, None)
         self.llamadas.append(("eliminar", sub))

@@ -37,16 +37,30 @@ def suma_coeficientes(unidades: Iterable[Unidad]) -> Decimal:
     return sum((u.coeficiente for u in unidades if u.activa), Decimal("0.0000"))
 
 
+SEPARADOR_UBICACION = "|"
+
+
+def validar_ubicacion(torre: str, numero: str) -> None:
+    """La torre y el número no admiten «|»: separa la torre del número en los parámetros."""
+    if SEPARADOR_UBICACION in torre or SEPARADOR_UBICACION in numero:
+        raise DatosInvalidos(
+            "UBICACION_INVALIDA", "La torre y el número de la unidad no admiten el carácter «|»"
+        )
+
+
 def parametro_nueva(torre: str, numero: str) -> str:
-    return f"{_NUEVA}{torre}|{numero}"
+    validar_ubicacion(torre, numero)
+    return f"{_NUEVA}{torre}{SEPARADOR_UBICACION}{numero}"
 
 
 def _ubicacion(parametro: str) -> tuple[str, str]:
-    torre, separador, numero = parametro.removeprefix(_NUEVA).partition("|")
+    torre, separador, numero = parametro.removeprefix(_NUEVA).partition(SEPARADOR_UBICACION)
     torre_limpia = texto(parametro, torre, obligatorio=False, maximo=40) or ""
     numero_limpio = texto(parametro, numero, obligatorio=True, maximo=40) if separador else None
     if numero_limpio is None:
         raise invalido(parametro, "use unidad.nueva.<torre>|<número>")
+    if SEPARADOR_UBICACION in numero_limpio:
+        raise invalido(parametro, "la torre y el número no admiten el carácter «|»")
     return torre_limpia, numero_limpio
 
 
@@ -183,6 +197,18 @@ class SeccionCoeficientes:
                 if unidad is not None and not activa:
                     await _exigir_sin_ocupantes(uow, unidad)
                 await uow.unidades.cambiar_activa(conjunto_id, unidad_id, activa)
+
+    async def validar_estado_final(self, uow: UnidadDeTrabajo, contexto: ContextoCambio) -> None:
+        """En operación, los coeficientes de las unidades activas deben sumar 100."""
+        if not contexto.en_operacion:
+            return
+        unidades = [u for u in await uow.unidades.listar(contexto.conjunto.id) if u.activa]
+        suma = suma_coeficientes(unidades)
+        if not unidades or suma != CIEN:
+            raise DatosInvalidos(
+                "SUMA_COEFICIENTES",
+                f"Los coeficientes de las unidades activas deben sumar 100; quedarían en {suma}",
+            )
 
     async def instantanea(self, uow: UnidadDeTrabajo, conjunto: Conjunto) -> list[Parametro]:
         parametros: list[Parametro] = []

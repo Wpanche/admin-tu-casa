@@ -447,11 +447,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "solicitudesVencidas": lambda uow: motor.vencer(uow, ahora),
         "recordatoriosSolicitudes": lambda uow: motor.recordar(uow, ahora),
         "arriendosCerrados": lambda uow: cerrar_arriendos_vencidos(
-            uow, dependencias.proveedor_identidad, dependencias.avisos, ahora.date(), ahora
+            uow, dependencias.proveedor_identidad, motor, dependencias.avisos, hoy, ahora
         ),
-        "recordatoriosMascotas": lambda uow: recordar_vencimientos(
-            uow, dependencias.avisos, ahora.date()
-        ),
+        "recordatoriosMascotas": lambda uow: recordar_vencimientos(uow, dependencias.avisos, hoy),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
         "llamadasNoContestadas": lambda uow: cerrar_no_contestadas(
             uow, dependencias.llamadas, ahora, dependencias.porteria.timbre_segundos

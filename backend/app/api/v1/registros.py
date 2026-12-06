@@ -86,8 +86,7 @@ async def listar_mascotas(
 @router.get("/mascotas/vencimientos", response_model=list[VencimientoSalida])
 async def vencimientos(uow: Uow, deps: Deps, contexto: SoloAdmin) -> list[VencimientoSalida]:
     return [
-        VencimientoSalida.desde(v)
-        for v in await registros.vencimientos(uow, contexto, deps.reloj.ahora().date())
+        VencimientoSalida.desde(v) for v in await registros.vencimientos(uow, contexto, deps.hoy())
     ]
 
 
