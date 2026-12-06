@@ -19,7 +19,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
-import { unidadesPropias } from '../visitas/unidades-propias';
+import { unidadesHabitadas } from '../visitas/unidades-propias';
 import { type DatosDialogoVinculacion, DialogoVinculacion } from './dialogo-vinculacion';
 import { descripcionDomicilio, NOMBRE_ESTADO_DOMICILIO } from './etiquetas-domicilios';
 
@@ -213,7 +213,7 @@ export class Domicilios {
   private readonly dialogo = inject(MatDialog);
   private readonly avisos = inject(MatSnackBar);
 
-  protected readonly unidades = unidadesPropias(true);
+  protected readonly unidades = unidadesHabitadas();
   protected readonly estados = NOMBRE_ESTADO_DOMICILIO;
   protected readonly descripcion = descripcionDomicilio;
   protected readonly apps = signal<AppEnConjunto[]>([]);

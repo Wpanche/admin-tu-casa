@@ -3,6 +3,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -16,6 +17,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
+import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { diasHasta } from './contratos-polizas';
@@ -298,6 +300,7 @@ export class Planes {
   private readonly api = inject(GestionApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly hoy = aFechaLocal(new Date());
@@ -374,8 +377,13 @@ export class Planes {
       ubicacion: v.ubicacion.trim() || null,
     };
     const editado = this.activoEditado();
+    let motivo: string | null = null;
+    if (editado?.requiereCertificacion && !v.requiereCertificacion) {
+      motivo = await this.pedirMotivo('Quitar la exigencia de certificación');
+      if (motivo === null) return;
+    }
     await this.ejecutar(async () => {
-      if (editado) await this.api.actualizarActivo(editado.id, entrada);
+      if (editado) await this.api.actualizarActivo(editado.id, { ...entrada, motivo });
       else await this.api.crearActivo(entrada);
       this.limpiarActivo();
     });
@@ -408,10 +416,29 @@ export class Planes {
       diasAlerta: Number(v.diasAlerta),
     };
     const editado = this.planEditado();
+    let motivo: string | null = null;
+    if (editado) {
+      const aplaza = v.proximaFecha > editado.proximaFecha;
+      const desactiva = editado.activo && !v.activo;
+      if (aplaza || desactiva) {
+        motivo = await this.pedirMotivo(aplaza ? 'Aplazar el mantenimiento' : 'Desactivar el plan');
+        if (motivo === null) return;
+      }
+    }
     await this.ejecutar(async () => {
-      if (editado) await this.api.actualizarPlan(editado.id, entrada);
+      if (editado) await this.api.actualizarPlan(editado.id, { ...entrada, motivo });
       else await this.api.crearPlan(entrada);
       this.limpiarPlan();
+    });
+  }
+
+  /** Aplazar, desactivar o quitar la certificación queda en la auditoría con su motivo. */
+  private pedirMotivo(titulo: string): Promise<string | null> {
+    return pedirTexto(this.dialogo, {
+      titulo,
+      etiqueta: 'Motivo (queda en la auditoría)',
+      accion: 'Guardar',
+      obligatorio: true,
     });
   }
 

@@ -43,6 +43,9 @@ export function reserva(cambios: Partial<Reserva> = {}): Reserva {
     estado: 'CONFIRMADA',
     motivo: null,
     creadaEn: new Date().toISOString(),
+    pagadaEn: null,
+    reembolsadaEn: null,
+    reembolsoValor: null,
     ...cambios,
   };
 }
@@ -83,8 +86,12 @@ export function pqrs(cambios: Partial<Pqrs> = {}): Pqrs {
   };
 }
 
-export function detallePqrs(base: Pqrs, mensajes: DetallePqrs['mensajes'] = []): DetallePqrs {
-  return { pqrs: base, mensajes };
+export function detallePqrs(
+  base: Pqrs,
+  mensajes: DetallePqrs['mensajes'] = [],
+  puedoResponder = true,
+): DetallePqrs {
+  return { pqrs: base, mensajes, puedoResponder };
 }
 
 export function expediente(
@@ -180,6 +187,18 @@ export function configuracionConvivencia(): Configuracion {
       {
         seccion: 'ZONAS_COMUNES',
         parametros: [
+          {
+            parametro: 'zonas.horas_vencimiento_pendiente',
+            etiqueta: 'Horas para confirmar una reserva pendiente',
+            valor: 48,
+            pendiente: false,
+          },
+          {
+            parametro: 'zonas.max_reservas_activas',
+            etiqueta: 'Reservas activas por unidad en una misma zona',
+            valor: 2,
+            pendiente: false,
+          },
           {
             parametro: `zonas.zona.${ZONA_ESENCIAL_ID}`,
             etiqueta: 'Zona: Lavandería',

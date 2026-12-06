@@ -16,6 +16,7 @@ from app.api.schemas.comunidad import (
     FranjaOcupadaSalida,
     PqrsSalida,
     ReservaEntrada,
+    ReservaPorteriaSalida,
     ReservaSalida,
     ResolucionReservaEntrada,
     ResumenPqrsSalida,
@@ -100,9 +101,11 @@ async def listar_reservas(
     ]
 
 
-@router.get("/porteria/reservas", response_model=list[ReservaSalida])
-async def reservas_del_dia(uow: Uow, deps: Deps, contexto: Contexto) -> list[ReservaSalida]:
-    return [ReservaSalida.desde(r) for r in await reservas.del_dia(uow, contexto, deps.hoy())]
+@router.get("/porteria/reservas", response_model=list[ReservaPorteriaSalida])
+async def reservas_del_dia(uow: Uow, deps: Deps, contexto: Contexto) -> list[ReservaPorteriaSalida]:
+    return [
+        ReservaPorteriaSalida.desde(r) for r in await reservas.del_dia(uow, contexto, deps.hoy())
+    ]
 
 
 @router.get("/reservas/{reserva_id}", response_model=ReservaSalida)
@@ -121,7 +124,7 @@ async def resolver_reserva(
         reserva_id,
         entrada.aprobar,
         entrada.motivo,
-        deps.reloj.ahora(),
+        deps.ahora_local(),
     )
     return ReservaSalida.desde(reserva)
 
@@ -221,7 +224,8 @@ async def radicar(
         descripcion,
         await _adjunto(evidencia, deps.archivo_max_bytes),
         deps.archivo_max_bytes,
-        deps.reloj.ahora(),
+        # Hora local: el año del radicado es el del conjunto, no el de UTC.
+        deps.ahora_local(),
     )
     return PqrsSalida.desde(radicada)
 

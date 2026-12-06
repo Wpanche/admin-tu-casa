@@ -6,21 +6,34 @@ anticipación, que la franja no se cruce con otra reserva activa (con la zona bl
 evitar carreras y una restricción de exclusión en la base como respaldo) y, si la zona lo exige,
 que la unidad no tenga saldo vencido. Una zona no esencial tampoco se reserva para un día en que
 la unidad cumple una sanción de convivencia en firme que restringe su uso (Art. 59 num. 3). Si
-la zona requiere aprobación o tiene valor de alquiler, la reserva espera a la administración.
+la zona requiere aprobación o tiene valor de alquiler, la reserva espera a la administración;
+si no se confirma dentro de las horas que fija el conjunto (o antes de que empiece la franja),
+la tarea periódica ``reservasVencidas`` la vence. Cada unidad tiene un tope de reservas activas
+por zona.
+
+Recaudo y devolución: al confirmar una reserva con alquiler queda fija la fecha del recaudo
+(``pagada_en``); si después se cancela, se registra la devolución (fecha, valor y responsable).
+La exportación contable lleva el ingreso al mes del recaudo y la devolución al de la
+cancelación, así cancelar no borra un ingreso de un mes ya exportado.
+
+Historial: el propietario ve todas las reservas de su unidad; el arrendatario y el familiar, las
+creadas desde el inicio de su membresía.
 """
 
+import logging
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from app.application.facturacion_electronica import anular_por_origen
-from app.application.notificaciones import ServicioNotificaciones
+from app.application.notificaciones import AvisosDiferidos, Notificador, ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import NuevaReserva, Reserva, ZonaComun
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
 from app.domain.enums import EstadoReserva, OrigenFactura, Rol, TipoResidente
 from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
 
+_log = logging.getLogger(__name__)
 _MAX_TEXTO = 1000
 _MAX_RANGO_DIAS = 62
 ESTADOS_ACTIVOS = frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA})
@@ -29,6 +42,10 @@ MENSAJE_MORA = "Tu unidad presenta saldo vencido; ponte al día para reservar"
 
 def puede_reservar(membresia: Membresia) -> bool:
     return membresia.tipo_residente != TipoResidente.PROPIETARIO or membresia.reside_en_unidad
+
+
+def _pesos(valor: int) -> str:
+    return f"${valor:,.0f}".replace(",", ".")
 
 
 def _texto(valor: str | None) -> str | None:
@@ -81,7 +98,7 @@ async def unidad_en_mora(
 
 async def _avisar_admin(
     uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones,
+    notificaciones: Notificador,
     conjunto_id: UUID,
     aviso: AvisoInmediato,
 ) -> None:
@@ -91,7 +108,7 @@ async def _avisar_admin(
 
 async def _avisar_solicitante(
     uow: UnidadDeTrabajo,
-    notificaciones: ServicioNotificaciones,
+    notificaciones: Notificador,
     reserva: Reserva,
     aviso: AvisoInmediato,
 ) -> None:
@@ -112,6 +129,18 @@ async def _exigir_sin_restriccion(
                 "La unidad no puede reservar zonas comunes no esenciales hasta el "
                 f"{proceso.restriccion_hasta:%d/%m/%Y} por la sanción {proceso.radicado}",
             )
+
+
+async def _exigir_uso_permitido(
+    uow: UnidadDeTrabajo, zona: ZonaComun, unidad_id: UUID, fecha: date, hoy: date
+) -> None:
+    """Mora (si la zona la bloquea) y restricción por sanción (si la zona no es esencial)."""
+    if zona.datos.bloquear_si_en_mora and await unidad_en_mora(
+        uow, zona.conjunto_id, unidad_id, hoy
+    ):
+        raise Conflicto("UNIDAD_EN_MORA", MENSAJE_MORA)
+    if not zona.datos.esencial:
+        await _exigir_sin_restriccion(uow, zona.conjunto_id, unidad_id, fecha)
 
 
 async def zonas_disponibles(
@@ -158,12 +187,18 @@ async def reservar(
         estado=EstadoReserva.PENDIENTE_PAGO if zona.nace_pendiente else EstadoReserva.CONFIRMADA,
     )
     _validar_franja(zona, nueva, ahora)
-    if zona.datos.bloquear_si_en_mora and await unidad_en_mora(
-        uow, conjunto_id, nueva.unidad_id, ahora.date()
-    ):
-        raise Conflicto("UNIDAD_EN_MORA", MENSAJE_MORA)
-    if not zona.datos.esencial:
-        await _exigir_sin_restriccion(uow, conjunto_id, nueva.unidad_id, nueva.fecha)
+    await _exigir_uso_permitido(uow, zona, nueva.unidad_id, nueva.fecha, ahora.date())
+    # La zona está bloqueada: dos reservas simultáneas de la unidad no superan el tope.
+    configuracion = await uow.zonas.configuracion(conjunto_id)
+    activas = await uow.reservas.activas_de_unidad(
+        conjunto_id, zona.id, nueva.unidad_id, ahora.date()
+    )
+    if activas >= configuracion.max_reservas_activas:
+        raise Conflicto(
+            "TOPE_RESERVAS",
+            f"Tu unidad ya tiene {activas} reserva(s) activa(s) de {zona.nombre}; el máximo es "
+            f"{configuracion.max_reservas_activas}",
+        )
     if await uow.reservas.cruces(nueva):
         raise Conflicto("FRANJA_OCUPADA", f"{zona.nombre} ya está reservada en parte de esa franja")
     reserva = await uow.reservas.crear(nueva)
@@ -225,13 +260,13 @@ async def listar(
     _rango(desde, hasta)
     estados = frozenset({estado}) if estado else None
     if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
-        unidades = None
+        historial = None
     elif contexto.unidad_ids:
-        unidades = contexto.unidad_ids
+        historial = contexto.historial_por_unidad
     else:
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
     return await uow.reservas.listar(
-        contexto.conjunto_id, desde, hasta, zona_id=zona_id, unidad_ids=unidades, estados=estados
+        contexto.conjunto_id, desde, hasta, zona_id=zona_id, estados=estados, historial=historial
     )
 
 
@@ -247,7 +282,11 @@ async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -
 async def _reserva(uow: UnidadDeTrabajo, contexto: ContextoConjunto, reserva_id: UUID) -> Reserva:
     reserva = await uow.reservas.por_id(contexto.conjunto_id, reserva_id, bloquear=True)
     visible = reserva is not None and (
-        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO) or reserva.unidad_id in contexto.unidad_ids
+        contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO)
+        or (
+            reserva.unidad_id in contexto.unidad_ids
+            and contexto.ve_historial(reserva.unidad_id, reserva.creada_en)
+        )
     )
     if reserva is None or not visible:
         raise NoEncontrado("RESERVA_NO_ENCONTRADA", "La reserva no existe")
@@ -267,7 +306,12 @@ async def resolver(
     motivo: str | None,
     ahora: datetime,
 ) -> Reserva:
-    """La administración confirma (aprobación o pago recibido) o rechaza con motivo."""
+    """La administración confirma (aprobación o pago recibido) o rechaza con motivo.
+
+    ``ahora`` va en la zona horaria del conjunto. Una franja que ya empezó no se confirma, y al
+    confirmar se vuelven a validar la mora y la restricción por sanción (pudieron cambiar desde
+    que se pidió). Si la reserva tiene alquiler, la confirmación fija la fecha del recaudo.
+    """
     if not contexto.tiene_rol(Rol.ADMIN):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
     reserva = await _reserva(uow, contexto, reserva_id)
@@ -276,10 +320,22 @@ async def resolver(
     detalle = _texto(motivo)
     if not aprobar and detalle is None:
         raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    if aprobar:
+        inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
+        if inicio <= ahora:
+            raise Conflicto("FRANJA_PASADA", "La franja de la reserva ya empezó o pasó")
+        zona = await uow.zonas.por_id(contexto.conjunto_id, reserva.zona_id)
+        if zona is None:
+            raise NoEncontrado("ZONA_NO_ENCONTRADA", "La zona común no existe")
+        await _exigir_uso_permitido(uow, zona, reserva.unidad_id, reserva.fecha, ahora.date())
     estado = EstadoReserva.CONFIRMADA if aprobar else EstadoReserva.RECHAZADA
+    pagada_en = ahora if aprobar and reserva.valor > 0 else None
     await uow.reservas.resolver(
-        contexto.conjunto_id, reserva.id, estado, contexto.usuario.id, detalle, ahora
+        contexto.conjunto_id, reserva.id, estado, contexto.usuario.id, detalle, ahora, pagada_en
     )
+    datos: dict[str, object] = {"motivo": detalle} if detalle else {}
+    if pagada_en is not None:
+        datos["valorRecaudado"] = reserva.valor
     await uow.auditoria.registrar(
         EventoAuditoria(
             accion="RESERVA_CONFIRMADA" if aprobar else "RESERVA_RECHAZADA",
@@ -287,7 +343,7 @@ async def resolver(
             entidad_id=str(reserva.id),
             usuario_id=contexto.usuario.id,
             conjunto_id=contexto.conjunto_id,
-            datos={"motivo": detalle} if detalle else {},
+            datos=datos,
         )
     )
     franja = (
@@ -318,7 +374,10 @@ async def cancelar(
     ahora: datetime,
 ) -> Reserva:
     """Quien reside en la unidad cancela antes de la hora de inicio; la administración
-    puede cancelar con motivo (por ejemplo, un cierre de la zona por mantenimiento)."""
+    puede cancelar con motivo (por ejemplo, un cierre de la zona por mantenimiento).
+
+    Si el alquiler ya se había recaudado, queda registrada su devolución (fecha, valor y quién
+    canceló) y se avisa a la administración para que la haga efectiva."""
     reserva = await _reserva(uow, contexto, reserva_id)
     es_admin = contexto.tiene_rol(Rol.ADMIN)
     if not es_admin and not any(puede_reservar(m) for m in contexto.residencias(reserva.unidad_id)):
@@ -350,6 +409,34 @@ async def cancelar(
             datos={"motivo": detalle},
         )
     )
+    if reserva.pagada:
+        await uow.reservas.registrar_reembolso(
+            contexto.conjunto_id, reserva.id, reserva.valor, contexto.usuario.id, ahora
+        )
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="RESERVA_REEMBOLSADA",
+                entidad="reserva_zona",
+                entidad_id=str(reserva.id),
+                usuario_id=contexto.usuario.id,
+                conjunto_id=contexto.conjunto_id,
+                datos={"valor": reserva.valor, "motivo": detalle},
+            )
+        )
+        if not es_admin:
+            await _avisar_admin(
+                uow,
+                notificaciones,
+                contexto.conjunto_id,
+                AvisoInmediato(
+                    tipo="RESERVA_REEMBOLSO",
+                    titulo=f"Devolución pendiente: {reserva.zona_nombre}",
+                    cuerpo=f"{reserva.unidad_etiqueta} canceló la reserva del "
+                    f"{reserva.fecha:%d/%m/%Y}; devuelve {_pesos(reserva.valor)}.",
+                    ruta="/zonas-comunes",
+                    etiqueta=f"reserva-{reserva.id}",
+                ),
+            )
     # Si el alquiler ya se facturó electrónicamente, la factura se anula (README, 6.22).
     await anular_por_origen(
         uow,
@@ -367,9 +454,71 @@ async def cancelar(
             AvisoInmediato(
                 tipo="RESERVA_CANCELADA",
                 titulo=f"Reserva cancelada: {reserva.zona_nombre}",
-                cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada. Motivo: {detalle}",
+                cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada. Motivo: {detalle}"
+                + (
+                    f". Se registró la devolución de {_pesos(reserva.valor)}."
+                    if reserva.pagada
+                    else ""
+                ),
                 ruta="/zonas-comunes",
                 etiqueta=f"reserva-{reserva.id}",
             ),
         )
     return await _reserva(uow, contexto, reserva.id)
+
+
+async def _vencer(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, reserva: Reserva, ahora_local: datetime
+) -> None:
+    inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora_local.tzinfo)
+    motivo = (
+        "Venció: la franja empezó sin que la administración confirmara la reserva"
+        if inicio <= ahora_local
+        else "Venció el plazo para confirmar el pago o la aprobación"
+    )
+    await uow.reservas.resolver(
+        reserva.conjunto_id, reserva.id, EstadoReserva.CANCELADA, None, motivo, ahora_local
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_VENCIDA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=None,
+            conjunto_id=reserva.conjunto_id,
+            datos={"motivo": motivo},
+        )
+    )
+    await _avisar_solicitante(
+        uow,
+        notificaciones,
+        reserva,
+        AvisoInmediato(
+            tipo="RESERVA_VENCIDA",
+            titulo=f"Reserva vencida: {reserva.zona_nombre}",
+            cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} de {reserva.hora_inicio:%H:%M} a "
+            f"{reserva.hora_fin:%H:%M} se liberó. {motivo}.",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
+
+
+async def vencer_pendientes(
+    uow: UnidadDeTrabajo, notificaciones: Notificador, ahora_local: datetime
+) -> int:
+    """Tarea periódica: libera las reservas pendientes que superaron las horas de espera del
+    conjunto o cuya franja ya empezó. Cada una va en su punto de guardado y sus avisos salen
+    solo si se guardó. Devuelve cuántas venció."""
+    vencidas = 0
+    for reserva in await uow.reservas.pendientes_vencidas(ahora_local):
+        avisos = AvisosDiferidos()
+        try:
+            async with uow.punto_de_guardado():
+                await _vencer(uow, avisos, reserva, ahora_local)
+        except Exception:
+            _log.exception("No se pudo vencer la reserva %s", reserva.id)
+            continue
+        vencidas += 1
+        await avisos.entregar(uow, notificaciones)
+    return vencidas

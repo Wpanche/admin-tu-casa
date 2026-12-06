@@ -15,7 +15,6 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
-import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 
 /** Detalle de una PQRS: hilo de mensajes, respuesta oficial de la administración y cierre. */
@@ -141,7 +140,6 @@ export class PqrsDetalle {
 
   protected readonly tipos = NOMBRE_TIPO_PQRS;
   protected readonly estados = NOMBRE_ESTADO_PQRS;
-  private readonly unidades = unidadesPropias();
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly detalle = signal<DetallePqrs | null>(null);
   protected readonly cargando = signal(false);
@@ -151,8 +149,8 @@ export class PqrsDetalle {
 
   protected readonly puedeEscribir = computed(() => {
     const d = this.detalle();
-    if (!d || d.pqrs.estado === 'CERRADO') return false;
-    return this.esAdmin() || this.unidades().some((u) => u.id === d.pqrs.unidadId);
+    // El servidor decide: la administración, quien radicó o su hogar actual en la unidad.
+    return !!d && d.pqrs.estado !== 'CERRADO' && d.puedoResponder;
   });
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({

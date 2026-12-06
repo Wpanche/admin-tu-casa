@@ -6,19 +6,27 @@ export interface UnidadPropia {
   readonly etiqueta: string;
 }
 
+/** Unidades donde la persona es residente en el conjunto activo. */
+export function unidadesPropias() {
+  return unidadesResidente(false);
+}
+
 /**
- * Unidades donde la persona es residente en el conjunto activo. Con `soloHabitadas`, solo las
- * que habita: el propietario que no vive en la unidad no recibe domicilios ni atiende un
- * emprendimiento desde ella.
+ * Unidades donde la persona vive en el conjunto activo: excluye las del propietario que no
+ * reside en ellas (no reserva zonas comunes ni autoriza visitas a nombre de la unidad).
  */
-export function unidadesPropias(soloHabitadas = false) {
+export function unidadesHabitadas() {
+  return unidadesResidente(true);
+}
+
+function unidadesResidente(soloHabitadas: boolean) {
   const sesion = inject(SesionService);
   return computed<UnidadPropia[]>(() => {
     const vistas = new Map<string, string>();
     for (const m of sesion.membresiasActivas()) {
-      if (m.rol !== 'RESIDENT' || !m.unidadId) continue;
-      if (soloHabitadas && !m.resideEnUnidad) continue;
-      vistas.set(m.unidadId, m.unidad ?? '');
+      if (m.rol === 'RESIDENT' && m.unidadId && (!soloHabitadas || m.resideEnUnidad)) {
+        vistas.set(m.unidadId, m.unidad ?? '');
+      }
     }
     return [...vistas].map(([id, etiqueta]) => ({ id, etiqueta }));
   });

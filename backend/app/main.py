@@ -66,6 +66,7 @@ from app.application.egresos import revisar_votaciones
 from app.application.informes import publicar_mensuales
 from app.application.llamadas import cerrar_no_contestadas
 from app.application.mantenimientos import alertar_vencimientos
+from app.application.notificaciones import AvisosDiferidos
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
 from app.application.parqueaderos import (
     alertar_tiempos_excedidos,
@@ -76,6 +77,7 @@ from app.application.parqueaderos import (
 from app.application.porteria import recordar_correspondencia
 from app.application.radicacion import avisar_vencimientos
 from app.application.registros import recordar_vencimientos
+from app.application.reservas import vencer_pendientes as vencer_reservas_pendientes
 from app.application.residentes import cerrar_arriendos_vencidos
 from app.application.secretos import limpiar_reemplazados
 from app.application.suscripciones import facturar_suscripciones
@@ -439,11 +441,28 @@ def _pasarela(dependencias: Dependencias) -> Pasarela:
     )
 
 
+async def _entregar_diferidos(
+    dependencias: Dependencias, nombre: str, avisos: AvisosDiferidos
+) -> None:
+    try:
+        async with dependencias.pool.connection() as conexion, conexion.transaction():
+            await avisos.entregar(UnidadDeTrabajoPostgres(conexion), dependencias.notificaciones)
+    except Exception:
+        _log.exception("No se pudieron enviar los avisos de la tarea periódica %s", nombre)
+
+
 async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, int]:
-    """Cada tarea corre en su propia transacción: si una falla, las demás siguen."""
+    """Cada tarea corre en su propia transacción: si una falla, las demás siguen.
+
+    Las tareas con ``AvisosDiferidos`` acumulan sus avisos y estos salen después de confirmar
+    su transacción: nadie recibe un push de un cambio que se revirtió."""
     ahora = dependencias.reloj.ahora()
     hoy = dependencias.hoy()
     motor = dependencias.motor
+    diferidos = {
+        nombre: AvisosDiferidos()
+        for nombre in ("reservasVencidas", "sancionesEnFirme", "alertasVencimientos")
+    }
     tareas: dict[str, Callable[[UnidadDeTrabajo], Awaitable[int]]] = {
         "solicitudesVencidas": lambda uow: motor.vencer(uow, ahora),
         "recordatoriosSolicitudes": lambda uow: motor.recordar(uow, ahora),
@@ -490,8 +509,11 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "placasParqueaderoAnonimizadas": lambda uow: anonimizar_cobros(uow, ahora),
         # Antes de facturar: las multas que quedan en firme entran en la cuenta del periodo.
+        "reservasVencidas": lambda uow: vencer_reservas_pendientes(
+            uow, diferidos["reservasVencidas"], dependencias.ahora_local()
+        ),
         "sancionesEnFirme": lambda uow: firmar_vencidos(
-            uow, dependencias.notificaciones, hoy, ahora
+            uow, diferidos["sancionesEnFirme"], hoy, ahora
         ),
         "rondasConsejo": lambda uow: revisar_rondas(uow, dependencias.notificaciones, hoy, ahora),
         "votacionesEgresos": lambda uow: revisar_votaciones(
@@ -505,7 +527,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "facturasElectronicas": lambda uow: registrar_facturas(uow, ahora),
         "alertasVencimientos": lambda uow: alertar_vencimientos(
-            uow, dependencias.notificaciones, hoy, ahora
+            uow, diferidos["alertasVencimientos"], hoy, ahora
         ),
         # Cartera: primero la tasa del periodo, luego los intereses y la facturación.
         "tasaReferencia": lambda uow: cargar_tasa_referencia(
@@ -549,6 +571,11 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         except Exception:
             _log.exception("Falló la tarea periódica %s", nombre)
             resultado[nombre] = -1
+            if nombre in diferidos:
+                diferidos[nombre].descartar()
+            continue
+        if diferidos.get(nombre):
+            await _entregar_diferidos(dependencias, nombre, diferidos[nombre])
     try:
         resultado["documentosRelevados"] = await relevar_documentos(dependencias)
     except Exception:

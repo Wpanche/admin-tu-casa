@@ -98,6 +98,52 @@ test.describe('Zonas comunes y reservas', () => {
     });
   });
 
+  test('portería ve las reservas del día sin valor ni nombre de quien reservó', async ({ page }) => {
+    const e = new Escenario(page, perfil('Pedro Guarda', ['GUARD']));
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/porteria/reservas', () => [
+        {
+          id: '00000000-0000-4000-8000-000000000502',
+          zonaNombre: ZONA.nombre,
+          unidadEtiqueta: 'Torre 1 101',
+          fecha: fechaEn(0),
+          horaInicio: '10:00:00',
+          horaFin: '12:00:00',
+          asistentes: 10,
+          estado: 'CONFIRMADA',
+        },
+      ]);
+    await e.iniciar('/zonas-comunes');
+    const hoy = page.getByRole('region', { name: 'Reservas de hoy' });
+    await expect(hoy.getByText('· Torre 1 101 · 10 asistentes')).toBeVisible();
+    await expect(hoy.getByText('Ana Residente')).toHaveCount(0);
+  });
+
+  test('el propietario que no vive en la unidad consulta sus reservas pero no reserva', async ({
+    page,
+  }) => {
+    const base = perfil('Olga Propietaria', ['RESIDENT']);
+    const e = new Escenario(page, {
+      ...base,
+      membresias: base.membresias.map((m) => ({ ...m, resideEnUnidad: false })),
+    });
+    const cancelada = reserva({
+      estado: 'CANCELADA',
+      valor: 150000,
+      pagadaEn: new Date().toISOString(),
+      reembolsadaEn: `${fechaEn(0)}T15:00:00-05:00`,
+      reembolsoValor: 150000,
+    });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [cancelada]);
+    await e.iniciar('/zonas-comunes');
+    await expect(page.getByRole('heading', { name: 'Mis reservas' })).toBeVisible();
+    await expect(page.getByText(/Reembolso de \$\s?150\.000/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Reservar/ })).toHaveCount(0);
+  });
+
   test('el auditor consulta las zonas sin listar reservas ni ver errores', async ({ page }) => {
     const e = new Escenario(page, perfil('Ana Auditora', ['AUDITOR']));
     e.en('GET', '/zonas-comunes', () => [ZONA]).en(

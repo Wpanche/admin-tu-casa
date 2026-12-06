@@ -472,6 +472,8 @@ class TipoActuacion(StrEnum):
     DECISION_RECURSO = "DECISION_RECURSO"
     ARCHIVO = "ARCHIVO"
     FIRMEZA = "FIRMEZA"
+    # Constancia de los consejeros que no votan por residir en la unidad del proceso.
+    IMPEDIMENTO = "IMPEDIMENTO"
 
 
 class TipoPoliza(StrEnum):
@@ -610,6 +612,8 @@ class TipoHechoContable(StrEnum):
     APLICACION_SALDO = "APLICACION_SALDO"
     PAGO_PARQUEADERO = "PAGO_PARQUEADERO"
     RESERVA_ZONA = "RESERVA_ZONA"
+    # Devolución del alquiler de una reserva pagada que se canceló.
+    REEMBOLSO_RESERVA = "REEMBOLSO_RESERVA"
     EGRESO = "EGRESO"
 
 

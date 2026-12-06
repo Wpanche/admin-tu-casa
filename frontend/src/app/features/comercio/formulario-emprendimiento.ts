@@ -17,7 +17,7 @@ import type { NuevoEmprendimiento } from '../../core/api/comercio-api';
 import type { CategoriaComercio, OrigenEmprendimiento } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { VALIDACION } from '../../shared/validacion';
-import { unidadesPropias } from '../visitas/unidades-propias';
+import { unidadesHabitadas } from '../visitas/unidades-propias';
 import { NOMBRE_ORIGEN } from './etiquetas-comercio';
 
 const MAX_FOTOS = 5;
@@ -184,7 +184,7 @@ export class FormularioEmprendimiento {
    * Unidades donde vive quien publica: solo ahí puede atender un emprendimiento propio. El
    * propietario que no reside puede recomendar uno del vecindario.
    */
-  protected readonly unidades = unidadesPropias(true);
+  protected readonly unidades = unidadesHabitadas();
   protected readonly origenes = (
     Object.entries(NOMBRE_ORIGEN) as [OrigenEmprendimiento, string][]
   ).filter(([o]) => o !== 'CONJUNTO' || this.unidades().length > 0);

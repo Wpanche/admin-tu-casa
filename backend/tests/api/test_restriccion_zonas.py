@@ -110,6 +110,8 @@ async def _conjunto(cliente: httpx.AsyncClient, escenario: Escenario) -> Conjunt
             "convivencia.conducta.nueva.danos": _conducta("Daños en el salón", "Art. 40"),
             "zonas.zona.nueva.salon": _zona("Salón social"),
             "zonas.zona.nueva.lavanderia": _zona("Lavandería", esencial=True),
+            # La unidad reserva varias veces el salón en estas pruebas.
+            "zonas.max_reservas_activas": 5,
         },
     )
     assert respuesta.status_code == 201, respuesta.text

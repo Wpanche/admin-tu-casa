@@ -1,11 +1,12 @@
 """Repositorios PostgreSQL de zonas comunes, reservas, comunicados y PQRS."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
 from app.domain.comunidad import (
     Comunicado,
+    ConfiguracionZonas,
     DatosComunicado,
     DatosZona,
     MensajePqrs,
@@ -121,6 +122,29 @@ class RepositorioZonasPostgres(RepositorioBase):
         )
         return _zona(fila)
 
+    async def configuracion(self, conjunto_id: UUID) -> ConfiguracionZonas:
+        fila = await self._uno_obligatorio(
+            "SELECT conjunto_id, horas_vencimiento_pendiente, max_reservas_activas "
+            "FROM configuracion_zonas WHERE conjunto_id = %s",
+            (conjunto_id,),
+        )
+        return ConfiguracionZonas(
+            conjunto_id=fila["conjunto_id"],
+            horas_vencimiento_pendiente=fila["horas_vencimiento_pendiente"],
+            max_reservas_activas=fila["max_reservas_activas"],
+        )
+
+    async def guardar_configuracion(self, configuracion: ConfiguracionZonas) -> None:
+        await self._ejecutar(
+            "UPDATE configuracion_zonas SET horas_vencimiento_pendiente = %s, "
+            "max_reservas_activas = %s WHERE conjunto_id = %s",
+            (
+                configuracion.horas_vencimiento_pendiente,
+                configuracion.max_reservas_activas,
+                configuracion.conjunto_id,
+            ),
+        )
+
     async def actualizar(self, conjunto_id: UUID, zona_id: UUID, datos: DatosZona) -> None:
         await self._ejecutar(
             """
@@ -140,7 +164,7 @@ _CONSULTA_RESERVAS = f"""
     SELECT r.id, r.conjunto_id, r.zona_comun_id, z.nombre AS zona_nombre, r.unidad_id,
            {ETIQUETA_UNIDAD}, r.solicitante_id, u.nombre_completo AS solicitante_nombre,
            r.fecha_reserva, r.hora_inicio, r.hora_fin, r.asistentes, r.observaciones, r.valor,
-           r.estado, r.motivo, r.creada_en
+           r.estado, r.motivo, r.creada_en, r.pagada_en, r.reembolsada_en, r.reembolso_valor
       FROM reservas_zona r
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN unidades un ON un.id = r.unidad_id
@@ -167,6 +191,9 @@ def _reserva(f: Fila) -> Reserva:
         estado=EstadoReserva(f["estado"]),
         motivo=f["motivo"],
         creada_en=f["creada_en"],
+        pagada_en=f["pagada_en"],
+        reembolsada_en=f["reembolsada_en"],
+        reembolso_valor=int(f["reembolso_valor"]) if f["reembolso_valor"] is not None else None,
     )
 
 
@@ -228,6 +255,7 @@ class RepositorioReservasPostgres(RepositorioBase):
         zona_id: UUID | None = None,
         unidad_ids: frozenset[UUID] | None = None,
         estados: frozenset[EstadoReserva] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
     ) -> Sequence[Reserva]:
         filtros = Filtros("r.conjunto_id = %s", conjunto_id)
         filtros.y("r.fecha_reserva BETWEEN %s AND %s", desde, hasta)
@@ -235,6 +263,8 @@ class RepositorioReservasPostgres(RepositorioBase):
             filtros.y("r.zona_comun_id = %s", zona_id)
         if unidad_ids is not None:
             filtros.y("r.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("r.unidad_id", "r.creada_en", historial)
         if estados is not None:
             filtros.y("r.estado = ANY(%s)", [str(e) for e in estados])
         filas = await self._todos(
@@ -249,15 +279,53 @@ class RepositorioReservasPostgres(RepositorioBase):
         conjunto_id: UUID,
         reserva_id: UUID,
         estado: EstadoReserva,
-        resuelta_por_id: UUID,
+        resuelta_por_id: UUID | None,
         motivo: str | None,
         cuando: datetime,
+        pagada_en: datetime | None = None,
     ) -> None:
         await self._ejecutar(
             "UPDATE reservas_zona SET estado = %s, resuelta_por_id = %s, motivo = %s, "
-            "actualizada_en = %s WHERE conjunto_id = %s AND id = %s",
-            (str(estado), resuelta_por_id, motivo, cuando, conjunto_id, reserva_id),
+            "actualizada_en = %s, pagada_en = COALESCE(%s, pagada_en) "
+            "WHERE conjunto_id = %s AND id = %s",
+            (str(estado), resuelta_por_id, motivo, cuando, pagada_en, conjunto_id, reserva_id),
         )
+
+    async def registrar_reembolso(
+        self, conjunto_id: UUID, reserva_id: UUID, valor: int, por_id: UUID, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE reservas_zona SET reembolsada_en = %s, reembolso_valor = %s, "
+            "reembolsada_por_id = %s WHERE conjunto_id = %s AND id = %s",
+            (cuando, valor, por_id, conjunto_id, reserva_id),
+        )
+
+    async def activas_de_unidad(
+        self, conjunto_id: UUID, zona_id: UUID, unidad_id: UUID, hoy: date
+    ) -> int:
+        fila = await self._uno_obligatorio(
+            "SELECT count(*) AS total FROM reservas_zona "
+            "WHERE conjunto_id = %s AND zona_comun_id = %s AND unidad_id = %s "
+            "AND estado = ANY(%s) AND fecha_reserva >= %s",
+            (conjunto_id, zona_id, unidad_id, _ESTADOS_ACTIVOS, hoy),
+        )
+        return int(fila["total"])
+
+    async def pendientes_vencidas(self, ahora_local: datetime) -> Sequence[Reserva]:
+        # Las que superaron las horas de espera del conjunto o cuya franja ya empezó. Las
+        # bloquea (y salta las que otra transacción está resolviendo).
+        filas = await self._todos(
+            f"""{_CONSULTA_RESERVAS}
+              JOIN configuracion_zonas cz ON cz.conjunto_id = r.conjunto_id
+             WHERE r.estado = 'PENDIENTE_PAGO'
+               AND (r.creada_en + make_interval(hours => cz.horas_vencimiento_pendiente) <= %s
+                    OR r.fecha_reserva + r.hora_inicio <= %s)
+             ORDER BY r.creada_en LIMIT 1000
+             FOR UPDATE OF r SKIP LOCKED
+            """,
+            (ahora_local, ahora_local.replace(tzinfo=None)),
+        )
+        return [_reserva(f) for f in filas]
 
     async def pendientes(self, conjunto_id: UUID) -> int:
         fila = await self._uno_obligatorio(
@@ -469,12 +537,12 @@ class RepositorioPqrsPostgres(RepositorioConConsecutivos):
     async def listar(
         self,
         conjunto_id: UUID,
-        unidad_ids: frozenset[UUID] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
         estados: frozenset[EstadoPqrs] | None = None,
     ) -> Sequence[Pqrs]:
         filtros = Filtros("p.conjunto_id = %s", conjunto_id)
-        if unidad_ids is not None:
-            filtros.y("p.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("p.unidad_id", "p.creado_en", historial)
         if estados is not None:
             filtros.y("p.estado = ANY(%s)", [str(e) for e in estados])
         filas = await self._todos(
@@ -500,6 +568,7 @@ class RepositorioPqrsPostgres(RepositorioConConsecutivos):
 
     async def agregar_mensaje(
         self,
+        conjunto_id: UUID,
         pqrs_id: UUID,
         autor_id: UUID,
         mensaje: str,
@@ -511,15 +580,16 @@ class RepositorioPqrsPostgres(RepositorioConConsecutivos):
         fila = await self._uno_obligatorio(
             """
             WITH nuevo AS (
-                INSERT INTO pqrs_mensajes (pqrs_id, autor_id, mensaje, adjunto_archivo_id,
-                    de_administracion, es_respuesta_oficial, creado_en)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO pqrs_mensajes (conjunto_id, pqrs_id, autor_id, mensaje,
+                    adjunto_archivo_id, de_administracion, es_respuesta_oficial, creado_en)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING *
             )
             SELECT n.*, u.nombre_completo AS autor_nombre
               FROM nuevo n JOIN usuarios u ON u.id = n.autor_id
             """,
             (
+                conjunto_id,
                 pqrs_id,
                 autor_id,
                 mensaje,
@@ -531,14 +601,14 @@ class RepositorioPqrsPostgres(RepositorioConConsecutivos):
         )
         return _mensaje(fila)
 
-    async def mensajes(self, pqrs_id: UUID) -> Sequence[MensajePqrs]:
+    async def mensajes(self, conjunto_id: UUID, pqrs_id: UUID) -> Sequence[MensajePqrs]:
         filas = await self._todos(
             """
             SELECT m.*, u.nombre_completo AS autor_nombre
               FROM pqrs_mensajes m JOIN usuarios u ON u.id = m.autor_id
-             WHERE m.pqrs_id = %s ORDER BY m.creado_en
+             WHERE m.conjunto_id = %s AND m.pqrs_id = %s ORDER BY m.creado_en
             """,
-            (pqrs_id,),
+            (conjunto_id, pqrs_id),
         )
         return [_mensaje(f) for f in filas]
 
