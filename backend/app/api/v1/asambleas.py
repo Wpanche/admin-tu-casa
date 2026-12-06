@@ -16,6 +16,7 @@ from app.api.schemas.asambleas import (
     DetalleAsambleaSalida,
     PoderEntrada,
     PoderSalida,
+    ReglamentoSalida,
     RetiroAsistenciaEntrada,
     VotacionEntrada,
     VotacionSalida,
@@ -26,16 +27,17 @@ from app.api.schemas.asambleas import (
 from app.api.schemas.registros import DescargaSalida
 from app.application import asambleas
 from app.application.asambleas import Apoderado, DatosConvocatoria
+from app.domain.asambleas import estado_escaneo
 from app.domain.enums import Rol
 
 router = APIRouter(tags=["asambleas"])
 
 
 async def _votacion_salida(
-    uow: Uow, contexto: Contexto, asamblea_id: UUID, votacion_id: UUID
+    uow: Uow, deps: Deps, contexto: Contexto, asamblea_id: UUID, votacion_id: UUID
 ) -> VotacionSalida:
     """La votación con su resultado y el quórum actual, como la ve el detalle."""
-    detalle = await asambleas.detalle(uow, contexto, asamblea_id)
+    detalle = await asambleas.detalle(uow, contexto, asamblea_id, deps.reloj.ahora())
     total = detalle.quorum.coeficiente_total
     return next(
         VotacionSalida.desde(v, total) for v in detalle.votaciones if v.votacion.id == votacion_id
@@ -45,6 +47,12 @@ async def _votacion_salida(
 @router.get("/asambleas", response_model=list[AsambleaSalida])
 async def listar(uow: Uow, contexto: Contexto) -> list[AsambleaSalida]:
     return [AsambleaSalida.desde(a) for a in await asambleas.listar(uow, contexto)]
+
+
+@router.get("/asambleas/reglamento", response_model=ReglamentoSalida)
+async def reglamento(uow: Uow, contexto: Contexto) -> ReglamentoSalida:
+    """Valores del reglamento con que arranca el formulario de la convocatoria (ADMIN)."""
+    return ReglamentoSalida.desde(await asambleas.reglamento(uow, contexto))
 
 
 @router.post("/asambleas", response_model=AsambleaSalida, status_code=201)
@@ -65,6 +73,8 @@ async def convocar(
             enlace_reunion=entrada.enlace_reunion,
             sistema_votacion=entrada.sistema_votacion,
             max_poderes=entrada.max_poderes,
+            # Si no se envía, el límite sale del reglamento; ``null`` enviado es «sin límite».
+            max_poderes_del_reglamento="max_poderes" not in entrada.model_fields_set,
         ),
         entrada.asamblea_previa_id,
         deps.reloj.ahora(),
@@ -73,8 +83,12 @@ async def convocar(
 
 
 @router.get("/asambleas/{asamblea_id}", response_model=DetalleAsambleaSalida)
-async def detalle(asamblea_id: UUID, uow: Uow, contexto: Contexto) -> DetalleAsambleaSalida:
-    return DetalleAsambleaSalida.desde(await asambleas.detalle(uow, contexto, asamblea_id))
+async def detalle(
+    asamblea_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DetalleAsambleaSalida:
+    return DetalleAsambleaSalida.desde(
+        await asambleas.detalle(uow, contexto, asamblea_id, deps.reloj.ahora())
+    )
 
 
 @router.post("/asambleas/{asamblea_id}/cancelacion", response_model=AsambleaSalida)
@@ -133,7 +147,9 @@ async def adjuntar_acta(
 
 @router.get("/asambleas/{asamblea_id}/acta", response_model=DescargaSalida)
 async def acta(asamblea_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> DescargaSalida:
-    return DescargaSalida(url=await asambleas.url_acta(uow, deps.almacen, contexto, asamblea_id))
+    return DescargaSalida(
+        url=await asambleas.url_acta(uow, deps.almacen, contexto, asamblea_id, deps.reloj.ahora())
+    )
 
 
 # -- poderes ---------------------------------------------------------------------------------
@@ -156,7 +172,7 @@ async def otorgar_poder(
         deps.reloj.ahora(),
     )
     # Si el apoderado tiene cuenta solo lo sabe la administración.
-    return PoderSalida.desde(poder, ver_cuenta=contexto.tiene_rol(Rol.ADMIN))
+    return PoderSalida.desde(poder, ver_cuenta=contexto.tiene_rol(Rol.ADMIN), estado_escaneo=None)
 
 
 @router.post(
@@ -185,7 +201,10 @@ async def registrar_poder(
         deps.archivo_max_bytes,
         deps.reloj.ahora(),
     )
-    return PoderSalida.desde(poder, ver_cuenta=True)
+    # La asamblea aún no ha empezado: la copia recién subida está disponible.
+    return PoderSalida.desde(
+        poder, ver_cuenta=True, estado_escaneo=estado_escaneo(poder, None, deps.reloj.ahora())
+    )
 
 
 @router.delete("/asambleas/{asamblea_id}/poderes/{poder_id}", status_code=204)
@@ -279,7 +298,7 @@ async def crear_votacion(
         entrada.mayoria,
         deps.reloj.ahora(),
     )
-    return await _votacion_salida(uow, contexto, asamblea_id, votacion.id)
+    return await _votacion_salida(uow, deps, contexto, asamblea_id, votacion.id)
 
 
 @router.post(
@@ -291,7 +310,7 @@ async def abrir_votacion(
     votacion = await asambleas.abrir_votacion(
         uow, contexto, asamblea_id, votacion_id, deps.reloj.ahora()
     )
-    return await _votacion_salida(uow, contexto, asamblea_id, votacion.id)
+    return await _votacion_salida(uow, deps, contexto, asamblea_id, votacion.id)
 
 
 @router.post(
@@ -303,7 +322,7 @@ async def cerrar_votacion(
     votacion = await asambleas.cerrar_votacion(
         uow, contexto, asamblea_id, votacion_id, deps.reloj.ahora()
     )
-    return await _votacion_salida(uow, contexto, asamblea_id, votacion.id)
+    return await _votacion_salida(uow, deps, contexto, asamblea_id, votacion.id)
 
 
 @router.post(

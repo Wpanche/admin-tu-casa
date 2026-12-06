@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.domain.asambleas import (
     Asamblea,
+    AsambleaPorDepurar,
     Asistencia,
     NuevaAsamblea,
     NuevaAsistencia,
@@ -15,6 +16,7 @@ from app.domain.asambleas import (
     NuevoVoto,
     Poder,
     Quorum,
+    ReglamentoAsambleas,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -68,6 +70,30 @@ class RepositorioAsambleas(Protocol):
 
     async def unidades(self, conjunto_id: UUID) -> Sequence[UnidadAsamblea]:
         """Unidades privadas activas: son el total de la copropiedad."""
+        ...
+
+    # -- reglamento -----------------------------------------------------------------------
+
+    async def reglamento(self, conjunto_id: UUID) -> ReglamentoAsambleas: ...
+
+    async def guardar_reglamento(self, reglamento: ReglamentoAsambleas) -> None: ...
+
+    # -- retención de los poderes escaneados ----------------------------------------------
+
+    async def por_depurar(self, ahora: datetime) -> Sequence[AsambleaPorDepurar]:
+        """Asambleas terminadas cuya fecha más los años de retención del reglamento de su
+        conjunto ya pasó y cuyos poderes no se han depurado."""
+        ...
+
+    async def depurar_poderes(
+        self, conjunto_id: UUID, asamblea_id: UUID, ahora: datetime
+    ) -> Sequence[UUID] | None:
+        """Borra el documento del apoderado y la referencia a la copia escaneada de cada
+        poder, y marca la asamblea. (La asistencia en el salón de un apoderado no guarda su
+        documento: está solo en el poder.)
+
+        Devuelve los archivos escaneados que quedaron sin referencia (para borrarlos), o
+        ``None`` si otra transacción ya la depuró o la tiene tomada."""
         ...
 
     # -- poderes --------------------------------------------------------------------------

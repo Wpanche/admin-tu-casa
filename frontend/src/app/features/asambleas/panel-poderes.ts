@@ -132,6 +132,23 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
       <h3 id="titulo-poderes" class="tc-titulo-seccion">
         {{ d.esControl ? 'Poderes registrados' : 'Poderes de tus unidades' }}
       </h3>
+      @if (d.esControl && d.escaneosSoloAdminDesde; as desde) {
+        <p class="tc-secundario mt-0 max-w-3xl text-sm">
+          @if (plazoVencido()) {
+            Venció el plazo de impugnación (dos meses desde el cierre, Ley 675, art. 49): las copias
+            escaneadas de los poderes solo las descarga la administración y cada descarga queda
+            registrada.
+          } @else {
+            Hasta el {{ desde | date: 'dd/MM/yyyy' }} corre el plazo de impugnación; después, las
+            copias escaneadas de los poderes solo las descargará la administración.
+          }
+          @if (d.asamblea.poderesDepuradosEn) {
+            Las copias y los documentos de los apoderados se borraron el
+            {{ d.asamblea.poderesDepuradosEn | date: 'dd/MM/yyyy' }} al vencer la retención del
+            reglamento.
+          }
+        </p>
+      }
       @if (d.poderes.length === 0) {
         <tc-vacio icono="assignment_ind">No hay poderes vigentes.</tc-vacio>
       } @else {
@@ -151,8 +168,12 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
                   <td>{{ p.unidad }}</td>
                   <td>
                     {{ p.apoderadoNombre }}
-                    <br /><span class="tc-secundario text-sm"
-                      >Doc. {{ p.apoderadoDocumento }}
+                    <br /><span class="tc-secundario text-sm">
+                      @if (p.apoderadoDocumento) {
+                        Doc. {{ p.apoderadoDocumento }}
+                      } @else {
+                        Documento borrado por retención
+                      }
                       @if (p.apoderadoTieneCuenta) {
                         · vota desde la app
                       }
@@ -165,11 +186,34 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
                     }}</span>
                   </td>
                   <td>
-                    <div class="flex flex-wrap justify-end gap-1">
-                      @if (p.enPapel && d.esControl) {
-                        <button mat-button type="button" (click)="verDocumento(p)">
-                          Ver poder
-                        </button>
+                    <div class="flex flex-wrap items-center justify-end gap-1">
+                      @if (d.esControl) {
+                        @switch (p.estadoEscaneo) {
+                          @case ('DISPONIBLE') {
+                            <button mat-button type="button" (click)="verDocumento(p)">
+                              Ver poder
+                            </button>
+                          }
+                          @case ('SOLO_ADMIN') {
+                            @if (esAdmin()) {
+                              <button
+                                mat-button
+                                type="button"
+                                (click)="verDocumento(p)"
+                                [attr.aria-label]="
+                                  'Ver el poder de la unidad ' + p.unidad + ' (queda registrado)'
+                                "
+                              >
+                                Ver poder
+                              </button>
+                            } @else {
+                              <span class="tc-secundario text-sm">Solo la administración</span>
+                            }
+                          }
+                          @case ('ELIMINADO') {
+                            <span class="tc-secundario text-sm">Copia borrada</span>
+                          }
+                        }
                       }
                       @if (abierta() && puedeRevocar(p)) {
                         <button
@@ -216,6 +260,11 @@ export class PanelPoderes {
 
   protected readonly ocupado = signal(false);
   protected readonly abierta = computed(() => this.detalle().asamblea.estado === 'CONVOCADA');
+  /** Venció el plazo de impugnación (dos meses desde el cierre, lo calcula el servidor). */
+  protected readonly plazoVencido = computed(() => {
+    const desde = this.detalle().escaneosSoloAdminDesde;
+    return desde !== null && Date.parse(desde) <= Date.now();
+  });
   protected readonly unidadesSinPoder = computed(() =>
     this.detalle().misUnidades.filter(
       (m) => m.representacion === 'PROPIETARIO' && !m.poderOtorgadoId,
@@ -319,7 +368,9 @@ export class PanelPoderes {
 
   protected async verDocumento(p: PoderAsamblea): Promise<void> {
     try {
-      await abrirDescarga(async () => (await this.api.documentoPoder(this.detalle().asamblea.id, p.id)).url);
+      await abrirDescarga(
+        async () => (await this.api.documentoPoder(this.detalle().asamblea.id, p.id)).url,
+      );
     } catch (error) {
       this.aviso.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

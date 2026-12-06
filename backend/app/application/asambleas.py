@@ -14,6 +14,13 @@ Flujo:
     SIN_QUORUM y puede convocar la segunda reunión (art. 41), que copia de la primera el
     tipo, el orden del día, el sistema de votación y el límite de poderes.
 
+El sistema de votación y el límite de poderes de la primera convocatoria arrancan con los del
+reglamento (sección «Reglamento» de la configuración) y se pueden ajustar para cada asamblea.
+El reglamento también fija la espera antes de declarar la asamblea sin quórum y los años que
+se conservan las copias escaneadas de los poderes. Vencido el plazo de impugnación (dos meses
+desde el cierre) la copia solo la descarga la administración, con auditoría de cada descarga;
+vencida la retención, una tarea periódica borra la copia y el documento del apoderado.
+
 La mesa solo registra votos de las asistencias que ella registró en el salón: quien asiste
 desde la app vota desde la app. Los votos de la mesa no quedan a nombre de ningún usuario.
 
@@ -22,7 +29,8 @@ videollamada que elija el conjunto) ni redactar el acta (se adjunta firmada al c
 """
 
 import logging
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -33,6 +41,7 @@ from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.asambleas import (
     Asamblea,
+    AsambleaPorDepurar,
     Asistencia,
     DatosAsamblea,
     NuevaAsamblea,
@@ -42,10 +51,13 @@ from app.domain.asambleas import (
     NuevoVoto,
     Poder,
     Quorum,
+    ReglamentoAsambleas,
     Resultado,
     UnidadAsamblea,
     Votacion,
     Voto,
+    estado_escaneo,
+    fin_plazo_impugnacion,
     normalizar_documento,
     peso_de,
     quorum,
@@ -55,6 +67,7 @@ from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import (
     Convocatoria,
     EstadoAsamblea,
+    EstadoEscaneoPoder,
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
@@ -81,10 +94,6 @@ MINUTOS_ANTES_DE_INSTALAR = 60
 # Con cuánta anticipación se recuerda la asamblea a los propietarios. Si se convocó con menos
 # anticipación que esta, no se recuerda: el aviso de la convocatoria es reciente.
 HORAS_RECORDATORIO = 24
-# Espera después de la hora convocada antes de declarar la asamblea sin quórum. La Ley 675 no
-# la fija y el conjunto aún no tiene una sección de reglamento en la configuración donde
-# guardarla: mientras tanto se puede declarar desde la hora convocada.
-MINUTOS_TOLERANCIA_SIN_QUORUM = 0
 EVENTO_ASAMBLEA = "ASAMBLEA"
 # Recurso con que queda en el control del control la consulta del documento de un poder.
 RECURSO_PODER = "PODER_ASAMBLEA"
@@ -154,6 +163,10 @@ class DetalleAsamblea:
     # Votos nominales (solo para la administración y los órganos de control).
     votos: Sequence[Voto]
     segunda_convocatoria_id: UUID | None
+    # Estado de la copia escaneada de cada poder en papel (poder → estado).
+    escaneos: Mapping[UUID, EstadoEscaneoPoder | None]
+    # Desde cuándo las copias escaneadas solo las descarga la administración.
+    escaneos_solo_admin_desde: datetime | None
 
 
 # -- utilidades ------------------------------------------------------------------------------
@@ -316,7 +329,11 @@ def _donde(datos: DatosAsamblea) -> str:
 @dataclass(frozen=True, slots=True)
 class DatosConvocatoria:
     """Lo que trae la convocatoria. En una segunda convocatoria el tipo, el orden del día, el
-    sistema de votación y el límite de poderes se copian de la primera (no se envían)."""
+    sistema de votación y el límite de poderes se copian de la primera (no se envían).
+
+    En la primera, si no trae el sistema de votación (``None``) o el límite de poderes
+    (``max_poderes_del_reglamento``), se toman del reglamento del conjunto. Un límite enviado
+    como ``None`` significa «sin límite» para esta asamblea."""
 
     tipo: TipoAsamblea | None
     modalidad: ModalidadAsamblea
@@ -327,14 +344,12 @@ class DatosConvocatoria:
     enlace_reunion: str | None
     sistema_votacion: SistemaVotacion | None
     max_poderes: int | None
+    max_poderes_del_reglamento: bool = False
 
 
 def _de_la_primera(entrada: DatosConvocatoria, previa: Asamblea) -> DatosConvocatoria:
     """La segunda convocatoria es la misma reunión: decide sobre el mismo orden del día, con
-    el mismo sistema de votación y el mismo límite de poderes (Ley 675, art. 41).
-
-    Pendiente: cuando exista una sección de reglamento en la configuración del conjunto, el
-    sistema de votación y el límite de poderes de la primera convocatoria saldrán de ahí."""
+    el mismo sistema de votación y el mismo límite de poderes (Ley 675, art. 41)."""
     p = previa.datos
     return replace(
         entrada,
@@ -342,7 +357,29 @@ def _de_la_primera(entrada: DatosConvocatoria, previa: Asamblea) -> DatosConvoca
         orden_del_dia=p.orden_del_dia,
         sistema_votacion=p.sistema_votacion,
         max_poderes=p.max_poderes,
+        max_poderes_del_reglamento=False,
     )
+
+
+def _del_reglamento(
+    entrada: DatosConvocatoria, reglamento: ReglamentoAsambleas
+) -> DatosConvocatoria:
+    """La primera convocatoria arranca con el sistema de votación y el límite de poderes del
+    reglamento; lo que la administración envía para esta asamblea prevalece."""
+    return replace(
+        entrada,
+        sistema_votacion=entrada.sistema_votacion or reglamento.sistema_votacion,
+        max_poderes=reglamento.max_poderes
+        if entrada.max_poderes_del_reglamento
+        else entrada.max_poderes,
+        max_poderes_del_reglamento=False,
+    )
+
+
+async def reglamento(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> ReglamentoAsambleas:
+    """Valores del reglamento con que arranca el formulario de la convocatoria."""
+    _exigir_admin(contexto)
+    return await uow.asambleas.reglamento(contexto.conjunto_id)
 
 
 def _orden_del_dia(orden: Sequence[str] | None) -> tuple[str, ...]:
@@ -444,6 +481,8 @@ async def convocar(
             )
         convocatoria = Convocatoria.SEGUNDA
         entrada = _de_la_primera(entrada, previa)
+    else:
+        entrada = _del_reglamento(entrada, await uow.asambleas.reglamento(contexto.conjunto_id))
     datos = _validar_convocatoria(entrada, convocatoria, ahora)
     asamblea = await uow.asambleas.crear(
         NuevaAsamblea(
@@ -602,7 +641,7 @@ async def listar(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[Asamb
 
 
 async def detalle(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, asamblea_id: UUID
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, asamblea_id: UUID, ahora: datetime
 ) -> DetalleAsamblea:
     asamblea = await _asamblea(uow, contexto, asamblea_id)
     unidades = await uow.asambleas.unidades(contexto.conjunto_id)
@@ -658,6 +697,8 @@ async def detalle(
         votaciones=votaciones,
         votos=votos if es_control else (),
         segunda_convocatoria_id=segunda.id if segunda else None,
+        escaneos={p.id: estado_escaneo(p, asamblea, ahora) for p in visibles},
+        escaneos_solo_admin_desde=fin_plazo_impugnacion(asamblea),
     )
 
 
@@ -700,11 +741,9 @@ async def iniciar(
     return await _asamblea(uow, contexto, asamblea.id)
 
 
-def _exigir_hora_convocada(
-    asamblea: Asamblea, ahora: datetime, que: str, tolerancia: timedelta = timedelta(0)
-) -> None:
+def _exigir_hora_convocada(asamblea: Asamblea, ahora: datetime, que: str) -> None:
     """Antes de la hora convocada la reunión solo registra la llegada de los asistentes."""
-    desde = asamblea.datos.fecha_hora + tolerancia
+    desde = asamblea.datos.fecha_hora
     if ahora < desde:
         raise Conflicto(
             "ANTES_DE_LA_HORA",
@@ -746,12 +785,16 @@ async def declarar_sin_quorum(
             "SEGUNDA_SIN_QUORUM_NO_APLICA",
             "La segunda convocatoria decide con cualquier número plural de propietarios",
         )
-    _exigir_hora_convocada(
-        asamblea,
-        ahora,
-        "La asamblea se declara sin quórum",
-        timedelta(minutes=MINUTOS_TOLERANCIA_SIN_QUORUM),
-    )
+    _exigir_hora_convocada(asamblea, ahora, "La asamblea se declara sin quórum")
+    tolerancia = (await uow.asambleas.reglamento(contexto.conjunto_id)).minutos_tolerancia_quorum
+    desde = asamblea.datos.fecha_hora + timedelta(minutes=tolerancia)
+    if ahora < desde:
+        faltan = math.ceil((desde - ahora).total_seconds() / 60)
+        raise Conflicto(
+            "TOLERANCIA_SIN_QUORUM",
+            f"El reglamento da {tolerancia} minutos de espera después de la hora convocada "
+            f"antes de declarar la asamblea sin quórum; faltan {faltan} minutos",
+        )
     votaciones = await _sin_votacion_abierta(uow, asamblea)
     if any(v.estado == EstadoVotacion.CERRADA for v in votaciones):
         raise Conflicto(
@@ -823,9 +866,13 @@ async def adjuntar_acta(
 
 
 async def url_acta(
-    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, asamblea_id: UUID
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    asamblea_id: UUID,
+    ahora: datetime,
 ) -> str:
-    informacion = await detalle(uow, contexto, asamblea_id)
+    informacion = await detalle(uow, contexto, asamblea_id, ahora)
     archivo_id = informacion.asamblea.acta_archivo_id
     if archivo_id is None:
         raise NoEncontrado("ACTA_NO_DISPONIBLE", "La asamblea todavía no tiene el acta adjunta")
@@ -1028,17 +1075,43 @@ async def url_poder(
     poder_id: UUID,
     ahora: datetime,
 ) -> str:
-    """El documento firmado trae datos personales: la consulta de un consejero, auditor o
-    revisor fiscal queda en el control del control (la de la administración no)."""
+    """El documento firmado trae datos personales.
+
+    Mientras corre el plazo de impugnación lo ven la administración y los órganos de control,
+    y la consulta de un consejero, auditor o revisor fiscal queda en el control del control.
+    Vencido el plazo solo lo descarga la administración y cada descarga queda en la
+    auditoría. Vencida la retención del reglamento, la copia ya no existe."""
     if not _es_control(contexto):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Solo la administración y el control lo ven")
     asamblea = await _asamblea(uow, contexto, asamblea_id)
     poder = await uow.asambleas.poder_por_id(asamblea.id, poder_id)
-    if poder is None or poder.documento_archivo_id is None:
+    estado = estado_escaneo(poder, asamblea, ahora) if poder is not None else None
+    if poder is None or estado is None:
         raise NoEncontrado("PODER_SIN_DOCUMENTO", "El poder no tiene documento escaneado")
-    await accesos_sensibles.registrar(
-        uow, contexto, RECURSO_PODER, poder.id, poder.unidad_id, ahora
-    )
+    if estado == EstadoEscaneoPoder.ELIMINADO or poder.documento_archivo_id is None:
+        raise NoEncontrado(
+            "ESCANEO_ELIMINADO",
+            "La copia escaneada del poder se borró al vencer la retención del reglamento",
+        )
+    if estado == EstadoEscaneoPoder.SOLO_ADMIN:
+        if not contexto.tiene_rol(Rol.ADMIN):
+            raise AccesoDenegado(
+                "ESCANEO_SOLO_ADMIN",
+                "Vencido el plazo de impugnación, la copia del poder solo la descarga la "
+                "administración",
+            )
+        await _auditar(
+            uow,
+            contexto,
+            "PODER_ESCANEO_DESCARGADO",
+            "poder_asamblea",
+            poder.id,
+            {"asambleaId": str(asamblea.id), "unidadId": str(poder.unidad_id)},
+        )
+    else:
+        await accesos_sensibles.registrar(
+            uow, contexto, RECURSO_PODER, poder.id, poder.unidad_id, ahora
+        )
     return await url_de(
         almacen, await uow.archivos.por_id(contexto.conjunto_id, poder.documento_archivo_id)
     )
@@ -1525,3 +1598,50 @@ async def registrar_voto(
         {"unidadId": str(unidad_id)},
     )
     await _publicar(uow, asamblea)
+
+
+# -- retención de los poderes escaneados -----------------------------------------------------
+
+
+async def _depurar_asamblea(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, asamblea: AsambleaPorDepurar, ahora: datetime
+) -> bool:
+    archivos = await uow.asambleas.depurar_poderes(asamblea.conjunto_id, asamblea.id, ahora)
+    if archivos is None:
+        return False
+    for llave in await uow.archivos.eliminar(asamblea.conjunto_id, archivos):
+        # Si el almacén falla se revierte la asamblea completa y se reintenta en la próxima
+        # ronda (borrar un objeto que ya no existe no es un error).
+        await almacen.eliminar(llave)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="PODERES_DEPURADOS",
+            entidad="asamblea",
+            entidad_id=str(asamblea.id),
+            usuario_id=None,
+            conjunto_id=asamblea.conjunto_id,
+            datos={"escaneosBorrados": len(archivos)},
+        )
+    )
+    return True
+
+
+async def depurar_poderes(uow: UnidadDeTrabajo, almacen: AlmacenArchivos, ahora: datetime) -> int:
+    """Tarea periódica: vencidos los años de retención del reglamento desde la fecha de la
+    asamblea, borra las copias escaneadas de los poderes (almacén y fila de ``archivos``) y el
+    documento de los apoderados. Se conservan el poder (con el nombre del apoderado), la
+    asistencia por poder y los votos: la constancia de que la unidad votó por poder.
+
+    Cada asamblea va en su propio punto de guardado: si una falla, las demás conservan lo
+    hecho y la fallida se reintenta en la próxima ejecución."""
+    depuradas = 0
+    for asamblea in await uow.asambleas.por_depurar(ahora):
+        try:
+            async with uow.punto_de_guardado():
+                if not await _depurar_asamblea(uow, almacen, asamblea, ahora):
+                    continue
+        except Exception:
+            _log.exception("No se pudieron depurar los poderes de la asamblea %s", asamblea.id)
+            continue
+        depuradas += 1
+    return depuradas

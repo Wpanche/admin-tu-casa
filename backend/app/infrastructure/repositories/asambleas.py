@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.domain.asambleas import (
     Asamblea,
+    AsambleaPorDepurar,
     Asistencia,
     ConteoOpcion,
     DatosAsamblea,
@@ -17,6 +18,7 @@ from app.domain.asambleas import (
     NuevoVoto,
     Poder,
     Quorum,
+    ReglamentoAsambleas,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -62,7 +64,8 @@ _CONSULTA_ASISTENCIAS = f"""
                    THEN coalesce('D:' || {_DOCUMENTO.format("u.documento_identidad")},
                                  'U:' || s.usuario_id::text)
                WHEN s.poder_id IS NOT NULL
-                   THEN 'D:' || {_DOCUMENTO.format("p.apoderado_documento")}
+                   THEN coalesce('D:' || {_DOCUMENTO.format("p.apoderado_documento")},
+                                 'P:' || p.id::text)
                WHEN s.asistente_documento IS NOT NULL THEN 'D:' || s.asistente_documento
                WHEN s.usuario_id IS NOT NULL THEN 'U:' || s.usuario_id::text
                ELSE 'A:' || s.id::text
@@ -111,6 +114,7 @@ def _asamblea(f: Fila) -> Asamblea:
         motivo_cancelacion=f["motivo_cancelacion"],
         recordada_en=f["recordada_en"],
         acta_archivo_id=f["acta_archivo_id"],
+        poderes_depurados_en=f["poderes_depurados_en"],
     )
 
 
@@ -128,6 +132,7 @@ def _poder(f: Fila) -> Poder:
         documento_archivo_id=f["documento_archivo_id"],
         registrado_en=f["registrado_en"],
         revocado_en=f["revocado_en"],
+        depurado_en=f["depurado_en"],
     )
 
 
@@ -307,6 +312,79 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             )
             for f in filas
         ]
+
+    # -- reglamento -----------------------------------------------------------------------
+
+    async def reglamento(self, conjunto_id: UUID) -> ReglamentoAsambleas:
+        f = await self._uno_obligatorio(
+            "SELECT conjunto_id, minutos_tolerancia_quorum, sistema_votacion, max_poderes, "
+            "anios_retencion_poderes FROM configuracion_reglamento WHERE conjunto_id = %s",
+            (conjunto_id,),
+        )
+        return ReglamentoAsambleas(
+            conjunto_id=f["conjunto_id"],
+            minutos_tolerancia_quorum=f["minutos_tolerancia_quorum"],
+            sistema_votacion=SistemaVotacion(f["sistema_votacion"]),
+            max_poderes=f["max_poderes"],
+            anios_retencion_poderes=f["anios_retencion_poderes"],
+        )
+
+    async def guardar_reglamento(self, reglamento: ReglamentoAsambleas) -> None:
+        await self._ejecutar(
+            "UPDATE configuracion_reglamento SET minutos_tolerancia_quorum = %s, "
+            "sistema_votacion = %s, max_poderes = %s, anios_retencion_poderes = %s "
+            "WHERE conjunto_id = %s",
+            (
+                reglamento.minutos_tolerancia_quorum,
+                str(reglamento.sistema_votacion),
+                reglamento.max_poderes,
+                reglamento.anios_retencion_poderes,
+                reglamento.conjunto_id,
+            ),
+        )
+
+    # -- retención de los poderes escaneados ----------------------------------------------
+
+    async def por_depurar(self, ahora: datetime) -> Sequence[AsambleaPorDepurar]:
+        filas = await self._todos(
+            """
+            SELECT a.id, a.conjunto_id
+              FROM asambleas a
+              JOIN configuracion_reglamento r ON r.conjunto_id = a.conjunto_id
+             WHERE a.poderes_depurados_en IS NULL AND a.cerrada_en IS NOT NULL
+               AND a.fecha_hora + make_interval(years => r.anios_retencion_poderes) <= %s
+             ORDER BY a.conjunto_id, a.fecha_hora
+            """,
+            (ahora,),
+        )
+        return [AsambleaPorDepurar(id=f["id"], conjunto_id=f["conjunto_id"]) for f in filas]
+
+    async def depurar_poderes(
+        self, conjunto_id: UUID, asamblea_id: UUID, ahora: datetime
+    ) -> Sequence[UUID] | None:
+        tomada = await self._uno(
+            "SELECT 1 FROM asambleas WHERE id = %s AND conjunto_id = %s "
+            "AND poderes_depurados_en IS NULL FOR UPDATE SKIP LOCKED",
+            (asamblea_id, conjunto_id),
+        )
+        if tomada is None:
+            return None
+        archivos = await self._todos(
+            "SELECT documento_archivo_id FROM poderes_asamblea "
+            "WHERE asamblea_id = %s AND documento_archivo_id IS NOT NULL",
+            (asamblea_id,),
+        )
+        await self._ejecutar(
+            "UPDATE poderes_asamblea SET apoderado_documento = NULL, "
+            "documento_archivo_id = NULL, depurado_en = %s "
+            "WHERE asamblea_id = %s AND depurado_en IS NULL",
+            (ahora, asamblea_id),
+        )
+        await self._ejecutar(
+            "UPDATE asambleas SET poderes_depurados_en = %s WHERE id = %s",
+            (ahora, asamblea_id),
+        )
+        return [f["documento_archivo_id"] for f in archivos]
 
     # -- poderes --------------------------------------------------------------------------
 

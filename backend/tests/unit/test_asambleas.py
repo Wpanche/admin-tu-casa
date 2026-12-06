@@ -8,21 +8,31 @@ from uuid import uuid4
 
 from app.application.evaluacion_fraude import cargar_casos
 from app.domain.asambleas import (
+    Asamblea,
     Asistencia,
     ConteoOpcion,
+    DatosAsamblea,
+    Poder,
     UnidadAsamblea,
     Votacion,
+    estado_escaneo,
+    fin_plazo_impugnacion,
     normalizar_documento,
     peso_de,
     quorum,
     resultado,
+    sumar_meses,
 )
 from app.domain.enums import (
     Convocatoria,
+    EstadoAsamblea,
+    EstadoEscaneoPoder,
     EstadoVotacion,
     MayoriaVotacion,
+    ModalidadAsamblea,
     Representacion,
     SistemaVotacion,
+    TipoAsamblea,
     TipoSenal,
 )
 from app.domain.fraude import (
@@ -232,3 +242,78 @@ def test_el_retiro_por_cierre_no_es_quorum_de_paso() -> None:
 def test_documento_normalizado_a_letras_y_numeros() -> None:
     assert normalizar_documento(" 1.020-304 050 ") == "1020304050"
     assert normalizar_documento("pa-12ab") == "PA12AB"
+
+
+def _asamblea_cerrada(cerrada_en: datetime | None) -> Asamblea:
+    return Asamblea(
+        id=uuid4(),
+        conjunto_id=uuid4(),
+        datos=DatosAsamblea(
+            tipo=TipoAsamblea.ORDINARIA,
+            modalidad=ModalidadAsamblea.PRESENCIAL,
+            titulo="Ordinaria",
+            orden_del_dia=("Quórum",),
+            fecha_hora=AHORA,
+            lugar="Salón",
+            enlace_reunion=None,
+            sistema_votacion=SistemaVotacion.COEFICIENTE,
+            max_poderes=None,
+        ),
+        convocatoria=Convocatoria.PRIMERA,
+        asamblea_previa_id=None,
+        estado=EstadoAsamblea.CERRADA if cerrada_en else EstadoAsamblea.EN_CURSO,
+        convocada_por_nombre="Administración",
+        convocada_en=AHORA - timedelta(days=20),
+        iniciada_en=AHORA,
+        cerrada_en=cerrada_en,
+        motivo_cancelacion=None,
+        recordada_en=None,
+        acta_archivo_id=None,
+    )
+
+
+def _poder(*, en_papel: bool, archivo: bool = True) -> Poder:
+    return Poder(
+        id=uuid4(),
+        asamblea_id=uuid4(),
+        unidad_id=uuid4(),
+        unidad_etiqueta="T1 101",
+        otorgado_por_id=None if en_papel else uuid4(),
+        otorgado_por_nombre=None,
+        apoderado_usuario_id=None,
+        apoderado_nombre="Apoderado",
+        apoderado_documento="123456" if archivo else None,
+        documento_archivo_id=uuid4() if en_papel and archivo else None,
+        registrado_en=AHORA,
+        revocado_en=None,
+    )
+
+
+def test_sumar_meses_al_ultimo_dia_del_mes() -> None:
+    assert sumar_meses(datetime(2026, 12, 31, 20, tzinfo=UTC), 2) == datetime(
+        2027, 2, 28, 20, tzinfo=UTC
+    )
+    assert sumar_meses(datetime(2027, 12, 31, tzinfo=UTC), 2) == datetime(2028, 2, 29, tzinfo=UTC)
+    assert sumar_meses(datetime(2026, 11, 15, tzinfo=UTC), 2) == datetime(2027, 1, 15, tzinfo=UTC)
+
+
+def test_estado_del_escaneo_segun_el_plazo_de_impugnacion() -> None:
+    cierre = AHORA + timedelta(hours=3)
+    asamblea = _asamblea_cerrada(cierre)
+    fin = fin_plazo_impugnacion(asamblea)
+    assert fin == datetime(2026, 5, 15, 22, 0, tzinfo=UTC)
+    papel = _poder(en_papel=True)
+    assert estado_escaneo(papel, asamblea, fin - timedelta(seconds=1)) == (
+        EstadoEscaneoPoder.DISPONIBLE
+    )
+    assert estado_escaneo(papel, asamblea, fin) == EstadoEscaneoPoder.SOLO_ADMIN
+    # Mientras la asamblea no termina no corre el plazo.
+    en_curso = _asamblea_cerrada(None)
+    assert fin_plazo_impugnacion(en_curso) is None
+    assert estado_escaneo(papel, en_curso, AHORA + timedelta(days=400)) == (
+        EstadoEscaneoPoder.DISPONIBLE
+    )
+    assert estado_escaneo(_poder(en_papel=True, archivo=False), asamblea, AHORA) == (
+        EstadoEscaneoPoder.ELIMINADO
+    )
+    assert estado_escaneo(_poder(en_papel=False), asamblea, fin) is None

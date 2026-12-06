@@ -25,6 +25,7 @@ import { SeccionContabilidad } from './seccion-contabilidad';
 import { SeccionEgresos } from './seccion-egresos';
 import { SeccionComercio } from './seccion-comercio';
 import { SeccionDomicilios } from './seccion-domicilios';
+import { SeccionReglamento } from './seccion-reglamento';
 
 /**
  * Configuración del conjunto por pestañas. La administración la edita; el consejo la ve
@@ -50,6 +51,7 @@ import { SeccionDomicilios } from './seccion-domicilios';
     SeccionContabilidad,
     SeccionComercio,
     SeccionDomicilios,
+    SeccionReglamento,
     Historial,
     DetalleSolicitud,
   ],
@@ -166,6 +168,15 @@ import { SeccionDomicilios } from './seccion-domicilios';
             [soloLectura]="soloLectura()"
             (propuesta)="propuesta($event)"
           />
+        </mat-tab>
+        <mat-tab label="Reglamento">
+          <ng-template matTabContent>
+            <tc-seccion-reglamento
+              [configuracion]="c"
+              [soloLectura]="soloLectura()"
+              (propuesta)="propuesta($event)"
+            />
+          </ng-template>
         </mat-tab>
         <mat-tab label="Egresos">
           <tc-seccion-egresos

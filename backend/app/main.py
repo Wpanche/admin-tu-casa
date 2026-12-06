@@ -56,7 +56,7 @@ from app.application import domicilios as domicilios_casos
 from app.application import facturacion_electronica as facturacion
 from app.application import fraude
 from app.application.alertas import revisar_controles
-from app.application.asambleas import recordar_asambleas
+from app.application.asambleas import depurar_poderes, recordar_asambleas
 from app.application.auditores import gestionar_turnos
 from app.application.avisos import (
     Avisos,
@@ -566,6 +566,8 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "asambleasProximas": lambda uow: recordar_asambleas(
             uow, dependencias.notificaciones, ahora
         ),
+        # Retención del reglamento: copias escaneadas y documentos de los apoderados.
+        "poderesDepurados": lambda uow: depurar_poderes(uow, dependencias.almacen, ahora),
         "avisosLlegadaVencidos": lambda uow: vencer_avisos_llegada(uow, ahora),
         "prestamosFinalizados": lambda uow: finalizar_prestamos(uow, ahora),
         "asignacionesSorteoVencidas": lambda uow: vencer_asignaciones_sorteo(

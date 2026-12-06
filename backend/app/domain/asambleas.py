@@ -14,6 +14,7 @@ Si al cerrar una votación no hay quórum para decidir, la votación queda «sin
 cierre» y no adopta decisión, aunque una opción tenga más votos.
 """
 
+import calendar
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from uuid import UUID
 from app.domain.enums import (
     Convocatoria,
     EstadoAsamblea,
+    EstadoEscaneoPoder,
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
@@ -39,6 +41,13 @@ CIEN = Decimal(100)
 PORCENTAJE_CALIFICADA = Decimal(70)
 # Un número plural: al menos dos personas distintas representando unidades (art. 41).
 MINIMO_PLURAL = 2
+# Plazo para impugnar las decisiones de la asamblea: dos meses (Ley 675 de 2001, art. 49; el
+# trámite es el del Código General del Proceso, art. 382). La ley lo cuenta desde la
+# comunicación o publicación del acta; aquí se cuenta desde el cierre de la reunión. Vencido,
+# la copia escaneada de los poderes solo la descarga la administración y cada descarga queda
+# en la auditoría.
+MESES_IMPUGNACION = 2
+_MESES_DEL_ANIO = 12
 _NO_ALFANUMERICO = re.compile(r"[^0-9A-Za-z]")
 
 
@@ -100,6 +109,8 @@ class Asamblea:
     motivo_cancelacion: str | None
     recordada_en: datetime | None
     acta_archivo_id: UUID | None
+    # Cuándo se borraron las copias escaneadas y los documentos de sus apoderados.
+    poderes_depurados_en: datetime | None = None
 
     @property
     def abierta_a_poderes(self) -> bool:
@@ -140,10 +151,70 @@ class Poder:
     otorgado_por_nombre: str | None
     apoderado_usuario_id: UUID | None
     apoderado_nombre: str
-    apoderado_documento: str
+    # ``None`` cuando el poder ya se depuró (vencida la retención del reglamento).
+    apoderado_documento: str | None
     documento_archivo_id: UUID | None
     registrado_en: datetime
     revocado_en: datetime | None
+    depurado_en: datetime | None = None
+
+    @property
+    def en_papel(self) -> bool:
+        """El poder llegó firmado en papel: no lo otorgó el propietario desde la app."""
+        return self.otorgado_por_id is None
+
+
+def sumar_meses(instante: datetime, meses: int) -> datetime:
+    """Mismo instante ``meses`` después; si el día no existe en ese mes, su último día."""
+    indice = instante.month - 1 + meses
+    anio, mes = instante.year + indice // _MESES_DEL_ANIO, indice % _MESES_DEL_ANIO + 1
+    return instante.replace(
+        year=anio, month=mes, day=min(instante.day, calendar.monthrange(anio, mes)[1])
+    )
+
+
+def fin_plazo_impugnacion(asamblea: Asamblea) -> datetime | None:
+    """Desde cuándo la copia escaneada de los poderes solo la descarga la administración.
+
+    El plazo corre desde el cierre de la reunión (o la declaratoria sin quórum o la
+    cancelación); mientras no termina, no hay plazo."""
+    if asamblea.cerrada_en is None:
+        return None
+    return sumar_meses(asamblea.cerrada_en, MESES_IMPUGNACION)
+
+
+def estado_escaneo(
+    poder: Poder, asamblea: Asamblea | None, ahora: datetime
+) -> EstadoEscaneoPoder | None:
+    """Estado de la copia escaneada de un poder en papel (``None``: se dio desde la app)."""
+    if not poder.en_papel:
+        return None
+    if poder.documento_archivo_id is None:
+        return EstadoEscaneoPoder.ELIMINADO
+    fin = fin_plazo_impugnacion(asamblea) if asamblea is not None else None
+    if fin is not None and ahora >= fin:
+        return EstadoEscaneoPoder.SOLO_ADMIN
+    return EstadoEscaneoPoder.DISPONIBLE
+
+
+@dataclass(frozen=True, slots=True)
+class ReglamentoAsambleas:
+    """Sección «Reglamento» de la configuración del conjunto."""
+
+    conjunto_id: UUID
+    # Espera después de la hora convocada antes de declarar la asamblea sin quórum.
+    minutos_tolerancia_quorum: int
+    # Valores con que arranca cada convocatoria (se pueden ajustar en cada asamblea).
+    sistema_votacion: SistemaVotacion
+    max_poderes: int | None
+    # Años que se conservan las copias escaneadas de los poderes desde la fecha de la asamblea.
+    anios_retencion_poderes: int
+
+
+@dataclass(frozen=True, slots=True)
+class AsambleaPorDepurar:
+    id: UUID
+    conjunto_id: UUID
 
 
 @dataclass(frozen=True, slots=True)

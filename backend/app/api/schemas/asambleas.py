@@ -11,10 +11,19 @@ from pydantic import Field
 
 from app.api.schemas.base import Esquema
 from app.application.asambleas import DetalleAsamblea, MiUnidad, VotacionConResultado
-from app.domain.asambleas import Asamblea, Asistencia, Poder, Quorum, Voto, porcentaje
+from app.domain.asambleas import (
+    Asamblea,
+    Asistencia,
+    Poder,
+    Quorum,
+    ReglamentoAsambleas,
+    Voto,
+    porcentaje,
+)
 from app.domain.enums import (
     Convocatoria,
     EstadoAsamblea,
+    EstadoEscaneoPoder,
     EstadoVotacion,
     MayoriaVotacion,
     ModalidadAsamblea,
@@ -46,6 +55,8 @@ class AsambleaSalida(Esquema):
     cerrada_en: datetime | None
     motivo_cancelacion: str | None
     tiene_acta: bool
+    # Cuándo se borraron las copias escaneadas de los poderes (retención del reglamento).
+    poderes_depurados_en: datetime | None
 
     @classmethod
     def desde(cls, a: Asamblea) -> "AsambleaSalida":
@@ -70,13 +81,17 @@ class AsambleaSalida(Esquema):
             cerrada_en=a.cerrada_en,
             motivo_cancelacion=a.motivo_cancelacion,
             tiene_acta=a.acta_archivo_id is not None,
+            poderes_depurados_en=a.poderes_depurados_en,
         )
 
 
 class ConvocatoriaEntrada(Esquema):
     """En la segunda convocatoria (``asambleaPreviaId``) el tipo, el orden del día, el sistema
     de votación y el límite de poderes se copian de la primera: lo que se envíe se ignora.
-    En la primera son obligatorios (``400 DATO_REQUERIDO`` u ``ORDEN_DEL_DIA_VACIO``)."""
+    En la primera, el tipo y el orden del día son obligatorios (``400 DATO_REQUERIDO`` u
+    ``ORDEN_DEL_DIA_VACIO``); si no se envía ``sistemaVotacion`` (o llega ``null``) o no se
+    envía ``maxPoderes``, se toman del reglamento del conjunto. ``maxPoderes: null`` enviado
+    expresamente es «sin límite» para esta asamblea."""
 
     tipo: TipoAsamblea | None = None
     modalidad: ModalidadAsamblea
@@ -89,6 +104,24 @@ class ConvocatoriaEntrada(Esquema):
     max_poderes: int | None = Field(default=None, ge=1, le=100)
     # Solo para convocar la segunda reunión de una asamblea sin quórum.
     asamblea_previa_id: UUID | None = None
+
+
+class ReglamentoSalida(Esquema):
+    """Valores del reglamento con que arranca la convocatoria (sección «Reglamento»)."""
+
+    sistema_votacion: SistemaVotacion
+    max_poderes: int | None
+    minutos_tolerancia_quorum: int
+    anios_retencion_poderes: int
+
+    @classmethod
+    def desde(cls, r: ReglamentoAsambleas) -> "ReglamentoSalida":
+        return cls(
+            sistema_votacion=r.sistema_votacion,
+            max_poderes=r.max_poderes,
+            minutos_tolerancia_quorum=r.minutos_tolerancia_quorum,
+            anios_retencion_poderes=r.anios_retencion_poderes,
+        )
 
 
 class CancelacionEntrada(Esquema):
@@ -125,15 +158,20 @@ class PoderSalida(Esquema):
     unidad: str
     otorgado_por: str | None
     apoderado_nombre: str
-    apoderado_documento: str
+    # ``null`` cuando se borró al vencer la retención del reglamento.
+    apoderado_documento: str | None
     # Solo para la administración (``null`` para los demás): no se revela a un propietario
     # si un correo tiene cuenta en tuCasa.
     apoderado_tiene_cuenta: bool | None
     en_papel: bool
+    # Copia escaneada del poder en papel (``null`` si se dio desde la app).
+    estado_escaneo: EstadoEscaneoPoder | None
     registrado_en: datetime
 
     @classmethod
-    def desde(cls, p: Poder, *, ver_cuenta: bool) -> "PoderSalida":
+    def desde(
+        cls, p: Poder, *, ver_cuenta: bool, estado_escaneo: EstadoEscaneoPoder | None
+    ) -> "PoderSalida":
         return cls(
             id=p.id,
             unidad_id=p.unidad_id,
@@ -142,7 +180,8 @@ class PoderSalida(Esquema):
             apoderado_nombre=p.apoderado_nombre,
             apoderado_documento=p.apoderado_documento,
             apoderado_tiene_cuenta=p.apoderado_usuario_id is not None if ver_cuenta else None,
-            en_papel=p.documento_archivo_id is not None,
+            en_papel=p.en_papel,
+            estado_escaneo=estado_escaneo,
             registrado_en=p.registrado_en,
         )
 
@@ -345,6 +384,9 @@ class DetalleAsambleaSalida(Esquema):
     votaciones: list[VotacionSalida]
     votos: list[VotoSalida]
     segunda_convocatoria_id: UUID | None
+    # Desde cuándo las copias escaneadas de los poderes solo las descarga la administración
+    # (dos meses después del cierre: vence el plazo de impugnación).
+    escaneos_solo_admin_desde: datetime | None
 
     @classmethod
     def desde(cls, d: DetalleAsamblea) -> "DetalleAsambleaSalida":
@@ -354,9 +396,13 @@ class DetalleAsambleaSalida(Esquema):
             quorum=QuorumSalida.desde(d.quorum),
             es_control=d.es_control,
             mis_unidades=[MiUnidadSalida.desde(m) for m in d.mis_unidades],
-            poderes=[PoderSalida.desde(p, ver_cuenta=d.es_admin) for p in d.poderes],
+            poderes=[
+                PoderSalida.desde(p, ver_cuenta=d.es_admin, estado_escaneo=d.escaneos.get(p.id))
+                for p in d.poderes
+            ],
             asistencias=[AsistenciaSalida.desde(a) for a in d.asistencias],
             votaciones=[VotacionSalida.desde(v, total) for v in d.votaciones],
             votos=[VotoSalida.desde(v) for v in d.votos],
             segunda_convocatoria_id=d.segunda_convocatoria_id,
+            escaneos_solo_admin_desde=d.escaneos_solo_admin_desde,
         )
