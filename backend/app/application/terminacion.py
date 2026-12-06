@@ -8,6 +8,8 @@
   vecinal): no siguen publicados con el contacto de alguien que dejó el conjunto.
 - El propietario que se queda sin propiedades en el conjunto sale del consejo.
 - La cuenta de quien se queda sin membresías se deshabilita al final del caso de uso.
+- Si sale un arrendatario que pasó propietarios a no residentes, la administración recibe un
+  aviso para confirmar si vuelven a vivir en la unidad (no se revierte solo).
 """
 
 from datetime import date, datetime
@@ -19,6 +21,7 @@ from app.application.configuracion.motor import MotorConfiguracion
 from app.application.cuentas import deshabilitar_si_sin_membresias
 from app.application.efectos import EfectosDiferidos
 from app.application.organos import retirar_del_consejo_sin_propiedad
+from app.application.residencia import avisar_fin_de_arriendo
 from app.domain.entidades import MiembroConjunto
 from app.domain.enums import TipoResidente
 from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
@@ -66,6 +69,8 @@ async def dar_de_baja_residente(
         await retirar_de_autor_sin_residencia(
             uow, actor_id, conjunto_id, miembro.usuario.id, hoy, ahora
         )
+    for miembro in afectados:
+        await avisar_fin_de_arriendo(uow, avisos, miembro)
     for miembro in afectados:
         if miembro.membresia.tipo_residente == TipoResidente.PROPIETARIO:
             await retirar_del_consejo_sin_propiedad(
