@@ -81,6 +81,7 @@ class SeccionConfiguracion(StrEnum):
     CONTABILIDAD = "CONTABILIDAD"
     COMERCIO = "COMERCIO"
     DOMICILIOS = "DOMICILIOS"
+    RETENCION = "RETENCION"
 
 
 class TipoSolicitud(StrEnum):

@@ -11,13 +11,13 @@
   hasta que se atiende (el ADMIN los de emprendimientos, el SUPER_ADMIN los de tiendas).
 - **Salida del autor:** cuando termina su residencia, sus emprendimientos activos en el conjunto
   se retiran. Los rechazados y retirados pierden sus canales de contacto y sus fotos pasados
-  ``DIAS_RETENCION_EMPRENDIMIENTO_CERRADO`` días.
+  los días que fija el conjunto en su sección «Retención de datos».
 """
 
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
@@ -25,7 +25,6 @@ from app.application.archivos import JPEG, PNG, guardar_archivo, url_de
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comercio import (
-    DIAS_RETENCION_EMPRENDIMIENTO_CERRADO,
     MAX_FOTOS_EMPRENDIMIENTO,
     Categoria,
     Contacto,
@@ -949,11 +948,11 @@ async def anonimizar_emprendimientos(
     uow: UnidadDeTrabajo, almacen: AlmacenArchivos, ahora: datetime
 ) -> int:
     """Tarea periódica: borra los canales de contacto y las fotos de los emprendimientos
-    rechazados o retirados hace más de ``DIAS_RETENCION_EMPRENDIMIENTO_CERRADO`` días. Cada
-    conjunto va en su propio punto de guardado: si uno falla, los demás conservan lo hecho."""
-    antes_de = ahora - timedelta(days=DIAS_RETENCION_EMPRENDIMIENTO_CERRADO)
+    rechazados o retirados hace más de los días que fija cada conjunto (se leen en cada corrida).
+    Cada conjunto va en su propio punto de guardado: si uno falla, los demás conservan lo
+    hecho."""
     total = 0
-    for conjunto_id in await uow.comercio.conjuntos_con_cerrados(antes_de):
+    for conjunto_id, antes_de in await uow.comercio.conjuntos_con_cerrados(ahora):
         try:
             async with uow.punto_de_guardado():
                 total += await _anonimizar_conjunto(uow, almacen, conjunto_id, antes_de, ahora)

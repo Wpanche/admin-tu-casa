@@ -17,7 +17,7 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import EstadoSolicitud, Rol
-from app.domain.mensajeria import DIAS_RETENCION_CUERPO_CORREO, PoliticaReintentos
+from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import (
     Adjunto,
     AlmacenArchivos,
@@ -456,9 +456,10 @@ async def despachar_correos(
 
 async def depurar_correos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
     """Tarea periódica de retención: vacía el asunto y el cuerpo de los correos ya despachados
-    hace más de ``DIAS_RETENCION_CUERPO_CORREO`` días, de todos los tipos (se conservan el
-    estado, el destinatario, el tipo y las fechas)."""
-    return await uow.correos.depurar(ahora - timedelta(days=DIAS_RETENCION_CUERPO_CORREO), ahora)
+    hace más de los días que fija la plataforma (se leen en cada corrida), de todos los tipos
+    (se conservan el estado, el destinatario, el tipo y las fechas)."""
+    retencion = await uow.retencion.plataforma()
+    return await uow.correos.depurar(ahora - timedelta(days=retencion.dias_cuerpo_correos), ahora)
 
 
 async def descartar_correos_inactivos(uow: UnidadDeTrabajo, ahora: datetime) -> int:

@@ -19,7 +19,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.domain.entidades import NuevoCorreo, Usuario
-from app.domain.mensajeria import DIAS_RETENCION_AVISOS_PUSH, PoliticaReintentos
+from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import (
     AvisoInmediato,
     AvisoPushTomado,
@@ -302,8 +302,10 @@ async def despachar_avisos_push(
 
 
 async def purgar_avisos_push(uow: UnidadDeTrabajo, ahora: datetime) -> int:
-    """Tarea periódica: borra los avisos cerrados hace más de ``DIAS_RETENCION_AVISOS_PUSH``."""
-    return await uow.avisos_push.purgar(ahora - timedelta(days=DIAS_RETENCION_AVISOS_PUSH))
+    """Tarea periódica: borra los avisos cerrados hace más de los días que fija la plataforma
+    (se leen en cada corrida)."""
+    retencion = await uow.retencion.plataforma()
+    return await uow.avisos_push.purgar(ahora - timedelta(days=retencion.dias_avisos_push))
 
 
 async def purgar_suscripciones_inactivas(uow: UnidadDeTrabajo) -> int:

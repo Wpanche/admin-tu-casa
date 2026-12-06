@@ -167,6 +167,7 @@ from app.domain.puertos_transparencia import (
     RepositorioHallazgos,
     RepositorioInformes,
 )
+from app.domain.retencion import RetencionConjunto, RetencionPlataforma
 
 
 @dataclass(frozen=True, slots=True)
@@ -2100,6 +2101,23 @@ class RepositorioAuditoria(Protocol):
     async def registrar(self, evento: EventoAuditoria) -> None: ...
 
 
+class RepositorioRetencion(Protocol):
+    """Plazos de retención del conjunto y de la plataforma (migración 0036)."""
+
+    async def configuracion(self, conjunto_id: UUID) -> RetencionConjunto: ...
+
+    async def guardar_configuracion(self, configuracion: RetencionConjunto) -> None: ...
+
+    async def plataforma(self, *, bloquear: bool = False) -> RetencionPlataforma:
+        """Plazos vigentes de la plataforma. Si la fila no existe, la crea con los valores por
+        defecto que define la base."""
+        ...
+
+    async def guardar_plataforma(
+        self, retencion: RetencionPlataforma, usuario_id: UUID, cuando: datetime
+    ) -> RetencionPlataforma: ...
+
+
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios que comparten una transacción."""
 
@@ -2289,6 +2307,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def fraude(self) -> RepositorioFraude: ...
+
+    @property
+    def retencion(self) -> RepositorioRetencion: ...
 
     @property
     def eventos(self) -> PublicadorEventos: ...
