@@ -108,7 +108,7 @@ export class CarteraDocumentos implements OnInit {
   }
 
   protected descargar(d: DocumentoGenerado): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.descargarDocumento(d.id)));
+    return this.accion(() => abrirDescarga(() => this.api.descargarDocumento(d.id)));
   }
 
   protected reenviar(d: DocumentoGenerado): Promise<void> {

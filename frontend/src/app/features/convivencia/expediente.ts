@@ -478,7 +478,7 @@ export class Expediente {
 
   private async descargar(obtener: () => Promise<{ url: string }>): Promise<void> {
     try {
-      abrirDescarga((await obtener()).url);
+      await abrirDescarga(async () => (await obtener()).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

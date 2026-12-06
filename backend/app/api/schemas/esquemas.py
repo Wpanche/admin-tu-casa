@@ -15,6 +15,7 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import EtapaConjunto, Rol, TipoResidente, TipoUnidad
+from app.domain.mensajeria import normalizar_correo
 
 Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 TextoOpcional = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None
@@ -164,6 +165,10 @@ class InvitacionAdministradorEntrada(Esquema):
     nombre_completo: Texto
 
 
+class CorreoSuprimidoEntrada(Esquema):
+    email: EmailStr
+
+
 class MembresiaCreadaSalida(Esquema):
     id: UUID
     usuario_id: UUID
@@ -181,9 +186,13 @@ class MiembroSalida(Esquema):
     unidad: str | None
     activo: bool
     cuenta_activa: bool
+    # El correo está en la lista de supresión (rebote permanente o queja): no recibe correos.
+    correo_suprimido: bool = False
 
     @classmethod
-    def desde(cls, miembro: MiembroConjunto) -> "MiembroSalida":
+    def desde(
+        cls, miembro: MiembroConjunto, suprimidos: frozenset[str] = frozenset()
+    ) -> "MiembroSalida":
         return cls(
             membresia_id=miembro.membresia.id,
             usuario_id=miembro.usuario.id,
@@ -194,6 +203,7 @@ class MiembroSalida(Esquema):
             unidad=miembro.unidad_etiqueta,
             activo=miembro.membresia.activo,
             cuenta_activa=miembro.usuario.activo,
+            correo_suprimido=normalizar_correo(miembro.usuario.email) in suprimidos,
         )
 
 

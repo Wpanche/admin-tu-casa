@@ -26,7 +26,7 @@ from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncont
 from app.domain.comunidad import MensajePqrs, NuevaPqrs, Pqrs, ResumenPqrs
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
 from app.domain.enums import EstadoPqrs, Rol, TipoPqrs
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
 _MAX_ASUNTO = 150
 _MAX_TEXTO = 5000
@@ -52,6 +52,7 @@ def _texto(valor: str, codigo: str, nombre: str, maximo: int) -> str:
 async def _guardar(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     adjunto: tuple[str, bytes] | None,
     max_bytes: int,
@@ -69,6 +70,7 @@ async def _guardar(
         contenido,
         PDF_O_IMAGEN,
         max_bytes,
+        limpiador=limpiador,
     )
     return archivo.id
 
@@ -86,6 +88,7 @@ async def _avisar_admin(
 async def radicar(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     unidad_id: UUID,
@@ -107,7 +110,9 @@ async def radicar(
         tipo=tipo,
         asunto=" ".join(_texto(asunto, "ASUNTO_INVALIDO", "El asunto", _MAX_ASUNTO).split()),
         descripcion=_texto(descripcion, "DESCRIPCION_INVALIDA", "La descripción", _MAX_TEXTO),
-        evidencia_archivo_id=await _guardar(uow, almacen, contexto, evidencia, max_bytes),
+        evidencia_archivo_id=await _guardar(
+            uow, almacen, limpiador, contexto, evidencia, max_bytes
+        ),
         creado_en=ahora,
     )
     pqrs = await uow.pqrs.crear(nueva)
@@ -200,6 +205,7 @@ async def detalle(uow: UnidadDeTrabajo, contexto: ContextoConjunto, pqrs_id: UUI
 async def responder(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     pqrs_id: UUID,
@@ -219,7 +225,7 @@ async def responder(
     if pqrs.estado == EstadoPqrs.CERRADO:
         raise Conflicto("PQRS_CERRADA", "La PQRS está cerrada")
     texto = _texto(mensaje, "MENSAJE_INVALIDO", "El mensaje", _MAX_TEXTO)
-    archivo_id = await _guardar(uow, almacen, contexto, adjunto, max_bytes)
+    archivo_id = await _guardar(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     # Si quien escribe es a la vez ADMIN y residente de la unidad, actúa como administración.
     await uow.pqrs.agregar_mensaje(
         contexto.conjunto_id,

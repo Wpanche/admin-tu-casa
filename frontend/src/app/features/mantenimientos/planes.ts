@@ -481,7 +481,7 @@ export class Planes {
     certificado: boolean,
   ): Promise<void> {
     try {
-      abrirDescarga((await this.api.archivoEjecucion(p.id, e.id, certificado)).url);
+      await abrirDescarga(async () => (await this.api.archivoEjecucion(p.id, e.id, certificado)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

@@ -54,7 +54,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "botocore.*", "pywebpush", "weasyprint", "xlwt"]
+module = ["boto3", "botocore.*", "pywebpush", "requests", "weasyprint", "xlwt"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

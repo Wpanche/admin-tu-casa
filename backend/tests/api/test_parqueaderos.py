@@ -15,7 +15,7 @@ from app.api.deps import Dependencias
 from app.domain.contabilidad import HechoContable
 from app.domain.enums import Rol, TipoHechoContable, TipoResidente
 from app.domain.puertos import EstadoTransaccion, UnidadDeTrabajo
-from app.main import ejecutar_tareas_periodicas, en_transaccion
+from app.main import ejecutar_tareas_periodicas, en_transaccion, procesar_avisos_push
 from tests.api.test_contabilidad import cuenta_factus
 from tests.conftest import Escenario, Persona
 from tests.dobles import (
@@ -661,7 +661,10 @@ async def _celda_en_camino_no_recibe_visitantes(
 
 
 async def test_mi_parqueadero_voy_llegando_y_prestamo(
-    cliente: httpx.AsyncClient, escenario: Escenario, push: CanalPushEnMemoria
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    push: CanalPushEnMemoria,
 ) -> None:
     c = await _conjunto(cliente, escenario, {"parqueaderos.permite_prestamo": True})
     admin = c.admin.encabezados(c.id)
@@ -733,6 +736,7 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
     mapa = await _mapa(cliente, c)
     assert mapa["C-01"]["estado"] == "RESIDENTE_EN_CAMINO"
     assert mapa["V-01"]["estado"] == "OCUPADA_VISITANTE"
+    await procesar_avisos_push(dependencias)
     await _celda_en_camino_no_recibe_visitantes(cliente, escenario, c, push)
 
     cancelado = await cliente.delete(

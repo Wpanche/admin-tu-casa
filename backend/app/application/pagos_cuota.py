@@ -195,6 +195,8 @@ async def registrar_comprobante(
         soporte.contenido,
         PDF_O_IMAGEN,
         soporte.max_bytes,
+        # Comprobante de pago (soporte contable): se guarda tal como se recibió.
+        conservar_original=True,
     )
     pago = await uow.pagos_cuota.crear(
         NuevoPagoCuota(
@@ -247,6 +249,7 @@ async def registrar_pago_llave(
             soporte.contenido,
             PDF_O_IMAGEN,
             soporte.max_bytes,
+            conservar_original=True,
         )
         archivo_id = archivo.id
     pago = await uow.pagos_cuota.crear(

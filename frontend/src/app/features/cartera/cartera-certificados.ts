@@ -136,7 +136,7 @@ export class CarteraCertificados implements OnInit {
   }
 
   protected pdf(c: Certificado): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.pdfCertificado(c.id)));
+    return this.accion(() => abrirDescarga(() => this.api.pdfCertificado(c.id)));
   }
 
   protected aprobar(c: Certificado): Promise<void> {

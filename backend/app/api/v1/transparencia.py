@@ -363,6 +363,7 @@ async def responder_hallazgo(
     resultado = await hallazgos.responder(
         uow,
         deps.almacen,
+        deps.imagenes,
         deps.notificaciones,
         contexto,
         hallazgo_id,

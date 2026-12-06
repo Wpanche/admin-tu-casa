@@ -192,7 +192,7 @@ export class HallazgoDetalle {
 
   protected async adjunto(respuestaId: string): Promise<void> {
     try {
-      abrirDescarga((await this.api.adjuntoRespuesta(this.hallazgoId(), respuestaId)).url);
+      await abrirDescarga(async () => (await this.api.adjuntoRespuesta(this.hallazgoId(), respuestaId)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

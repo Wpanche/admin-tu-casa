@@ -79,5 +79,8 @@ async def deshabilitar_si_sin_membresias(
     if await uow.membresias.contar_activas_de_usuario(usuario.id) > 0:
         return
     await uow.usuarios.cambiar_activo(usuario.id, False)
+    # Sus dispositivos dejan de recibir avisos: si la cuenta se habilita de nuevo, la app vuelve
+    # a suscribirse al entrar.
+    await uow.suscripciones_push.eliminar_de_usuario(usuario.id)
     efectos.al_confirmar(partial(identidad.deshabilitar, usuario.cognito_sub))
     efectos.al_confirmar(partial(identidad.cerrar_sesiones, usuario.cognito_sub))

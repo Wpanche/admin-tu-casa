@@ -126,6 +126,7 @@ async def adjuntar_a_mascota(
     mascota = await registros.adjuntar_a_mascota(
         uow,
         deps.almacen,
+        deps.imagenes,
         contexto,
         mascota_id,
         tipo,

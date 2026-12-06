@@ -12,6 +12,8 @@ from psycopg import conninfo
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.domain.mensajeria import HOSTS_PUSH_CONOCIDOS
+
 _CONFIG = SettingsConfigDict(env_file=".env", extra="ignore", frozen=True, env_ignore_empty=True)
 
 
@@ -74,11 +76,33 @@ class Settings(SettingsFactus):
     correo_intervalo_segundos: int = Field(default=30, gt=0)
     correo_lote: int = Field(default=20, gt=0)
     correo_max_intentos: int = Field(default=5, gt=0)
+    # Espera exponencial entre reintentos de un correo (base y máximo, en segundos) y minutos
+    # tras los cuales un correo ENVIANDO se da por abandonado (el proceso se cayó) y se retoma.
+    correo_segundos_reintento: int = Field(default=60, gt=0)
+    correo_max_segundos_reintento: int = Field(default=3600, gt=0)
+    correo_minutos_abandono: int = Field(default=10, gt=0)
     # La API despacha la cola de correos en segundo plano; la tarea programada también lo hace.
     despachar_correos: bool = True
     # Zona horaria en la que se calculan "hoy" y los horarios de portería.
     zona_horaria: str = "America/Bogota"
     push_timeout_segundos: float = Field(default=5, gt=0)
+    # Bandeja de salida de avisos push: avisos por ronda, envíos simultáneos, intentos, espera
+    # exponencial entre ellos (segundos) y minutos para dar por abandonado un aviso tomado.
+    push_lote: int = Field(default=50, gt=0)
+    push_concurrencia: int = Field(default=10, gt=0, le=100)
+    push_max_intentos: int = Field(default=5, gt=0)
+    push_segundos_reintento: int = Field(default=30, gt=0)
+    push_max_segundos_reintento: int = Field(default=900, gt=0)
+    push_minutos_abandono: int = Field(default=5, gt=0)
+    # Servicios de push admitidos (separados por coma; «.dominio» admite subdominios). Por
+    # defecto, los de Chrome/Edge (FCM), Safari (Apple), Firefox (Mozilla) y Windows (WNS); una
+    # suscripción a otro host se rechaza para que el servidor no haga peticiones arbitrarias.
+    push_hosts_permitidos: Annotated[tuple[str, ...], NoDecode] = HOSTS_PUSH_CONOCIDOS
+    # Generación de documentos PDF: intentos antes de dejar el trabajo FALLIDO y espera
+    # exponencial entre ellos (base y máximo, en segundos).
+    documentos_max_intentos: int = Field(default=5, gt=0)
+    documentos_segundos_reintento: int = Field(default=60, gt=0)
+    documentos_max_segundos_reintento: int = Field(default=3600, gt=0)
     # Intentos fallidos de búsqueda por código que admite cada guarda por minuto.
     porteria_intentos_por_minuto: int = Field(default=5, gt=0)
     # Segundos que una llamada de portería timbra antes de darse por no contestada.
@@ -142,6 +166,13 @@ class Settings(SettingsFactus):
     def _separar_origenes(cls, valor: object) -> object:
         if isinstance(valor, str):
             return [origen.strip() for origen in valor.split(",") if origen.strip()]
+        return valor
+
+    @field_validator("push_hosts_permitidos", mode="before")
+    @classmethod
+    def _separar_hosts_push(cls, valor: object) -> object:
+        if isinstance(valor, str):
+            return tuple(h.strip().lower() for h in valor.split(",") if h.strip())
         return valor
 
     @model_validator(mode="after")

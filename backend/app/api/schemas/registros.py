@@ -38,10 +38,12 @@ class OcupanteSalida(MiembroSalida):
     ve_finanzas: bool
 
     @classmethod
-    def desde(cls, miembro: MiembroConjunto) -> "OcupanteSalida":
+    def desde(
+        cls, miembro: MiembroConjunto, suprimidos: frozenset[str] = frozenset()
+    ) -> "OcupanteSalida":
         m = miembro.membresia
         return cls(
-            **MiembroSalida.desde(miembro).model_dump(),
+            **MiembroSalida.desde(miembro, suprimidos).model_dump(),
             reside_en_unidad=m.reside_en_unidad,
             hogar_de_id=m.hogar_de_id,
             fecha_inicio=m.fecha_inicio,

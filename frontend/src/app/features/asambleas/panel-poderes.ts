@@ -319,7 +319,7 @@ export class PanelPoderes {
 
   protected async verDocumento(p: PoderAsamblea): Promise<void> {
     try {
-      abrirDescarga((await this.api.documentoPoder(this.detalle().asamblea.id, p.id)).url);
+      await abrirDescarga(async () => (await this.api.documentoPoder(this.detalle().asamblea.id, p.id)).url);
     } catch (error) {
       this.aviso.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

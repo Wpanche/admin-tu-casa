@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, type ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -13,6 +14,7 @@ import { RegistrosApi } from '../../core/api/registros-api';
 import type { CategoriaDocumento, Documento } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
+import { confirmar } from '../../shared/dialogo-confirmacion';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA } from '../../shared/etiquetas';
 
@@ -91,7 +93,7 @@ import { NOMBRE_CATEGORIA } from '../../shared/etiquetas';
         </mat-form-field>
         <mat-checkbox name="visible" [(ngModel)]="nuevo.visible">Visible para residentes</mat-checkbox>
         <p class="m-0 text-sm">Los estados financieros nunca se muestran a arrendatarios.</p>
-        <input type="file" accept="application/pdf" aria-label="Archivo PDF" (change)="elegir($event)" />
+        <input #entradaArchivo type="file" accept="application/pdf" aria-label="Archivo PDF" (change)="elegir($event)" />
         <div>
           <button mat-flat-button type="submit" class="mt-2" [disabled]="!archivo() || !nuevo.titulo.trim() || ocupado()">
             Publicar
@@ -105,6 +107,8 @@ export class Documentos {
   private readonly api = inject(RegistrosApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
+  private readonly dialogo = inject(MatDialog);
+  private readonly entradaArchivo = viewChild<ElementRef<HTMLInputElement>>('entradaArchivo');
 
   protected readonly nombres = NOMBRE_CATEGORIA;
   protected readonly categorias = Object.entries(NOMBRE_CATEGORIA) as [CategoriaDocumento, string][];
@@ -152,6 +156,10 @@ export class Documentos {
       this.avisos.open('Documento publicado.', 'Cerrar', { duration: 4000 });
       this.nuevo = { ...this.nuevo, titulo: '' };
       this.archivo.set(null);
+      // El campo de archivo conserva el PDF elegido aunque la señal quede vacía: se limpia
+      // para que no parezca listo para publicarse otra vez.
+      const entrada = this.entradaArchivo()?.nativeElement;
+      if (entrada) entrada.value = '';
       await this.cargar(this.categoria());
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
@@ -162,7 +170,7 @@ export class Documentos {
 
   protected async descargar(d: Documento): Promise<void> {
     try {
-      abrirDescarga((await this.api.descargaDocumento(d.id)).url);
+      await abrirDescarga(async () => (await this.api.descargaDocumento(d.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
@@ -175,6 +183,12 @@ export class Documentos {
   }
 
   protected async retirar(d: Documento): Promise<void> {
+    const confirmado = await confirmar(this.dialogo, {
+      titulo: 'Retirar documento',
+      mensaje: `«${d.titulo}» dejará de estar disponible para todos en el repositorio documental.`,
+      accion: 'Retirar',
+    });
+    if (!confirmado) return;
     await this.accion(() => this.api.retirarDocumento(d.id));
   }
 

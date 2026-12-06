@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import uuid
 from dataclasses import dataclass
+from functools import partial
 from uuid import UUID
 
 from app.core.errores import DatosInvalidos, NoEncontrado
@@ -58,9 +59,22 @@ async def guardar_archivo(
     permitidos: tuple[TipoArchivo, ...],
     max_bytes: int,
     limpiador: LimpiadorImagenes | None = None,
+    *,
+    conservar_original: bool = False,
 ) -> Archivo:
-    """Con ``limpiador``, las fotos JPG y PNG se guardan sin metadatos (EXIF, GPS, textos): es
-    para las que se publican a otros usuarios."""
+    """Valida y guarda el archivo, y registra su fila en la transacción de ``uow``.
+
+    Las fotos JPG y PNG se guardan sin metadatos (EXIF con la ubicación GPS, modelo del
+    teléfono, textos) con ``limpiador``, que es obligatorio si se admiten imágenes. Solo los
+    soportes contables y documentos de terceros (comprobantes de pago, soportes de egresos y
+    del fondo, documentos radicados por proveedores) piden ``conservar_original``: su contenido
+    y su hash deben ser los que se recibieron.
+
+    El objeto se sube al almacenamiento antes de crear la fila; si la transacción (o el punto
+    de guardado en curso) se revierte, el objeto se borra."""
+    admite_imagenes = any(t in (JPEG, PNG) for t in permitidos)
+    if admite_imagenes and limpiador is None and not conservar_original:
+        raise ValueError("Falta el limpiador de imágenes para guardar fotos sin metadatos")
     if not contenido:
         raise DatosInvalidos("ARCHIVO_VACIO", "El archivo está vacío")
     if len(contenido) > max_bytes:
@@ -68,11 +82,13 @@ async def guardar_archivo(
             "ARCHIVO_MUY_GRANDE", f"El archivo supera el máximo de {max_bytes // 1_000_000} MB"
         )
     tipo = _detectar(contenido, permitidos)
-    if limpiador is not None and tipo in (JPEG, PNG):
+    if limpiador is not None and not conservar_original and tipo in (JPEG, PNG):
         # Decodificar y re-codificar la foto ocupa la CPU: se hace fuera del bucle de eventos.
         contenido = await asyncio.to_thread(limpiador.sin_metadatos, contenido, tipo.tipo_contenido)
     llave = f"conjuntos/{conjunto_id}/{carpeta}/{uuid.uuid4()}.{tipo.extension}"
     await almacen.guardar(llave, contenido, tipo.tipo_contenido)
+    # Si la transacción no se confirma, la fila no existe y el objeto quedaría huérfano.
+    uow.al_revertir(partial(almacen.eliminar, llave))
     return await uow.archivos.crear(
         NuevoArchivo(
             conjunto_id=conjunto_id,

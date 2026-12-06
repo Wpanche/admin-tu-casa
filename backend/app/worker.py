@@ -1,7 +1,7 @@
 """Worker: genera los documentos PDF que llegan por SQS, registra los eventos de entrega de
-SES, despacha la cola de correos, envía las facturas electrónicas al proveedor tecnológico y
-procesa las revisiones de fraude con IA. Corre como servicio
-ECS (``python -m app.cli worker``); cada mensaje se procesa en su propia transacción y solo se
+SES, despacha la cola de correos y la de avisos push, envía las facturas electrónicas al
+proveedor tecnológico y procesa las revisiones de fraude con IA. Corre como servicio ECS
+(``python -m app.cli worker``); cada mensaje se procesa en su propia transacción y solo se
 borra de la cola si se procesó bien (los fallidos vuelven a la cola y, tras varios intentos,
 pasan a la DLQ)."""
 
@@ -9,6 +9,7 @@ import asyncio
 import logging
 
 from app.api.deps import Dependencias
+from app.application.documentos_pdf import ResultadoTrabajo, procesar_mensaje
 from app.application.eventos_correo import registrar_evento
 from app.domain.puertos import UnidadDeTrabajo
 from app.infrastructure.aws.cola_sqs import ColaSqs, MensajeCola, trabajo_de_json
@@ -17,6 +18,7 @@ from app.main import (
     en_transaccion,
     enviar_avisos_domicilios,
     enviar_facturas_electronicas,
+    procesar_avisos_push,
     procesar_revision_ia,
     relevar_documentos,
 )
@@ -25,13 +27,24 @@ _log = logging.getLogger("tucasa.worker")
 
 
 async def _procesar_documento(dependencias: Dependencias, mensaje: MensajeCola) -> None:
+    """Procesa el trabajo del mensaje si sigue pendiente (un mensaje repetido no genera otra
+    versión). Si falla, el fallo queda registrado en el trabajo y el mensaje se borra: el
+    relevo lo publica de nuevo tras la espera exponencial, o queda FALLIDO al agotar los
+    intentos. Solo si no se pudo ni registrar el fallo, el mensaje vuelve a la cola."""
     trabajo = trabajo_de_json(mensaje.cuerpo)
 
-    async def procesar(uow: UnidadDeTrabajo) -> int:
-        await dependencias.documentos.procesar(uow, trabajo)
-        return 1
+    async def procesar(uow: UnidadDeTrabajo) -> ResultadoTrabajo:
+        return await procesar_mensaje(
+            uow,
+            dependencias.documentos,
+            trabajo.id,
+            dependencias.reintentos_documentos,
+            dependencias.reloj,
+        )
 
-    await en_transaccion(dependencias, procesar)
+    resultado = await en_transaccion(dependencias, procesar)
+    if resultado in {ResultadoTrabajo.REINTENTAR, ResultadoTrabajo.FALLIDO}:
+        _log.warning("El trabajo de documento %s quedó %s", trabajo.id, resultado)
 
 
 async def _procesar_evento(dependencias: Dependencias, mensaje: MensajeCola) -> None:
@@ -71,6 +84,7 @@ async def ejecutar_worker(
         for paso in (
             relevar_documentos,
             despachar_cola,
+            procesar_avisos_push,
             enviar_facturas_electronicas,
             enviar_avisos_domicilios,
             procesar_revision_ia,

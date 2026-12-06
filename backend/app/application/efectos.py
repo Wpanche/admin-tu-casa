@@ -38,6 +38,20 @@ class EfectosDiferidos:
             await efecto()
         self._al_revertir.clear()
 
+    def marca(self) -> int:
+        """Posición actual de las compensaciones (para revertir solo las posteriores)."""
+        return len(self._al_revertir)
+
+    async def revertir_desde(self, marca: int) -> None:
+        """Ejecuta, de la última atrás, las compensaciones registradas después de ``marca`` (un
+        punto de guardado que se revirtió); las anteriores siguen pendientes."""
+        while len(self._al_revertir) > marca:
+            compensacion = self._al_revertir.pop()
+            try:
+                await compensacion()
+            except Exception:
+                _log.exception("No se pudo compensar un efecto externo")
+
     async def revertir(self) -> None:
         """Descarta los efectos pendientes y ejecuta las compensaciones, de la última atrás."""
         self._al_confirmar.clear()

@@ -158,7 +158,7 @@ export class Correspondencia {
 
   protected async foto(registro: Registro): Promise<void> {
     try {
-      abrirDescarga((await this.api.fotoCorrespondencia(registro.id)).url);
+      await abrirDescarga(async () => (await this.api.fotoCorrespondencia(registro.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

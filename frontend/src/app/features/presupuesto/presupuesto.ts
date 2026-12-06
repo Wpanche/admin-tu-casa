@@ -717,7 +717,7 @@ export class Presupuesto {
   }
 
   protected async descargarActa(version: number): Promise<void> {
-    await this.ejecutar(async () => abrirDescarga((await this.api.acta(this.anio(), version)).url));
+    await this.ejecutar(() => abrirDescarga(async () => (await this.api.acta(this.anio(), version)).url));
   }
 
   private async ejecutar(accion: () => Promise<void>): Promise<void> {

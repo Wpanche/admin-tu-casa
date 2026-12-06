@@ -1333,6 +1333,22 @@ def _documento(fila: Fila) -> DocumentoGenerado:
     )
 
 
+_COLUMNAS_TRABAJO = (
+    "id, conjunto_id, tipo, entidad_id, enviar_correo, intentos, estado, publicado_en"
+)
+
+
+def _trabajo(f: Fila) -> TrabajoDocumento:
+    return TrabajoDocumento(
+        id=f["id"],
+        conjunto_id=f["conjunto_id"],
+        tipo=TipoDocumentoGenerado(f["tipo"]),
+        entidad_id=f["entidad_id"],
+        enviar_correo=f["enviar_correo"],
+        intentos=int(f["intentos"]),
+    )
+
+
 class RepositorioDocumentosGeneradosPostgres(RepositorioBase):
     async def encolar_trabajo(
         self,
@@ -1348,28 +1364,70 @@ class RepositorioDocumentosGeneradosPostgres(RepositorioBase):
             (conjunto_id, str(tipo), entidad_id, enviar_correo, cuando),
         )
 
-    async def trabajos_pendientes(self, limite: int) -> Sequence[TrabajoDocumento]:
+    async def trabajos_pendientes(self, limite: int, ahora: datetime) -> Sequence[TrabajoDocumento]:
         filas = await self._todos(
-            """
-            SELECT id, conjunto_id, tipo, entidad_id, enviar_correo FROM trabajos_documento
-             WHERE publicado_en IS NULL ORDER BY creado_en LIMIT %s FOR UPDATE SKIP LOCKED
+            f"""
+            SELECT {_COLUMNAS_TRABAJO} FROM trabajos_documento
+             WHERE estado = 'PENDIENTE' AND publicado_en IS NULL
+               AND (siguiente_intento_en IS NULL OR siguiente_intento_en <= %s)
+             ORDER BY creado_en LIMIT %s FOR UPDATE SKIP LOCKED
             """,
-            (limite,),
+            (ahora, limite),
         )
-        return [
-            TrabajoDocumento(
-                id=f["id"],
-                conjunto_id=f["conjunto_id"],
-                tipo=TipoDocumentoGenerado(f["tipo"]),
-                entidad_id=f["entidad_id"],
-                enviar_correo=f["enviar_correo"],
-            )
-            for f in filas
-        ]
+        return [_trabajo(f) for f in filas]
 
     async def marcar_publicado(self, trabajo_id: UUID, cuando: datetime) -> None:
         await self._ejecutar(
             "UPDATE trabajos_documento SET publicado_en = %s WHERE id = %s", (cuando, trabajo_id)
+        )
+
+    async def tomar_trabajo(self, trabajo_id: UUID) -> TrabajoDocumento | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_TRABAJO} FROM trabajos_documento WHERE id = %s FOR UPDATE",
+            (trabajo_id,),
+        )
+        listo = fila is not None and fila["estado"] == "PENDIENTE" and fila["publicado_en"]
+        return _trabajo(fila) if fila is not None and listo else None
+
+    async def siguiente_en_linea(self, ahora: datetime) -> TrabajoDocumento | None:
+        fila = await self._uno(
+            f"""
+            SELECT {_COLUMNAS_TRABAJO} FROM trabajos_documento
+             WHERE estado = 'PENDIENTE' AND publicado_en IS NULL
+               AND (siguiente_intento_en IS NULL OR siguiente_intento_en <= %s)
+             ORDER BY creado_en LIMIT 1 FOR UPDATE SKIP LOCKED
+            """,
+            (ahora,),
+        )
+        return _trabajo(fila) if fila else None
+
+    async def bloquear_entidad(
+        self, conjunto_id: UUID, tipo: TipoDocumentoGenerado, entidad_id: UUID
+    ) -> None:
+        await self._uno_obligatorio(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0)) IS NULL AS bloqueado",
+            (f"documento:{conjunto_id}:{tipo}:{entidad_id}",),
+        )
+
+    async def marcar_procesado(self, trabajo_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE trabajos_documento SET estado = 'PROCESADO', procesado_en = %s, "
+            "siguiente_intento_en = NULL WHERE id = %s AND estado = 'PENDIENTE'",
+            (cuando, trabajo_id),
+        )
+
+    async def registrar_fallo(
+        self, trabajo_id: UUID, error: str, siguiente_intento: datetime | None
+    ) -> None:
+        await self._ejecutar(
+            """
+            UPDATE trabajos_documento
+               SET intentos = intentos + 1, ultimo_error = %s, siguiente_intento_en = %s,
+                   publicado_en = NULL,
+                   estado = CASE WHEN %s::timestamptz IS NULL THEN 'FALLIDO' ELSE estado END
+             WHERE id = %s AND estado = 'PENDIENTE'
+            """,
+            (error[:500], siguiente_intento, siguiente_intento, trabajo_id),
         )
 
     async def crear(

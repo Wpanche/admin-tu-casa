@@ -33,7 +33,15 @@ async def obtener_unidad(unidad_id: UUID, uow: Uow, contexto: Contexto) -> Unida
 
 @router.get("/usuarios", response_model=list[MiembroSalida])
 async def listar_usuarios(uow: Uow, contexto: SoloAdmin) -> list[MiembroSalida]:
-    return [MiembroSalida.desde(m) for m in await usuarios.listar_miembros(uow, contexto)]
+    miembros = await usuarios.listar_miembros(uow, contexto)
+    suprimidos = await usuarios.correos_suprimidos(uow, miembros)
+    return [MiembroSalida.desde(m, suprimidos) for m in miembros]
+
+
+@router.post("/usuarios/{membresia_id}/quitar-supresion-correo", status_code=204)
+async def quitar_supresion_correo(membresia_id: UUID, uow: Uow, contexto: SoloAdmin) -> None:
+    """Vuelve a enviar correos a la persona (su dirección rebotó o se quejó y ya la corrigió)."""
+    await usuarios.quitar_supresion_de_miembro(uow, contexto, membresia_id)
 
 
 @router.post("/usuarios/{membresia_id}/reenviar-invitacion", status_code=204)

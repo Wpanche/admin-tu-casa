@@ -222,7 +222,7 @@ export class Contratos {
 
   protected async descargar(c: Contrato): Promise<void> {
     try {
-      abrirDescarga((await this.api.documentoContrato(c.id)).url);
+      await abrirDescarga(async () => (await this.api.documentoContrato(c.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }
@@ -437,7 +437,7 @@ export class Polizas {
 
   protected async descargar(p: Poliza): Promise<void> {
     try {
-      abrirDescarga((await this.api.documentoPoliza(p.id)).url);
+      await abrirDescarga(async () => (await this.api.documentoPoliza(p.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

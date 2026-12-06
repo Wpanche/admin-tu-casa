@@ -87,6 +87,7 @@ from app.domain.enums import (
     EtapaConjunto,
     FormatoExtracto,
     ModoWompi,
+    MotivoSupresion,
     NaturalezaMovimiento,
     Rol,
     TipoCertificado,
@@ -275,6 +276,30 @@ class CanalPush(Protocol):
     def llave_publica(self) -> str: ...
 
     async def enviar(self, suscripcion: SuscripcionPush, contenido: str) -> ResultadoPush: ...
+
+
+class EstadoAvisoPush(StrEnum):
+    PENDIENTE = "PENDIENTE"
+    # Llegó por push al menos a un dispositivo.
+    ENVIADO = "ENVIADO"
+    # No llegó por push: salió por un canal adicional o se encoló el correo de respaldo.
+    RESPALDO = "RESPALDO"
+    # No llegó por ningún canal (el aviso no admite correo).
+    FALLIDO = "FALLIDO"
+    # La cuenta quedó deshabilitada antes del envío.
+    DESCARTADO = "DESCARTADO"
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoPushTomado:
+    """Aviso de la bandeja de salida que un despachador tomó para enviar."""
+
+    id: UUID
+    usuario: Usuario
+    conjunto_id: UUID | None
+    aviso: dict[str, object]
+    intentos: int
+    suscripciones: tuple[SuscripcionPush, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -677,13 +702,45 @@ class RepositorioCorreos(Protocol):
         """Si ya se encoló un correo de ese tipo desde esa fecha."""
         ...
 
-    async def tomar_pendientes(self, limite: int) -> Sequence[CorreoSaliente]:
-        """Correos en cola, bloqueados para este despachador."""
+    async def tomar_pendientes(
+        self, limite: int, ahora: datetime, abandonados_antes_de: datetime
+    ) -> Sequence[CorreoSaliente]:
+        """Toma hasta ``limite`` correos para enviar (los que están en cola y ya les toca, y los
+        ENVIANDO tomados antes de ``abandonados_antes_de``): quedan ENVIANDO con
+        ``tomado_en = ahora``. Antes cierra como SUPRIMIDO los que van a la lista de supresión."""
         ...
 
     async def marcar_enviado(self, correo_id: UUID, mensaje_id: str, cuando: datetime) -> None: ...
 
-    async def marcar_fallo(self, correo_id: UUID, error: str, definitivo: bool) -> None: ...
+    async def marcar_fallo(
+        self, correo_id: UUID, error: str, siguiente_intento: datetime | None, cuando: datetime
+    ) -> None:
+        """Devuelve el correo a la cola para ``siguiente_intento`` o, sin él, lo deja FALLIDO."""
+        ...
+
+    async def descartar_de_inactivos(self, cuando: datetime) -> int:
+        """Cierra como DESCARTADO los correos en cola de conjuntos inactivos."""
+        ...
+
+    async def depurar(self, antes_de: datetime, cuando: datetime) -> int:
+        """Vacía el asunto y el cuerpo de los correos ya despachados creados antes de la fecha."""
+        ...
+
+    async def destinatario_de_mensaje(self, mensaje_id: str) -> str | None: ...
+
+    async def suprimir(
+        self, destinatario: str, motivo: MotivoSupresion, detalle: str | None, cuando: datetime
+    ) -> None:
+        """Agrega la dirección a la lista de supresión (si ya estaba, la deja como estaba)."""
+        ...
+
+    async def quitar_supresion(self, destinatario: str) -> bool:
+        """Saca la dirección de la lista; falso si no estaba."""
+        ...
+
+    async def suprimidos(self, destinatarios: Sequence[str]) -> frozenset[str]:
+        """Las direcciones (normalizadas) de la lista que están en la lista de supresión."""
+        ...
 
 
 class RepositorioConfiguracionPorteria(Protocol):
@@ -970,8 +1027,49 @@ class RepositorioSuscripcionesPush(Protocol):
 
     async def marcar_usada(self, suscripcion_id: UUID, cuando: datetime) -> None: ...
 
+    async def eliminar_de_usuario(self, usuario_id: UUID) -> int:
+        """Borra todas las suscripciones de la cuenta (al deshabilitarla)."""
+        ...
+
+    async def eliminar_de_inactivos(self) -> int:
+        """Borra las suscripciones de las cuentas deshabilitadas."""
+        ...
+
     async def cobertura(self, conjunto_id: UUID, rol: Rol) -> tuple[int, int]:
         """(miembros activos del rol con al menos una suscripción, miembros activos del rol)."""
+        ...
+
+
+class RepositorioAvisosPush(Protocol):
+    """Bandeja de salida de los avisos push."""
+
+    async def encolar(
+        self,
+        usuario_id: UUID,
+        conjunto_id: UUID | None,
+        tipo: str,
+        aviso: dict[str, object],
+        cuando: datetime,
+    ) -> None: ...
+
+    async def tomar(
+        self, limite: int, ahora: datetime, abandonados_antes_de: datetime
+    ) -> Sequence[AvisoPushTomado]:
+        """Avisos pendientes a los que ya les toca (o tomados antes de
+        ``abandonados_antes_de`` por un despachador que no terminó), con las suscripciones de
+        cada persona. Quedan marcados con ``tomado_en = ahora``."""
+        ...
+
+    async def cerrar(
+        self, aviso_id: UUID, estado: EstadoAvisoPush, error: str | None, cuando: datetime
+    ) -> None: ...
+
+    async def reprogramar(
+        self, aviso_id: UUID, error: str, siguiente_intento: datetime
+    ) -> None: ...
+
+    async def purgar(self, antes_de: datetime) -> int:
+        """Borra los avisos cerrados antes de la fecha."""
         ...
 
 
@@ -1866,11 +1964,39 @@ class RepositorioDocumentosGenerados(Protocol):
         cuando: datetime,
     ) -> None: ...
 
-    async def trabajos_pendientes(self, limite: int) -> Sequence[TrabajoDocumento]:
-        """Trabajos sin publicar, bloqueados para este relevo."""
+    async def trabajos_pendientes(self, limite: int, ahora: datetime) -> Sequence[TrabajoDocumento]:
+        """Trabajos pendientes sin publicar a los que ya les toca (los que fallaron esperan
+        su siguiente intento), bloqueados (``SKIP LOCKED``) para este relevo."""
         ...
 
     async def marcar_publicado(self, trabajo_id: UUID, cuando: datetime) -> None: ...
+
+    async def tomar_trabajo(self, trabajo_id: UUID) -> TrabajoDocumento | None:
+        """Bloquea el trabajo (espera a quien lo tenga) y lo devuelve si sigue pendiente y
+        publicado (uno que falló espera a que el relevo lo publique de nuevo)."""
+        ...
+
+    async def siguiente_en_linea(self, ahora: datetime) -> TrabajoDocumento | None:
+        """El trabajo pendiente más antiguo sin publicar al que ya le toca, bloqueado
+        (``SKIP LOCKED``): lo procesa el relevo cuando no hay cola."""
+        ...
+
+    async def marcar_procesado(self, trabajo_id: UUID, cuando: datetime) -> None: ...
+
+    async def bloquear_entidad(
+        self, conjunto_id: UUID, tipo: TipoDocumentoGenerado, entidad_id: UUID
+    ) -> None:
+        """Serializa hasta el fin de la transacción la generación del documento de la
+        entidad (dos tareas a la vez no crean dos versiones)."""
+        ...
+
+    async def registrar_fallo(
+        self, trabajo_id: UUID, error: str, siguiente_intento: datetime | None
+    ) -> None:
+        """Suma un intento; sin ``siguiente_intento`` el trabajo queda FALLIDO. Con él, el
+        trabajo vuelve a quedar sin publicar: el relevo lo publica (o procesa) de nuevo cuando
+        llegue la hora, y un mensaje repetido de la cola mientras tanto no lo adelanta."""
+        ...
 
     async def crear(
         self,
@@ -1938,7 +2064,13 @@ class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios que comparten una transacción."""
 
     def punto_de_guardado(self) -> AbstractAsyncContextManager[None]:
-        """Subtransacción: si el bloque falla, solo se deshace lo que hizo el bloque."""
+        """Subtransacción: si el bloque falla, solo se deshace lo que hizo el bloque (y se
+        ejecutan las compensaciones que registró)."""
+        ...
+
+    def al_revertir(self, compensacion: Callable[[], Awaitable[None]]) -> None:
+        """Compensa un efecto externo (por ejemplo, un objeto ya subido al almacenamiento) si la
+        transacción, o el punto de guardado en curso, se revierte."""
         ...
 
     @property
@@ -2000,6 +2132,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def suscripciones_push(self) -> RepositorioSuscripcionesPush: ...
+
+    @property
+    def avisos_push(self) -> RepositorioAvisosPush: ...
 
     @property
     def configuracion_parqueaderos(self) -> RepositorioConfiguracionParqueaderos: ...

@@ -5,8 +5,10 @@ routers piden lo que necesitan (unidad de trabajo, usuario, contexto,
 roles) y nunca crean conexiones ni clientes por su cuenta.
 """
 
+import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Annotated
@@ -43,6 +45,7 @@ from app.application.tiempo_real import Difusion
 from app.core.errores import AccesoDenegado, NoAutenticado
 from app.domain.entidades import ContextoConjunto, Identidad, Usuario
 from app.domain.enums import ROLES_CON_MFA, Rol
+from app.domain.mensajeria import HOSTS_PUSH_CONOCIDOS, PoliticaReintentos
 from app.domain.puertos import (
     AlmacenArchivos,
     AlmacenSecretos,
@@ -67,7 +70,7 @@ from app.infrastructure.contabilidad import escritores
 from app.infrastructure.db.pool import Pool
 from app.infrastructure.facturacion.lector_dian import LectorFacturaDian
 from app.infrastructure.imagenes import LimpiadorImagenesPillow
-from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
+from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres, transaccion
 
 _MAX_CUENTAS_EN_CACHE = 10_000
 
@@ -107,6 +110,39 @@ class ParametrosCorreo:
     max_intentos: int
     # Si es falso, la API no despacha la cola (lo hace solo la tarea programada).
     despachar_en_segundo_plano: bool
+    # Espera exponencial entre reintentos de un correo que falló (segundos).
+    segundos_reintento: int = 60
+    max_segundos_reintento: int = 3600
+    # Minutos tras los cuales un correo ENVIANDO se da por abandonado y se vuelve a tomar.
+    minutos_abandono: int = 10
+
+    @property
+    def reintentos(self) -> PoliticaReintentos:
+        return PoliticaReintentos(
+            self.max_intentos, self.segundos_reintento, self.max_segundos_reintento
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ParametrosPush:
+    """Despacho de la bandeja de salida de avisos push."""
+
+    # Avisos que toma cada ronda y envíos simultáneos a los servicios de push.
+    lote: int = 50
+    concurrencia: int = 10
+    max_intentos: int = 5
+    segundos_reintento: int = 30
+    max_segundos_reintento: int = 900
+    # Minutos tras los cuales un aviso tomado se da por abandonado y se vuelve a tomar.
+    minutos_abandono: int = 5
+    # Servicios de push admitidos para las suscripciones (protección contra SSRF).
+    hosts_permitidos: tuple[str, ...] = HOSTS_PUSH_CONOCIDOS
+
+    @property
+    def reintentos(self) -> PoliticaReintentos:
+        return PoliticaReintentos(
+            self.max_intentos, self.segundos_reintento, self.max_segundos_reintento
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +195,12 @@ class Dependencias:
     fuente_tasa: FuenteTasaReferencia | None = None
     # Trabajos de documentos que procesa cada ronda del relevo.
     lote_documentos: int = 20
+    # Intentos de generar un documento y espera exponencial entre ellos (relevo en línea y
+    # worker); al agotarlos, el trabajo queda FALLIDO.
+    reintentos_documentos: PoliticaReintentos = field(
+        default_factory=lambda: PoliticaReintentos(5, 60, 3600)
+    )
+    parametros_push: ParametrosPush = field(default_factory=ParametrosPush)
     # Sin modelo configurado no se puede habilitar la revisión de fraude con IA.
     analizador_ia: AnalizadorIA | None = None
     ia_minutos_abandono: int = 60
@@ -176,6 +218,8 @@ class Dependencias:
     firmas_domicilios: CacheSecretosFirma = field(init=False)
     # Quita los metadatos (EXIF, GPS) de las fotos que se publican.
     imagenes: LimpiadorImagenes = field(init=False)
+    # Se activa al confirmar una transacción que encoló avisos push: despierta al despachador.
+    despertar_push: asyncio.Event = field(init=False)
 
     def __post_init__(self) -> None:
         self.verificador_mfa = VerificadorMfa(self.proveedor_identidad, self.mfa_cache_segundos)
@@ -207,6 +251,22 @@ class Dependencias:
         self.lector_factura = LectorFacturaDian(self.archivo_max_bytes)
         self.firmas_domicilios = CacheSecretosFirma(self.secretos)
         self.imagenes = LimpiadorImagenesPillow()
+        self.despertar_push = asyncio.Event()
+
+    @asynccontextmanager
+    async def transaccion(self) -> AsyncIterator[UnidadDeTrabajoPostgres]:
+        """Unidad de trabajo en su propia transacción. Si se revierte, compensa los efectos
+        externos que registró; si se confirma con avisos push encolados, despierta al
+        despachador para que salgan de inmediato."""
+        async with self.pool.connection() as conexion, transaccion(conexion) as uow:
+            yield uow
+        if uow.avisos_push.encolados:
+            self.despertar_push.set()
+
+    async def en_transaccion[T](self, trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]) -> T:
+        """Ejecuta el trabajo en su propia transacción corta (implementa ``Transacciones``)."""
+        async with self.transaccion() as uow:
+            return await trabajo(uow)
 
     def hoy(self) -> date:
         """Fecha de hoy en la zona horaria de operación."""
@@ -227,8 +287,8 @@ Deps = Annotated[Dependencias, Depends(obtener_dependencias)]
 
 async def obtener_uow(deps: Deps) -> AsyncIterator[UnidadDeTrabajo]:
     """Una transacción por petición: se confirma al terminar o se revierte si hay error."""
-    async with deps.pool.connection() as conexion, conexion.transaction():
-        yield UnidadDeTrabajoPostgres(conexion)
+    async with deps.transaccion() as uow:
+        yield uow
 
 
 Uow = Annotated[UnidadDeTrabajo, Depends(obtener_uow)]

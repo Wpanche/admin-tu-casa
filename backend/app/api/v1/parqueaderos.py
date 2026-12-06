@@ -48,7 +48,6 @@ from app.core.errores import Conflicto, DatosInvalidos
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import MetodoCobroParqueadero, OrigenAsignacion, Rol, TipoVehiculo
 from app.domain.puertos import Transacciones, UnidadDeTrabajo
-from app.infrastructure.repositories.postgres import UnidadDeTrabajoPostgres
 
 router = APIRouter(tags=["parqueaderos"])
 
@@ -67,8 +66,8 @@ def _transacciones(deps: Deps) -> Transacciones:
     """Transacciones cortas propias, fuera de la de la petición."""
 
     async def ejecutar[T](trabajo: Callable[[UnidadDeTrabajo], Awaitable[T]]) -> T:
-        async with deps.pool.connection() as conexion, conexion.transaction():
-            return await trabajo(UnidadDeTrabajoPostgres(conexion))
+        async with deps.transaccion() as uow:
+            return await trabajo(uow)
 
     return ejecutar
 

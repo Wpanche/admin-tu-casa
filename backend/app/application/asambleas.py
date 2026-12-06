@@ -66,7 +66,13 @@ from app.domain.enums import (
     TipoAsamblea,
     TipoResidente,
 )
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, EventoTiempoReal, UnidadDeTrabajo
+from app.domain.puertos import (
+    AlmacenArchivos,
+    AvisoInmediato,
+    EventoTiempoReal,
+    LimpiadorImagenes,
+    UnidadDeTrabajo,
+)
 
 # Antelación mínima de la convocatoria a una asamblea ordinaria (Ley 675, art. 39).
 DIAS_CONVOCATORIA_ORDINARIA = 15
@@ -961,6 +967,7 @@ async def otorgar_poder(
 async def registrar_poder(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     asamblea_id: UUID,
     unidad_id: UUID,
@@ -986,6 +993,7 @@ async def registrar_poder(
         documento[1],
         PDF_O_IMAGEN,
         max_bytes,
+        limpiador=limpiador,
     )
     return await _crear_poder(uow, contexto, asamblea, validado, None, archivo.id, ahora)
 

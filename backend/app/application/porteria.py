@@ -36,7 +36,13 @@ from app.domain.porteria import (
     FiltroMinuta,
     Trasteo,
 )
-from app.domain.puertos import AlmacenArchivos, AvisoInmediato, Reloj, UnidadDeTrabajo
+from app.domain.puertos import (
+    AlmacenArchivos,
+    AvisoInmediato,
+    LimpiadorImagenes,
+    Reloj,
+    UnidadDeTrabajo,
+)
 
 _log = logging.getLogger("tucasa.porteria")
 
@@ -183,6 +189,7 @@ async def registrar_correspondencia(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     unidad_id: UUID,
@@ -208,6 +215,7 @@ async def registrar_correspondencia(
             contenido,
             PDF_O_IMAGEN,
             max_bytes,
+            limpiador=limpiador,
         )
         archivo_id = archivo.id
     registro = await uow.correspondencia.crear(
@@ -369,6 +377,7 @@ async def anotar_minuta(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
     almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
     contexto: ContextoConjunto,
     categoria: CategoriaMinuta,
     descripcion: str,
@@ -392,6 +401,7 @@ async def anotar_minuta(
             contenido,
             PDF_O_IMAGEN,
             max_bytes,
+            limpiador=limpiador,
         )
         archivo_id = archivo.id
     return await uow.minuta.crear(

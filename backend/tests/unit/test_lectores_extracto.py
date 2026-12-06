@@ -16,7 +16,7 @@ from app.application.lectores_extracto import (
     valor_pesos,
 )
 from app.core.errores import DatosInvalidos
-from app.domain.enums import EstadoCorreo, FormatoExtracto, NaturalezaMovimiento
+from app.domain.enums import EstadoCorreo, FormatoExtracto, MotivoSupresion, NaturalezaMovimiento
 
 
 @pytest.mark.parametrize(
@@ -113,7 +113,15 @@ def test_evento_ses_por_sns() -> None:
         },
     }
     cuerpo = json.dumps({"Type": "Notification", "Message": json.dumps(evento)})
-    assert interpretar(cuerpo) == ("abc", EstadoCorreo.REBOTADO, "Permanent: 550 usuario no existe")
+    leido = interpretar(cuerpo)
+    assert leido is not None
+    assert (leido.mensaje_id, leido.estado, leido.detalle) == (
+        "abc",
+        EstadoCorreo.REBOTADO,
+        "Permanent: 550 usuario no existe",
+    )
+    # Un rebote permanente suprime la dirección (aquí el evento no trae la dirección).
+    assert leido.supresion == MotivoSupresion.REBOTE
     assert interpretar(json.dumps({"eventType": "Open", "mail": {"messageId": "x"}})) is None
     assert interpretar("no es json") is None
 

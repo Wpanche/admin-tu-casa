@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from enum import StrEnum
 from uuid import UUID
 
 from app.application.archivos import SOLO_PDF, guardar_archivo, url_de
@@ -48,6 +49,7 @@ from app.domain.enums import (
     TipoDocumentoGenerado,
     TipoResidente,
 )
+from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import (
     AlmacenArchivos,
     ColaTrabajos,
@@ -126,16 +128,35 @@ async def correos_con_finanzas(
     uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID
 ) -> tuple[str, ...]:
     """Correos de propietarios y arrendatarios de la unidad, y de los familiares a quienes
-    el titular permite ver las finanzas."""
+    el titular permite ver las finanzas. Solo membresías vigentes hoy (ya empezaron y no han
+    terminado) y cuentas habilitadas: quien ya entregó el inmueble no recibe la cuenta."""
     correos = {
         m.usuario.email
-        for m in await uow.membresias.miembros(conjunto_id)
-        if m.membresia.activo
-        and m.membresia.rol == Rol.RESIDENT
-        and m.membresia.unidad_id == unidad_id
+        for m in await uow.membresias.buscar(conjunto_id, rol=Rol.RESIDENT, unidad_id=unidad_id)
+        if m.usuario.activo
         and (m.membresia.tipo_residente != TipoResidente.FAMILIAR or m.membresia.ve_finanzas)
     }
     return tuple(sorted(correos))
+
+
+async def periodo_arriendo_vigente(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID
+) -> str | None:
+    """Primer periodo del arriendo vigente de la unidad (``None`` si no hay arrendatario).
+
+    Es el mismo corte que ``cartera.periodo_visible_desde`` aplica al arrendatario y a su
+    hogar en la app (README, sección 9): el documento les llega a ellos, así que no muestra
+    deudas de antes de su arriendo."""
+    inicios = [
+        m.membresia.fecha_inicio
+        for m in await uow.membresias.buscar(
+            conjunto_id,
+            rol=Rol.RESIDENT,
+            unidad_id=unidad_id,
+            tipo_residente=TipoResidente.ARRENDATARIO,
+        )
+    ]
+    return periodo_de(min(inicios)) if inicios else None
 
 
 class ServicioDocumentos:
@@ -436,10 +457,13 @@ class ServicioDocumentos:
             return None
         items = await uow.cuentas_cobro.items(cuenta.id)
         intereses = await uow.cuentas_cobro.intereses(cuenta.id)
+        desde = await periodo_arriendo_vigente(uow, conjunto.id, cuenta.unidad_id)
         anteriores = [
             c
             for c in await uow.cuentas_cobro.con_saldo_de_unidad(conjunto.id, cuenta.unidad_id)
-            if c.id != cuenta.id and c.periodo < cuenta.periodo
+            if c.id != cuenta.id
+            and c.periodo < cuenta.periodo
+            and (desde is None or c.periodo >= desde)
         ]
         referencia = await uow.cuentas_cobro.referencia_de(conjunto.id, cuenta.unidad_id)
         recaudo = await uow.configuracion_recaudo.obtener(conjunto.id)
@@ -516,7 +540,12 @@ class ServicioDocumentos:
         if pago is None or pago.numero_recibo is None:
             return None
         aplicaciones = await uow.pagos_cuota.aplicaciones(pago.id)
-        pendientes = await uow.cuentas_cobro.con_saldo_de_unidad(conjunto.id, pago.unidad_id)
+        desde = await periodo_arriendo_vigente(uow, conjunto.id, pago.unidad_id)
+        pendientes = [
+            c
+            for c in await uow.cuentas_cobro.con_saldo_de_unidad(conjunto.id, pago.unidad_id)
+            if desde is None or c.periodo >= desde
+        ]
         numero = f"{pago.anio_recibo}-{pago.numero_recibo:06d}"
         datos: dict[str, object] = {
             "recibo": {
@@ -596,45 +625,113 @@ class ServicioDocumentos:
 AbrirUnidad = Callable[[Callable[[UnidadDeTrabajo], Awaitable[int]]], Awaitable[int]]
 
 
+class ResultadoTrabajo(StrEnum):
+    PROCESADO = "PROCESADO"
+    # Ya estaba procesado (o fallido): un mensaje repetido no genera otra versión.
+    OMITIDO = "OMITIDO"
+    # Falló y se reintentará (en línea, después de la espera; con cola, cuando SQS lo devuelva).
+    REINTENTAR = "REINTENTAR"
+    # Falló y agotó los intentos: queda FALLIDO.
+    FALLIDO = "FALLIDO"
+
+
+async def procesar_trabajo(
+    uow: UnidadDeTrabajo,
+    servicio: ServicioDocumentos,
+    trabajo: TrabajoDocumento,
+    politica: PoliticaReintentos,
+    reloj: Reloj,
+) -> ResultadoTrabajo:
+    """Procesa un trabajo ya bloqueado y pendiente. El documento y la marca de procesado se
+    guardan juntos; si la generación falla, se deshace solo lo suyo (y se borra el PDF que
+    alcanzó a subir) y se registra el intento fallido en la misma transacción."""
+    try:
+        async with uow.punto_de_guardado():
+            await servicio.procesar(uow, trabajo)
+            await uow.documentos_generados.marcar_procesado(trabajo.id, reloj.ahora())
+    except Exception as error:
+        intentos = trabajo.intentos + 1
+        agotado = politica.agotado(intentos)
+        _log.exception(
+            "Falló el trabajo de documento %s (intento %s de %s)",
+            trabajo.id,
+            intentos,
+            politica.max_intentos,
+        )
+        siguiente = None if agotado else politica.proximo_intento(intentos, reloj.ahora())
+        await uow.documentos_generados.registrar_fallo(
+            trabajo.id, str(error) or type(error).__name__, siguiente
+        )
+        return ResultadoTrabajo.FALLIDO if agotado else ResultadoTrabajo.REINTENTAR
+    return ResultadoTrabajo.PROCESADO
+
+
+async def procesar_mensaje(
+    uow: UnidadDeTrabajo,
+    servicio: ServicioDocumentos,
+    trabajo_id: UUID,
+    politica: PoliticaReintentos,
+    reloj: Reloj,
+) -> ResultadoTrabajo:
+    """Worker: bloquea el trabajo del mensaje (espera a quien lo tenga) y sale si ya no está
+    pendiente; así un mensaje duplicado de SQS no genera otra versión ni otro correo."""
+    trabajo = await uow.documentos_generados.tomar_trabajo(trabajo_id)
+    if trabajo is None:
+        return ResultadoTrabajo.OMITIDO
+    return await procesar_trabajo(uow, servicio, trabajo, politica, reloj)
+
+
 async def relevar_trabajos(
     abrir: AbrirUnidad,
     cola: ColaTrabajos | None,
     servicio: ServicioDocumentos,
     reloj: Reloj,
     limite: int,
+    politica: PoliticaReintentos,
 ) -> int:
-    """Publica en la cola los trabajos pendientes o, sin cola, los procesa uno por uno (cada
-    uno en su transacción: un PDF fallido no bloquea a los demás)."""
+    """Publica en la cola los trabajos pendientes o, sin cola, los procesa uno por uno.
 
-    async def pendientes(uow: UnidadDeTrabajo) -> int:
-        trabajos = await uow.documentos_generados.trabajos_pendientes(limite)
-        for trabajo in trabajos:
-            if cola is not None:
-                await cola.publicar(trabajo)
-                await uow.documentos_generados.marcar_publicado(trabajo.id, reloj.ahora())
-        return len(trabajos) if cola is not None else 0
+    Con cola, cada trabajo se marca publicado en su propio punto de guardado: si falla la
+    publicación de uno, los demás quedan marcados y no se publican de nuevo. Sin cola, cada
+    trabajo va en su transacción; uno que falla queda programado para más tarde (espera
+    exponencial) o FALLIDO al agotar los intentos, y los demás siguen."""
+
+    async def publicar(uow: UnidadDeTrabajo) -> int:
+        publicados = 0
+        for trabajo in await uow.documentos_generados.trabajos_pendientes(limite, reloj.ahora()):
+            try:
+                async with uow.punto_de_guardado():
+                    await uow.documentos_generados.marcar_publicado(trabajo.id, reloj.ahora())
+                    if cola is not None:
+                        await cola.publicar(trabajo)
+            except Exception:
+                _log.exception("No se pudo publicar el trabajo de documento %s", trabajo.id)
+                continue
+            publicados += 1
+        return publicados
 
     if cola is not None:
-        return await abrir(pendientes)
+        return await abrir(publicar)
     procesados = 0
     for _ in range(limite):
 
         async def uno(uow: UnidadDeTrabajo) -> int:
-            trabajos = await uow.documentos_generados.trabajos_pendientes(1)
-            if not trabajos:
-                return 0
-            trabajo = trabajos[0]
-            await servicio.procesar(uow, trabajo)
-            await uow.documentos_generados.marcar_publicado(trabajo.id, reloj.ahora())
-            return 1
+            trabajo = await uow.documentos_generados.siguiente_en_linea(reloj.ahora())
+            if trabajo is None:
+                return -1
+            resultado = await procesar_trabajo(uow, servicio, trabajo, politica, reloj)
+            return 1 if resultado == ResultadoTrabajo.PROCESADO else 0
 
         try:
             hecho = await abrir(uno)
         except Exception:
+            # No se pudo ni registrar el fallo (por ejemplo, se cayó la conexión): el trabajo
+            # sigue pendiente y los demás se intentan.
             _log.exception("Falló la generación de un documento")
-            break
-        if hecho == 0:
-            break
+            continue
+        if hecho < 0:
+            # No quedan trabajos listos.
+            return procesados
         procesados += hecho
     return procesados
 
@@ -716,11 +813,27 @@ async def ultimo_de(
     return await documento_visible(uow, contexto, documento.id)
 
 
+async def _visible_en_listado(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, documento: DocumentoGenerado
+) -> bool:
+    """Los documentos de convivencia (citaciones y decisiones) solo los ven la administración,
+    el consejo y la unidad del proceso, igual que en ``documento_visible``: el AUDITOR y el
+    REVISOR_FISCAL leen la cartera, pero no los procesos disciplinarios."""
+    if documento.tipo not in _DOCUMENTOS_CONVIVENCIA or contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        return True
+    proceso = await uow.convivencia.proceso(contexto.conjunto_id, documento.entidad_id)
+    return proceso is not None and proceso.unidad_id in contexto.unidad_ids
+
+
 async def listar_con_envios(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, tipo: TipoDocumentoGenerado | None
 ) -> list[DocumentoConEnvios]:
     exigir_lectura(contexto)
-    documentos = await uow.documentos_generados.listar(contexto.conjunto_id, tipo)
+    documentos = [
+        d
+        for d in await uow.documentos_generados.listar(contexto.conjunto_id, tipo)
+        if await _visible_en_listado(uow, contexto, d)
+    ]
     return [
         DocumentoConEnvios(documento=d, envios=tuple(await uow.documentos_generados.envios(d.id)))
         for d in documentos
@@ -762,41 +875,69 @@ async def informe_recaudo(
     reloj: Reloj,
     hoy: date,
 ) -> int:
-    """Tarea mensual: el primer día de cada mes envía al consejo y a la administración el
-    informe de recaudo del mes anterior de cada conjunto en operación (una sola vez)."""
-    if hoy.day != 1:
-        return 0
-    periodo = periodo_de(hoy - timedelta(days=1))
+    """Tarea diaria: envía al consejo y a la administración el informe de recaudo del mes
+    anterior de cada conjunto en operación, una sola vez por periodo. No espera al primer día
+    del mes: si ese día la tarea no corrió o falló, el informe sale en la siguiente ejecución.
+    Cada conjunto va en su propio punto de guardado (uno que falla no deshace a los demás)."""
+    periodo = periodo_de(hoy.replace(day=1) - timedelta(days=1))
     desde = inicio_periodo(periodo)
     enviados = 0
+    tipo = TipoDocumentoGenerado.INFORME_RECAUDO
     for conjunto in await uow.conjuntos.activos():
         if conjunto.etapa != EtapaConjunto.EN_OPERACION or not conjunto.activo:
             continue
         entidad = entidad_informe(conjunto.id, periodo)
-        tipo = TipoDocumentoGenerado.INFORME_RECAUDO
-        if await uow.documentos_generados.ultimo(conjunto.id, tipo, entidad) is not None:
+        try:
+            async with uow.punto_de_guardado():
+                await uow.documentos_generados.bloquear_entidad(conjunto.id, tipo, entidad)
+                if await uow.documentos_generados.ultimo(conjunto.id, tipo, entidad) is not None:
+                    continue
+                await _generar_informe(uow, servicio, conjunto, periodo, desde, hoy, reloj)
+        except Exception:
+            _log.exception(
+                "No se pudo generar el informe de recaudo %s del conjunto %s", periodo, conjunto.id
+            )
             continue
-        datos = await _datos_informe(uow, conjunto.id, periodo, desde, hoy, reloj)
-        destinatarios = {
-            m.usuario.email
-            for rol in (Rol.CONSEJO, Rol.ADMIN)
-            for m in await uow.membresias.buscar(conjunto.id, rol=rol)
-        }
-        contenido = Contenido(
-            nombre_archivo=f"informe-recaudo-{periodo}.pdf",
-            datos=datos,
-            destinatarios=tuple(sorted(destinatarios)),
-            asunto=f"Informe de recaudo {periodo}",
-            cuerpo=(
-                f"Adjuntamos el informe de recaudo de {periodo}: facturado "
-                f"{pesos(int(str(datos['facturado'])))}, recaudado "
-                f"{pesos(int(str(datos['recaudado'])))}.\n\n"
-                f"Consulta los indicadores en {servicio.url_app}/consejo/cartera"
-            ),
-        )
-        await servicio.generar(uow, conjunto, tipo, entidad, contenido, enviar_correo=True)
         enviados += 1
     return enviados
+
+
+async def _generar_informe(
+    uow: UnidadDeTrabajo,
+    servicio: ServicioDocumentos,
+    conjunto: Conjunto,
+    periodo: str,
+    desde: date,
+    hoy: date,
+    reloj: Reloj,
+) -> None:
+    datos = await _datos_informe(uow, conjunto.id, periodo, desde, hoy, reloj)
+    destinatarios = {
+        m.usuario.email
+        for rol in (Rol.CONSEJO, Rol.ADMIN)
+        for m in await uow.membresias.buscar(conjunto.id, rol=rol)
+        if m.usuario.activo
+    }
+    contenido = Contenido(
+        nombre_archivo=f"informe-recaudo-{periodo}.pdf",
+        datos=datos,
+        destinatarios=tuple(sorted(destinatarios)),
+        asunto=f"Informe de recaudo {periodo}",
+        cuerpo=(
+            f"Adjuntamos el informe de recaudo de {periodo}: facturado "
+            f"{pesos(int(str(datos['facturado'])))}, recaudado "
+            f"{pesos(int(str(datos['recaudado'])))}.\n\n"
+            f"Consulta los indicadores en {servicio.url_app}/consejo/cartera"
+        ),
+    )
+    await servicio.generar(
+        uow,
+        conjunto,
+        TipoDocumentoGenerado.INFORME_RECAUDO,
+        entidad_informe(conjunto.id, periodo),
+        contenido,
+        enviar_correo=True,
+    )
 
 
 async def _datos_informe(

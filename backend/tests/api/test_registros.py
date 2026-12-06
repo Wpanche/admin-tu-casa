@@ -7,10 +7,10 @@ from app.api.deps import Dependencias
 from app.domain.enums import Rol, TipoResidente
 from app.main import ejecutar_tareas_periodicas
 from tests.conftest import Escenario, Persona
-from tests.dobles import EnviadorEnMemoria
+from tests.dobles import EnviadorEnMemoria, png_real
 
 PDF = b"%PDF-1.7\n% documento de prueba\n"
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+PNG = png_real()
 
 
 def _base(escenario: Escenario) -> tuple[Persona, UUID, UUID, UUID]:

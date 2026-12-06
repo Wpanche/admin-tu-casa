@@ -250,7 +250,7 @@ export class CarteraCuentas implements OnInit {
   }
 
   protected pdf(c: CuentaCobro): Promise<void> {
-    return this.accion(async () => abrirDescarga(await this.api.pdfCuenta(c.id)));
+    return this.accion(() => abrirDescarga(() => this.api.pdfCuenta(c.id)));
   }
 
   protected async efectivo(c: CuentaCobro): Promise<void> {

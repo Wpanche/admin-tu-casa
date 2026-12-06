@@ -214,7 +214,7 @@ export class Minuta {
 
   protected async verFoto(entrada: Entrada): Promise<void> {
     try {
-      abrirDescarga((await this.api.fotoMinuta(entrada.id)).url);
+      await abrirDescarga(async () => (await this.api.fotoMinuta(entrada.id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

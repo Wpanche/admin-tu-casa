@@ -98,11 +98,22 @@ class Voto(StrEnum):
 
 class EstadoCorreo(StrEnum):
     EN_COLA = "EN_COLA"
+    # Tomado por un despachador, que lo está enviando fuera de la transacción.
+    ENVIANDO = "ENVIANDO"
     ENVIADO = "ENVIADO"
     ENTREGADO = "ENTREGADO"
     REBOTADO = "REBOTADO"
     QUEJA = "QUEJA"
     FALLIDO = "FALLIDO"
+    # El destinatario está en la lista de supresión (rebote permanente o queja): no se envía.
+    SUPRIMIDO = "SUPRIMIDO"
+    # El conjunto quedó inactivo con el correo en cola: nunca se enviará.
+    DESCARTADO = "DESCARTADO"
+
+
+class MotivoSupresion(StrEnum):
+    REBOTE = "REBOTE"
+    QUEJA = "QUEJA"
 
 
 class OrigenVisita(StrEnum):

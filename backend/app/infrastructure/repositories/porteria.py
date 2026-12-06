@@ -5,8 +5,10 @@ from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
 
+from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from app.domain.entidades import Usuario
 from app.domain.enums import (
     CategoriaMinuta,
     EstadoCorrespondencia,
@@ -37,7 +39,7 @@ from app.domain.porteria import (
     SuscripcionPush,
     Trasteo,
 )
-from app.domain.puertos import Sala
+from app.domain.puertos import AvisoPushTomado, EstadoAvisoPush, Sala
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD as _ETIQUETA
 from app.infrastructure.repositories.base import Fila, RepositorioBase
 from app.infrastructure.repositories.base import Filtros as _Filtros
@@ -1044,6 +1046,17 @@ class RepositorioSuscripcionesPushPostgres(RepositorioBase):
             "UPDATE suscripciones_push SET usada_en = %s WHERE id = %s", (cuando, suscripcion_id)
         )
 
+    async def eliminar_de_usuario(self, usuario_id: UUID) -> int:
+        return await self._ejecutar(
+            "DELETE FROM suscripciones_push WHERE usuario_id = %s", (usuario_id,)
+        )
+
+    async def eliminar_de_inactivos(self) -> int:
+        return await self._ejecutar(
+            "DELETE FROM suscripciones_push s USING usuarios u "
+            "WHERE u.id = s.usuario_id AND NOT u.activo"
+        )
+
     async def cobertura(self, conjunto_id: UUID, rol: Rol) -> tuple[int, int]:
         fila = await self._uno_obligatorio(
             """
@@ -1057,3 +1070,109 @@ class RepositorioSuscripcionesPushPostgres(RepositorioBase):
             (conjunto_id, str(rol)),
         )
         return int(fila["con_push"]), int(fila["total"])
+
+
+def _suscripcion(f: Fila) -> SuscripcionPush:
+    return SuscripcionPush(
+        id=f["id"],
+        usuario_id=f["usuario_id"],
+        endpoint=f["endpoint"],
+        p256dh=f["p256dh"],
+        auth=f["auth"],
+    )
+
+
+class RepositorioAvisosPushPostgres(RepositorioBase):
+    """Bandeja de salida de avisos push. ``encolados`` cuenta los de esta transacción: la API
+    despierta al despachador cuando la confirma."""
+
+    def __init__(self, conexion: AsyncConnection[Fila]) -> None:
+        super().__init__(conexion)
+        self.encolados = 0
+
+    async def encolar(
+        self,
+        usuario_id: UUID,
+        conjunto_id: UUID | None,
+        tipo: str,
+        aviso: dict[str, object],
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            "INSERT INTO avisos_push (usuario_id, conjunto_id, tipo, aviso, siguiente_intento_en, "
+            "creado_en) VALUES (%s, %s, %s, %s, %s, %s)",
+            (usuario_id, conjunto_id, tipo, Jsonb(aviso), cuando, cuando),
+        )
+        self.encolados += 1
+
+    async def tomar(
+        self, limite: int, ahora: datetime, abandonados_antes_de: datetime
+    ) -> Sequence[AvisoPushTomado]:
+        filas = await self._todos(
+            """
+            UPDATE avisos_push a SET tomado_en = %(ahora)s
+              FROM usuarios u
+             WHERE a.id IN (
+                   SELECT p.id FROM avisos_push p
+                    WHERE p.estado = 'PENDIENTE' AND p.siguiente_intento_en <= %(ahora)s
+                      AND (p.tomado_en IS NULL OR p.tomado_en < %(abandono)s)
+                    ORDER BY p.siguiente_intento_en
+                    LIMIT %(limite)s
+                      FOR UPDATE SKIP LOCKED)
+               AND u.id = a.usuario_id
+            RETURNING a.id, a.conjunto_id, a.aviso, a.intentos, a.siguiente_intento_en,
+                      u.id AS usuario_id, u.cognito_sub, u.email::text AS email,
+                      u.nombre_completo, u.telefono, u.documento_identidad, u.activo
+            """,
+            {"ahora": ahora, "abandono": abandonados_antes_de, "limite": limite},
+        )
+        if not filas:
+            return []
+        suscripciones = await self._todos(
+            "SELECT id, usuario_id, endpoint, p256dh, auth FROM suscripciones_push "
+            "WHERE usuario_id = ANY(%s) ORDER BY creada_en DESC",
+            (sorted({f["usuario_id"] for f in filas}),),
+        )
+        por_usuario: dict[UUID, list[SuscripcionPush]] = {}
+        for fila in suscripciones:
+            por_usuario.setdefault(fila["usuario_id"], []).append(_suscripcion(fila))
+        return [
+            AvisoPushTomado(
+                id=f["id"],
+                usuario=Usuario(
+                    id=f["usuario_id"],
+                    cognito_sub=f["cognito_sub"],
+                    email=f["email"],
+                    nombre_completo=f["nombre_completo"],
+                    telefono=f["telefono"],
+                    documento_identidad=f["documento_identidad"],
+                    activo=f["activo"],
+                ),
+                conjunto_id=f["conjunto_id"],
+                aviso=dict(f["aviso"]),
+                intentos=int(f["intentos"]),
+                suscripciones=tuple(por_usuario.get(f["usuario_id"], ())),
+            )
+            for f in sorted(filas, key=lambda f: f["siguiente_intento_en"])
+        ]
+
+    async def cerrar(
+        self, aviso_id: UUID, estado: EstadoAvisoPush, error: str | None, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE avisos_push SET estado = %s, ultimo_error = %s, intentos = intentos + 1, "
+            "tomado_en = NULL, cerrado_en = %s WHERE id = %s AND estado = 'PENDIENTE'",
+            (str(estado), error[:500] if error else None, cuando, aviso_id),
+        )
+
+    async def reprogramar(self, aviso_id: UUID, error: str, siguiente_intento: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE avisos_push SET ultimo_error = %s, intentos = intentos + 1, tomado_en = NULL, "
+            "siguiente_intento_en = %s WHERE id = %s AND estado = 'PENDIENTE'",
+            (error[:500], siguiente_intento, aviso_id),
+        )
+
+    async def purgar(self, antes_de: datetime) -> int:
+        return await self._ejecutar(
+            "DELETE FROM avisos_push WHERE estado <> 'PENDIENTE' AND cerrado_en < %s", (antes_de,)
+        )

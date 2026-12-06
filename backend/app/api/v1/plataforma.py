@@ -10,6 +10,7 @@ from app.api.deps import Deps, SuperAdmin, SuperAdminSinConsentimiento, Uow
 from app.api.schemas.esquemas import (
     ConjuntoEntrada,
     ConjuntoSalida,
+    CorreoSuprimidoEntrada,
     InvitacionAdministradorEntrada,
     MembresiaCreadaSalida,
     MiembroSalida,
@@ -126,16 +127,26 @@ async def subir_acta(
 async def listar_propietarios(
     conjunto_id: UUID, uow: Uow, super_admin: SuperAdmin
 ) -> list[MiembroSalida]:
-    return [
-        MiembroSalida.desde(m) for m in await organos.propietarios(uow, super_admin, conjunto_id)
-    ]
+    miembros = await organos.propietarios(uow, super_admin, conjunto_id)
+    suprimidos = await usuarios.correos_suprimidos(uow, miembros)
+    return [MiembroSalida.desde(m, suprimidos) for m in miembros]
 
 
 @router.get("/conjuntos/{conjunto_id}/organos", response_model=list[MiembroSalida])
 async def listar_organos(
     conjunto_id: UUID, uow: Uow, super_admin: SuperAdmin
 ) -> list[MiembroSalida]:
-    return [MiembroSalida.desde(m) for m in await organos.organos(uow, super_admin, conjunto_id)]
+    miembros = await organos.organos(uow, super_admin, conjunto_id)
+    suprimidos = await usuarios.correos_suprimidos(uow, miembros)
+    return [MiembroSalida.desde(m, suprimidos) for m in miembros]
+
+
+@router.post("/correos-suprimidos/quitar", status_code=204)
+async def quitar_supresion_correo(
+    entrada: CorreoSuprimidoEntrada, uow: Uow, super_admin: SuperAdmin
+) -> None:
+    """Saca una dirección de la lista de supresión de correos (rebote permanente o queja)."""
+    await usuarios.quitar_supresion(uow, super_admin, entrada.email)
 
 
 @router.post("/conjuntos/{conjunto_id}/consejeros", response_model=MiembroSalida, status_code=201)

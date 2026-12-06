@@ -4,8 +4,9 @@ Las plantillas solo dan forma: todos los datos (conjunto, valores, fechas) llega
 base de datos a través de la capa de aplicación.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from pathlib import Path
 
 import segno
@@ -22,9 +23,12 @@ def _pesos(valor: object) -> str:
     return f"{signo}${abs(valor):,}".replace(",", ".")
 
 
-def _fecha(valor: object) -> str:
+def _fecha(valor: object, zona: tzinfo) -> str:
     if isinstance(valor, datetime):
-        return valor.strftime("%d/%m/%Y %H:%M")
+        # La hora se muestra en la zona horaria de operación, venga como venga (el reloj del
+        # sistema da UTC; la base, la hora de la sesión).
+        local = valor.astimezone(zona) if valor.tzinfo is not None else valor
+        return local.strftime("%d/%m/%Y %H:%M")
     if isinstance(valor, date):
         return valor.strftime("%d/%m/%Y")
     if isinstance(valor, str) and valor:
@@ -51,14 +55,14 @@ def _qr(valor: object) -> str:
 
 
 class GeneradorPdfWeasyprint:
-    def __init__(self, directorio: Path = _DIRECTORIO) -> None:
+    def __init__(self, zona: tzinfo, directorio: Path = _DIRECTORIO) -> None:
         self._entorno = Environment(
             loader=FileSystemLoader(directorio),
             autoescape=select_autoescape(["html"]),
             undefined=StrictUndefined,
         )
         self._entorno.filters["pesos"] = _pesos
-        self._entorno.filters["fecha"] = _fecha
+        self._entorno.filters["fecha"] = partial(_fecha, zona=zona)
         self._entorno.filters["porcentaje"] = _porcentaje
         self._entorno.filters["qr"] = _qr
         self._base = directorio.as_uri()

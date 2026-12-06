@@ -189,6 +189,8 @@ async def _guardar(
         contenido,
         PDF_O_IMAGEN,
         max_bytes,
+        # Soporte contable del egreso: se guarda tal como se recibió.
+        conservar_original=True,
     )
     return guardado.id
 

@@ -18,10 +18,12 @@ from app.domain.entidades import (
 from app.domain.enums import (
     EstadoCorreo,
     EstadoSolicitud,
+    MotivoSupresion,
     SeccionConfiguracion,
     TipoSolicitud,
     Voto,
 )
+from app.domain.mensajeria import normalizar_correo
 from app.infrastructure.repositories.base import Fila, RepositorioBase
 
 _COLUMNAS_SOLICITUD = (
@@ -256,29 +258,53 @@ class RepositorioSolicitudesPostgres(RepositorioBase):
         return [f["id"] for f in filas]
 
 
+# Destinatario en la lista de supresión (``e`` es el alias de envios_correo).
+_SUPRIMIDO = (
+    "EXISTS (SELECT 1 FROM correos_suprimidos s "
+    "WHERE s.destinatario = lower(btrim(e.destinatario::text))::citext)"
+)
+# Un conjunto inactivo (suscripción cancelada) no recibe correos, salvo las facturas de
+# suscripción que tuCasa aún le cobra.
+_CONJUNTO_RECIBE = (
+    "(e.conjunto_id IS NULL OR e.tipo = 'FACTURA_SUSCRIPCION' "
+    "OR EXISTS (SELECT 1 FROM conjuntos c WHERE c.id = e.conjunto_id AND c.activo))"
+)
+_DESPACHADOS = ("ENVIADO", "ENTREGADO", "REBOTADO", "QUEJA", "FALLIDO", "SUPRIMIDO", "DESCARTADO")
+
+
 class RepositorioCorreosPostgres(RepositorioBase):
     async def encolar(self, nuevo: NuevoCorreo) -> None:
+        # A una dirección en la lista de supresión no se le escribe: queda SUPRIMIDO.
         await self._ejecutar(
-            "INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo, "
-            "documento_id, adjunto_llave, adjunto_nombre) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (
-                nuevo.conjunto_id,
-                nuevo.tipo,
-                nuevo.destinatario,
-                nuevo.asunto,
-                nuevo.cuerpo,
-                nuevo.documento_id,
-                nuevo.adjunto_llave,
-                nuevo.adjunto_nombre,
-            ),
+            """
+            INSERT INTO envios_correo (conjunto_id, tipo, destinatario, asunto, cuerpo,
+                                       documento_id, adjunto_llave, adjunto_nombre, estado)
+            VALUES (%(conjunto)s, %(tipo)s, %(destinatario)s, %(asunto)s, %(cuerpo)s,
+                    %(documento)s, %(llave)s, %(nombre)s,
+                    CASE WHEN EXISTS (
+                             SELECT 1 FROM correos_suprimidos s
+                              WHERE s.destinatario = %(normalizado)s::citext)
+                         THEN 'SUPRIMIDO' ELSE 'EN_COLA' END)
+            """,
+            {
+                "conjunto": nuevo.conjunto_id,
+                "tipo": nuevo.tipo,
+                "destinatario": nuevo.destinatario,
+                "normalizado": normalizar_correo(nuevo.destinatario),
+                "asunto": nuevo.asunto,
+                "cuerpo": nuevo.cuerpo,
+                "documento": nuevo.documento_id,
+                "llave": nuevo.adjunto_llave,
+                "nombre": nuevo.adjunto_nombre,
+            },
         )
 
     async def purgar(self, conjunto_id: UUID, tipos: frozenset[str], antes_de: datetime) -> int:
         # Los que siguen en cola los toma el despachador; se purgan en una ronda posterior.
         return await self._ejecutar(
             "DELETE FROM envios_correo WHERE conjunto_id = %s AND tipo = ANY(%s) "
-            "AND creado_en < %s AND estado <> 'EN_COLA'",
-            (conjunto_id, sorted(tipos), antes_de),
+            "AND creado_en < %s AND estado <> ALL(%s)",
+            (conjunto_id, sorted(tipos), antes_de, ["EN_COLA", "ENVIANDO"]),
         )
 
     async def encolado_desde(self, tipo: str, fecha: date) -> bool:
@@ -288,22 +314,35 @@ class RepositorioCorreosPostgres(RepositorioBase):
         )
         return fila is not None
 
-    async def tomar_pendientes(self, limite: int) -> Sequence[CorreoSaliente]:
-        filas = await self._todos(
-            """
-            SELECT id, destinatario::text AS destinatario, asunto, cuerpo, intentos,
-                   adjunto_llave, adjunto_nombre
-              FROM envios_correo e
-             WHERE estado = %s
-               -- Un conjunto inactivo (suscripción cancelada) no recibe correos, salvo las
-               -- facturas de suscripción que tuCasa aún le cobra.
-               AND (e.conjunto_id IS NULL OR e.tipo = 'FACTURA_SUSCRIPCION'
-                    OR EXISTS (SELECT 1 FROM conjuntos c WHERE c.id = e.conjunto_id AND c.activo))
-             ORDER BY creado_en
-             LIMIT %s
-               FOR UPDATE SKIP LOCKED
+    async def tomar_pendientes(
+        self, limite: int, ahora: datetime, abandonados_antes_de: datetime
+    ) -> Sequence[CorreoSaliente]:
+        await self._ejecutar(
+            f"""
+            UPDATE envios_correo e
+               SET estado = 'SUPRIMIDO', tomado_en = NULL, actualizado_en = %s
+             WHERE e.estado = 'EN_COLA' AND {_SUPRIMIDO}
             """,
-            (str(EstadoCorreo.EN_COLA), limite),
+            (ahora,),
+        )
+        filas = await self._todos(
+            f"""
+            UPDATE envios_correo t
+               SET estado = 'ENVIANDO', tomado_en = %(ahora)s, actualizado_en = %(ahora)s
+             WHERE t.id IN (
+                   SELECT e.id FROM envios_correo e
+                    WHERE ((e.estado = 'EN_COLA'
+                            AND (e.siguiente_intento_en IS NULL
+                                 OR e.siguiente_intento_en <= %(ahora)s))
+                           OR (e.estado = 'ENVIANDO' AND e.tomado_en < %(abandono)s))
+                      AND {_CONJUNTO_RECIBE}
+                    ORDER BY e.creado_en
+                    LIMIT %(limite)s
+                      FOR UPDATE SKIP LOCKED)
+            RETURNING t.id, t.destinatario::text AS destinatario, t.asunto, t.cuerpo, t.intentos,
+                      t.adjunto_llave, t.adjunto_nombre, t.creado_en
+            """,
+            {"ahora": ahora, "abandono": abandonados_antes_de, "limite": limite},
         )
         return [
             CorreoSaliente(
@@ -315,20 +354,81 @@ class RepositorioCorreosPostgres(RepositorioBase):
                 adjunto_llave=f["adjunto_llave"],
                 adjunto_nombre=f["adjunto_nombre"],
             )
-            for f in filas
+            for f in sorted(filas, key=lambda f: f["creado_en"])
         ]
 
     async def marcar_enviado(self, correo_id: UUID, mensaje_id: str, cuando: datetime) -> None:
         await self._ejecutar(
             "UPDATE envios_correo SET estado = %s, ses_message_id = %s, enviado_en = %s, "
-            "intentos = intentos + 1, actualizado_en = now() WHERE id = %s",
-            (str(EstadoCorreo.ENVIADO), mensaje_id, cuando, correo_id),
+            "intentos = intentos + 1, tomado_en = NULL, siguiente_intento_en = NULL, "
+            "actualizado_en = %s WHERE id = %s AND estado = 'ENVIANDO'",
+            (str(EstadoCorreo.ENVIADO), mensaje_id, cuando, cuando, correo_id),
         )
 
-    async def marcar_fallo(self, correo_id: UUID, error: str, definitivo: bool) -> None:
-        estado = EstadoCorreo.FALLIDO if definitivo else EstadoCorreo.EN_COLA
+    async def marcar_fallo(
+        self, correo_id: UUID, error: str, siguiente_intento: datetime | None, cuando: datetime
+    ) -> None:
+        estado = EstadoCorreo.FALLIDO if siguiente_intento is None else EstadoCorreo.EN_COLA
         await self._ejecutar(
             "UPDATE envios_correo SET estado = %s, ultimo_error = %s, intentos = intentos + 1, "
-            "actualizado_en = now() WHERE id = %s",
-            (str(estado), error[:500], correo_id),
+            "tomado_en = NULL, siguiente_intento_en = %s, actualizado_en = %s "
+            "WHERE id = %s AND estado = 'ENVIANDO'",
+            (str(estado), error[:500], siguiente_intento, cuando, correo_id),
         )
+
+    async def descartar_de_inactivos(self, cuando: datetime) -> int:
+        return await self._ejecutar(
+            f"""
+            UPDATE envios_correo e
+               SET estado = 'DESCARTADO', ultimo_error = 'Conjunto inactivo',
+                   siguiente_intento_en = NULL, actualizado_en = %s
+             WHERE e.estado = 'EN_COLA' AND NOT {_CONJUNTO_RECIBE}
+            """,
+            (cuando,),
+        )
+
+    async def depurar(self, antes_de: datetime, cuando: datetime) -> int:
+        return await self._ejecutar(
+            """
+            UPDATE envios_correo
+               SET asunto = '', cuerpo = '', depurado_en = %s
+             WHERE depurado_en IS NULL AND creado_en < %s AND estado = ANY(%s)
+            """,
+            (cuando, antes_de, list(_DESPACHADOS)),
+        )
+
+    async def destinatario_de_mensaje(self, mensaje_id: str) -> str | None:
+        fila = await self._uno(
+            "SELECT destinatario::text AS destinatario FROM envios_correo "
+            "WHERE ses_message_id = %s",
+            (mensaje_id,),
+        )
+        return fila["destinatario"] if fila else None
+
+    async def suprimir(
+        self, destinatario: str, motivo: MotivoSupresion, detalle: str | None, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            "INSERT INTO correos_suprimidos (destinatario, motivo, detalle, suprimido_en) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (destinatario) DO NOTHING",
+            (normalizar_correo(destinatario), str(motivo), detalle, cuando),
+        )
+
+    async def quitar_supresion(self, destinatario: str) -> bool:
+        return (
+            await self._ejecutar(
+                "DELETE FROM correos_suprimidos WHERE destinatario = %s::citext",
+                (normalizar_correo(destinatario),),
+            )
+            > 0
+        )
+
+    async def suprimidos(self, destinatarios: Sequence[str]) -> frozenset[str]:
+        if not destinatarios:
+            return frozenset()
+        filas = await self._todos(
+            "SELECT destinatario::text AS destinatario FROM correos_suprimidos "
+            "WHERE destinatario = ANY(%s::citext[])",
+            (sorted({normalizar_correo(d) for d in destinatarios}),),
+        )
+        return frozenset(f["destinatario"] for f in filas)

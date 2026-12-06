@@ -90,6 +90,11 @@ export class PlataformaApi {
     );
   }
 
+  /** Saca una dirección de la lista de supresión (rebote permanente o queja). */
+  quitarSupresionCorreo(email: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`${this.base}/correos-suprimidos/quitar`, { email }));
+  }
+
   private rutaConjunto(conjuntoId: string): string {
     return `${this.base}/conjuntos/${encodeURIComponent(conjuntoId)}`;
   }

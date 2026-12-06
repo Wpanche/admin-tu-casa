@@ -33,6 +33,11 @@ Parameters:
     Default: "true"
     AllowedValues: ["true", "false"]
     Description: false lo desactiva (perfil de recursos minimos para dev).
+  DiasVersionesAnteriores:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Dias que se conservan las versiones no actuales de los archivos antes de borrarse.
 
 Conditions:
   ConPerformanceInsights: !Equals [!Ref PerformanceInsights, "true"]
@@ -101,6 +106,22 @@ Resources:
         RestrictPublicBuckets: true
       OwnershipControls:
         Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      # El versionado protege de un borrado o sobrescritura accidental, pero sin ciclo de vida
+      # las versiones anteriores (y los marcadores de borrado) se acumulan para siempre: una
+      # foto anonimizada o un adjunto purgado seguiría existiendo como versión no actual.
+      LifecycleConfiguration:
+        Rules:
+          - Id: versiones-anteriores
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: !Ref DiasVersionesAnteriores
+          - Id: marcadores-de-borrado-vencidos
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+          - Id: cargas-incompletas
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
 
   PoliticaBucketArchivos:
     Type: AWS::S3::BucketPolicy

@@ -11,8 +11,10 @@ from app.api.schemas.porteria import (
     LlavePublicaSalida,
     SuscripcionPushEntrada,
 )
+from app.core.errores import DatosInvalidos
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import Rol
+from app.domain.mensajeria import host_push_permitido
 
 router = APIRouter(tags=["push"])
 
@@ -27,10 +29,17 @@ async def llave_publica(deps: Deps, _: UsuarioConsentido) -> LlavePublicaSalida:
 @router.post("/push/suscripciones", status_code=204)
 async def suscribir(
     uow: Uow,
+    deps: Deps,
     usuario: UsuarioConsentido,
     entrada: SuscripcionPushEntrada,
     user_agent: Annotated[str | None, Header()] = None,
 ) -> None:
+    # El servidor hace peticiones a esta URL al enviar avisos: solo se admiten los servicios de
+    # push de los navegadores (nunca una IP ni un host interno).
+    if not host_push_permitido(entrada.endpoint, deps.parametros_push.hosts_permitidos):
+        raise DatosInvalidos(
+            "SERVICIO_PUSH_NO_PERMITIDO", "La suscripción no es de un servicio de push admitido"
+        )
     await uow.suscripciones_push.guardar(
         usuario.id,
         entrada.endpoint,

@@ -350,7 +350,7 @@ export class Transparencia {
 
   protected async pdf(id: string): Promise<void> {
     try {
-      abrirDescarga((await this.api.pdfInforme(id)).url);
+      await abrirDescarga(async () => (await this.api.pdfInforme(id)).url);
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

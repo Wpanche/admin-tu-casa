@@ -20,6 +20,7 @@ const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
   'restablecer-contrasena': 'Se envió un código para restablecer la contraseña.',
   'restablecer-mfa': 'La verificación en dos pasos se restableció.',
+  'quitar-supresion-correo': 'El correo volverá a recibir mensajes.',
   desactivar: 'Acceso desactivado.',
   reactivar: 'Acceso reactivado.',
 };
@@ -64,7 +65,12 @@ const ESTADO_CUENTA: Record<string, string> = {
         </ng-container>
         <ng-container matColumnDef="estado">
           <th mat-header-cell *matHeaderCellDef>Estado</th>
-          <td mat-cell *matCellDef="let m">{{ m.activo ? (m.cuentaActiva ? 'Activo' : 'Cuenta deshabilitada') : 'Inactivo' }}</td>
+          <td mat-cell *matCellDef="let m">
+            {{ m.activo ? (m.cuentaActiva ? 'Activo' : 'Cuenta deshabilitada') : 'Inactivo' }}
+            @if (m.correoSuprimido) {
+              <br /><span class="text-sm tc-error" matTooltip="Su correo rebotó o marcó un mensaje como spam: no se le envían correos.">Correo suprimido</span>
+            }
+          </td>
         </ng-container>
         <ng-container matColumnDef="acciones">
           <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
@@ -74,6 +80,9 @@ const ESTADO_CUENTA: Record<string, string> = {
             </button>
             <mat-menu #menu="matMenu">
               <button mat-menu-item type="button" (click)="verCuenta(m)">Estado de la cuenta</button>
+              @if (m.correoSuprimido) {
+                <button mat-menu-item type="button" (click)="ejecutar(m, 'quitar-supresion-correo')">Volver a enviarle correos</button>
+              }
               @if (m.activo) {
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'reenviar-invitacion')">Reenviar invitación</button>
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-contrasena')">Restablecer contraseña</button>

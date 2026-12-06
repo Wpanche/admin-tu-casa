@@ -1,28 +1,34 @@
 """Avisos por correo. Se encolan en la misma transacción que el hecho que los origina
 (patrón outbox) y un despachador los envía después."""
 
+import logging
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from app.domain.cartera import CertificadoCartera, PagoCuota, TasaReferencia
 from app.domain.entidades import (
     Conjunto,
+    CorreoSaliente,
     MiembroConjunto,
     NuevoCorreo,
     SolicitudCambio,
     Usuario,
 )
 from app.domain.enums import EstadoSolicitud, Rol
+from app.domain.mensajeria import DIAS_RETENCION_CUERPO_CORREO, PoliticaReintentos
 from app.domain.puertos import (
     Adjunto,
     AlmacenArchivos,
     EnviadorCorreo,
     Reloj,
+    Transacciones,
     UnidadDeTrabajo,
     VencimientoMascota,
 )
+
+_log = logging.getLogger(__name__)
 
 FIRMA_CORREO = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
 
@@ -359,16 +365,32 @@ class Avisos:
 
 
 async def despachar_correos(
-    uow: UnidadDeTrabajo,
+    transacciones: Transacciones,
     enviador: EnviadorCorreo,
     almacen: AlmacenArchivos,
     reloj: Reloj,
     limite: int,
-    max_intentos: int,
+    politica: PoliticaReintentos,
+    minutos_abandono: int,
 ) -> int:
-    """Envía hasta ``limite`` correos en cola. Devuelve cuántos se enviaron."""
+    """Envía hasta ``limite`` correos en cola. Devuelve cuántos se enviaron.
+
+    Toma el lote en una transacción corta (quedan ENVIANDO) y la confirma; envía cada correo sin
+    transacción abierta (SES puede tardar) y guarda su resultado en su propia transacción. Un
+    fallo programa el siguiente intento con espera exponencial; al agotar los intentos el correo
+    queda FALLIDO. Si el proceso se cae a mitad, los ENVIANDO se retoman pasados
+    ``minutos_abandono`` minutos."""
+    ahora = reloj.ahora()
+
+    async def tomar(uow: UnidadDeTrabajo) -> Sequence[CorreoSaliente]:
+        return await uow.correos.tomar_pendientes(
+            limite, ahora, ahora - timedelta(minutes=minutos_abandono)
+        )
+
     enviados = 0
-    for correo in await uow.correos.tomar_pendientes(limite):
+    for correo in await transacciones(tomar):
+        mensaje_id: str | None = None
+        error: str | None = None
         try:
             adjuntos: list[Adjunto] = []
             if correo.adjunto_llave is not None and correo.adjunto_nombre is not None:
@@ -377,11 +399,42 @@ async def despachar_correos(
             mensaje_id = await enviador.enviar(
                 correo.destinatario, correo.asunto, correo.cuerpo, adjuntos
             )
-        except Exception as error:
-            await uow.correos.marcar_fallo(
-                correo.id, str(error), definitivo=correo.intentos + 1 >= max_intentos
+        except Exception as excepcion:
+            error = str(excepcion) or type(excepcion).__name__
+
+        async def cerrar(
+            uow: UnidadDeTrabajo,
+            correo: CorreoSaliente = correo,
+            mensaje_id: str | None = mensaje_id,
+            error: str | None = error,
+        ) -> None:
+            cuando = reloj.ahora()
+            if mensaje_id is not None:
+                await uow.correos.marcar_enviado(correo.id, mensaje_id, cuando)
+                return
+            intentos = correo.intentos + 1
+            siguiente = (
+                None if politica.agotado(intentos) else politica.proximo_intento(intentos, cuando)
             )
+            await uow.correos.marcar_fallo(correo.id, error or "", siguiente, cuando)
+
+        try:
+            await transacciones(cerrar)
+        except Exception:
+            # Queda ENVIANDO y se retoma cuando se dé por abandonado.
+            _log.exception("No se pudo guardar el resultado del correo %s", correo.id)
             continue
-        await uow.correos.marcar_enviado(correo.id, mensaje_id, reloj.ahora())
-        enviados += 1
+        enviados += 1 if mensaje_id is not None else 0
     return enviados
+
+
+async def depurar_correos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    """Tarea periódica de retención: vacía el asunto y el cuerpo de los correos ya despachados
+    hace más de ``DIAS_RETENCION_CUERPO_CORREO`` días, de todos los tipos (se conservan el
+    estado, el destinatario, el tipo y las fechas)."""
+    return await uow.correos.depurar(ahora - timedelta(days=DIAS_RETENCION_CUERPO_CORREO), ahora)
+
+
+async def descartar_correos_inactivos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    """Tarea periódica: cierra como DESCARTADO lo que sigue en cola de conjuntos inactivos."""
+    return await uow.correos.descartar_de_inactivos(ahora)
