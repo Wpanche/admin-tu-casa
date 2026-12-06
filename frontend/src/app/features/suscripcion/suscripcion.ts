@@ -44,6 +44,17 @@ import { pesos } from '../../shared/formato';
         }
       } @else {
         <p>El conjunto aún no tiene una suscripción registrada.</p>
+        @if (d.graciaHasta) {
+          @if (d.graciaVencida) {
+            <p class="tc-aviso" role="status">
+              La prueba de tuCasa terminó el {{ d.graciaHasta | date: 'dd/MM/yyyy' }}: la
+              administración está en solo lectura hasta que se registre la suscripción. Los
+              residentes y la portería siguen usando la aplicación.
+            </p>
+          } @else {
+            <p>Prueba de tuCasa hasta el {{ d.graciaHasta | date: 'dd/MM/yyyy' }}.</p>
+          }
+        }
       }
 
       <div class="overflow-x-auto">

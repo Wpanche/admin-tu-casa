@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { SuscripcionesApi } from '../../core/api/suscripciones-api';
+import { ErrorApi } from '../../core/api/tipos';
 import type {
   CondicionNegociada,
   DetalleFacturaSuscripcion,
@@ -72,8 +73,21 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             · prueba hasta {{ s.finPrueba | date: 'dd/MM/yyyy' }}
           }
         </p>
+        @if (s.reanudadaDesde && s.estado !== 'CANCELADA') {
+          <p class="m-0 text-sm">
+            Reactivada: el cobro se reanudó el {{ s.reanudadaDesde | date: 'dd/MM/yyyy' }}.
+          </p>
+        }
         @if (s.estado === 'CANCELADA') {
           <p>Cancelada el {{ s.canceladaEn | date: 'dd/MM/yyyy' }}: {{ s.motivoCancelacion }}</p>
+          @if (pendientes()) {
+            <p class="tc-error" role="alert" data-facturas-pendientes>{{ pendientes() }}</p>
+          }
+          <div class="flex flex-wrap items-center gap-2">
+            <button mat-flat-button type="button" [disabled]="ocupado()" (click)="reactivar()">
+              Reactivar
+            </button>
+          </div>
         } @else {
           <div class="flex flex-wrap items-center gap-2">
             <mat-form-field>
@@ -314,8 +328,17 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
           </article>
         }
       } @else if (cargada()) {
-        <p class="tc-aviso" role="note">
-          Este conjunto aún no tiene suscripción: usa tuCasa con acceso completo y sin cobro.
+        <p class="tc-aviso" role="note" data-gracia>
+          Este conjunto aún no tiene suscripción.
+          @if (graciaHasta(); as hasta) {
+            @if (hasta < hoy) {
+              Su prueba terminó el {{ hasta | date: 'dd/MM/yyyy' }}: la administración está en solo
+              lectura hasta que crees la suscripción.
+            } @else {
+              Está en prueba hasta el {{ hasta | date: 'dd/MM/yyyy' }}; después la administración
+              quedará en solo lectura hasta que crees la suscripción.
+            }
+          }
         </p>
         <form
           [formGroup]="nueva"
@@ -367,6 +390,10 @@ export class SeccionSuscripcion {
   protected readonly cargada = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Facturas vencidas que impiden reactivar (mensaje del servidor con sus números). */
+  protected readonly pendientes = signal<string | null>(null);
+  /** Sin suscripción: último día de la prueba contada desde la creación del conjunto. */
+  protected readonly graciaHasta = signal<string | null>(null);
 
   protected readonly nueva = this.fb.group({
     periodicidad: this.fb.control<Periodicidad>('MENSUAL', Validators.required),
@@ -401,6 +428,10 @@ export class SeccionSuscripcion {
     try {
       const suscripcion = (await this.api.suscripciones()).find((s) => s.conjuntoId === conjuntoId);
       this.detalle.set(suscripcion ? await this.api.detalle(suscripcion.id) : null);
+      if (!suscripcion) {
+        const sin = (await this.api.metricas()).sinSuscripcion.find((c) => c.id === conjuntoId);
+        this.graciaHasta.set(sin?.graciaHasta ?? null);
+      }
       const abierta = this.factura();
       if (abierta) this.factura.set(await this.api.detalleFactura(abierta.factura.id));
     } catch (e) {
@@ -436,7 +467,8 @@ export class SeccionSuscripcion {
       titulo: 'Cancelar la suscripción',
       etiqueta: 'Motivo',
       descripcion:
-        'Nadie del conjunto podrá volver a usar tuCasa. Esta acción no se puede deshacer.',
+        'Nadie del conjunto podrá usar tuCasa y las tareas del conjunto se detienen. Podrás ' +
+        'reactivarla después si no quedan facturas vencidas.',
       accion: 'Cancelar suscripción',
     });
     if (!motivo) return;
@@ -444,6 +476,31 @@ export class SeccionSuscripcion {
       () => this.api.cancelar(this.suscripcionId, motivo),
       'Suscripción cancelada.',
     );
+  }
+
+  protected async reactivar(): Promise<void> {
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: 'Reactivar la suscripción',
+      etiqueta: 'Motivo',
+      descripcion:
+        'El conjunto vuelve a operar y el cobro se reanuda desde hoy, sin cobrar el tiempo ' +
+        'cancelado. Si hay facturas vencidas con saldo, primero registra el pago o anúlalas.',
+      accion: 'Reactivar',
+    });
+    if (!motivo) return;
+    this.pendientes.set(null);
+    const ok = await this.accion(
+      () => this.api.reactivar(this.suscripcionId, motivo),
+      'Suscripción reactivada.',
+      (e) => {
+        if (e instanceof ErrorApi && e.codigo === 'FACTURAS_PENDIENTES') {
+          this.pendientes.set(e.message);
+          return true;
+        }
+        return false;
+      },
+    );
+    if (ok) this.pendientes.set(null);
   }
 
   protected async registrarCondicion(): Promise<void> {
@@ -529,7 +586,12 @@ export class SeccionSuscripcion {
     }
   }
 
-  private async accion(ejecutar: () => Promise<unknown>, mensaje: string): Promise<boolean> {
+  /** ``manejar`` atiende un error de forma propia; si devuelve ``false``, se muestra el aviso. */
+  private async accion(
+    ejecutar: () => Promise<unknown>,
+    mensaje: string,
+    manejar: (e: unknown) => boolean = () => false,
+  ): Promise<boolean> {
     this.ocupado.set(true);
     this.error.set(null);
     try {
@@ -537,7 +599,7 @@ export class SeccionSuscripcion {
       this.avisos.open(mensaje, 'Cerrar', { duration: 5000 });
       return true;
     } catch (e) {
-      this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
+      if (!manejar(e)) this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
       return false;
     } finally {
       await this.cargar(this.conjuntoId());

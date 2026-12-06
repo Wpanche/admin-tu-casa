@@ -1,5 +1,6 @@
 """Acceso por roles: suscripción suspendida y caché del estado de MFA."""
 
+from datetime import date
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -44,7 +45,8 @@ async def test_suspendida_un_admin_con_otro_rol_escribe_sin_el_rol_de_admin() ->
         _uow(EstadoSuscripcion.SUSPENDIDA),
         contexto,
         contexto.roles,
-        escritura=True,  # type: ignore[arg-type]
+        escritura=True,
+        hoy=date.today(),  # type: ignore[arg-type]
     )
     assert efectivo.roles == frozenset({Rol.GUARD})
     assert not efectivo.tiene_rol(Rol.ADMIN)
@@ -54,9 +56,9 @@ async def test_suspendida_solo_admin_no_escribe_pero_lee() -> None:
     contexto = _contexto(Rol.ADMIN)
     uow = _uow(EstadoSuscripcion.SUSPENDIDA)
     with pytest.raises(AccesoDenegado) as error:
-        await _con_suscripcion(uow, contexto, contexto.roles, escritura=True)  # type: ignore[arg-type]
+        await _con_suscripcion(uow, contexto, contexto.roles, True, date.today())  # type: ignore[arg-type]
     assert error.value.codigo == "SUSCRIPCION_SUSPENDIDA"
-    lectura = await _con_suscripcion(uow, contexto, contexto.roles, escritura=False)  # type: ignore[arg-type]
+    lectura = await _con_suscripcion(uow, contexto, contexto.roles, False, date.today())  # type: ignore[arg-type]
     assert lectura.roles == frozenset({Rol.ADMIN})
 
 
@@ -66,7 +68,8 @@ async def test_activa_conserva_todos_los_roles() -> None:
         _uow(EstadoSuscripcion.ACTIVA),
         contexto,
         contexto.roles,
-        escritura=True,  # type: ignore[arg-type]
+        escritura=True,
+        hoy=date.today(),  # type: ignore[arg-type]
     )
     assert efectivo is contexto
 

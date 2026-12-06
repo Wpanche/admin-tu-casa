@@ -242,6 +242,7 @@ export type Tarifa = Esquema<'TarifaSalida'>;
 export type TarifaEntrada = Esquema<'TarifaEntrada'>;
 export type Tramo = Esquema<'TramoEsquema'>;
 export type DatosFacturacion = Esquema<'DatosFacturacionEsquema'>;
+export type ParametrosSuscripcion = Esquema<'ParametrosSuscripcionEsquema'>;
 export type Suscripcion = Esquema<'SuscripcionSalida'>;
 export type SuscripcionEntrada = Esquema<'SuscripcionEntrada'>;
 export type DetalleSuscripcion = Esquema<'DetalleSuscripcionSalida'>;
