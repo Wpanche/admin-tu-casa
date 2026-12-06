@@ -18,7 +18,8 @@ from app.api.schemas.esquemas import (
     PoliticaSalida,
 )
 from app.api.schemas.registros import ConsejeroEntrada, DocumentoSalida, RevisorEntrada
-from app.application import conjuntos, habeas_data, organos, usuarios
+from app.api.schemas.retencion import RetencionPlataformaEntrada, RetencionPlataformaSalida
+from app.application import conjuntos, habeas_data, organos, retencion, usuarios
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -36,6 +37,22 @@ async def publicar_politica(
         uow, deps.reloj, super_admin, entrada.version, entrada.texto, entrada.vigente_desde
     )
     return PoliticaSalida.desde(politica)
+
+
+@router.get("/retencion", response_model=RetencionPlataformaSalida)
+async def obtener_retencion(uow: Uow, _: SuperAdmin) -> RetencionPlataformaSalida:
+    """Plazos de retención de datos que tuCasa aplica a todos los conjuntos."""
+    return RetencionPlataformaSalida.desde(await retencion.retencion_plataforma(uow))
+
+
+@router.put("/retencion", response_model=RetencionPlataformaSalida)
+async def guardar_retencion(
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: RetencionPlataformaEntrada
+) -> RetencionPlataformaSalida:
+    guardada = await retencion.guardar_retencion_plataforma(
+        uow, deps.reloj, super_admin, entrada.a_retencion()
+    )
+    return RetencionPlataformaSalida.desde(guardada)
 
 
 @router.get("/conjuntos", response_model=list[ConjuntoSalida])
