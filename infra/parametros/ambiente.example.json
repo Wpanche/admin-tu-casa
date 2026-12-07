@@ -23,7 +23,8 @@
   "ci": {
     "RepositorioGithub": "<owner/repositorio>",
     "EntornoGithub": "<environment de GitHub Actions>",
-    "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>"
+    "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>",
+    "BucketArtefactosExistente": "<nombre del bucket de artefactos existente o vacio>"
   },
   "messaging": {
     "CorreoAlarmas": "<correo que recibe las alarmas de las DLQ, o vacio>"

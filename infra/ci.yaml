@@ -17,9 +17,15 @@ Parameters:
     Type: String
     Default: ""
     Description: ARN del proveedor OIDC de GitHub si ya existe en la cuenta; vacio para crearlo.
+  BucketArtefactosExistente:
+    Type: String
+    Default: ""
+    AllowedPattern: '^[a-z0-9.-]*$'
+    Description: Nombre del bucket de artefactos si ya existe fuera del stack; vacio para crearlo.
 
 Conditions:
   CrearProveedor: !Equals [!Ref ProveedorOidcExistente, ""]
+  CrearBucket: !Equals [!Ref BucketArtefactosExistente, ""]
 
 Resources:
   ProveedorOidc:
@@ -45,6 +51,7 @@ Resources:
   # Plantillas empaquetadas por `aws cloudformation package` (la Lambda de identity).
   BucketArtefactos:
     Type: AWS::S3::Bucket
+    Condition: CrearBucket
     Properties:
       BucketName: !Sub "tucasa-${Ambiente}-artefactos-${AWS::AccountId}"
       BucketEncryption:
@@ -202,10 +209,14 @@ Resources:
                   StringEquals: { iam:PassedToService: cloudformation.amazonaws.com }
               - Effect: Allow
                 Action: [s3:PutObject, s3:GetObject]
-                Resource: !Sub "${BucketArtefactos.Arn}/*"
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:s3:::${Bucket}/*"
+                  - Bucket: !If [CrearBucket, !Ref BucketArtefactos, !Ref BucketArtefactosExistente]
               - Effect: Allow
                 Action: s3:ListBucket
-                Resource: !GetAtt BucketArtefactos.Arn
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:s3:::${Bucket}"
+                  - Bucket: !If [CrearBucket, !Ref BucketArtefactos, !Ref BucketArtefactosExistente]
 
 Outputs:
   RepositorioUri:
@@ -218,4 +229,4 @@ Outputs:
   RolCloudFormation:
     Value: !GetAtt RolCloudFormation.Arn
   BucketArtefactos:
-    Value: !Ref BucketArtefactos
+    Value: !If [CrearBucket, !Ref BucketArtefactos, !Ref BucketArtefactosExistente]
