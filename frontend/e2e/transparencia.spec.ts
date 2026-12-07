@@ -153,6 +153,7 @@ test.describe('Transparencia y control', () => {
     e.en('GET', '/auditoria/hallazgos', () => [])
       .en('GET', '/auditoria/inscripciones', () => inscripciones)
       .en('GET', '/auditoria/turnos', () => turnos)
+      .en('GET', '/auditoria/compromisos', () => [])
       .en('POST', '/auditoria/inscripciones', () => {
         inscripciones = [
           {

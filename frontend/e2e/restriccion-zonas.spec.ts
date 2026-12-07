@@ -90,3 +90,37 @@ test('las reglas generales de reservas se proponen como cambio de la sección', 
     cambios: [{ parametro: 'zonas.max_reservas_activas', valor: 3 }],
   });
 });
+
+test('la política de devolución se edita por tramos y se valida antes de proponerla', async ({
+  page,
+}) => {
+  const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+  e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
+  await e.iniciar('/admin/configuracion');
+  await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+  const politica = page.getByRole('group', { name: 'Devolución al cancelar una reserva pagada' });
+  const horas = politica.getByLabel('Desde (horas de anticipación)');
+  const porcentajes = politica.getByLabel('Porcentaje que se devuelve');
+  await expect(porcentajes).toHaveValue('100');
+  await porcentajes.fill('0');
+  await politica.getByRole('button', { name: 'Agregar tramo' }).click();
+  // Un tramo repetido no se propone.
+  await horas.nth(1).fill('0');
+  await page.getByRole('button', { name: 'Enviar al consejo' }).click();
+  await expect(page.getByText('Hay tramos con las mismas horas.')).toBeVisible();
+  expect(e.enviadas('POST', '/configuracion/cambios')).toHaveLength(0);
+  await horas.nth(1).fill('48');
+  await porcentajes.nth(1).fill('80');
+  await enviar(page);
+  expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toMatchObject({
+    cambios: [
+      {
+        parametro: 'zonas.tramos_devolucion',
+        valor: [
+          { horasMinimas: 0, porcentaje: 0 },
+          { horasMinimas: 48, porcentaje: 80 },
+        ],
+      },
+    ],
+  });
+});

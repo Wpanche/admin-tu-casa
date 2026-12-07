@@ -7,15 +7,19 @@ import type {
   Asignaciones,
   AvisoLlegada,
   Celda,
+  CierrePagoDuplicado,
   Cobro,
+  CompromisoSorteo,
   Comprobante,
   EnlacePago,
+  EstadoPagoDuplicado,
   LlaveConjunto,
   Mapa,
   MiParqueadero,
   MiTurno,
   Ocupacion,
   Pago,
+  PagoDuplicado,
   Prestamo,
   ReporteOcupacion,
   ResumenRecaudo,
@@ -194,8 +198,32 @@ export class ParqueaderosApi {
     return this.eliminar(`/parqueaderos/celdas/${parqueaderoId}/asignacion`);
   }
 
-  realizarSorteo(datos: SorteoEntrada): Promise<Sorteo> {
-    return this.post('/parqueaderos/sorteos', datos);
+  /** Publica el compromiso previo (hash) del sorteo; la lista ya no cambia sin anularlo. */
+  publicarCompromiso(datos: SorteoEntrada): Promise<CompromisoSorteo> {
+    return this.post('/parqueaderos/sorteos/compromisos', datos);
+  }
+
+  compromisos(): Promise<CompromisoSorteo[]> {
+    return this.get('/parqueaderos/sorteos/compromisos');
+  }
+
+  /** Realiza el sorteo con la semilla comprometida y la revela. */
+  ejecutarCompromiso(compromisoId: string): Promise<Sorteo> {
+    return this.post(`/parqueaderos/sorteos/compromisos/${compromisoId}/ejecucion`, {});
+  }
+
+  anularCompromiso(compromisoId: string, motivo: string): Promise<CompromisoSorteo> {
+    return this.post(`/parqueaderos/sorteos/compromisos/${compromisoId}/anulacion`, { motivo });
+  }
+
+  pagosDuplicados(estado?: EstadoPagoDuplicado): Promise<PagoDuplicado[]> {
+    const params = estado ? new HttpParams().set('estado', estado) : undefined;
+    return this.get('/parqueaderos/pagos-duplicados', params);
+  }
+
+  /** Cierre definitivo de un pago duplicado: resolución, motivo y fecha. */
+  cerrarPagoDuplicado(duplicadoId: string, cierre: CierrePagoDuplicado): Promise<PagoDuplicado> {
+    return this.post(`/parqueaderos/pagos-duplicados/${duplicadoId}/cierre`, cierre);
   }
 
   sorteos(): Promise<Sorteo[]> {

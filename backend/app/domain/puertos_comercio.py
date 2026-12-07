@@ -183,9 +183,9 @@ class RepositorioComercio(Protocol):
         vecindario, si ya no tiene ninguna residencia en el conjunto. Devuelve los retirados."""
         ...
 
-    async def conjuntos_con_cerrados(self, antes_de: datetime) -> Sequence[UUID]:
-        """Conjuntos con emprendimientos rechazados o retirados antes de ``antes_de`` y aún sin
-        anonimizar."""
+    async def conjuntos_con_cerrados(self, ahora: datetime) -> Sequence[tuple[UUID, datetime]]:
+        """Conjuntos con emprendimientos rechazados o retirados aún sin anonimizar que ya
+        cumplieron el plazo de retención vigente del conjunto, con el corte de cada uno."""
         ...
 
     async def anonimizar_cerrados(

@@ -16,6 +16,7 @@ from app.domain.contabilidad import (
     Tercero,
     base_e_iva,
     construir_libro,
+    iva_proporcional,
 )
 from app.domain.entidades import Conjunto
 from app.domain.enums import (
@@ -278,3 +279,61 @@ def test_devolucion_de_reserva_reversa_el_ingreso_y_el_iva_en_un_egreso() -> Non
     assert asiento.descripcion.startswith("Devolución")
     lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
     assert lineas == {("417015", 100_000, 0), ("240805", 19_000, 0), ("111005", 0, 119_000)}
+
+
+def test_devolucion_parcial_reversa_solo_lo_devuelto_y_su_parte_del_iva() -> None:
+    # Se recaudaron 119.000 (100.000 + 19.000 de IVA) y se devuelve el 50 % en efectivo: el
+    # asiento reversa 59.500 (50.000 de ingreso y 9.500 de IVA); lo retenido sigue como
+    # ingreso del mes del recaudo.
+    libro = construir_libro(
+        "2026-11",
+        [
+            _hecho(
+                TipoHechoContable.REEMBOLSO_RESERVA,
+                59_500,
+                tercero=_PROPIETARIO,
+                iva=19_000,
+                valor_recaudado=119_000,
+                efectivo=True,
+            )
+        ],
+        [*_MAPEOS, _base(CuentaBase.INGRESO_ZONAS, "417015")],
+    )
+    [asiento] = libro.asientos
+    assert asiento.comprobante == TipoComprobante.EGRESO
+    assert asiento.cuadrado
+    lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
+    assert lineas == {("417015", 50_000, 0), ("240805", 9_500, 0), ("110505", 0, 59_500)}
+
+
+def test_devolucion_sin_iva_no_toca_el_iva() -> None:
+    libro = construir_libro(
+        "2026-11",
+        [
+            _hecho(
+                TipoHechoContable.REEMBOLSO_RESERVA,
+                30_000,
+                tercero=_PROPIETARIO,
+                valor_recaudado=150_000,
+            )
+        ],
+        [*_MAPEOS, _base(CuentaBase.INGRESO_ZONAS, "417015")],
+    )
+    [asiento] = libro.asientos
+    lineas = {(x.cuenta, x.debito, x.credito) for x in asiento.lineas}
+    assert lineas == {("417015", 30_000, 0), ("111005", 0, 30_000)}
+
+
+@pytest.mark.parametrize(
+    ("iva", "devuelto", "recaudado", "esperado"),
+    [
+        (19_000, 119_000, 119_000, 19_000),  # completa: todo el IVA
+        (19_000, 59_500, 119_000, 9_500),
+        (1_900, 3_333, 11_900, 532),  # 532,15 → 532
+        (1_901, 5_950, 11_900, 951),  # 950,5 → 951 (la mitad hacia arriba)
+        (19_000, 0, 119_000, 0),
+        (0, 50_000, 100_000, 0),
+    ],
+)
+def test_iva_proporcional(iva: int, devuelto: int, recaudado: int, esperado: int) -> None:
+    assert iva_proporcional(iva, devuelto, recaudado) == esperado

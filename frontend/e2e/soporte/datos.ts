@@ -2,12 +2,17 @@ import type {
   Comunicado,
   Configuracion,
   DetallePqrs,
+  Devolucion,
   Expediente,
+  Ocupante,
+  PeriodoResidencia,
   Pqrs,
   Reserva,
+  ResidenciaUnidad,
+  Unidad,
   ZonaComun,
 } from '../../src/app/core/api/tipos';
-import { UNIDAD_ID, fechaEn } from './escenario';
+import { type Escenario, UNIDAD_ID, fechaEn } from './escenario';
 
 /** Datos de prueba con la forma exacta del contrato del API (tipos generados del OpenAPI). */
 export const ZONA: ZonaComun = {
@@ -44,8 +49,28 @@ export function reserva(cambios: Partial<Reserva> = {}): Reserva {
     motivo: null,
     creadaEn: new Date().toISOString(),
     pagadaEn: null,
-    reembolsadaEn: null,
-    reembolsoValor: null,
+    devolucion: null,
+    ...cambios,
+  };
+}
+
+/** Devolución de una reserva pagada y cancelada (por defecto, pendiente de pago). */
+export function devolucion(cambios: Partial<Devolucion> = {}): Devolucion {
+  return {
+    estado: 'PENDIENTE',
+    valorPagado: 150000,
+    porcentaje: 50,
+    valor: 75000,
+    motivo: 'Cambio de planes',
+    horasAnticipacion: '30.00',
+    horasMinimasTramo: 24,
+    creadaEn: new Date().toISOString(),
+    medio: null,
+    fechaPago: null,
+    referencia: null,
+    tieneSoporte: false,
+    pagadaEn: null,
+    pagadaPorNombre: null,
     ...cambios,
   };
 }
@@ -200,6 +225,12 @@ export function configuracionConvivencia(): Configuracion {
             pendiente: false,
           },
           {
+            parametro: 'zonas.tramos_devolucion',
+            etiqueta: 'Devolución al cancelar una reserva pagada',
+            valor: [{ horasMinimas: 0, porcentaje: 100 }],
+            pendiente: false,
+          },
+          {
             parametro: `zonas.zona.${ZONA_ESENCIAL_ID}`,
             etiqueta: 'Zona: Lavandería',
             valor: {
@@ -251,4 +282,74 @@ export function configuracionConvivencia(): Configuracion {
       },
     ],
   };
+}
+
+/** Propietario de la unidad que dejó de residir por un arriendo que ya terminó. */
+export const PROPIETARIO: Ocupante = {
+  membresiaId: '00000000-0000-4000-8000-000000000701',
+  usuarioId: '00000000-0000-4000-8000-000000000711',
+  nombreCompleto: 'Pedro Propietario',
+  email: 'pedro@e2e.local',
+  rol: 'RESIDENT',
+  tipoResidente: 'PROPIETARIO',
+  unidad: 'Torre 1 101',
+  activo: true,
+  cuentaActiva: true,
+  correoSuprimido: false,
+  resideEnUnidad: false,
+  hogarDeId: null,
+  fechaInicio: fechaEn(-400),
+  fechaFin: null,
+  veFinanzas: false,
+};
+
+export function periodoResidencia(cambios: Partial<PeriodoResidencia> = {}): PeriodoResidencia {
+  return {
+    id: '00000000-0000-4000-8000-000000000721',
+    membresiaId: PROPIETARIO.membresiaId,
+    usuarioId: PROPIETARIO.usuarioId,
+    nombreCompleto: PROPIETARIO.nombreCompleto,
+    tipoResidente: 'PROPIETARIO',
+    reside: false,
+    desde: fechaEn(-200),
+    hasta: null,
+    origen: 'ARRIENDO',
+    motivo: null,
+    porConfirmar: true,
+    ...cambios,
+  };
+}
+
+/** Ficha de la unidad con un propietario cuya residencia está por confirmar. */
+export function fichaConResidencia(e: Escenario): Escenario {
+  const unidad: Unidad = {
+    id: UNIDAD_ID,
+    torreBloque: 'Torre 1',
+    numero: '101',
+    tipo: 'APARTAMENTO',
+    coeficiente: '1.0000',
+    activa: true,
+  };
+  const pendiente = periodoResidencia();
+  const residencia: ResidenciaUnidad = {
+    residentes: [],
+    porConfirmar: [pendiente],
+    historial: [
+      pendiente,
+      periodoResidencia({
+        id: '00000000-0000-4000-8000-000000000722',
+        reside: true,
+        desde: fechaEn(-400),
+        hasta: fechaEn(-200),
+        origen: 'REGISTRO',
+        porConfirmar: false,
+      }),
+    ],
+  };
+  return e
+    .en('GET', `/unidades/${UNIDAD_ID}`, () => unidad)
+    .en('GET', `/unidades/${UNIDAD_ID}/ocupantes`, () => [PROPIETARIO])
+    .en('GET', `/unidades/${UNIDAD_ID}/residencia`, () => residencia)
+    .en('GET', '/vehiculos', () => [])
+    .en('GET', '/mascotas', () => []);
 }

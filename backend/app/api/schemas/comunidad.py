@@ -9,13 +9,22 @@ from app.api.schemas.base import Esquema
 from app.application.pqrs import DetallePqrs
 from app.domain.comunidad import (
     Comunicado,
+    DevolucionReserva,
     MensajePqrs,
     Pqrs,
     Reserva,
     ResumenPqrs,
+    TramoDevolucion,
     ZonaComun,
 )
-from app.domain.enums import CategoriaComunicado, EstadoPqrs, EstadoReserva, TipoPqrs
+from app.domain.enums import (
+    CategoriaComunicado,
+    EstadoDevolucion,
+    EstadoPqrs,
+    EstadoReserva,
+    MedioPagoEgreso,
+    TipoPqrs,
+)
 
 # -- zonas comunes y reservas --------------------------------------------------------------
 
@@ -66,6 +75,57 @@ class ReservaEntrada(Esquema):
     acepto_reglamento: bool
 
 
+class TramoDevolucionSalida(Esquema):
+    horas_minimas: int
+    porcentaje: int
+
+    @classmethod
+    def desde(cls, t: TramoDevolucion) -> "TramoDevolucionSalida":
+        return cls(horas_minimas=t.horas_minimas, porcentaje=t.porcentaje)
+
+
+class DevolucionSalida(Esquema):
+    """Devolución del alquiler de una reserva pagada que se canceló."""
+
+    estado: EstadoDevolucion
+    valor_pagado: int
+    porcentaje: int
+    valor: int
+    motivo: str
+    # Horas de anticipación de la cancelación y tramo aplicado (sin datos si es migrada).
+    horas_anticipacion: str | None
+    horas_minimas_tramo: int | None
+    creada_en: datetime
+    medio: MedioPagoEgreso | None
+    fecha_pago: date | None
+    referencia: str | None
+    tiene_soporte: bool
+    pagada_en: datetime | None
+    pagada_por_nombre: str | None
+
+    @classmethod
+    def desde(cls, d: DevolucionReserva) -> "DevolucionSalida":
+        horas = d.calculo.get("horasAnticipacion")
+        tramo = d.calculo.get("tramo")
+        minimas = tramo.get("horasMinimas") if isinstance(tramo, dict) else None
+        return cls(
+            estado=d.estado,
+            valor_pagado=d.valor_pagado,
+            porcentaje=d.porcentaje,
+            valor=d.valor,
+            motivo=d.motivo,
+            horas_anticipacion=str(horas) if horas is not None else None,
+            horas_minimas_tramo=minimas if isinstance(minimas, int) else None,
+            creada_en=d.creada_en,
+            medio=d.medio,
+            fecha_pago=d.fecha_pago,
+            referencia=d.referencia,
+            tiene_soporte=d.soporte_archivo_id is not None,
+            pagada_en=d.pagada_en,
+            pagada_por_nombre=d.pagada_por_nombre,
+        )
+
+
 class ReservaSalida(Esquema):
     id: UUID
     zona_id: UUID
@@ -84,8 +144,7 @@ class ReservaSalida(Esquema):
     creada_en: datetime
     # Recaudo del alquiler y su devolución, si la reserva se canceló después de pagada.
     pagada_en: datetime | None
-    reembolsada_en: datetime | None
-    reembolso_valor: int | None
+    devolucion: DevolucionSalida | None
 
     @classmethod
     def desde(cls, r: Reserva) -> "ReservaSalida":
@@ -106,8 +165,7 @@ class ReservaSalida(Esquema):
             motivo=r.motivo,
             creada_en=r.creada_en,
             pagada_en=r.pagada_en,
-            reembolsada_en=r.reembolsada_en,
-            reembolso_valor=r.reembolso_valor,
+            devolucion=DevolucionSalida.desde(r.devolucion) if r.devolucion else None,
         )
 
 

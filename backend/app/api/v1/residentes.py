@@ -8,13 +8,15 @@ from fastapi import APIRouter, Depends
 from app.api.deps import Contexto, Deps, Uow, requiere_roles
 from app.api.schemas.esquemas import MiembroSalida
 from app.api.schemas.registros import (
+    CambioResidenciaEntrada,
     EstadoCuentaSalida,
     InvitacionGuardaEntrada,
     InvitacionResidenteEntrada,
     OcupanteSalida,
+    ResidenciaUnidadSalida,
     VeFinanzasEntrada,
 )
-from app.application import residentes
+from app.application import residencia, residentes
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import Rol
 
@@ -75,6 +77,36 @@ async def cambiar_ve_finanzas(
     membresia_id: UUID, uow: Uow, contexto: Contexto, entrada: VeFinanzasEntrada
 ) -> None:
     await residentes.cambiar_ve_finanzas(uow, contexto, membresia_id, entrada.ve_finanzas)
+
+
+@router.get("/unidades/{unidad_id}/residencia", response_model=ResidenciaUnidadSalida)
+async def residencia_de_unidad(
+    unidad_id: UUID, uow: Uow, contexto: Contexto
+) -> ResidenciaUnidadSalida:
+    return ResidenciaUnidadSalida.desde(
+        await residencia.residencia_de_unidad(uow, contexto, unidad_id)
+    )
+
+
+@router.put("/ocupantes/{membresia_id}/residencia", status_code=204)
+async def cambiar_residencia(
+    membresia_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: CambioResidenciaEntrada,
+) -> None:
+    await residencia.cambiar_residencia(
+        uow,
+        contexto,
+        membresia_id,
+        residencia.CambioResidencia(
+            reside=entrada.reside_en_unidad,
+            motivo=entrada.motivo,
+            fecha_efectiva=entrada.fecha_efectiva,
+        ),
+        deps.hoy(),
+    )
 
 
 @router.post("/usuarios/guardas", response_model=MiembroSalida, status_code=201)

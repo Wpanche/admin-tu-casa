@@ -104,6 +104,12 @@ export class Escenario {
     this.en('GET', '/domicilios/esperados', () => []);
     // Zonas comunes consulta las restricciones por sanción de convivencia.
     this.en('GET', '/convivencia/restricciones', () => []);
+    // y la política de devolución (la de fábrica: todo con cualquier anticipación) y, para la
+    // administración, las devoluciones pendientes de pago.
+    this.en('GET', '/zonas-comunes/politica-devolucion', () => [
+      { horasMinimas: 0, porcentaje: 100 },
+    ]);
+    this.en('GET', '/reservas/devoluciones', () => []);
   }
 
   /** Define (o reemplaza) la respuesta de una ruta del API. */

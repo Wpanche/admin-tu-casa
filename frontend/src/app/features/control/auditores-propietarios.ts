@@ -5,9 +5,10 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { Inscripcion, TurnoAuditoria } from '../../core/api/tipos';
+import type { CompromisoAuditoria, Inscripcion, TurnoAuditoria } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
+import { CompromisoSorteo, NOMBRE_ESTADO_COMPROMISO } from '../../shared/compromiso-sorteo';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
@@ -19,7 +20,7 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
  */
 @Component({
   selector: 'tc-auditores-propietarios',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule],
+  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, CompromisoSorteo],
   template: `
     <div class="flex max-w-5xl flex-col gap-4 pt-4">
       @if (error()) {
@@ -88,6 +89,58 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
           }
           @if (t.informeCierre) {
             <p class="whitespace-pre-line">{{ t.informeCierre }}</p>
+          }
+        </section>
+      }
+
+      @if (compromisos().length > 0) {
+        <section aria-labelledby="compromisos" class="flex flex-col gap-3">
+          <h2 id="compromisos" class="m-0 text-lg">Compromisos del sorteo</h2>
+          <p class="m-0 text-sm">
+            Antes de cada sorteo se publica el hash de una semilla secreta y de la lista de
+            candidatos. La lista ya no cambia: para cambiarla hay que anular el compromiso, con
+            motivo. Al sortear se revela la semilla y cualquiera puede comprobar el resultado.
+          </p>
+          @for (c of compromisos(); track c.id) {
+            <article class="flex flex-col gap-2 rounded-lg border border-solid p-3" [attr.aria-label]="'Compromiso ' + c.periodo">
+              <h3 class="m-0 text-base">
+                {{ c.periodo }} · {{ estadoCompromiso[c.estado] }} · {{ c.candidatos.length }} candidatos
+              </h3>
+              @if (c.estado === 'PUBLICADO') {
+                <p class="m-0 text-sm">
+                  Publicado el {{ c.publicadoEn | date: 'dd/MM/yyyy HH:mm' }}. Se sortea desde el
+                  {{ c.ejecutableDesde | date: 'dd/MM/yyyy HH:mm' }}.
+                </p>
+              }
+              @if (c.anuladoEn) {
+                <p class="m-0 text-sm">
+                  Anulado el {{ c.anuladoEn | date: 'dd/MM/yyyy HH:mm' }}. Motivo: {{ c.motivoAnulacion }}
+                </p>
+              }
+              <tc-compromiso-sorteo
+                [hash]="c.hash"
+                [semilla]="c.semilla"
+                [listaCanonica]="c.listaCanonica"
+                [estado]="c.estado"
+                [hashCoincide]="c.hashCoincide"
+              />
+              @if (c.reproducido === true) {
+                <p class="m-0">
+                  <span class="tc-pastilla tc-ok">Al repetir el orden con la semilla salen los mismos sorteados</span>
+                </p>
+              } @else if (c.reproducido === false) {
+                <p class="m-0">
+                  <span class="tc-pastilla tc-mal">Alerta: al repetir el orden los sorteados no coinciden</span>
+                </p>
+              }
+              @if (puedeAnular() && c.estado === 'PUBLICADO') {
+                <div>
+                  <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="anularCompromiso(c)">
+                    Anular compromiso
+                  </button>
+                </div>
+              }
+            </article>
           }
         </section>
       }
@@ -162,6 +215,9 @@ export class AuditoresPropietarios {
   private readonly avisos = inject(MatSnackBar);
 
   protected readonly estadoTurno = NOMBRE_ESTADO_TURNO;
+  protected readonly estadoCompromiso = NOMBRE_ESTADO_COMPROMISO;
+  protected readonly puedeAnular = computed(() => this.sesion.tieneRol('ADMIN', 'CONSEJO'));
+  protected readonly compromisos = signal<CompromisoAuditoria[]>([]);
   protected readonly esControl = computed(() =>
     this.sesion.tieneRol('ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'),
   );
@@ -202,6 +258,10 @@ export class AuditoresPropietarios {
       ]);
       this.inscripciones.set(inscripciones);
       this.turnos.set(turnos);
+      // Los compromisos los ven los órganos de control y los propietarios inscritos.
+      this.compromisos.set(
+        this.esControl() || this.miInscripcion() ? await this.api.compromisosSorteo() : [],
+      );
     } catch (error) {
       this.error.set(mensajeDeError(error));
     }
@@ -239,6 +299,21 @@ export class AuditoresPropietarios {
 
   protected declinar(turno: TurnoAuditoria): Promise<void> {
     return this.ejecutar(() => this.api.declinarTurno(turno.id), 'Turno declinado.');
+  }
+
+  protected async anularCompromiso(compromiso: CompromisoAuditoria): Promise<void> {
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: 'Anular el compromiso del sorteo',
+      etiqueta: 'Motivo de la anulación',
+      descripcion:
+        'Se revela la semilla y la tarea diaria publica un compromiso nuevo con la lista de candidatos de ese momento. Queda registrado en la auditoría.',
+      accion: 'Anular',
+    });
+    if (!motivo) return;
+    await this.ejecutar(
+      () => this.api.anularCompromisoSorteo(compromiso.id, motivo),
+      'Compromiso anulado.',
+    );
   }
 
   protected async cerrar(turno: TurnoAuditoria): Promise<void> {

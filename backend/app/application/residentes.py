@@ -6,6 +6,8 @@
 - El arrendatario invita a los familiares de su hogar.
 - Cuando un residente hace un cambio, la administración recibe un aviso por correo.
 - Terminar un arriendo (o la residencia del titular) termina también a su hogar.
+- Registrar un arriendo vigente pasa a no residentes a los propietarios que residían en la
+  unidad (``residencia.aplicar_arriendo``).
 """
 
 import logging
@@ -18,6 +20,7 @@ from app.application.avisos import Avisos
 from app.application.configuracion.motor import MotorConfiguracion
 from app.application.cuentas import registrar_cuenta
 from app.application.efectos import efectos_diferidos
+from app.application.residencia import aplicar_arriendo
 from app.application.terminacion import dar_de_baja_residente
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
@@ -182,6 +185,7 @@ async def invitar_residente(
             hogar_de_id,
             fecha_inicio,
             fecha_fin,
+            hoy,
         )
 
 
@@ -196,6 +200,7 @@ async def _registrar_ocupante(
     hogar_de_id: UUID | None,
     fecha_inicio: date | None,
     fecha_fin: date | None,
+    hoy: date,
 ) -> MiembroConjunto:
     membresia = await uow.membresias.crear(
         NuevaMembresia(
@@ -224,6 +229,9 @@ async def _registrar_ocupante(
             datos={"tipo": str(tipo), "unidadId": str(unidad_id)},
         )
     )
+    # Un arriendo que ya empezó saca de la residencia a los propietarios; si empieza después,
+    # lo aplica la tarea periódica ese día.
+    await aplicar_arriendo(uow, membresia, hoy, contexto.usuario.id)
     await _avisar_si_residente(uow, avisos, contexto, _descripcion(miembro, "Nuevo ocupante"))
     return miembro
 

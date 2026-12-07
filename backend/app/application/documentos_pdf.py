@@ -89,6 +89,10 @@ _ACTUACION = {
     TipoActuacion.DECISION_RECURSO: "Decisión del recurso",
     TipoActuacion.ARCHIVO: "Archivo",
     TipoActuacion.FIRMEZA: "Firmeza",
+    TipoActuacion.IMPEDIMENTO: "Impedimento",
+    TipoActuacion.SIN_INSTANCIA: "Pendiente de instancia",
+    TipoActuacion.REAPERTURA: "Reapertura de la votación",
+    TipoActuacion.REMISION_ASAMBLEA: "Remisión a la asamblea",
 }
 _RESULTADO = {
     EstadoSancion.SANCIONADO: "Sanción impuesta",

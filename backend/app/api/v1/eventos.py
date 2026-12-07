@@ -86,7 +86,9 @@ async def eventos(
         # cambia nada).
         if not contexto.roles.isdisjoint(ROLES_CON_MFA):
             await exigir_mfa(deps, usuario)
-        await verificar_acceso(uow, conjunto_id, frozenset(contexto.roles), escritura=False)
+        await verificar_acceso(
+            uow, conjunto_id, frozenset(contexto.roles), escritura=False, hoy=deps.hoy()
+        )
     audiencia = Audiencia(
         conjunto_id=conjunto_id,
         roles=frozenset(contexto.roles),

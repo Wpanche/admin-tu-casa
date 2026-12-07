@@ -8,8 +8,16 @@ from pydantic import EmailStr, StringConstraints
 
 from app.api.schemas.base import Esquema
 from app.api.schemas.esquemas import MiembroSalida, Texto, TextoOpcional
-from app.domain.entidades import Archivo, Documento, Mascota, MiembroConjunto, Vehiculo
-from app.domain.enums import CategoriaDocumento, TipoResidente, TipoVehiculo
+from app.application.residencia import ResidenciaUnidad
+from app.domain.entidades import (
+    Archivo,
+    Documento,
+    Mascota,
+    MiembroConjunto,
+    PeriodoResidencia,
+    Vehiculo,
+)
+from app.domain.enums import CategoriaDocumento, OrigenResidencia, TipoResidente, TipoVehiculo
 from app.domain.puertos import EstadoCuenta, VencimientoMascota
 
 Placa = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=10)]
@@ -54,6 +62,58 @@ class OcupanteSalida(MiembroSalida):
 
 class VeFinanzasEntrada(Esquema):
     ve_finanzas: bool
+
+
+class CambioResidenciaEntrada(Esquema):
+    reside_en_unidad: bool
+    motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    fecha_efectiva: date
+
+
+class PeriodoResidenciaSalida(Esquema):
+    id: UUID
+    membresia_id: UUID
+    usuario_id: UUID
+    nombre_completo: str
+    tipo_residente: TipoResidente
+    reside: bool
+    desde: date
+    hasta: date | None
+    origen: OrigenResidencia
+    motivo: str | None
+    por_confirmar: bool
+
+    @classmethod
+    def desde_periodo(cls, p: PeriodoResidencia) -> "PeriodoResidenciaSalida":
+        return cls(
+            id=p.id,
+            membresia_id=p.membresia_id,
+            usuario_id=p.usuario_id,
+            nombre_completo=p.nombre_completo,
+            tipo_residente=p.tipo_residente,
+            reside=p.reside,
+            desde=p.desde,
+            hasta=p.hasta,
+            origen=p.origen,
+            motivo=p.motivo,
+            por_confirmar=p.por_confirmar,
+        )
+
+
+class ResidenciaUnidadSalida(Esquema):
+    """Quién vive hoy en la unidad, qué falta por confirmar y el historial de residencia."""
+
+    residentes: list[OcupanteSalida]
+    por_confirmar: list[PeriodoResidenciaSalida]
+    historial: list[PeriodoResidenciaSalida]
+
+    @classmethod
+    def desde(cls, r: ResidenciaUnidad) -> "ResidenciaUnidadSalida":
+        return cls(
+            residentes=[OcupanteSalida.desde(m) for m in r.residentes],
+            por_confirmar=[PeriodoResidenciaSalida.desde_periodo(p) for p in r.por_confirmar],
+            historial=[PeriodoResidenciaSalida.desde_periodo(p) for p in r.historial],
+        )
 
 
 class EstadoCuentaSalida(Esquema):

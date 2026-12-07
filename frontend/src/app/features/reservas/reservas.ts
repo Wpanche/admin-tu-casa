@@ -15,9 +15,11 @@ import { GestionApi } from '../../core/api/gestion-api';
 import type {
   EstadoReserva,
   FranjaOcupada,
+  MedioPagoEgreso,
   Reserva,
   ReservaPorteria,
   RestriccionZonas,
+  TramoDevolucion,
   ZonaComun,
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
@@ -26,6 +28,9 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
+import { NOMBRE_MEDIO_PAGO_EGRESO } from '../transparencia/etiquetas-transparencia';
+import { abrirDescarga } from '../../shared/descargas';
+import { describirPolitica, estimarDevolucion, textoDevolucion } from './devolucion';
 import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 
@@ -204,11 +209,90 @@ interface DiaOcupacion {
             >Acepto el reglamento de uso de la zona</mat-checkbox
           >
           <div>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Reservar
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Reservar</button>
           </div>
         </form>
+      </section>
+    }
+
+    @if (esAdmin()) {
+      <section aria-labelledby="devoluciones" class="mb-8 max-w-5xl">
+        <h2 id="devoluciones" class="text-lg">Devoluciones pendientes</h2>
+        <ul class="m-0 list-none p-0">
+          @for (r of devolucionesPendientes(); track r.id) {
+            <li
+              class="flex flex-wrap items-center gap-x-3 gap-y-1 border-0 border-b border-solid border-[var(--mat-sys-outline-variant)] py-2"
+            >
+              <span class="min-w-0 flex-1">
+                <strong>{{ pesos(r.devolucion?.valor ?? 0) }}</strong> · {{ r.zonaNombre }} del
+                {{ r.fecha | date: 'dd/MM/yyyy' }} · {{ r.unidadEtiqueta }} ({{
+                  r.solicitanteNombre
+                }})
+                <span class="block text-sm"
+                  >{{ r.devolucion?.porcentaje }} % de {{ pesos(r.valor) }} · cancelada el
+                  {{ r.devolucion?.creadaEn | date: 'dd/MM/yyyy HH:mm' }} ·
+                  {{ r.devolucion?.motivo }}</span
+                >
+              </span>
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="ocupado()"
+                (click)="abrirPago(r)"
+              >
+                Marcar pagada
+              </button>
+            </li>
+          } @empty {
+            <li class="py-2">No hay devoluciones pendientes.</li>
+          }
+        </ul>
+        @if (pagando(); as r) {
+          <form
+            [formGroup]="pago"
+            (ngSubmit)="registrarPago(r)"
+            class="mt-3 flex flex-col gap-1 rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-3"
+            aria-label="Pago de la devolución"
+          >
+            <p class="m-0 mb-2">
+              Devolución de <strong>{{ pesos(r.devolucion?.valor ?? 0) }}</strong> a
+              {{ r.solicitanteNombre }} ({{ r.unidadEtiqueta }})
+            </p>
+            <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+              <mat-form-field>
+                <mat-label>Medio</mat-label>
+                <mat-select formControlName="medio">
+                  @for (m of medios; track m[0]) {
+                    <mat-option [value]="m[0]">{{ m[1] }}</mat-option>
+                  }
+                </mat-select>
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Fecha del pago</mat-label>
+                <input matInput type="date" formControlName="fecha" [max]="hoy" />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Referencia</mat-label>
+                <input matInput formControlName="referencia" maxlength="200" />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+            </div>
+            <label class="flex flex-col gap-1 text-sm">
+              Soporte (opcional, PDF o imagen)
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                (change)="elegirSoporte($event)"
+              />
+            </label>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar pago</button>
+              <button mat-button type="button" (click)="pagando.set(null)">Cancelar</button>
+            </div>
+          </form>
+        }
       </section>
     }
 
@@ -228,80 +312,93 @@ interface DiaOcupacion {
             </mat-select>
           </mat-form-field>
         </div>
-        <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Reservas" tabindex="0">
-        <table class="tc-tabla w-full">
-          <thead>
-            <tr>
-              <th scope="col">Zona</th>
-              <th scope="col">Fecha</th>
-              <th scope="col">Unidad</th>
-              <th scope="col">Valor</th>
-              <th scope="col">Estado</th>
-              <th scope="col"><span class="sr-only">Acciones</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of listado(); track r.id) {
+        <div
+          class="tc-tabla-contenedor mt-2 max-w-5xl"
+          role="region"
+          aria-label="Reservas"
+          tabindex="0"
+        >
+          <table class="tc-tabla w-full">
+            <thead>
               <tr>
-                <td>{{ r.zonaNombre }}</td>
-                <td>
-                  {{ r.fecha | date: 'dd/MM/yyyy' }} {{ r.horaInicio.slice(0, 5) }}–{{
-                    r.horaFin.slice(0, 5)
-                  }}
-                </td>
-                <td>
-                  {{ r.unidadEtiqueta }}<br /><span class="text-sm"
-                    >{{ r.solicitanteNombre }} · {{ r.asistentes }} asistentes</span
-                  >
-                </td>
-                <td>
-                  {{ r.valor > 0 ? pesos(r.valor) : '—' }}
-                  @if (r.reembolsoValor) {
-                    <br /><span class="text-sm"
-                      >Reembolso de {{ pesos(r.reembolsoValor) }} el
-                      {{ r.reembolsadaEn | date: 'dd/MM/yyyy' }}</span
-                    >
-                  }
-                </td>
-                <td>
-                  {{ estados[r.estado] }}
-                  @if (r.motivo) {
-                    <br /><span class="text-sm">{{ r.motivo }}</span>
-                  }
-                </td>
-                <td class="whitespace-nowrap">
-                  @if (esAdmin() && r.estado === 'PENDIENTE_PAGO') {
-                    <button
-                      mat-flat-button
-                      type="button"
-                      [disabled]="ocupado()"
-                      (click)="resolver(r, true)"
-                    >
-                      Aprobar
-                    </button>
-                    <button
-                      mat-button
-                      type="button"
-                      [disabled]="ocupado()"
-                      (click)="resolver(r, false)"
-                    >
-                      Rechazar
-                    </button>
-                  }
-                  @if (cancelable(r)) {
-                    <button mat-button type="button" [disabled]="ocupado()" (click)="cancelar(r)">
-                      Cancelar
-                    </button>
-                  }
-                </td>
+                <th scope="col">Zona</th>
+                <th scope="col">Fecha</th>
+                <th scope="col">Unidad</th>
+                <th scope="col">Valor</th>
+                <th scope="col">Estado</th>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
-            } @empty {
-              <tr>
-                <td colspan="6">Sin reservas en los próximos 31 días.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of listado(); track r.id) {
+                <tr>
+                  <td>{{ r.zonaNombre }}</td>
+                  <td>
+                    {{ r.fecha | date: 'dd/MM/yyyy' }} {{ r.horaInicio.slice(0, 5) }}–{{
+                      r.horaFin.slice(0, 5)
+                    }}
+                  </td>
+                  <td>
+                    {{ r.unidadEtiqueta }}<br /><span class="text-sm"
+                      >{{ r.solicitanteNombre }} · {{ r.asistentes }} asistentes</span
+                    >
+                  </td>
+                  <td>
+                    {{ r.valor > 0 ? pesos(r.valor) : '—' }}
+                    @if (r.devolucion; as d) {
+                      <br /><span class="text-sm">{{ textoDevolucion(d) }}</span>
+                      @if (d.estado === 'PAGADA') {
+                        <span class="block text-sm"
+                          >{{ medioPago(d.medio) }} del {{ d.fechaPago | date: 'dd/MM/yyyy' }}
+                          @if (d.referencia) {
+                            · ref. {{ d.referencia }}
+                          }
+                        </span>
+                        @if (d.tieneSoporte) {
+                          <button mat-button type="button" (click)="verSoporte(r)">Soporte</button>
+                        }
+                      }
+                    }
+                  </td>
+                  <td>
+                    {{ estados[r.estado] }}
+                    @if (r.motivo) {
+                      <br /><span class="text-sm">{{ r.motivo }}</span>
+                    }
+                  </td>
+                  <td class="whitespace-nowrap">
+                    @if (esAdmin() && r.estado === 'PENDIENTE_PAGO') {
+                      <button
+                        mat-flat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="resolver(r, true)"
+                      >
+                        Aprobar
+                      </button>
+                      <button
+                        mat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="resolver(r, false)"
+                      >
+                        Rechazar
+                      </button>
+                    }
+                    @if (cancelable(r)) {
+                      <button mat-button type="button" [disabled]="ocupado()" (click)="cancelar(r)">
+                        Cancelar
+                      </button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6">Sin reservas en los próximos 31 días.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
       </section>
     }
@@ -317,6 +414,11 @@ export class Reservas {
   protected readonly estados = NOMBRE_ESTADO_RESERVA;
   protected readonly listaEstados = Object.keys(NOMBRE_ESTADO_RESERVA) as EstadoReserva[];
   protected readonly pesos = pesos;
+  protected readonly textoDevolucion = textoDevolucion;
+  protected readonly medios = Object.entries(NOMBRE_MEDIO_PAGO_EGRESO) as [
+    MedioPagoEgreso,
+    string,
+  ][];
   protected readonly hoy = aFechaLocal(new Date());
   /** Reserva y cancela quien vive en la unidad; el propietario no residente solo consulta. */
   protected readonly unidades = unidadesHabitadas();
@@ -337,6 +439,12 @@ export class Reservas {
   protected readonly filtroEstado = signal<EstadoReserva | null>(null);
   protected readonly listado = signal<Reserva[]>([]);
   protected readonly delDia = signal<ReservaPorteria[]>([]);
+  /** Política de devolución del conjunto, para avisar cuánto se devuelve al cancelar. */
+  private readonly politica = signal<TramoDevolucion[]>([]);
+  protected readonly devolucionesPendientes = signal<Reserva[]>([]);
+  /** Reserva cuya devolución se está registrando como pagada. */
+  protected readonly pagando = signal<Reserva | null>(null);
+  private soporte: File | null = null;
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -349,6 +457,12 @@ export class Reservas {
     asistentes: [1, [Validators.required, Validators.min(1)]],
     observaciones: [''],
     aceptoReglamento: [false, Validators.requiredTrue],
+  });
+
+  protected readonly pago = inject(NonNullableFormBuilder).group({
+    medio: ['TRANSFERENCIA' as MedioPagoEgreso, Validators.required],
+    fecha: ['', Validators.required],
+    referencia: ['', [Validators.required, Validators.maxLength(200)]],
   });
 
   protected readonly calendario = computed<DiaOcupacion[]>(() => {
@@ -395,14 +509,16 @@ export class Reservas {
     this.cargando.set(true);
     this.error.set('');
     try {
-      const [zonas, delDia, restricciones] = await Promise.all([
+      const [zonas, delDia, restricciones, politica] = await Promise.all([
         this.api.zonas(),
         this.esGuarda() ? this.api.reservasDelDia() : Promise.resolve([]),
         this.puedeListar() ? this.gestion.restricciones() : Promise.resolve([]),
+        this.puedeListar() ? this.api.politicaDevolucion() : Promise.resolve([]),
       ]);
       this.zonas.set(zonas.filter((z) => z.activa));
       this.delDia.set(delDia);
       this.restricciones.set(restricciones);
+      this.politica.set(politica);
       if (!this.zonas().some((z) => z.id === this.zonaId()))
         this.zonaId.set(this.zonas()[0]?.id ?? null);
     } catch (error) {
@@ -415,7 +531,12 @@ export class Reservas {
   private async cargarListado(estado: EstadoReserva | null): Promise<void> {
     if (!this.puedeListar()) return;
     try {
-      this.listado.set(await this.api.reservas({ estado: estado ?? undefined }));
+      const [listado, pendientes] = await Promise.all([
+        this.api.reservas({ estado: estado ?? undefined }),
+        this.esAdmin() ? this.api.devoluciones('PENDIENTE') : Promise.resolve([]),
+      ]);
+      this.listado.set(listado);
+      this.devolucionesPendientes.set(pendientes);
     } catch (error) {
       this.error.set(mensajeDeError(error));
     }
@@ -475,11 +596,64 @@ export class Reservas {
     await this.ejecutar(() => this.api.resolverReserva(r.id, aprobar, motivo));
   }
 
+  /** Lo que se devolvería al cancelar ahora una reserva pagada (el servidor lo confirma). */
+  private avisoDevolucion(r: Reserva): string | undefined {
+    if (!r.pagadaEn) return undefined;
+    if (this.esAdmin()) {
+      return `Si la administración cancela, se devuelve todo el alquiler (${this.pesos(r.valor)}).`;
+    }
+    const inicio = new Date(`${r.fecha}T${r.horaInicio}`);
+    const estimada = estimarDevolucion(this.politica(), r.valor, inicio, new Date());
+    if (!estimada) return undefined;
+    const politica = `Política de devolución: ${describirPolitica(this.politica())}.`;
+    return estimada.valor > 0
+      ? `Si cancelas ahora se te devolverán ${this.pesos(estimada.valor)} (${estimada.porcentaje} %). ${politica}`
+      : `Si cancelas ahora no hay devolución del alquiler. ${politica}`;
+  }
+
+  protected medioPago(medio: MedioPagoEgreso | null): string {
+    return medio ? NOMBRE_MEDIO_PAGO_EGRESO[medio] : 'Pago';
+  }
+
+  protected async verSoporte(r: Reserva): Promise<void> {
+    try {
+      await abrirDescarga(async () => (await this.api.soporteDevolucion(r.id)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
+    }
+  }
+
+  protected abrirPago(r: Reserva): void {
+    this.soporte = null;
+    this.pago.reset({ medio: 'TRANSFERENCIA', fecha: this.hoy, referencia: '' });
+    this.pagando.set(r);
+  }
+
+  protected elegirSoporte(evento: Event): void {
+    this.soporte = (evento.target as HTMLInputElement).files?.[0] ?? null;
+  }
+
+  protected async registrarPago(r: Reserva): Promise<void> {
+    if (this.pago.invalid) {
+      this.pago.markAllAsTouched();
+      return;
+    }
+    const v = this.pago.getRawValue();
+    await this.ejecutar(async () => {
+      await this.api.pagarDevolucion(
+        r.id,
+        { medio: v.medio, fecha: v.fecha, referencia: v.referencia.trim() },
+        this.soporte,
+      );
+      this.pagando.set(null);
+      this.avisos.open('Devolución registrada como pagada.', 'Cerrar', { duration: 5000 });
+    });
+  }
+
   protected async cancelar(r: Reserva): Promise<void> {
     const motivo = await pedirTexto(this.dialogo, {
-      titulo: r.pagadaEn
-        ? `Cancelar reserva (se registra el reembolso de ${this.pesos(r.valor)})`
-        : 'Cancelar reserva',
+      titulo: 'Cancelar reserva',
+      descripcion: this.avisoDevolucion(r),
       etiqueta: this.esAdmin() ? 'Motivo (se envía al residente)' : 'Motivo (opcional)',
       accion: 'Cancelar reserva',
       obligatorio: this.esAdmin(),

@@ -90,7 +90,7 @@ async def test_reserva_pagada_fija_el_recaudo_y_al_cancelar_registra_la_devoluci
     aprobada = await _resolver(cliente, c, reserva_id)
     assert aprobada.status_code == 200, aprobada.text
     assert aprobada.json()["pagadaEn"] is not None
-    assert aprobada.json()["reembolsoValor"] is None
+    assert aprobada.json()["devolucion"] is None
 
     cancelada = await cliente.post(
         f"/api/v1/reservas/{reserva_id}/cancelar",
@@ -100,21 +100,28 @@ async def test_reserva_pagada_fija_el_recaudo_y_al_cancelar_registra_la_devoluci
     assert cancelada.status_code == 200, cancelada.text
     cuerpo = cancelada.json()
     assert cuerpo["estado"] == "CANCELADA"
-    # La fecha del recaudo no cambia; la devolución queda con su valor y fecha.
+    # La fecha del recaudo no cambia; con la política por defecto (100 %) la devolución
+    # completa queda pendiente hasta que la administración la pague (migración 0034).
     assert cuerpo["pagadaEn"] == aprobada.json()["pagadaEn"]
-    assert cuerpo["reembolsoValor"] == 150_000
-    assert cuerpo["reembolsadaEn"] is not None
-    assert _auditorias(escenario, c.id, "RESERVA_REEMBOLSADA") == 1
+    assert cuerpo["devolucion"]["valor"] == 150_000
+    assert cuerpo["devolucion"]["estado"] == "PENDIENTE"
+    assert _auditorias(escenario, c.id, "RESERVA_DEVOLUCION_CALCULADA") == 1
     assert _correos(escenario, c.id, "Devolución pendiente") == 1
-    responsable = escenario.consultar(
-        "SELECT reembolsada_por_id FROM reservas_zona WHERE id = %s", (reserva_id,)
+    pagada = await cliente.post(
+        f"/api/v1/reservas/{reserva_id}/devolucion/pago",
+        headers=c.admin.encabezados(c.id),
+        data={"medio": "TRANSFERENCIA", "fecha": _hoy().isoformat(), "referencia": "TRF-1"},
     )
-    assert responsable == c.residente.id
+    assert pagada.status_code == 200, pagada.text
 
-    # Recaudo en un mes y cancelación en el siguiente: cada hecho va en su mes.
+    # Recaudo en un mes y pago de la devolución en el siguiente: cada hecho va en su mes.
     escenario.consultar(
-        "UPDATE reservas_zona SET pagada_en = '2025-03-20 10:00-05', "
-        "reembolsada_en = '2025-04-05 10:00-05' WHERE id = %s RETURNING id",
+        "UPDATE reservas_zona SET pagada_en = '2025-03-20 10:00-05' WHERE id = %s RETURNING id",
+        (reserva_id,),
+    )
+    escenario.consultar(
+        "UPDATE devoluciones_reserva SET pagada_en = '2025-04-05 10:00-05' "
+        "WHERE reserva_id = %s RETURNING id",
         (reserva_id,),
     )
     async with dependencias.pool.connection() as conexion:
@@ -487,7 +494,8 @@ async def test_consejero_que_reside_en_la_unidad_queda_impedido(
     decidido = await _votar(cliente, c, proceso_id, c.consejeros[1])
     assert decidido.json()["proceso"]["estado"] == "SANCIONADO"
 
-    # Si todos residen en la unidad, nadie puede decidir: SIN_CONSEJO.
+    # Si todos residen en la unidad, nadie puede votar: los descargos se reciben igual y el
+    # proceso queda pendiente de instancia (migración 0034).
     titular = escenario.consultar(
         "SELECT id FROM membresias WHERE usuario_id = %s", (c.residente.id,)
     )
@@ -501,8 +509,8 @@ async def test_consejero_que_reside_en_la_unidad_queda_impedido(
         persona=c.consejeros[1],
     )
     _, sin_consejo = await _a_decision(cliente, c)
-    assert sin_consejo.status_code == 409, sin_consejo.text
-    assert sin_consejo.json()["codigo"] == "SIN_CONSEJO"
+    assert sin_consejo.status_code == 200, sin_consejo.text
+    assert sin_consejo.json()["proceso"]["estado"] == "PENDIENTE_INSTANCIA"
 
 
 # --- 6. Firmeza por ítem -------------------------------------------------------------------

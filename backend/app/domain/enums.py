@@ -29,6 +29,15 @@ class TipoResidente(StrEnum):
     FAMILIAR = "FAMILIAR"
 
 
+class OrigenResidencia(StrEnum):
+    """Por qué empezó un periodo del historial de residencia."""
+
+    REGISTRO = "REGISTRO"
+    ADMIN = "ADMIN"
+    ARRIENDO = "ARRIENDO"
+    HOGAR = "HOGAR"
+
+
 class EtapaConjunto(StrEnum):
     CONFIGURACION_INICIAL = "CONFIGURACION_INICIAL"
     EN_OPERACION = "EN_OPERACION"
@@ -73,6 +82,7 @@ class SeccionConfiguracion(StrEnum):
     COMERCIO = "COMERCIO"
     DOMICILIOS = "DOMICILIOS"
     REGLAMENTO = "REGLAMENTO"
+    RETENCION = "RETENCION"
 
 
 class TipoSolicitud(StrEnum):
@@ -310,6 +320,33 @@ class EstadoPago(StrEnum):
 PAGOS_EFECTIVOS = frozenset({EstadoPago.APROBADO, EstadoPago.POR_CONCILIAR})
 
 
+class CausaPagoDuplicado(StrEnum):
+    # El cobro ya estaba saldado cuando llegó la aprobación del pago.
+    COBRO_SALDADO = "COBRO_SALDADO"
+    # El cobro seguía pendiente, pero el valor del pago ya no coincidía con el del cobro.
+    VALOR_DISTINTO = "VALOR_DISTINTO"
+
+
+class EstadoPagoDuplicado(StrEnum):
+    ABIERTO = "ABIERTO"
+    CERRADO = "CERRADO"
+
+
+class ResolucionPagoDuplicado(StrEnum):
+    DEVUELTO = "DEVUELTO"
+    ABONADO_A_UNIDAD = "ABONADO_A_UNIDAD"
+    OTRO = "OTRO"
+
+
+class EstadoCompromisoSorteo(StrEnum):
+    """Compromiso previo de un sorteo: publicado (hash visible, semilla secreta), ejecutado
+    (semilla revelada y sorteo hecho) o anulado (semilla revelada, sin sorteo)."""
+
+    PUBLICADO = "PUBLICADO"
+    EJECUTADO = "EJECUTADO"
+    ANULADO = "ANULADO"
+
+
 class ModoWompi(StrEnum):
     PRUEBAS = "PRUEBAS"
     PRODUCCION = "PRODUCCION"
@@ -427,6 +464,15 @@ class EstadoReserva(StrEnum):
     CANCELADA = "CANCELADA"
 
 
+class EstadoDevolucion(StrEnum):
+    """Devolución del alquiler de una reserva pagada que se cancela."""
+
+    # La política de devolución dio 0 %: no hay nada que devolver (queda constancia).
+    SIN_DEVOLUCION = "SIN_DEVOLUCION"
+    PENDIENTE = "PENDIENTE"
+    PAGADA = "PAGADA"
+
+
 class CategoriaComunicado(StrEnum):
     GENERAL = "GENERAL"
     MANTENIMIENTO = "MANTENIMIENTO"
@@ -467,6 +513,9 @@ class EstadoSancion(StrEnum):
     ARCHIVADO = "ARCHIVADO"
     EN_RECURSO = "EN_RECURSO"
     EN_FIRME = "EN_FIRME"
+    # Ningún consejero puede votar: la administración reabre la votación, registra la decisión
+    # de la asamblea o archiva. No corre ningún plazo en contra de la unidad.
+    PENDIENTE_INSTANCIA = "PENDIENTE_INSTANCIA"
 
 
 class RondaSancion(StrEnum):
@@ -486,6 +535,12 @@ class TipoActuacion(StrEnum):
     FIRMEZA = "FIRMEZA"
     # Constancia de los consejeros que no votan por residir en la unidad del proceso.
     IMPEDIMENTO = "IMPEDIMENTO"
+    # El proceso queda sin consejeros habilitados para votar (pendiente de instancia).
+    SIN_INSTANCIA = "SIN_INSTANCIA"
+    # La administración reabre la votación del consejo de un proceso pendiente de instancia.
+    REAPERTURA = "REAPERTURA"
+    # La administración remite el proceso a la asamblea y registra lo que ella decidió.
+    REMISION_ASAMBLEA = "REMISION_ASAMBLEA"
 
 
 class TipoPoliza(StrEnum):

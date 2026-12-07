@@ -108,6 +108,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/retencion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Obtener Retencion
+     * @description Plazos de retención de datos que tuCasa aplica a todos los conjuntos.
+     */
+    get: operations['obtener_retencion_api_v1_plataforma_retencion_get'];
+    /** Guardar Retencion */
+    put: operations['guardar_retencion_api_v1_plataforma_retencion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/conjuntos': {
     parameters: {
       query?: never;
@@ -118,7 +139,10 @@ export interface paths {
     /** Listar Conjuntos */
     get: operations['listar_conjuntos_api_v1_plataforma_conjuntos_get'];
     put?: never;
-    /** Crear Conjunto */
+    /**
+     * Crear Conjunto
+     * @description Crea el conjunto y su suscripción en la misma transacción.
+     */
     post: operations['crear_conjunto_api_v1_plataforma_conjuntos_post'];
     delete?: never;
     options?: never;
@@ -689,6 +713,40 @@ export interface paths {
     get?: never;
     /** Cambiar Ve Finanzas */
     put: operations['cambiar_ve_finanzas_api_v1_ocupantes__membresia_id__ve_finanzas_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/{unidad_id}/residencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Residencia De Unidad */
+    get: operations['residencia_de_unidad_api_v1_unidades__unidad_id__residencia_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/ocupantes/{membresia_id}/residencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Cambiar Residencia */
+    put: operations['cambiar_residencia_api_v1_ocupantes__membresia_id__residencia_put'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1982,18 +2040,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/parqueaderos/sorteos': {
+  '/api/v1/parqueaderos/sorteos/compromisos': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Sorteos */
-    get: operations['sorteos_api_v1_parqueaderos_sorteos_get'];
+    /** Compromisos Sorteo */
+    get: operations['compromisos_sorteo_api_v1_parqueaderos_sorteos_compromisos_get'];
     put?: never;
-    /** Realizar Sorteo */
-    post: operations['realizar_sorteo_api_v1_parqueaderos_sorteos_post'];
+    /**
+     * Publicar Compromiso Sorteo
+     * @description Publica el compromiso previo (hash) del sorteo. La lista ya no cambia: para cambiarla se
+     *     anula el compromiso y se publica otro (409 COMPROMISO_VIGENTE mientras haya uno).
+     */
+    post: operations['publicar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/compromisos/{compromiso_id}/ejecucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ejecutar Compromiso Sorteo
+     * @description Realiza el sorteo con la semilla del compromiso y la revela.
+     */
+    post: operations['ejecutar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__ejecucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/compromisos/{compromiso_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Anular Compromiso Sorteo */
+    post: operations['anular_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__anulacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2014,6 +2113,23 @@ export interface paths {
      * @description Anula el sorteo (con motivo): sus celdas quedan libres para sortearse de nuevo.
      */
     post: operations['anular_sorteo_api_v1_parqueaderos_sorteos__sorteo_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sorteos */
+    get: operations['sorteos_api_v1_parqueaderos_sorteos_get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2048,6 +2164,48 @@ export interface paths {
     get: operations['reporte_ocupacion_api_v1_parqueaderos_reportes_ocupacion_get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos-duplicados': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Pagos Duplicados
+     * @description Bandeja de pagos duplicados: la administración y, en solo lectura, los órganos de
+     *     control.
+     */
+    get: operations['pagos_duplicados_api_v1_parqueaderos_pagos_duplicados_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/pagos-duplicados/{duplicado_id}/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cerrar Pago Duplicado
+     * @description Cierra el pago duplicado con su resolución, motivo y fecha. Es definitivo: un segundo
+     *     cierre responde 409 DUPLICADO_CERRADO.
+     */
+    post: operations['cerrar_pago_duplicado_api_v1_parqueaderos_pagos_duplicados__duplicado_id__cierre_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2904,6 +3062,80 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/zonas-comunes/politica-devolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Politica Devolucion
+     * @description Tramos de devolución al cancelar una reserva pagada (cualquier miembro del conjunto).
+     */
+    get: operations['politica_devolucion_api_v1_zonas_comunes_politica_devolucion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/devoluciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Devoluciones
+     * @description Reservas canceladas con devolución (la administración y el consejo).
+     */
+    get: operations['devoluciones_api_v1_reservas_devoluciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/devolucion/pago': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar Devolucion */
+    post: operations['pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/devolucion/soporte': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Soporte Devolucion */
+    get: operations['soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/reservas/{reserva_id}': {
     parameters: {
       query?: never;
@@ -3330,6 +3562,46 @@ export interface paths {
     put?: never;
     /** Archivar */
     post: operations['archivar_api_v1_convivencia_procesos__proceso_id__archivo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/convivencia/procesos/{proceso_id}/reapertura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reabrir Votacion
+     * @description Proceso pendiente de instancia: reabre la votación del consejo (con motivo).
+     */
+    post: operations['reabrir_votacion_api_v1_convivencia_procesos__proceso_id__reapertura_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/convivencia/procesos/{proceso_id}/remision-asamblea': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remitir A Asamblea
+     * @description Proceso pendiente de instancia: registra lo que decidió la asamblea, con el acta.
+     */
+    post: operations['remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3849,6 +4121,48 @@ export interface paths {
     post?: never;
     /** Retirarse */
     delete: operations['retirarse_api_v1_auditoria_inscripciones_mia_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auditoria/compromisos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compromisos Sorteo
+     * @description Compromisos previos del sorteo de auditores: el hash antes del sorteo y la semilla
+     *     revelada con su verificación después.
+     */
+    get: operations['compromisos_sorteo_api_v1_auditoria_compromisos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auditoria/compromisos/{compromiso_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Compromiso Sorteo
+     * @description Anula el compromiso publicado (administración o consejo); la siguiente corrida de la
+     *     tarea publica uno nuevo con la lista de elegibles de ese momento.
+     */
+    post: operations['anular_compromiso_sorteo_api_v1_auditoria_compromisos__compromiso_id__anulacion_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -4840,6 +5154,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/parametros-suscripcion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Obtener Parametros */
+    get: operations['obtener_parametros_api_v1_plataforma_parametros_suscripcion_get'];
+    /** Guardar Parametros */
+    put: operations['guardar_parametros_api_v1_plataforma_parametros_suscripcion_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/metricas': {
     parameters: {
       query?: never;
@@ -4920,6 +5252,28 @@ export interface paths {
     put?: never;
     /** Cancelar Suscripcion */
     post: operations['cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/suscripciones/{suscripcion_id}/reactivacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reactivar Suscripcion
+     * @description Reactiva una suscripción cancelada sin facturas vencidas con saldo
+     *     (``409 FACTURAS_PENDIENTES``). Va en su propia transacción y el aviso a la administración
+     *     sale en otra, después de confirmarla: un aviso nunca anuncia algo que se revirtió.
+     */
+    post: operations['reactivar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__reactivacion_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6137,6 +6491,261 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/datos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mis Datos */
+    get: operations['mis_datos_api_v1_me_datos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/datos/copias': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pedir Copia */
+    post: operations['pedir_copia_api_v1_me_datos_copias_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/datos/copias/{copia_id}/descarga': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Descargar Copia */
+    get: operations['descargar_copia_api_v1_me_datos_copias__copia_id__descarga_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/datos/solicitudes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Radicar Solicitud */
+    post: operations['radicar_solicitud_api_v1_me_datos_solicitudes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/datos/solicitudes/{solicitud_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mi Solicitud */
+    get: operations['mi_solicitud_api_v1_me_datos_solicitudes__solicitud_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/solicitudes-titular': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Del Conjunto */
+    get: operations['listar_del_conjunto_api_v1_solicitudes_titular_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/solicitudes-titular/{solicitud_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle Del Conjunto */
+    get: operations['detalle_del_conjunto_api_v1_solicitudes_titular__solicitud_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/solicitudes-titular/{solicitud_id}/tramite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Tramitar Del Conjunto */
+    post: operations['tramitar_del_conjunto_api_v1_solicitudes_titular__solicitud_id__tramite_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/solicitudes-titular/{solicitud_id}/prorroga': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Prorrogar Del Conjunto */
+    post: operations['prorrogar_del_conjunto_api_v1_solicitudes_titular__solicitud_id__prorroga_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/solicitudes-titular/{solicitud_id}/respuesta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Responder Del Conjunto */
+    post: operations['responder_del_conjunto_api_v1_solicitudes_titular__solicitud_id__respuesta_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/solicitudes-titular': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar De Plataforma */
+    get: operations['listar_de_plataforma_api_v1_plataforma_solicitudes_titular_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/solicitudes-titular/{solicitud_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle De Plataforma */
+    get: operations['detalle_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/solicitudes-titular/{solicitud_id}/tramite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Tramitar De Plataforma */
+    post: operations['tramitar_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__tramite_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/solicitudes-titular/{solicitud_id}/prorroga': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Prorrogar De Plataforma */
+    post: operations['prorrogar_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__prorroga_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/solicitudes-titular/{solicitud_id}/respuesta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Responder De Plataforma */
+    post: operations['responder_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__respuesta_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6313,6 +6922,15 @@ export interface components {
       /** Correo */
       correo?: string | null;
     };
+    /** AlcanceSupresionSalida */
+    AlcanceSupresionSalida: {
+      /** Obligaciones */
+      obligaciones: string[];
+      /** Familiares */
+      familiares: string[];
+      /** Rolesvigentes */
+      rolesVigentes: string[];
+    };
     /** AlertaSalida */
     AlertaSalida: {
       /**
@@ -6340,6 +6958,18 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** AmbitoTitularSalida */
+    AmbitoTitularSalida: {
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Nombre */
+      nombre: string;
+      /** Vigente */
+      vigente: boolean;
     };
     /** AnulacionFacturaEntrada */
     AnulacionFacturaEntrada: {
@@ -6801,6 +7431,19 @@ export interface components {
        */
       retenciones: number;
     };
+    /** Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post */
+    Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post: {
+      medio: components['schemas']['MedioPagoEgreso'];
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Referencia */
+      referencia: string;
+      /** Soporte */
+      soporte?: string | null;
+    };
     /** Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post */
     Body_pagar_urgente_api_v1_egresos__egreso_id__pago_urgente_post: {
       /** Motivo */
@@ -7085,6 +7728,26 @@ export interface components {
       /** Apoderadocorreo */
       apoderadoCorreo?: string | null;
     };
+    /** Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post */
+    Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post: {
+      /** Sancionar */
+      sancionar: boolean;
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      /** Motivo */
+      motivo: string;
+      /** Texto */
+      texto: string;
+      /** Acta */
+      acta: string;
+      /** Valormulta */
+      valorMulta?: number | null;
+      /** Diasrestriccion */
+      diasRestriccion?: number | null;
+    };
     /** Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post */
     Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post: {
       /** Mensaje */
@@ -7141,6 +7804,18 @@ export interface components {
       parametro: string;
       valor: components['schemas']['JsonValue'];
     };
+    /** CambioResidenciaEntrada */
+    CambioResidenciaEntrada: {
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
+      /** Motivo */
+      motivo: string;
+      /**
+       * Fechaefectiva
+       * Format: date
+       */
+      fechaEfectiva: string;
+    };
     /** CambioSalida */
     CambioSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -7161,6 +7836,23 @@ export interface components {
      * @enum {string}
      */
     CanalPagoCuota: 'WOMPI' | 'LLAVE_BRE_B' | 'COMPROBANTE' | 'EFECTIVO' | 'RECAUDO_BANCARIO';
+    /** CandidatoCompromisoSalida */
+    CandidatoCompromisoSalida: {
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Turnos */
+      turnos: number;
+      /** Ultimoperiodo */
+      ultimoPeriodo: string | null;
+    };
     /** CandidatoSorteoSalida */
     CandidatoSorteoSalida: {
       /**
@@ -7239,6 +7931,11 @@ export interface components {
       /** Activa */
       activa: boolean;
     };
+    /**
+     * CausaPagoDuplicado
+     * @enum {string}
+     */
+    CausaPagoDuplicado: 'COBRO_SALDADO' | 'VALOR_DISTINTO';
     /** CeldaMapaSalida */
     CeldaMapaSalida: {
       celda: components['schemas']['CeldaSalida'];
@@ -7310,6 +8007,17 @@ export interface components {
       anuladoEn: string | null;
       /** Motivoanulacion */
       motivoAnulacion: string | null;
+    };
+    /** CierrePagoDuplicadoEntrada */
+    CierrePagoDuplicadoEntrada: {
+      resolucion: components['schemas']['ResolucionPagoDuplicado'];
+      /** Motivo */
+      motivo: string;
+      /**
+       * Fecharesolucion
+       * Format: date
+       */
+      fechaResolucion: string;
     };
     /** CierreTurnoEntrada */
     CierreTurnoEntrada: {
@@ -7424,6 +8132,98 @@ export interface components {
       estado: components['schemas']['EstadoCobro'];
       /** Pagos */
       pagos: components['schemas']['PagoSalida'][];
+    };
+    /**
+     * CompromisoAuditoriaSalida
+     * @description Compromiso previo del sorteo de auditores: el hash se publica antes del sorteo; la
+     *     semilla (nula mientras sea secreta) se revela al sortear o al anular, y con ella cualquiera
+     *     comprueba que SHA-256(semilla + "\n" + listaCanonica) es el hash publicado.
+     */
+    CompromisoAuditoriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Periodo */
+      periodo: string;
+      /**
+       * Publicadoen
+       * Format: date-time
+       */
+      publicadoEn: string;
+      /**
+       * Ejecutabledesde
+       * Format: date-time
+       */
+      ejecutableDesde: string;
+      /** Hash */
+      hash: string;
+      /** Algoritmocompromiso */
+      algoritmoCompromiso: string;
+      /** Listacanonica */
+      listaCanonica: string;
+      /** Candidatos */
+      candidatos: components['schemas']['CandidatoCompromisoSalida'][];
+      estado: components['schemas']['EstadoCompromisoSorteo'];
+      /** Semilla */
+      semilla: string | null;
+      /** Hashcoincide */
+      hashCoincide: boolean | null;
+      /** Reproducido */
+      reproducido: boolean | null;
+      /** Ejecutadoen */
+      ejecutadoEn: string | null;
+      /** Anuladoen */
+      anuladoEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+    };
+    /**
+     * CompromisoSorteoSalida
+     * @description Compromiso previo del sorteo. Mientras está publicado la semilla es secreta (nula); al
+     *     ejecutarlo o anularlo se revela y cualquiera comprueba que
+     *     SHA-256(semilla + "\n" + listaCanonica) es el hash publicado.
+     */
+    CompromisoSorteoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Publicadoen
+       * Format: date-time
+       */
+      publicadoEn: string;
+      /**
+       * Vigenciahasta
+       * Format: date
+       */
+      vigenciaHasta: string;
+      /** Hash */
+      hash: string;
+      /** Algoritmocompromiso */
+      algoritmoCompromiso: string;
+      /** Listacanonica */
+      listaCanonica: string;
+      /** Participantes */
+      participantes: string[];
+      /** Celdas */
+      celdas: string[];
+      estado: components['schemas']['EstadoCompromisoSorteo'];
+      /** Semilla */
+      semilla: string | null;
+      /** Hashcoincide */
+      hashCoincide: boolean | null;
+      /** Sorteoid */
+      sorteoId: string | null;
+      /** Ejecutadoen */
+      ejecutadoEn: string | null;
+      /** Anuladoen */
+      anuladoEn: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
     };
     /** ComunicadoEntrada */
     ComunicadoEntrada: {
@@ -7558,7 +8358,11 @@ export interface components {
       secciones: components['schemas']['SeccionSalida'][];
       solicitudOperacion: components['schemas']['SolicitudSalida'] | null;
     };
-    /** ConjuntoEntrada */
+    /**
+     * ConjuntoEntrada
+     * @description Alta de un conjunto: sus datos y la suscripción con la que empieza (en prueba con los
+     *     días de la tarifa elegida, que debe ser la vigente en la fecha de inicio).
+     */
     ConjuntoEntrada: {
       /** Nombre */
       nombre: string;
@@ -7572,6 +8376,17 @@ export interface components {
       telefono?: string | null;
       /** Emailadministracion */
       emailAdministracion?: string | null;
+      /**
+       * Tarifaid
+       * Format: uuid
+       */
+      tarifaId: string;
+      periodicidad: components['schemas']['Periodicidad'];
+      /**
+       * Fechainicio
+       * Format: date
+       */
+      fechaInicio: string;
     };
     /** ConjuntoSalida */
     ConjuntoSalida: {
@@ -7605,6 +8420,13 @@ export interface components {
       id: string;
       /** Nombre */
       nombre: string;
+      /**
+       * Creadoel
+       * Format: date
+       */
+      creadoEl: string;
+      /** Graciahasta */
+      graciaHasta: string | null;
     };
     /** ConsejeroEntrada */
     ConsejeroEntrada: {
@@ -7739,6 +8561,26 @@ export interface components {
       maxPoderes?: number | null;
       /** Asambleapreviaid */
       asambleaPreviaId?: string | null;
+    };
+    /** CopiaDatosSalida */
+    CopiaDatosSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      estado: components['schemas']['EstadoExportacion'];
+      /**
+       * Solicitadaen
+       * Format: date-time
+       */
+      solicitadaEn: string;
+      /** Listaen */
+      listaEn: string | null;
+      /** Expiraen */
+      expiraEn: string | null;
+      /** Tamanobytes */
+      tamanoBytes: number | null;
     };
     /** CorreoSuprimidoEntrada */
     CorreoSuprimidoEntrada: {
@@ -7984,6 +8826,15 @@ export interface components {
       /** Puedoresponder */
       puedoResponder: boolean;
     };
+    /** DetalleSolicitudTitularSalida */
+    DetalleSolicitudTitularSalida: {
+      solicitud: components['schemas']['SolicitudTitularSalida'];
+      alcance: components['schemas']['AlcanceSupresionSalida'] | null;
+      /** Diashabilesrestantes */
+      diasHabilesRestantes: number;
+      /** Porvencer */
+      porVencer: boolean;
+    };
     /** DetalleSuscripcionSalida */
     DetalleSuscripcionSalida: {
       suscripcion: components['schemas']['SuscripcionSalida'];
@@ -7998,6 +8849,41 @@ export interface components {
     DevolucionRadicadoEntrada: {
       /** Motivo */
       motivo: string;
+    };
+    /**
+     * DevolucionSalida
+     * @description Devolución del alquiler de una reserva pagada que se canceló.
+     */
+    DevolucionSalida: {
+      estado: components['schemas']['EstadoDevolucion'];
+      /** Valorpagado */
+      valorPagado: number;
+      /** Porcentaje */
+      porcentaje: number;
+      /** Valor */
+      valor: number;
+      /** Motivo */
+      motivo: string;
+      /** Horasanticipacion */
+      horasAnticipacion: string | null;
+      /** Horasminimastramo */
+      horasMinimasTramo: number | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      medio: components['schemas']['MedioPagoEgreso'] | null;
+      /** Fechapago */
+      fechaPago: string | null;
+      /** Referencia */
+      referencia: string | null;
+      /** Tienesoporte */
+      tieneSoporte: boolean;
+      /** Pagadaen */
+      pagadaEn: string | null;
+      /** Pagadapornombre */
+      pagadaPorNombre: string | null;
     };
     /**
      * DireccionEvento
@@ -8528,6 +9414,13 @@ export interface components {
      */
     EstadoCobro: 'PENDIENTE' | 'PAGADO' | 'EXONERADO' | 'CARGADO_A_UNIDAD';
     /**
+     * EstadoCompromisoSorteo
+     * @description Compromiso previo de un sorteo: publicado (hash visible, semilla secreta), ejecutado
+     *     (semilla revelada y sorteo hecho) o anulado (semilla revelada, sin sorteo).
+     * @enum {string}
+     */
+    EstadoCompromisoSorteo: 'PUBLICADO' | 'EJECUTADO' | 'ANULADO';
+    /**
      * EstadoCorreo
      * @enum {string}
      */
@@ -8581,6 +9474,12 @@ export interface components {
       mfa: boolean;
     };
     /**
+     * EstadoDevolucion
+     * @description Devolución del alquiler de una reserva pagada que se cancela.
+     * @enum {string}
+     */
+    EstadoDevolucion: 'SIN_DEVOLUCION' | 'PENDIENTE' | 'PAGADA';
+    /**
      * EstadoDomicilio
      * @enum {string}
      */
@@ -8616,6 +9515,11 @@ export interface components {
      */
     EstadoEventoDomicilios:
       'RECIBIDO' | 'PROCESADO' | 'RECHAZADO' | 'PENDIENTE_ENVIO' | 'ENVIADO' | 'FALLIDO';
+    /**
+     * EstadoExportacion
+     * @enum {string}
+     */
+    EstadoExportacion: 'PENDIENTE' | 'LISTA' | 'FALLIDA' | 'EXPIRADA';
     /**
      * EstadoFactura
      * @enum {string}
@@ -8661,6 +9565,11 @@ export interface components {
      * @enum {string}
      */
     EstadoPagoCuota: 'PENDIENTE_PASARELA' | 'EN_REVISION' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
+    /**
+     * EstadoPagoDuplicado
+     * @enum {string}
+     */
+    EstadoPagoDuplicado: 'ABIERTO' | 'CERRADO';
     /**
      * EstadoParaProveedor
      * @description Lo que ve el proveedor: no conoce el flujo interno del consejo.
@@ -8713,7 +9622,8 @@ export interface components {
       | 'SANCIONADO'
       | 'ARCHIVADO'
       | 'EN_RECURSO'
-      | 'EN_FIRME';
+      | 'EN_FIRME'
+      | 'PENDIENTE_INSTANCIA';
     /**
      * EstadoSenal
      * @enum {string}
@@ -8724,6 +9634,11 @@ export interface components {
      * @enum {string}
      */
     EstadoSolicitud: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA' | 'CANCELADA' | 'VENCIDA';
+    /**
+     * EstadoSolicitudTitular
+     * @enum {string}
+     */
+    EstadoSolicitudTitular: 'RADICADA' | 'EN_TRAMITE' | 'RESUELTA' | 'RECHAZADA';
     /**
      * EstadoSuscripcion
      * @enum {string}
@@ -9884,6 +10799,17 @@ export interface components {
        */
       creadoEn: string;
     };
+    /** MisDatosSalida */
+    MisDatosSalida: {
+      /** Ambitos */
+      ambitos: components['schemas']['AmbitoTitularSalida'][];
+      /** Copias */
+      copias: components['schemas']['CopiaDatosSalida'][];
+      /** Solicitudes */
+      solicitudes: components['schemas']['SolicitudTitularSalida'][];
+      /** Diasretencioncopia */
+      diasRetencionCopia: number;
+    };
     /**
      * ModalidadAsamblea
      * @enum {string}
@@ -10166,6 +11092,12 @@ export interface components {
      */
     OrigenRadicado: 'ADMINISTRACION' | 'PROVEEDOR';
     /**
+     * OrigenResidencia
+     * @description Por qué empezó un periodo del historial de residencia.
+     * @enum {string}
+     */
+    OrigenResidencia: 'REGISTRO' | 'ADMIN' | 'ARRIENDO' | 'HOGAR';
+    /**
      * OrigenSancion
      * @enum {string}
      */
@@ -10227,6 +11159,56 @@ export interface components {
        * Format: date-time
        */
       creadoEn: string;
+    };
+    /** PagoDuplicadoSalida */
+    PagoDuplicadoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Pagoid
+       * Format: uuid
+       */
+      pagoId: string;
+      /**
+       * Cobroid
+       * Format: uuid
+       */
+      cobroId: string;
+      /** Cobroconsecutivo */
+      cobroConsecutivo: string;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      metodo: components['schemas']['MetodoPago'];
+      /** Referencia */
+      referencia: string;
+      /** Wompitransaccionid */
+      wompiTransaccionId: string | null;
+      /** Monto */
+      monto: number;
+      causa: components['schemas']['CausaPagoDuplicado'];
+      /**
+       * Detectadoen
+       * Format: date-time
+       */
+      detectadoEn: string;
+      estado: components['schemas']['EstadoPagoDuplicado'];
+      resolucion: components['schemas']['ResolucionPagoDuplicado'] | null;
+      /** Motivo */
+      motivo: string | null;
+      /** Fecharesolucion */
+      fechaResolucion: string | null;
+      /** Cerradopornombre */
+      cerradoPorNombre: string | null;
+      /** Cerradoen */
+      cerradoEn: string | null;
     };
     /** PagoEnRevisionSalida */
     PagoEnRevisionSalida: {
@@ -10395,6 +11377,17 @@ export interface components {
       /** Mincotizaciones */
       minCotizaciones: number;
     };
+    /**
+     * ParametrosSuscripcionEsquema
+     * @description Conjuntos sin suscripción: días de prueba cuando no había tarifa vigente al crearlos y
+     *     días de anticipación del aviso a la administración.
+     */
+    ParametrosSuscripcionEsquema: {
+      /** Diasgraciasinsuscripcion */
+      diasGraciaSinSuscripcion: number;
+      /** Diasavisofingracia */
+      diasAvisoFinGracia: number;
+    };
     /** ParejaSorteoSalida */
     ParejaSorteoSalida: {
       /**
@@ -10515,6 +11508,41 @@ export interface components {
     /** PeriodicidadEntrada */
     PeriodicidadEntrada: {
       periodicidad: components['schemas']['Periodicidad'];
+    };
+    /** PeriodoResidenciaSalida */
+    PeriodoResidenciaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Membresiaid
+       * Format: uuid
+       */
+      membresiaId: string;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      tipoResidente: components['schemas']['TipoResidente'];
+      /** Reside */
+      reside: boolean;
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+      /** Hasta */
+      hasta: string | null;
+      origen: components['schemas']['OrigenResidencia'];
+      /** Motivo */
+      motivo: string | null;
+      /** Porconfirmar */
+      porConfirmar: boolean;
     };
     /** PersonaTrasteoEsquema */
     PersonaTrasteoEsquema: {
@@ -10927,6 +11955,11 @@ export interface components {
       motivo: string;
       /** Cambios */
       cambios: components['schemas']['CambioEntrada'][];
+    };
+    /** ProrrogaSolicitudEntrada */
+    ProrrogaSolicitudEntrada: {
+      /** Motivo */
+      motivo: string;
     };
     /** ProtocoloEntrada */
     ProtocoloEntrada: {
@@ -11346,10 +12379,19 @@ export interface components {
       creadaEn: string;
       /** Pagadaen */
       pagadaEn: string | null;
-      /** Reembolsadaen */
-      reembolsadaEn: string | null;
-      /** Reembolsovalor */
-      reembolsoValor: number | null;
+      devolucion: components['schemas']['DevolucionSalida'] | null;
+    };
+    /**
+     * ResidenciaUnidadSalida
+     * @description Quién vive hoy en la unidad, qué falta por confirmar y el historial de residencia.
+     */
+    ResidenciaUnidadSalida: {
+      /** Residentes */
+      residentes: components['schemas']['OcupanteSalida'][];
+      /** Porconfirmar */
+      porConfirmar: components['schemas']['PeriodoResidenciaSalida'][];
+      /** Historial */
+      historial: components['schemas']['PeriodoResidenciaSalida'][];
     };
     /** ResidenteVisibleSalida */
     ResidenteVisibleSalida: {
@@ -11357,6 +12399,11 @@ export interface components {
       nombre: string;
       tipo: components['schemas']['TipoResidente'] | null;
     };
+    /**
+     * ResolucionPagoDuplicado
+     * @enum {string}
+     */
+    ResolucionPagoDuplicado: 'DEVUELTO' | 'ABONADO_A_UNIDAD' | 'OTRO';
     /** ResolucionReservaEntrada */
     ResolucionReservaEntrada: {
       /** Aprobar */
@@ -11390,6 +12437,13 @@ export interface components {
        * Format: date-time
        */
       fecha: string;
+    };
+    /** RespuestaSolicitudEntrada */
+    RespuestaSolicitudEntrada: {
+      /** Procede */
+      procede: boolean;
+      /** Respuesta */
+      respuesta: string;
     };
     /** RespuestaVisitaEntrada */
     RespuestaVisitaEntrada: {
@@ -11494,6 +12548,29 @@ export interface components {
       totalCargadoAUnidades: number;
       /** Totalexonerado */
       totalExonerado: number;
+    };
+    /**
+     * RetencionPlataformaEntrada
+     * @description Plazos de retención de la plataforma, en días (1 a 3650).
+     */
+    RetencionPlataformaEntrada: {
+      /** Diaseventosdomicilios */
+      diasEventosDomicilios: number;
+      /** Diascuerpocorreos */
+      diasCuerpoCorreos: number;
+      /** Diasavisospush */
+      diasAvisosPush: number;
+    };
+    /** RetencionPlataformaSalida */
+    RetencionPlataformaSalida: {
+      /** Diaseventosdomicilios */
+      diasEventosDomicilios: number;
+      /** Diascuerpocorreos */
+      diasCuerpoCorreos: number;
+      /** Diasavisospush */
+      diasAvisosPush: number;
+      /** Actualizadoen */
+      actualizadoEn: string | null;
     };
     /**
      * RetiroAsistencia
@@ -11650,7 +12727,8 @@ export interface components {
       | 'CONTABILIDAD'
       | 'COMERCIO'
       | 'DOMICILIOS'
-      | 'REGLAMENTO';
+      | 'REGLAMENTO'
+      | 'RETENCION';
     /** SeccionSalida */
     SeccionSalida: {
       seccion: components['schemas']['SeccionConfiguracion'];
@@ -11780,6 +12858,60 @@ export interface components {
       /** Aprobadores */
       aprobadores: components['schemas']['AprobadorSalida'][];
     };
+    /** SolicitudTitularEntrada */
+    SolicitudTitularEntrada: {
+      /** Conjuntoid */
+      conjuntoId?: string | null;
+      tipo: components['schemas']['TipoSolicitudTitular'];
+      /** Descripcion */
+      descripcion: string;
+    };
+    /** SolicitudTitularSalida */
+    SolicitudTitularSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Radicado */
+      radicado: string;
+      /** Conjuntoid */
+      conjuntoId: string | null;
+      /** Conjuntonombre */
+      conjuntoNombre: string | null;
+      /** Titularnombre */
+      titularNombre: string;
+      /** Titularemail */
+      titularEmail: string;
+      tipo: components['schemas']['TipoSolicitudTitular'];
+      /** Descripcion */
+      descripcion: string;
+      estado: components['schemas']['EstadoSolicitudTitular'];
+      /**
+       * Radicadaen
+       * Format: date-time
+       */
+      radicadaEn: string;
+      /**
+       * Venceel
+       * Format: date
+       */
+      venceEl: string;
+      /** Prorrogadaen */
+      prorrogadaEn: string | null;
+      /** Motivoprorroga */
+      motivoProrroga: string | null;
+      /** Respuesta */
+      respuesta: string | null;
+      /** Respondidapor */
+      respondidaPor: string | null;
+      /** Resueltaen */
+      resueltaEn: string | null;
+      /** Conservado */
+      conservado: string[];
+      /** Supresionaplicadaen */
+      supresionAplicadaEn: string | null;
+    };
     /** SorteoEntrada */
     SorteoEntrada: {
       /** Celdaids */
@@ -11825,6 +12957,9 @@ export interface components {
       anuladoEn?: string | null;
       /** Motivoanulacion */
       motivoAnulacion?: string | null;
+      compromiso?: components['schemas']['CompromisoSorteoSalida'] | null;
+      /** Hashcoincide */
+      hashCoincide?: boolean | null;
     };
     /**
      * SuscripcionConjuntoSalida
@@ -11837,6 +12972,18 @@ export interface components {
       finPrueba: string | null;
       /** Facturas */
       facturas: components['schemas']['FacturaSuscripcionSalida'][];
+      /** Graciahasta */
+      graciaHasta?: string | null;
+      /**
+       * Graciaporvencer
+       * @default false
+       */
+      graciaPorVencer: boolean;
+      /**
+       * Graciavencida
+       * @default false
+       */
+      graciaVencida: boolean;
     };
     /** SuscripcionEntrada */
     SuscripcionEntrada: {
@@ -11893,6 +13040,13 @@ export interface components {
       canceladaEn: string | null;
       /** Motivocancelacion */
       motivoCancelacion: string | null;
+      /**
+       * Iniciocobro
+       * Format: date
+       */
+      inicioCobro: string;
+      /** Reanudadadesde */
+      reanudadaDesde: string | null;
     };
     /** TableroSalida */
     TableroSalida: {
@@ -12161,7 +13315,10 @@ export interface components {
       | 'DECISION_RECURSO'
       | 'ARCHIVO'
       | 'FIRMEZA'
-      | 'IMPEDIMENTO';
+      | 'IMPEDIMENTO'
+      | 'SIN_INSTANCIA'
+      | 'REAPERTURA'
+      | 'REMISION_ASAMBLEA';
     /**
      * TipoAdquiriente
      * @enum {string}
@@ -12324,6 +13481,11 @@ export interface components {
      */
     TipoSolicitud: 'DIRECTO' | 'APROBACION' | 'CONFIGURACION_INICIAL';
     /**
+     * TipoSolicitudTitular
+     * @enum {string}
+     */
+    TipoSolicitudTitular: 'CONSULTA' | 'RECTIFICACION' | 'SUPRESION' | 'REVOCACION';
+    /**
      * TipoTrasteo
      * @enum {string}
      */
@@ -12344,6 +13506,13 @@ export interface components {
       nombre: string;
       /** Unidades */
       unidades: number;
+    };
+    /** TramoDevolucionSalida */
+    TramoDevolucionSalida: {
+      /** Horasminimas */
+      horasMinimas: number;
+      /** Porcentaje */
+      porcentaje: number;
     };
     /** TramoEdadSalida */
     TramoEdadSalida: {
@@ -12534,6 +13703,8 @@ export interface components {
       informeCierre: string | null;
       /** Cerradoen */
       cerradoEn: string | null;
+      /** Compromisoid */
+      compromisoId?: string | null;
     };
     /** UbicacionConjuntoSalida */
     UbicacionConjuntoSalida: {
@@ -13358,6 +14529,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PoliticaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_retencion_api_v1_plataforma_retencion_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetencionPlataformaSalida'];
+        };
+      };
+    };
+  };
+  guardar_retencion_api_v1_plataforma_retencion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetencionPlataformaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetencionPlataformaSalida'];
         };
       };
       /** @description Validation Error */
@@ -14586,6 +15810,74 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['VeFinanzasEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  residencia_de_unidad_api_v1_unidades__unidad_id__residencia_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResidenciaUnidadSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_residencia_api_v1_ocupantes__membresia_id__residencia_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CambioResidenciaEntrada'];
       };
     };
     responses: {
@@ -17660,7 +18952,7 @@ export interface operations {
       };
     };
   };
-  sorteos_api_v1_parqueaderos_sorteos_get: {
+  compromisos_sorteo_api_v1_parqueaderos_sorteos_compromisos_get: {
     parameters: {
       query?: never;
       header: {
@@ -17677,7 +18969,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SorteoSalida'][];
+          'application/json': components['schemas']['CompromisoSorteoSalida'][];
         };
       };
       /** @description Validation Error */
@@ -17691,7 +18983,7 @@ export interface operations {
       };
     };
   };
-  realizar_sorteo_api_v1_parqueaderos_sorteos_post: {
+  publicar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos_post: {
     parameters: {
       query?: never;
       header: {
@@ -17712,7 +19004,77 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          'application/json': components['schemas']['CompromisoSorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ejecutar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__ejecucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
           'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos__compromiso_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnulacionSorteoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoSorteoSalida'];
         };
       };
       /** @description Validation Error */
@@ -17750,6 +19112,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  sorteos_api_v1_parqueaderos_sorteos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SorteoSalida'][];
         };
       };
       /** @description Validation Error */
@@ -17817,6 +19210,76 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReporteOcupacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagos_duplicados_api_v1_parqueaderos_pagos_duplicados_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoPagoDuplicado'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoDuplicadoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_pago_duplicado_api_v1_parqueaderos_pagos_duplicados__duplicado_id__cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        duplicado_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CierrePagoDuplicadoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoDuplicadoSalida'];
         };
       };
       /** @description Validation Error */
@@ -19636,6 +21099,140 @@ export interface operations {
       };
     };
   };
+  politica_devolucion_api_v1_zonas_comunes_politica_devolucion_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TramoDevolucionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  devoluciones_api_v1_reservas_devoluciones_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoDevolucion'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_pagar_devolucion_api_v1_reservas__reserva_id__devolucion_pago_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   obtener_reserva_api_v1_reservas__reserva_id__get: {
     parameters: {
       query?: never;
@@ -20612,6 +22209,80 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['TextoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpedienteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reabrir_votacion_api_v1_convivencia_procesos__proceso_id__reapertura_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        proceso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TextoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExpedienteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        proceso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post'];
       };
     };
     responses: {
@@ -21916,6 +23587,76 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  compromisos_sorteo_api_v1_auditoria_compromisos_get: {
+    parameters: {
+      query?: {
+        periodo?: string | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoAuditoriaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_compromiso_sorteo_api_v1_auditoria_compromisos__compromiso_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        compromiso_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompromisoAuditoriaSalida'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -24221,6 +25962,59 @@ export interface operations {
       };
     };
   };
+  obtener_parametros_api_v1_plataforma_parametros_suscripcion_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+        };
+      };
+    };
+  };
+  guardar_parametros_api_v1_plataforma_parametros_suscripcion_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ParametrosSuscripcionEsquema'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   metricas_api_v1_plataforma_metricas_get: {
     parameters: {
       query?: never;
@@ -24361,6 +26155,41 @@ export interface operations {
     };
   };
   cancelar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        suscripcion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoSuscripcionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SuscripcionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reactivar_suscripcion_api_v1_plataforma_suscripciones__suscripcion_id__reactivacion_post: {
     parameters: {
       query?: never;
       header?: never;
@@ -26939,6 +28768,477 @@ export interface operations {
         };
         content: {
           'text/event-stream': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mis_datos_api_v1_me_datos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MisDatosSalida'];
+        };
+      };
+    };
+  };
+  pedir_copia_api_v1_me_datos_copias_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CopiaDatosSalida'];
+        };
+      };
+    };
+  };
+  descargar_copia_api_v1_me_datos_copias__copia_id__descarga_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        copia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  radicar_solicitud_api_v1_me_datos_solicitudes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SolicitudTitularEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mi_solicitud_api_v1_me_datos_solicitudes__solicitud_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_del_conjunto_api_v1_solicitudes_titular_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoSolicitudTitular'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_del_conjunto_api_v1_solicitudes_titular__solicitud_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tramitar_del_conjunto_api_v1_solicitudes_titular__solicitud_id__tramite_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  prorrogar_del_conjunto_api_v1_solicitudes_titular__solicitud_id__prorroga_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProrrogaSolicitudEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  responder_del_conjunto_api_v1_solicitudes_titular__solicitud_id__respuesta_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RespuestaSolicitudEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_de_plataforma_api_v1_plataforma_solicitudes_titular_get: {
+    parameters: {
+      query?: {
+        estado?: components['schemas']['EstadoSolicitudTitular'] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tramitar_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__tramite_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  prorrogar_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__prorroga_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProrrogaSolicitudEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  responder_de_plataforma_api_v1_plataforma_solicitudes_titular__solicitud_id__respuesta_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        solicitud_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RespuestaSolicitudEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
         };
       };
       /** @description Validation Error */

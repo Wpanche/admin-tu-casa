@@ -57,7 +57,10 @@ class HechoContable:
     ``clave`` es el concepto de cobro (o ``None`` si el ítem es un parqueadero de visitante),
     el canal de recaudo o la categoría del egreso; ``nombre_clave`` la describe para reportar
     mapeos faltantes. ``aplicado`` es lo que un pago abonó a cartera; ``iva`` lo que de un
-    ingreso gravado corresponde al impuesto según su factura electrónica.
+    ingreso gravado corresponde al impuesto según su factura electrónica. En una devolución
+    (``REEMBOLSO_RESERVA``), ``iva`` es el del recaudo original y ``valor_recaudado`` lo que se
+    recaudó: se reversa la parte proporcional del IVA a lo devuelto (sin ``valor_recaudado``,
+    la devolución es completa).
     """
 
     tipo: TipoHechoContable
@@ -71,6 +74,7 @@ class HechoContable:
     efectivo: bool = False
     aplicado: int = 0
     iva: int = 0
+    valor_recaudado: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,17 +264,19 @@ def _devolucion_ingreso(
     cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable, ingreso: CuentaBase
 ) -> None:
     """Reversa de un ingreso directo devuelto (el alquiler de una reserva cancelada): debita
-    el ingreso y el IVA y acredita la caja o el banco con lo devuelto."""
-    base = hecho.valor - hecho.iva
+    el ingreso y la parte proporcional del IVA, y acredita la caja o el banco con lo devuelto.
+    Lo que el conjunto retiene sigue como ingreso (y su IVA) del mes del recaudo."""
+    iva = iva_proporcional(hecho.iva, hecho.valor, hecho.valor_recaudado or hecho.valor)
+    base = hecho.valor - iva
     descripcion = f"Devolución {hecho.referencia}"
     _agregar(
         borrador,
         _linea(cuentas.base(ingreso), hecho.tercero, descripcion, debito=base),
         _linea(
-            cuentas.base(CuentaBase.IVA_POR_PAGAR) if hecho.iva else None,
+            cuentas.base(CuentaBase.IVA_POR_PAGAR) if iva else None,
             hecho.tercero,
             f"{descripcion} - IVA",
-            debito=hecho.iva,
+            debito=iva,
         ),
         _linea(_disponible(cuentas, hecho), hecho.tercero, descripcion, credito=hecho.valor),
     )
@@ -395,3 +401,13 @@ def base_e_iva(total: int, porcentaje_iva: Decimal) -> tuple[int, int]:
     """Separa un ingreso cobrado con IVA incluido en base gravable e impuesto (en pesos)."""
     base = int((Decimal(total) * 100 / (100 + porcentaje_iva)).quantize(Decimal(1), ROUND_HALF_UP))
     return base, total - base
+
+
+def iva_proporcional(iva: int, devuelto: int, recaudado: int) -> int:
+    """IVA de lo devuelto: la parte del IVA del recaudo proporcional a lo devuelto, en pesos
+    (la mitad hacia arriba). Una devolución completa reversa todo el IVA."""
+    if iva <= 0 or recaudado <= 0 or devuelto <= 0:
+        return 0
+    if devuelto >= recaudado:
+        return iva
+    return int((Decimal(iva) * devuelto / recaudado).quantize(Decimal(1), ROUND_HALF_UP))

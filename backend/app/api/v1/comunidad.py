@@ -20,12 +20,20 @@ from app.api.schemas.comunidad import (
     ReservaSalida,
     ResolucionReservaEntrada,
     ResumenPqrsSalida,
+    TramoDevolucionSalida,
     ZonaComunSalida,
 )
 from app.api.schemas.registros import DescargaSalida
 from app.application import comunicados, pqrs, reservas
 from app.domain.comunidad import DatosComunicado, NuevaReserva
-from app.domain.enums import CategoriaComunicado, EstadoPqrs, EstadoReserva, TipoPqrs
+from app.domain.enums import (
+    CategoriaComunicado,
+    EstadoDevolucion,
+    EstadoPqrs,
+    EstadoReserva,
+    MedioPagoEgreso,
+    TipoPqrs,
+)
 
 router = APIRouter(tags=["comunidad"])
 
@@ -106,6 +114,55 @@ async def reservas_del_dia(uow: Uow, deps: Deps, contexto: Contexto) -> list[Res
     return [
         ReservaPorteriaSalida.desde(r) for r in await reservas.del_dia(uow, contexto, deps.hoy())
     ]
+
+
+@router.get("/zonas-comunes/politica-devolucion", response_model=list[TramoDevolucionSalida])
+async def politica_devolucion(uow: Uow, contexto: Contexto) -> list[TramoDevolucionSalida]:
+    """Tramos de devolución al cancelar una reserva pagada (cualquier miembro del conjunto)."""
+    return [
+        TramoDevolucionSalida.desde(t) for t in await reservas.politica_devolucion(uow, contexto)
+    ]
+
+
+@router.get("/reservas/devoluciones", response_model=list[ReservaSalida])
+async def devoluciones(
+    uow: Uow, contexto: Contexto, estado: EstadoDevolucion | None = None
+) -> list[ReservaSalida]:
+    """Reservas canceladas con devolución (la administración y el consejo)."""
+    return [ReservaSalida.desde(r) for r in await reservas.devoluciones(uow, contexto, estado)]
+
+
+@router.post("/reservas/{reserva_id}/devolucion/pago", response_model=ReservaSalida)
+async def pagar_devolucion(
+    reserva_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    medio: Annotated[MedioPagoEgreso, Form()],
+    fecha: Annotated[date, Form()],
+    referencia: Annotated[str, Form(min_length=1, max_length=200)],
+    soporte: Annotated[UploadFile | None, File()] = None,
+) -> ReservaSalida:
+    reserva = await reservas.marcar_devolucion_pagada(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        reserva_id,
+        reservas.DatosPagoDevolucion(medio=medio, fecha_pago=fecha, referencia=referencia),
+        await _adjunto(soporte, deps.archivo_max_bytes),
+        deps.archivo_max_bytes,
+        deps.ahora_local(),
+    )
+    return ReservaSalida.desde(reserva)
+
+
+@router.get("/reservas/{reserva_id}/devolucion/soporte", response_model=DescargaSalida)
+async def soporte_devolucion(
+    reserva_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    url = await reservas.soporte_devolucion(uow, deps.almacen, contexto, reserva_id)
+    return DescargaSalida(url=url)
 
 
 @router.get("/reservas/{reserva_id}", response_model=ReservaSalida)

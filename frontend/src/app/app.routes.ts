@@ -102,6 +102,23 @@ export const routes: Routes = [
           },
           { path: 'cuenta/perfil', loadComponent: () => import('./features/cuenta/perfil').then((m) => m.PerfilCuenta), title: 'Mi perfil · tuCasa' },
           { path: 'cuenta/notificaciones', loadComponent: () => import('./features/cuenta/notificaciones').then((m) => m.Notificaciones), title: 'Notificaciones · tuCasa' },
+          { path: 'cuenta/mis-datos', loadComponent: () => import('./features/cuenta/mis-datos').then((m) => m.MisDatosCuenta), title: 'Mis datos · tuCasa' },
+          {
+            path: 'solicitudes-titular',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN'] },
+            loadComponent: () =>
+              import('./features/derechos-titular/solicitudes-titular').then((m) => m.SolicitudesTitular),
+            title: 'Solicitudes de datos personales · tuCasa',
+          },
+          {
+            path: 'solicitudes-titular/:solicitudId',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN'] },
+            loadComponent: () =>
+              import('./features/derechos-titular/solicitud-titular-detalle').then((m) => m.SolicitudTitularDetalle),
+            title: 'Solicitud de datos personales · tuCasa',
+          },
           {
             path: 'visitas',
             canActivate: [rolGuard],
@@ -379,6 +396,12 @@ export const routes: Routes = [
             title: 'Tasas de referencia · tuCasa',
           },
           {
+            path: 'plataforma/retencion',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/retencion').then((m) => m.RetencionDatos),
+            title: 'Retención de datos · tuCasa',
+          },
+          {
             path: 'plataforma/ia',
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/revision-ia').then((m) => m.RevisionIA),
@@ -396,6 +419,22 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/plataforma/domicilios').then((m) => m.DomiciliosPlataforma),
             title: 'Apps de domicilios · tuCasa',
+          },
+          {
+            path: 'plataforma/solicitudes-titular',
+            canActivate: [superAdminGuard],
+            data: { ambito: 'plataforma' },
+            loadComponent: () =>
+              import('./features/derechos-titular/solicitudes-titular').then((m) => m.SolicitudesTitular),
+            title: 'Solicitudes de datos personales · tuCasa',
+          },
+          {
+            path: 'plataforma/solicitudes-titular/:solicitudId',
+            canActivate: [superAdminGuard],
+            data: { ambito: 'plataforma' },
+            loadComponent: () =>
+              import('./features/derechos-titular/solicitud-titular-detalle').then((m) => m.SolicitudTitularDetalle),
+            title: 'Solicitud de datos personales · tuCasa',
           },
           {
             path: 'plataforma/conjuntos',

@@ -17,7 +17,7 @@ from app.domain.entidades import (
     Usuario,
 )
 from app.domain.enums import EstadoSolicitud, Rol
-from app.domain.mensajeria import DIAS_RETENCION_CUERPO_CORREO, PoliticaReintentos
+from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import (
     Adjunto,
     AlmacenArchivos,
@@ -172,6 +172,32 @@ class Avisos:
             "CAMBIO_OCUPANTES",
             await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN),
             f"[{conjunto.nombre}] Cambio de ocupantes",
+            cuerpo,
+        )
+
+    async def residencia_por_confirmar(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        unidad_id: UUID,
+        unidad_etiqueta: str,
+        propietarios: Sequence[str],
+    ) -> None:
+        """Terminó el arriendo que pasó a no residentes a esos propietarios: la administración
+        confirma si vuelven a vivir en la unidad."""
+        cuerpo = (
+            f"Terminó el arriendo de la unidad {unidad_etiqueta} de {conjunto.nombre}.\n\n"
+            "Por ese arriendo dejaron de figurar como residentes: "
+            f"{', '.join(propietarios)}.\n\n"
+            "La residencia no cambia sola: confirma si vuelven a vivir en la unidad con "
+            f"«Cambiar residencia» en {self._url}/unidades/{unidad_id}"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "RESIDENCIA_POR_CONFIRMAR",
+            await self._correos_de_rol(uow, conjunto.id, Rol.ADMIN),
+            f"[{conjunto.nombre}] Confirma la residencia de la unidad {unidad_etiqueta}",
             cuerpo,
         )
 
@@ -430,9 +456,10 @@ async def despachar_correos(
 
 async def depurar_correos(uow: UnidadDeTrabajo, ahora: datetime) -> int:
     """Tarea periódica de retención: vacía el asunto y el cuerpo de los correos ya despachados
-    hace más de ``DIAS_RETENCION_CUERPO_CORREO`` días, de todos los tipos (se conservan el
-    estado, el destinatario, el tipo y las fechas)."""
-    return await uow.correos.depurar(ahora - timedelta(days=DIAS_RETENCION_CUERPO_CORREO), ahora)
+    hace más de los días que fija la plataforma (se leen en cada corrida), de todos los tipos
+    (se conservan el estado, el destinatario, el tipo y las fechas)."""
+    retencion = await uow.retencion.plataforma()
+    return await uow.correos.depurar(ahora - timedelta(days=retencion.dias_cuerpo_correos), ahora)
 
 
 async def descartar_correos_inactivos(uow: UnidadDeTrabajo, ahora: datetime) -> int:

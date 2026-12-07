@@ -9,8 +9,18 @@ Debido proceso:
 Decide el órgano que define el reglamento para la conducta: el consejo vota (mayoría de los
 consejeros activos al abrir la ronda, sin los que residen en la unidad del proceso, que quedan
 impedidos y así consta en el expediente) o la administración registra la decisión de la
-asamblea con el acta. La multa no supera dos veces la cuota ordinaria mensual de la unidad
-(Art. 59); si la conducta tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito.
+asamblea con el acta.
+
+Los descargos y el recurso siempre se reciben. Si al abrir la votación del consejo ningún
+consejero puede votar, el proceso queda PENDIENTE_INSTANCIA (consta en el expediente y se avisa a
+la administración) y no corre ningún plazo en contra de la unidad: el plazo del recurso solo
+empieza con la decisión y la firmeza solo toma procesos SANCIONADOS. La administración, con
+motivo, reabre la votación cuando haya consejeros habilitados, remite el proceso a la asamblea
+y registra lo que ella decidió (con el acta y la fecha; la multa y los días no superan los de la
+conducta copiados al abrir) o lo archiva.
+
+La multa no supera dos veces la cuota ordinaria mensual de la unidad (Art. 59); si la conducta
+tiene un valor mayor, se ajusta al tope y la decisión lo deja escrito.
 Una multa en firme se cobra en la siguiente cuenta de cobro de la unidad.
 
 La multa y los días de restricción son los de la conducta al abrir el proceso (se copian en
@@ -73,6 +83,7 @@ _ABIERTOS = frozenset(
         EstadoSancion.CITADO_A_DESCARGOS,
         EstadoSancion.EN_DECISION,
         EstadoSancion.EN_RECURSO,
+        EstadoSancion.PENDIENTE_INSTANCIA,
     }
 )
 
@@ -399,31 +410,103 @@ async def citar(
 # -- rondas de decisión ----------------------------------------------------------------------
 
 
+async def _consejeros_habilitados(
+    uow: UnidadDeTrabajo, proceso: ProcesoSancion
+) -> tuple[list[Usuario], list[str]]:
+    """Consejeros activos que pueden votar y nombres de los impedidos: quien reside en la unidad
+    del proceso tiene interés en la decisión y no vota."""
+    residentes = {
+        u.id for u in await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id)
+    }
+    todos = await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)
+    habilitados = [c for c in todos if c.id not in residentes]
+    impedidos = sorted({c.nombre_completo for c in todos if c.id in residentes})
+    return habilitados, impedidos
+
+
+def _sin_consejo(impedidos: Sequence[str]) -> Conflicto:
+    return Conflicto(
+        "SIN_CONSEJO",
+        "El conjunto no tiene consejeros activos que puedan decidir"
+        + (" (los demás residen en la unidad del proceso)" if impedidos else "")
+        + "; la votación sigue sin abrirse",
+    )
+
+
+async def _quedar_pendiente_de_instancia(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    proceso: ProcesoSancion,
+    ronda: RondaSancion,
+    impedidos: Sequence[str],
+    ahora: datetime,
+) -> None:
+    """Nadie puede votar: el proceso espera a que la administración decida cómo seguir."""
+    await uow.convivencia.actualizar_proceso(
+        proceso.conjunto_id,
+        proceso.id,
+        _cambio(
+            proceso,
+            estado=EstadoSancion.PENDIENTE_INSTANCIA,
+            ronda=ronda,
+            consejeros_requeridos=(),
+        ),
+        ahora,
+    )
+    causa = (
+        f"todos residen en {proceso.unidad_etiqueta} ({', '.join(impedidos)})"
+        if impedidos
+        else "el conjunto no tiene consejeros activos"
+    )
+    que = "la decisión" if ronda == RondaSancion.DECISION else "el recurso"
+    await _actuar(
+        uow,
+        proceso,
+        TipoActuacion.SIN_INSTANCIA,
+        None,
+        f"Ningún consejero puede votar {que}: {causa}. El proceso queda pendiente de "
+        "instancia: la administración puede reabrir la votación cuando haya consejeros "
+        "habilitados, remitirlo a la asamblea o archivarlo. Mientras tanto no corre ningún "
+        "plazo en contra de la unidad.",
+        ahora,
+    )
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_PENDIENTE_INSTANCIA", None)
+    await _avisar(
+        uow,
+        notificaciones,
+        proceso,
+        await _usuarios(uow, proceso.conjunto_id, Rol.ADMIN),
+        f"Proceso sin consejo que decida: {proceso.radicado}",
+        f"Ningún consejero puede votar {que} del proceso de {proceso.unidad_etiqueta}. Reabre "
+        "la votación, remítelo a la asamblea o archívalo.",
+    )
+
+
 async def _abrir_ronda(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
     proceso: ProcesoSancion,
     ronda: RondaSancion,
     ahora: datetime,
+    *,
+    exigir_consejo: bool = False,
 ) -> None:
+    """Abre la votación del consejo (o la espera de la asamblea). Si el consejo debe votar y
+    nadie puede, el proceso queda pendiente de instancia; con ``exigir_consejo`` (reabrir la
+    votación) responde ``409 SIN_CONSEJO`` sin cambiar nada."""
     estado = (
         EstadoSancion.EN_DECISION if ronda == RondaSancion.DECISION else EstadoSancion.EN_RECURSO
     )
     consejeros: list[Usuario] = []
     if proceso.organo_decisor == OrganoDecisor.CONSEJO:
-        # Quien reside en la unidad del proceso tiene interés en la decisión: no vota.
-        residentes = {
-            u.id for u in await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id)
-        }
-        todos = await _usuarios(uow, proceso.conjunto_id, Rol.CONSEJO)
-        consejeros = [c for c in todos if c.id not in residentes]
-        impedidos = sorted({c.nombre_completo for c in todos if c.id in residentes})
+        consejeros, impedidos = await _consejeros_habilitados(uow, proceso)
         if not consejeros:
-            raise Conflicto(
-                "SIN_CONSEJO",
-                "El conjunto no tiene consejeros activos que puedan decidir"
-                + (" (los demás residen en la unidad del proceso)" if impedidos else ""),
+            if exigir_consejo:
+                raise _sin_consejo(impedidos)
+            await _quedar_pendiente_de_instancia(
+                uow, notificaciones, proceso, ronda, impedidos, ahora
             )
+            return
         if impedidos:
             await _actuar(
                 uow,
@@ -672,7 +755,14 @@ async def _resolver(
     acta_documento_id: UUID | None,
     hoy: date,
     ahora: datetime,
+    *,
+    multa: int | None = None,
+    dias_restriccion: int | None = None,
+    adjunto_archivo_id: UUID | None = None,
 ) -> None:
+    """Registra la decisión de la ronda. ``multa`` y ``dias_restriccion`` (la decisión de una
+    asamblea a la que se remitió el proceso) reemplazan los de la conducta copiados al abrir,
+    sin superarlos; la multa se ajusta igual al tope legal."""
     conjunto_id = proceso.conjunto_id
     es_recurso = proceso.ronda == RondaSancion.RECURSO
     tipo = TipoActuacion.DECISION_RECURSO if es_recurso else TipoActuacion.DECISION
@@ -684,8 +774,8 @@ async def _resolver(
         titulo = "Sanción confirmada y en firme"
     else:
         # La copia de la conducta al abrir el proceso, no su valor actual.
-        valor = proceso.multa_conducta
-        dias = proceso.dias_restriccion_conducta
+        valor = proceso.multa_conducta if multa is None else multa
+        dias = proceso.dias_restriccion_conducta if dias_restriccion is None else dias_restriccion
         if dias:
             texto = (
                 f"{texto} Además, la unidad no podrá reservar zonas comunes no esenciales "
@@ -712,7 +802,16 @@ async def _resolver(
         )
         titulo = "Sanción impuesta"
     await uow.convivencia.actualizar_proceso(conjunto_id, proceso.id, cambio, ahora)
-    await _actuar(uow, proceso, tipo, autor_id, texto[:_MAX_TEXTO], ahora, None, acta_documento_id)
+    await _actuar(
+        uow,
+        proceso,
+        tipo,
+        autor_id,
+        texto[:_MAX_TEXTO],
+        ahora,
+        adjunto_archivo_id,
+        acta_documento_id,
+    )
     await uow.documentos_generados.encolar_trabajo(
         conjunto_id, TipoDocumentoGenerado.DECISION_SANCION, proceso.id, True, ahora
     )
@@ -735,6 +834,158 @@ async def _resolver(
         f"{titulo}: {proceso.radicado}",
         cuerpo,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionRemitida:
+    """Lo que decidió la asamblea a la que la administración remitió un proceso pendiente de
+    instancia. En la ronda de recurso, ``sancionar`` confirma la sanción ya impuesta (sin
+    multa ni días nuevos)."""
+
+    sancionar: bool
+    fecha_asamblea: date
+    motivo: str
+    texto: str
+    valor_multa: int | None = None
+    dias_restriccion: int | None = None
+
+
+async def _pendiente_de_instancia(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, proceso_id: UUID
+) -> ProcesoSancion:
+    _exigir_admin(contexto)
+    proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
+    if proceso.estado != EstadoSancion.PENDIENTE_INSTANCIA or proceso.ronda is None:
+        raise Conflicto("ESTADO_INVALIDO", "El proceso no está pendiente de instancia")
+    return proceso
+
+
+async def reabrir_votacion(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    motivo: str,
+    ahora: datetime,
+) -> Expediente:
+    """La administración reabre la votación del consejo cuando ya hay consejeros habilitados
+    (``409 SIN_CONSEJO`` si sigue sin haberlos)."""
+    proceso = await _pendiente_de_instancia(uow, contexto, proceso_id)
+    texto = _texto(motivo)
+    ronda = proceso.ronda or RondaSancion.DECISION
+    consejeros, impedidos = await _consejeros_habilitados(uow, proceso)
+    if not consejeros:
+        raise _sin_consejo(impedidos)
+    await _actuar(
+        uow,
+        proceso,
+        TipoActuacion.REAPERTURA,
+        contexto.usuario.id,
+        f"Se reabre la votación del consejo. Motivo: {texto}"[:_MAX_TEXTO],
+        ahora,
+    )
+    await _abrir_ronda(uow, notificaciones, proceso, ronda, ahora, exigir_consejo=True)
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_VOTACION_REABIERTA", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
+
+
+def _pesos(valor: int) -> str:
+    return f"${valor:,.0f}".replace(",", ".")
+
+
+def _validar_remision(
+    proceso: ProcesoSancion, decision: DecisionRemitida, ahora_local: datetime
+) -> None:
+    if decision.fecha_asamblea > ahora_local.date():
+        raise DatosInvalidos("FECHA_FUTURA", "La fecha de la asamblea no puede ser futura")
+    if decision.fecha_asamblea < proceso.abierto_en.astimezone(ahora_local.tzinfo).date():
+        raise DatosInvalidos(
+            "FECHA_INVALIDA", "La fecha de la asamblea no puede ser anterior a la apertura"
+        )
+    con_valores = decision.valor_multa is not None or decision.dias_restriccion is not None
+    if proceso.ronda == RondaSancion.RECURSO or not decision.sancionar:
+        if con_valores:
+            raise DatosInvalidos(
+                "SIN_MULTA_NI_DIAS",
+                "Solo una sanción en la decisión (no en el recurso) lleva multa y días",
+            )
+        return
+    if decision.valor_multa is None or decision.dias_restriccion is None:
+        raise DatosInvalidos("MULTA_REQUERIDA", "Indica la multa y los días que fijó la asamblea")
+    if not 0 <= decision.valor_multa <= proceso.multa_conducta:
+        raise DatosInvalidos(
+            "MULTA_EXCEDE_CONDUCTA",
+            f"La multa va de $0 a {_pesos(proceso.multa_conducta)} (la de la conducta)",
+        )
+    if not 0 <= decision.dias_restriccion <= proceso.dias_restriccion_conducta:
+        raise DatosInvalidos(
+            "DIAS_EXCEDEN_CONDUCTA",
+            f"Los días de restricción van de 0 a {proceso.dias_restriccion_conducta} "
+            "(los de la conducta)",
+        )
+
+
+async def remitir_a_asamblea(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    proceso_id: UUID,
+    decision: DecisionRemitida,
+    acta: tuple[str, bytes],
+    max_bytes: int,
+    ahora_local: datetime,
+) -> Expediente:
+    """La administración remite el proceso a la asamblea y registra lo que ella decidió, con el
+    acta como soporte. Luego sigue el flujo normal: la sanción se notifica y corre el plazo del
+    recurso desde hoy; la decisión del recurso queda en firme o revoca la sanción.
+    ``ahora_local`` va en la zona horaria del conjunto (fechas del acta y de la apertura)."""
+    proceso = await _pendiente_de_instancia(uow, contexto, proceso_id)
+    _validar_remision(proceso, decision, ahora_local)
+    hoy, ahora = ahora_local.date(), ahora_local
+    motivo = _texto(decision.motivo)
+    texto = _texto(decision.texto)
+    nombre, contenido = acta
+    # El acta es el soporte de la decisión: se guarda tal como se recibió.
+    archivo = await guardar_archivo(
+        uow,
+        almacen,
+        contexto.conjunto_id,
+        contexto.usuario.id,
+        "convivencia",
+        nombre,
+        contenido,
+        PDF_O_IMAGEN,
+        max_bytes,
+        conservar_original=True,
+    )
+    fecha = f"{decision.fecha_asamblea:%d/%m/%Y}"
+    await _actuar(
+        uow,
+        proceso,
+        TipoActuacion.REMISION_ASAMBLEA,
+        contexto.usuario.id,
+        f"Se remite a la asamblea por falta de consejeros habilitados. Motivo: {motivo}. "
+        f"La asamblea decidió el {fecha} (acta adjunta)."[:_MAX_TEXTO],
+        ahora,
+        archivo.id,
+    )
+    await _resolver(
+        uow,
+        notificaciones,
+        proceso,
+        decision.sancionar,
+        f"Decisión de la asamblea del {fecha}: {texto}",
+        contexto.usuario.id,
+        None,
+        hoy,
+        ahora,
+        multa=decision.valor_multa,
+        dias_restriccion=decision.dias_restriccion,
+        adjunto_archivo_id=archivo.id,
+    )
+    await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_REMITIDO_ASAMBLEA", contexto.usuario.id)
+    return await expediente(uow, contexto, proceso.id)
 
 
 async def interponer_recurso(
@@ -772,14 +1023,17 @@ async def archivar(
     proceso_id: UUID,
     motivo: str,
     ahora: datetime,
+    notificaciones: ServicioNotificaciones | None = None,
 ) -> Expediente:
-    """La administración archiva un proceso antes de la decisión (por ejemplo, conciliación)."""
+    """La administración archiva un proceso antes de la decisión (por ejemplo, conciliación) o
+    uno pendiente de instancia (si estaba en recurso, la sanción queda revocada)."""
     _exigir_admin(contexto)
     proceso = await _proceso(uow, contexto, proceso_id, bloquear=True)
     if proceso.estado not in {
         EstadoSancion.ABIERTO,
         EstadoSancion.CITADO_A_DESCARGOS,
         EstadoSancion.EN_DECISION,
+        EstadoSancion.PENDIENTE_INSTANCIA,
     }:
         raise Conflicto("ESTADO_INVALIDO", "El proceso ya fue decidido")
     await uow.convivencia.actualizar_proceso(
@@ -790,6 +1044,16 @@ async def archivar(
     )
     await _actuar(uow, proceso, TipoActuacion.ARCHIVO, contexto.usuario.id, _texto(motivo), ahora)
     await _auditar(uow, proceso, "PROCESO_CONVIVENCIA_ARCHIVADO", contexto.usuario.id)
+    if proceso.estado == EstadoSancion.PENDIENTE_INSTANCIA and notificaciones is not None:
+        # La unidad ya presentó descargos o recurso: se le avisa cómo terminó.
+        await _avisar(
+            uow,
+            notificaciones,
+            proceso,
+            await _usuarios(uow, proceso.conjunto_id, Rol.RESIDENT, proceso.unidad_id),
+            f"Proceso archivado: {proceso.radicado}",
+            "Consulta el motivo en el expediente.",
+        )
     return await expediente(uow, contexto, proceso.id)
 
 

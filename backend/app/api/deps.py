@@ -35,6 +35,7 @@ from app.application.configuracion.parqueaderos import SeccionParqueaderos
 from app.application.configuracion.porteria import SeccionPorteria
 from app.application.configuracion.recaudo import SeccionRecaudo
 from app.application.configuracion.reglamento import SeccionReglamento
+from app.application.configuracion.retencion import SeccionRetencion
 from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
 from app.application.domicilios import CacheSecretosFirma, ParametrosEnvioDomicilios
@@ -196,6 +197,9 @@ class Dependencias:
     fuente_tasa: FuenteTasaReferencia | None = None
     # Trabajos de documentos que procesa cada ronda del relevo.
     lote_documentos: int = 20
+    # Copias de datos de los titulares («Mis datos») que prepara cada ronda (usan la misma
+    # política de reintentos que los documentos).
+    lote_copias_titular: int = 5
     # Intentos de generar un documento y espera exponencial entre ellos (relevo en línea y
     # worker); al agotarlos, el trabajo queda FALLIDO.
     reintentos_documentos: PoliticaReintentos = field(
@@ -240,6 +244,7 @@ class Dependencias:
                 SeccionAuditoria(),
                 SeccionComercio(self.reloj),
                 SeccionDomicilios(self.reloj),
+                SeccionRetencion(),
                 SeccionContabilidad(self.reloj, self.secretos, self.facturador),
             ],
             self.avisos,
@@ -383,17 +388,26 @@ ContextoBase = Annotated[ContextoConjunto, Depends(obtener_contexto_base)]
 
 
 async def _con_suscripcion(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, actuan: frozenset[Rol], escritura: bool
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    actuan: frozenset[Rol],
+    escritura: bool,
+    hoy: date,
 ) -> ContextoConjunto:
-    """Aplica el estado de la suscripción a los roles que actúan. Con la suscripción suspendida,
-    una escritura no puede hacerse como administración: si queda otro rol, se actúa solo con él."""
-    efectivos = await verificar_acceso(uow, contexto.conjunto_id, actuan, escritura)
+    """Aplica el estado de la suscripción a los roles que actúan. Con la suscripción suspendida
+    (o sin suscripción y con la prueba vencida), una escritura no puede hacerse como
+    administración: si queda otro rol, se actúa solo con él."""
+    efectivos = await verificar_acceso(uow, contexto.conjunto_id, actuan, escritura, hoy)
     quitados = actuan - efectivos
     return replace(contexto, roles=contexto.roles - quitados) if quitados else contexto
 
 
-async def obtener_contexto(request: Request, uow: Uow, contexto: ContextoBase) -> ContextoConjunto:
-    return await _con_suscripcion(uow, contexto, frozenset(contexto.roles), _es_escritura(request))
+async def obtener_contexto(
+    request: Request, uow: Uow, deps: Deps, contexto: ContextoBase
+) -> ContextoConjunto:
+    return await _con_suscripcion(
+        uow, contexto, frozenset(contexto.roles), _es_escritura(request), deps.hoy()
+    )
 
 
 Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
@@ -402,11 +416,15 @@ Contexto = Annotated[ContextoConjunto, Depends(obtener_contexto)]
 def requiere_roles(*roles: Rol) -> Callable[..., Awaitable[ContextoConjunto]]:
     """Exige al menos uno de los roles. El MFA ya lo exige el contexto base."""
 
-    async def dependencia(request: Request, uow: Uow, contexto: ContextoBase) -> ContextoConjunto:
+    async def dependencia(
+        request: Request, uow: Uow, deps: Deps, contexto: ContextoBase
+    ) -> ContextoConjunto:
         habilitantes = contexto.roles.intersection(roles)
         if not habilitantes:
             raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
         # Aquí cuentan los roles que habilitan la ruta, no los demás que tenga el usuario.
-        return await _con_suscripcion(uow, contexto, habilitantes, _es_escritura(request))
+        return await _con_suscripcion(
+            uow, contexto, habilitantes, _es_escritura(request), deps.hoy()
+        )
 
     return dependencia

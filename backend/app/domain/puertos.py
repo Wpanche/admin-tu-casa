@@ -59,6 +59,7 @@ from app.domain.entidades import (
     NuevoConjunto,
     NuevoCorreo,
     NuevoUsuario,
+    PeriodoResidencia,
     PoliticaDatos,
     SolicitudCambio,
     Torre,
@@ -70,6 +71,7 @@ from app.domain.enums import (
     CanalPagoCuota,
     CategoriaDocumento,
     CategoriaMinuta,
+    CausaPagoDuplicado,
     EstadoAvisoLlegada,
     EstadoCartera,
     EstadoCertificado,
@@ -80,6 +82,7 @@ from app.domain.enums import (
     EstadoLlamada,
     EstadoPago,
     EstadoPagoCuota,
+    EstadoPagoDuplicado,
     EstadoPrestamo,
     EstadoSolicitud,
     EstadoTrasteo,
@@ -89,6 +92,7 @@ from app.domain.enums import (
     ModoWompi,
     MotivoSupresion,
     NaturalezaMovimiento,
+    OrigenResidencia,
     Rol,
     TipoCertificado,
     TipoCorrespondencia,
@@ -102,7 +106,9 @@ from app.domain.enums import (
 from app.domain.parqueaderos import (
     Asignacion,
     AvisoLlegada,
+    CierrePagoDuplicado,
     Cobro,
+    CompromisoSorteo,
     ConfiguracionParqueaderos,
     ConfiguracionRecaudo,
     DatosCelda,
@@ -111,9 +117,11 @@ from app.domain.parqueaderos import (
     NuevaAsignacion,
     NuevaOcupacion,
     NuevoCobro,
+    NuevoCompromisoSorteo,
     NuevoPago,
     Ocupacion,
     Pago,
+    PagoDuplicado,
     Parqueadero,
     Prestamo,
     SecretosWompi,
@@ -150,6 +158,7 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
+from app.domain.puertos_derechos_titular import RepositorioDerechosTitular
 from app.domain.puertos_domicilios import RepositorioDomicilios
 from app.domain.puertos_fraude import RepositorioFraude
 from app.domain.puertos_presupuesto import RepositorioPresupuestos
@@ -164,6 +173,7 @@ from app.domain.puertos_transparencia import (
     RepositorioHallazgos,
     RepositorioInformes,
 )
+from app.domain.retencion import RetencionConjunto, RetencionPlataforma
 
 
 @dataclass(frozen=True, slots=True)
@@ -510,6 +520,43 @@ class RepositorioMembresias(Protocol):
 
     async def arriendos_vencidos(self, hoy: date) -> Sequence[Membresia]:
         """Arriendos activos (de todos los conjuntos) cuya fecha de fin ya pasó."""
+        ...
+
+    async def arriendos_por_aplicar(self, hoy: date) -> Sequence[Membresia]:
+        """Arriendos vigentes hoy (de todos los conjuntos) con algún propietario que aún reside
+        en la unidad y al que ese arriendo no ha pasado todavía a no residente."""
+        ...
+
+    async def historial_residencia(
+        self, conjunto_id: UUID, unidad_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        """Periodos de residencia de la unidad, el más reciente primero."""
+        ...
+
+    async def residencia_abierta(
+        self, conjunto_id: UUID, membresia_id: UUID
+    ) -> PeriodoResidencia | None:
+        """El periodo de residencia vigente de la membresía (sin fecha de fin)."""
+        ...
+
+    async def residencias_por_arriendo(
+        self, conjunto_id: UUID, arriendo_id: UUID
+    ) -> Sequence[PeriodoResidencia]:
+        """Periodos que abrió ese arriendo (propietarios que dejaron de residir por él)."""
+        ...
+
+    async def cambiar_residencia(
+        self,
+        conjunto_id: UUID,
+        membresia_id: UUID,
+        reside: bool,
+        desde: date,
+        origen: OrigenResidencia,
+        motivo: str | None,
+        arriendo_id: UUID | None,
+        registrado_por_id: UUID | None,
+    ) -> None:
+        """Fija ``reside_en_unidad``, cierra el periodo abierto en ``desde`` y abre uno nuevo."""
         ...
 
 
@@ -1165,6 +1212,39 @@ class RepositorioParqueaderos(Protocol):
 
     async def sorteos(self, conjunto_id: UUID) -> Sequence[Sorteo]: ...
 
+    async def publicar_compromiso(self, nuevo: NuevoCompromisoSorteo) -> CompromisoSorteo | None:
+        """None si el conjunto ya tiene un compromiso publicado."""
+        ...
+
+    async def compromiso(
+        self, conjunto_id: UUID, compromiso_id: UUID, *, bloquear: bool = False
+    ) -> CompromisoSorteo | None: ...
+
+    async def compromiso_de_sorteo(
+        self, conjunto_id: UUID, sorteo_id: UUID
+    ) -> CompromisoSorteo | None: ...
+
+    async def compromisos(self, conjunto_id: UUID) -> Sequence[CompromisoSorteo]:
+        """Los más recientes primero."""
+        ...
+
+    async def marcar_compromiso_ejecutado(
+        self, conjunto_id: UUID, compromiso_id: UUID, sorteo_id: UUID, cuando: datetime
+    ) -> bool:
+        """Marca el compromiso EJECUTADO si seguía publicado; devuelve si lo marcó."""
+        ...
+
+    async def anular_compromiso(
+        self,
+        conjunto_id: UUID,
+        compromiso_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        cuando: datetime,
+    ) -> bool:
+        """Anula el compromiso si seguía publicado; devuelve si lo anuló."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class UsoPorHora:
@@ -1444,6 +1524,28 @@ class RepositorioCobros(Protocol):
     async def recaudo(
         self, conjunto_id: UUID, desde: datetime, hasta: datetime
     ) -> Sequence[LineaRecaudo]: ...
+
+    async def registrar_duplicado(
+        self, pago: Pago, causa: CausaPagoDuplicado, cuando: datetime
+    ) -> bool:
+        """Lleva el pago a la bandeja de duplicados; falso si ya estaba en ella."""
+        ...
+
+    async def duplicados(
+        self, conjunto_id: UUID, estado: EstadoPagoDuplicado | None = None
+    ) -> Sequence[PagoDuplicado]:
+        """Los abiertos primero y, dentro de cada estado, los más recientes."""
+        ...
+
+    async def duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, *, bloquear: bool = False
+    ) -> PagoDuplicado | None: ...
+
+    async def cerrar_duplicado(
+        self, conjunto_id: UUID, duplicado_id: UUID, cierre: CierrePagoDuplicado
+    ) -> bool:
+        """Cierra el duplicado si seguía abierto; devuelve si lo cerró."""
+        ...
 
     async def registrar_evento_wompi(
         self,
@@ -2060,6 +2162,23 @@ class RepositorioAuditoria(Protocol):
     async def registrar(self, evento: EventoAuditoria) -> None: ...
 
 
+class RepositorioRetencion(Protocol):
+    """Plazos de retención del conjunto y de la plataforma (migración 0036)."""
+
+    async def configuracion(self, conjunto_id: UUID) -> RetencionConjunto: ...
+
+    async def guardar_configuracion(self, configuracion: RetencionConjunto) -> None: ...
+
+    async def plataforma(self, *, bloquear: bool = False) -> RetencionPlataforma:
+        """Plazos vigentes de la plataforma. Si la fila no existe, la crea con los valores por
+        defecto que define la base."""
+        ...
+
+    async def guardar_plataforma(
+        self, retencion: RetencionPlataforma, usuario_id: UUID, cuando: datetime
+    ) -> RetencionPlataforma: ...
+
+
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios que comparten una transacción."""
 
@@ -2251,7 +2370,13 @@ class UnidadDeTrabajo(Protocol):
     def fraude(self) -> RepositorioFraude: ...
 
     @property
+    def retencion(self) -> RepositorioRetencion: ...
+
+    @property
     def eventos(self) -> PublicadorEventos: ...
+
+    @property
+    def derechos_titular(self) -> RepositorioDerechosTitular: ...
 
 
 class Transacciones(Protocol):

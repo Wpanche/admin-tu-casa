@@ -5,6 +5,9 @@ Parámetros:
                                         la aprobación antes de vencerse (por defecto 48)
     zonas.max_reservas_activas          reservas activas (1 a 50) que una unidad puede tener en
                                         una misma zona (por defecto 2)
+    zonas.tramos_devolucion             política de devolución al cancelar una reserva pagada:
+                                        [{horasMinimas, porcentaje}] (por defecto, un tramo
+                                        desde 0 horas con el 100 %, la devolución completa)
     zonas.zona.<id>             {nombre, descripcion, capacidad, valorAlquiler,
                                  requiereAprobacion, bloquearSiEnMora, horarioApertura,
                                  horarioCierre, maxHoras, anticipacionDias, activa,
@@ -33,7 +36,14 @@ from app.application.configuracion.secciones import (
     texto,
     uuid_de,
 )
-from app.domain.comunidad import ConfiguracionZonas, DatosZona, ZonaComun
+from app.domain.comunidad import (
+    MAX_HORAS_TRAMO,
+    ConfiguracionZonas,
+    DatosZona,
+    TramoDevolucion,
+    ZonaComun,
+    errores_tramos,
+)
 from app.domain.entidades import Cambio, Conjunto
 from app.domain.enums import SeccionConfiguracion
 from app.domain.puertos import UnidadDeTrabajo
@@ -41,6 +51,9 @@ from app.domain.puertos import UnidadDeTrabajo
 _PREFIJO = "zonas."
 _ZONA = "zonas.zona."
 _ZONA_NUEVA = "zonas.zona.nueva."
+_TRAMOS = "zonas.tramos_devolucion"
+_ETIQUETA_TRAMOS = "Devolución al cancelar una reserva pagada"
+_CAMPOS_TRAMO = frozenset({"horasMinimas", "porcentaje"})
 _CLAVE = re.compile(r"^[a-z0-9-]{1,40}$")
 _HORA = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 # Reglas generales: etiqueta y rango de cada una.
@@ -77,6 +90,37 @@ def _hora(parametro: str, valor: object) -> time:
     if not isinstance(valor, str) or not _HORA.match(valor):
         raise invalido(parametro, "debe ser una hora HH:MM")
     return time.fromisoformat(valor)
+
+
+def tramos_json(tramos: Sequence[TramoDevolucion]) -> list[dict[str, object]]:
+    return [{"horasMinimas": t.horas_minimas, "porcentaje": t.porcentaje} for t in sorted(tramos)]
+
+
+def tramos_de(parametro: str, valor: object) -> tuple[TramoDevolucion, ...]:
+    """Lista de tramos ordenada por horas mínimas; sin horas repetidas, porcentajes de 0 a 100
+    y con un tramo desde 0 horas."""
+    if not isinstance(valor, list):
+        raise invalido(parametro, "debe ser una lista de tramos")
+    tramos = []
+    for indice, crudo in enumerate(valor):
+        campos = objeto(f"{parametro}[{indice}]", crudo, _CAMPOS_TRAMO)
+        tramos.append(
+            TramoDevolucion(
+                horas_minimas=entero(
+                    f"{parametro}[{indice}].horasMinimas",
+                    campos.get("horasMinimas"),
+                    0,
+                    MAX_HORAS_TRAMO,
+                ),
+                porcentaje=entero(
+                    f"{parametro}[{indice}].porcentaje", campos.get("porcentaje"), 0, 100
+                ),
+            )
+        )
+    errores = errores_tramos(tramos)
+    if errores:
+        raise invalido(parametro, "; ".join(errores))
+    return tuple(sorted(tramos))
 
 
 def zona_json(datos: DatosZona) -> dict[str, object]:
@@ -154,6 +198,19 @@ class SeccionZonasComunes:
                     if nuevo != anterior
                     else None
                 )
+            elif parametro == _TRAMOS:
+                tramos = tramos_de(parametro, valor)
+                cambio = (
+                    Cambio(
+                        self.seccion,
+                        parametro,
+                        _ETIQUETA_TRAMOS,
+                        tramos_json(actual.tramos_devolucion),
+                        tramos_json(tramos),
+                    )
+                    if tramos != tuple(sorted(actual.tramos_devolucion))
+                    else None
+                )
             elif parametro.startswith(_ZONA):
                 cambio = self._cambio(parametro, valor, zonas)
             else:
@@ -197,6 +254,12 @@ class SeccionZonasComunes:
         reglas = False
         for cambio in cambios:
             campo = cambio.parametro.removeprefix(_PREFIJO)
+            if cambio.parametro == _TRAMOS:
+                reglas = True
+                configuracion = replace(
+                    configuracion, tramos_devolucion=tramos_de(cambio.parametro, cambio.nuevo)
+                )
+                continue
             if campo in _REGLAS:
                 reglas = True
                 valor = int(str(cambio.nuevo))
@@ -222,6 +285,9 @@ class SeccionZonasComunes:
             Parametro(f"{_PREFIJO}{campo}", etiqueta, _regla(actual, campo))
             for campo, (etiqueta, _, _) in _REGLAS.items()
         ]
+        parametros.append(
+            Parametro(_TRAMOS, _ETIQUETA_TRAMOS, tramos_json(actual.tramos_devolucion))
+        )
         parametros.extend(
             Parametro(f"{_ZONA}{z.id}", f"Zona: {z.nombre}", zona_json(z.datos))
             for z in await uow.zonas.listar(conjunto.id, False)

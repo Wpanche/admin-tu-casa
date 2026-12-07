@@ -18,7 +18,8 @@ from app.api.schemas.esquemas import (
     PoliticaSalida,
 )
 from app.api.schemas.registros import ConsejeroEntrada, DocumentoSalida, RevisorEntrada
-from app.application import conjuntos, habeas_data, organos, usuarios
+from app.api.schemas.retencion import RetencionPlataformaEntrada, RetencionPlataformaSalida
+from app.application import conjuntos, habeas_data, organos, retencion, usuarios
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -38,6 +39,22 @@ async def publicar_politica(
     return PoliticaSalida.desde(politica)
 
 
+@router.get("/retencion", response_model=RetencionPlataformaSalida)
+async def obtener_retencion(uow: Uow, _: SuperAdmin) -> RetencionPlataformaSalida:
+    """Plazos de retención de datos que tuCasa aplica a todos los conjuntos."""
+    return RetencionPlataformaSalida.desde(await retencion.retencion_plataforma(uow))
+
+
+@router.put("/retencion", response_model=RetencionPlataformaSalida)
+async def guardar_retencion(
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: RetencionPlataformaEntrada
+) -> RetencionPlataformaSalida:
+    guardada = await retencion.guardar_retencion_plataforma(
+        uow, deps.reloj, super_admin, entrada.a_retencion()
+    )
+    return RetencionPlataformaSalida.desde(guardada)
+
+
 @router.get("/conjuntos", response_model=list[ConjuntoSalida])
 async def listar_conjuntos(uow: Uow, _: SuperAdmin) -> list[ConjuntoSalida]:
     return [ConjuntoSalida.desde(c) for c in await conjuntos.listar_conjuntos(uow)]
@@ -45,19 +62,31 @@ async def listar_conjuntos(uow: Uow, _: SuperAdmin) -> list[ConjuntoSalida]:
 
 @router.post("/conjuntos", response_model=ConjuntoSalida, status_code=201)
 async def crear_conjunto(
-    uow: Uow, super_admin: SuperAdmin, entrada: ConjuntoEntrada
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: ConjuntoEntrada
 ) -> ConjuntoSalida:
-    conjunto = await conjuntos.crear_conjunto(
+    """Crea el conjunto y su suscripción en la misma transacción."""
+    alta = await conjuntos.crear_conjunto(
         uow,
+        deps.reloj,
         super_admin,
-        entrada.nombre,
-        entrada.nit,
-        entrada.direccion,
-        entrada.ciudad,
-        entrada.telefono,
-        str(entrada.email_administracion) if entrada.email_administracion else None,
+        conjuntos.DatosConjunto(
+            nombre=entrada.nombre,
+            nit=entrada.nit,
+            direccion=entrada.direccion,
+            ciudad=entrada.ciudad,
+            telefono=entrada.telefono,
+            email_administracion=(
+                str(entrada.email_administracion) if entrada.email_administracion else None
+            ),
+        ),
+        conjuntos.SuscripcionInicial(
+            tarifa_id=entrada.tarifa_id,
+            periodicidad=entrada.periodicidad,
+            fecha_inicio=entrada.fecha_inicio,
+        ),
+        deps.hoy(),
     )
-    return ConjuntoSalida.desde(conjunto)
+    return ConjuntoSalida.desde(alta.conjunto)
 
 
 @router.post(

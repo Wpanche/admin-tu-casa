@@ -29,6 +29,7 @@ from app.domain.transparencia import (
     Candidato,
     CategoriaEgreso,
     CierreEnvio,
+    CompromisoSorteoAuditoria,
     ConfiguracionAuditoria,
     ConfiguracionContable,
     ConfiguracionEgresos,
@@ -49,6 +50,7 @@ from app.domain.transparencia import (
     NuevaExportacion,
     NuevaFactura,
     NuevaNotaCredito,
+    NuevoCompromisoAuditoria,
     NuevoEgreso,
     NuevoHallazgo,
     NuevoTurno,
@@ -265,6 +267,47 @@ class RepositorioAuditores(Protocol):
         ...
 
     async def extender_membresia(self, membresia_id: UUID, fecha_fin: date) -> None: ...
+
+    async def publicar_compromiso(
+        self, nuevo: NuevoCompromisoAuditoria
+    ) -> CompromisoSorteoAuditoria | None:
+        """None si el periodo ya tiene un compromiso publicado."""
+        ...
+
+    async def compromiso_publicado(
+        self, conjunto_id: UUID, periodo: str, *, bloquear: bool = False
+    ) -> CompromisoSorteoAuditoria | None: ...
+
+    async def compromiso(
+        self, conjunto_id: UUID, compromiso_id: UUID, *, bloquear: bool = False
+    ) -> CompromisoSorteoAuditoria | None: ...
+
+    async def compromisos(
+        self, conjunto_id: UUID, periodo: str | None = None
+    ) -> Sequence[CompromisoSorteoAuditoria]:
+        """Los más recientes primero."""
+        ...
+
+    async def compromisos_con_usuario(
+        self, conjunto_id: UUID, usuario_id: UUID
+    ) -> Sequence[CompromisoSorteoAuditoria]:
+        """Compromisos publicados (aún sin sortear) en cuya lista está la persona."""
+        ...
+
+    async def marcar_compromiso_ejecutado(self, compromiso_id: UUID, cuando: datetime) -> bool:
+        """Marca el compromiso EJECUTADO si seguía publicado; devuelve si lo marcó."""
+        ...
+
+    async def anular_compromiso(
+        self,
+        conjunto_id: UUID,
+        compromiso_id: UUID,
+        usuario_id: UUID | None,
+        motivo: str,
+        cuando: datetime,
+    ) -> bool:
+        """Anula el compromiso si seguía publicado (``usuario_id`` nulo: lo anula el sistema)."""
+        ...
 
 
 class RepositorioHallazgos(Protocol):

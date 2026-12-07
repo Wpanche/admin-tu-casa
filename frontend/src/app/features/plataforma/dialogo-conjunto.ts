@@ -1,17 +1,51 @@
-import { Component, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { PlataformaApi } from '../../core/api/plataforma-api';
-import type { Conjunto } from '../../core/api/tipos';
+import { SuscripcionesApi } from '../../core/api/suscripciones-api';
+import type { Conjunto, Periodicidad, Tarifa } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
+import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 
+const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];
+
+/** Versión de la tarifa vigente en la fecha: la última que empezó ese día o antes. */
+function vigenteEn(tarifas: readonly Tarifa[], fecha: string): Tarifa | undefined {
+  return tarifas
+    .filter((t) => t.vigenteDesde <= fecha)
+    .reduce<Tarifa | undefined>(
+      (a, t) => (!a || t.vigenteDesde > a.vigenteDesde ? t : a),
+      undefined,
+    );
+}
+
+/**
+ * SUPER_ADMIN: alta de un conjunto con su suscripción. Se elige la versión de la tarifa (la
+ * vigente en la fecha de inicio), la periodicidad y la fecha de inicio; la suscripción empieza en
+ * prueba con los días de esa tarifa.
+ */
 @Component({
   selector: 'tc-dialogo-conjunto',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    RouterLink,
+    MatDialogModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    VALIDACION,
+  ],
   template: `
     <h2 mat-dialog-title>Nuevo conjunto</h2>
     <form [formGroup]="formulario" (ngSubmit)="guardar()">
@@ -47,21 +81,73 @@ import { VALIDACION } from '../../shared/validacion';
           <input matInput type="email" formControlName="emailAdministracion" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
+
+        <h3 class="m-0 mt-2 text-base font-medium">Suscripción a tuCasa</h3>
+        @if (cargadas() && tarifas().length === 0) {
+          <p class="tc-aviso m-0" role="note">
+            Aún no hay tarifa base: regístrala en
+            <a routerLink="/plataforma/tarifas" mat-dialog-close>Tarifa y facturación</a> antes de
+            crear conjuntos.
+          </p>
+        }
+        <mat-form-field>
+          <mat-label>Fecha de inicio</mat-label>
+          <input matInput type="date" formControlName="fechaInicio" [min]="hoy" />
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Tarifa</mat-label>
+          <mat-select formControlName="tarifaId" (selectionChange)="ajustarInicio($event.value)">
+            @for (t of tarifas(); track t.id) {
+              <mat-option [value]="t.id">
+                {{ t.nombre }} · desde {{ t.vigenteDesde | date: 'dd/MM/yyyy' }}
+              </mat-option>
+            }
+          </mat-select>
+          @if (tarifaElegida(); as t) {
+            <mat-hint>
+              @if (t.diasPrueba > 0) {
+                Empieza en prueba por {{ t.diasPrueba }} días.
+              } @else {
+                Sin prueba: se factura desde el primer día.
+              }
+            </mat-hint>
+          }
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Periodicidad</mat-label>
+          <mat-select formControlName="periodicidad">
+            @for (p of periodicidades; track p) {
+              <mat-option [value]="p">{{ nombresPeriodicidad[p] }}</mat-option>
+            }
+          </mat-select>
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Cancelar</button>
-        <button mat-flat-button type="submit" [disabled]="ocupado()">Crear</button>
+        <button mat-flat-button type="submit" [disabled]="ocupado() || tarifas().length === 0">
+          Crear
+        </button>
       </mat-dialog-actions>
     </form>
   `,
 })
-export class DialogoConjunto {
+export class DialogoConjunto implements OnInit {
   private readonly api = inject(PlataformaApi);
+  private readonly suscripciones = inject(SuscripcionesApi);
   private readonly ref = inject<MatDialogRef<DialogoConjunto, Conjunto>>(MatDialogRef);
+  private readonly destruir = inject(DestroyRef);
 
+  protected readonly hoy = aFechaLocal(new Date());
+  protected readonly periodicidades = PERIODICIDADES;
+  protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
+  protected readonly tarifas = signal<Tarifa[]>([]);
+  protected readonly cargadas = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({
@@ -71,7 +157,45 @@ export class DialogoConjunto {
     ciudad: ['', Validators.required],
     telefono: [''],
     emailAdministracion: ['', Validators.email],
+    fechaInicio: [this.hoy, Validators.required],
+    tarifaId: ['', Validators.required],
+    periodicidad: ['MENSUAL' as Periodicidad, Validators.required],
   });
+  private readonly tarifaId = toSignal(this.formulario.controls.tarifaId.valueChanges, {
+    initialValue: '',
+  });
+  protected readonly tarifaElegida = computed(() =>
+    this.tarifas().find((t) => t.id === this.tarifaId()),
+  );
+
+  async ngOnInit(): Promise<void> {
+    // Al cambiar la fecha de inicio se propone la versión de la tarifa vigente ese día.
+    this.formulario.controls.fechaInicio.valueChanges
+      .pipe(takeUntilDestroyed(this.destruir))
+      .subscribe((fecha) => this.proponer(fecha));
+    try {
+      this.tarifas.set(await this.suscripciones.tarifas());
+      this.proponer(this.formulario.controls.fechaInicio.value);
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.cargadas.set(true);
+    }
+  }
+
+  private proponer(fecha: string): void {
+    const vigente = fecha ? vigenteEn(this.tarifas(), fecha) : undefined;
+    if (vigente) this.formulario.controls.tarifaId.setValue(vigente.id);
+  }
+
+  /** Una versión que empieza después de la fecha elegida solo aplica desde su vigencia. */
+  protected ajustarInicio(tarifaId: string): void {
+    const tarifa = this.tarifas().find((t) => t.id === tarifaId);
+    const inicio = this.formulario.controls.fechaInicio;
+    if (tarifa && tarifa.vigenteDesde > inicio.value) {
+      inicio.setValue(tarifa.vigenteDesde, { emitEvent: false });
+    }
+  }
 
   protected async guardar(): Promise<void> {
     if (this.formulario.invalid) return;
@@ -86,6 +210,9 @@ export class DialogoConjunto {
         ciudad: v.ciudad.trim(),
         telefono: v.telefono.trim() || null,
         emailAdministracion: v.emailAdministracion.trim() || null,
+        tarifaId: v.tarifaId,
+        periodicidad: v.periodicidad,
+        fechaInicio: v.fechaInicio,
       });
       this.ref.close(creado);
     } catch (error) {

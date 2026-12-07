@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { expediente } from './soporte/datos';
-import { Escenario, fechaEn, perfil } from './soporte/escenario';
+import { Escenario, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 test.describe('Convivencia', () => {
   test('el consejero vota la sanción y no puede votar dos veces', async ({ page }) => {
@@ -120,5 +120,55 @@ test.describe('Convivencia', () => {
     await e.iniciar(`/convivencia/${actual.proceso.id}`);
     await expect(page.getByText('Archivado')).toBeVisible();
     await expect(page.getByText(/zonas no esenciales/)).toHaveCount(0);
+  });
+
+  test('sin consejo habilitado el proceso queda pendiente de instancia y se remite a la asamblea', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let actual = expediente({ estado: 'PENDIENTE_INSTANCIA', consejerosRequeridos: 0 }, []);
+    const ruta = `/convivencia/procesos/${actual.proceso.id}`;
+    e.en('GET', ruta, () => actual)
+      .en('POST', `${ruta}/reapertura`, () =>
+        errorApi(409, 'SIN_CONSEJO', 'No hay consejeros habilitados para decidir el proceso'),
+      )
+      .en('POST', `${ruta}/remision-asamblea`, () => {
+        actual = expediente({ estado: 'SANCIONADO', ronda: null, valorMulta: 100000 });
+        return actual;
+      });
+    await e.iniciar(`/convivencia/${actual.proceso.id}`);
+    await expect(page.getByText('Pendiente de instancia')).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('no corre ningún plazo');
+    await expect(page.getByRole('button', { name: 'Archivar' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Reabrir votación' }).click();
+    const dialogo = page.getByRole('dialog');
+    await dialogo.getByLabel(/Motivo/).fill('Se eligió un consejero nuevo');
+    await dialogo.getByRole('button', { name: 'Reabrir' }).click();
+    await expect(
+      page.getByText('No hay consejeros habilitados para decidir el proceso'),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Remitir a la asamblea' }).click();
+    const remision = page.getByRole('form', { name: 'Remisión a la asamblea' });
+    await remision.getByLabel('Fecha de la asamblea').fill(fechaEn(-1));
+    await remision.getByLabel('Motivo de la remisión').fill('Todo el consejo está impedido');
+    await remision.getByLabel('Multa (opcional)').fill('100000');
+    await remision.getByLabel('Texto de la decisión').fill('La asamblea impone la multa.');
+    await remision.getByLabel('Acta de la asamblea (PDF o imagen)').setInputFiles({
+      name: 'acta.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 acta'),
+    });
+    await remision.getByRole('button', { name: 'Registrar decisión' }).click();
+    await expect(page.getByText('Sancionado')).toBeVisible();
+    expect(e.enviadas('POST', `${ruta}/remision-asamblea`)[0].cuerpo).toEqual({
+      sancionar: 'true',
+      fechaAsamblea: fechaEn(-1),
+      motivo: 'Todo el consejo está impedido',
+      texto: 'La asamblea impone la multa.',
+      valorMulta: '100000',
+      acta: 'acta.pdf',
+    });
   });
 });

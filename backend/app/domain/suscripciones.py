@@ -166,16 +166,83 @@ class Suscripcion:
     creada_en: datetime
     cancelada_en: datetime | None
     motivo_cancelacion: str | None
+    # Primer día que se cobra después de la última reactivación (``None`` si nunca se reactivó).
+    reanudada_desde: date | None = None
 
     @property
     def inicio_cobro(self) -> date:
-        """Primer día que se cobra: el siguiente al fin de la prueba, o el de inicio."""
+        """Primer día que se cobra: el de la última reactivación; si no hubo, el siguiente al
+        fin de la prueba, o el de inicio. Los periodos se anclan a este día."""
+        if self.reanudada_desde is not None:
+            return self.reanudada_desde
         return self.fin_prueba + timedelta(days=1) if self.fin_prueba else self.fecha_inicio
 
 
 def fin_de_prueba(fecha_inicio: date, dias_prueba: int) -> date | None:
     """Último día de la prueba (sin prueba, el cobro empieza el día de inicio)."""
     return fecha_inicio + timedelta(days=dias_prueba - 1) if dias_prueba > 0 else None
+
+
+def reanudacion_del_cobro(hoy: date, facturas: Sequence["FacturaSuscripcion"]) -> date:
+    """Primer día que se cobra al reactivar: hoy, o el día siguiente al periodo que ya tiene
+    una factura vigente que cubre hoy (ese periodo ya se cobró). El tiempo que estuvo cancelada
+    no se cobra y no hay prorrateo."""
+    cubre = next(
+        (
+            f
+            for f in facturas
+            if f.estado != EstadoFacturaSuscripcion.ANULADA
+            and f.periodo_desde <= hoy <= f.periodo_hasta
+        ),
+        None,
+    )
+    return cubre.periodo_hasta + timedelta(days=1) if cubre else hoy
+
+
+# -- conjuntos sin suscripción -----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ParametrosSuscripcion:
+    """Parámetros de la plataforma para los conjuntos que aún no tienen suscripción."""
+
+    # Días de acceso completo cuando no había tarifa base vigente al crear el conjunto.
+    dias_gracia_sin_suscripcion: int
+    # Días antes del vencimiento en que se avisa a la administración.
+    dias_aviso_fin_gracia: int
+
+
+@dataclass(frozen=True, slots=True)
+class GraciaSinSuscripcion:
+    """Prueba de un conjunto sin suscripción, contada desde su creación."""
+
+    creado_el: date
+    dias: int
+    # ``True`` si los días salen de la tarifa vigente al crear el conjunto; ``False`` si salen
+    # del parámetro de la plataforma.
+    de_tarifa: bool
+
+    @property
+    def hasta(self) -> date:
+        """Último día con acceso completo (con 0 días, el anterior a la creación)."""
+        return self.creado_el + timedelta(days=self.dias - 1)
+
+    def vencida(self, hoy: date) -> bool:
+        return hoy > self.hasta
+
+    def por_vencer(self, hoy: date, dias_aviso: int) -> bool:
+        return not self.vencida(hoy) and (self.hasta - hoy).days < dias_aviso
+
+
+def gracia_sin_suscripcion(
+    creado_el: date, planes: Sequence["PlanTarifario"], parametros: ParametrosSuscripcion
+) -> GraciaSinSuscripcion:
+    """Un conjunto sin suscripción está en prueba desde su creación con los días de prueba de la
+    tarifa vigente ese día; si no había tarifa, con los días de gracia de la plataforma."""
+    plan = plan_vigente(planes, creado_el)
+    if plan is not None:
+        return GraciaSinSuscripcion(creado_el, plan.dias_prueba, de_tarifa=True)
+    return GraciaSinSuscripcion(creado_el, parametros.dias_gracia_sin_suscripcion, de_tarifa=False)
 
 
 @dataclass(frozen=True, slots=True)
