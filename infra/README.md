@@ -186,7 +186,9 @@ Seguridad:
    ```
 
    Si la cuenta ya tiene el proveedor OIDC de GitHub (`token.actions.githubusercontent.com`),
-   pon su ARN en `ci.ProveedorOidcExistente`. Si no, déjalo vacío.
+   pon su ARN en `ci.ProveedorOidcExistente`. Si no, déjalo vacío. Del mismo modo, si el
+   bucket `tucasa-<amb>-artefactos-<cuenta>` ya existe fuera del stack, pon su nombre en
+   `ci.BucketArtefactosExistente`; así CloudFormation lo usa en vez de intentar crearlo.
 
 2. **Crea el environment `dev` en GitHub** (Settings → Environments → New environment). En
    *Deployment branches and tags* elige *Selected branches* → `main`. Opcional: *Required

@@ -23,7 +23,8 @@
   "ci": {
     "RepositorioGithub": "<owner/repositorio>",
     "EntornoGithub": "dev",
-    "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>"
+    "ProveedorOidcExistente": "<ARN del proveedor OIDC existente o vacio>",
+    "BucketArtefactosExistente": "<nombre del bucket de artefactos existente o vacio>"
   },
   "messaging": {
     "CorreoAlarmas": ""
