@@ -132,20 +132,26 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
       <h3 id="titulo-poderes" class="tc-titulo-seccion">
         {{ d.esControl ? 'Poderes registrados' : 'Poderes de tus unidades' }}
       </h3>
-      @if (d.esControl && d.escaneosSoloAdminDesde; as desde) {
-        <p class="tc-secundario mt-0 max-w-3xl text-sm">
-          @if (plazoVencido()) {
-            Venció el plazo de impugnación (dos meses desde el cierre, Ley 675, art. 49): las copias
-            escaneadas de los poderes solo las descarga la administración y cada descarga queda
-            registrada.
+      @if (d.esControl && d.asamblea.cerradaEn) {
+        <p class="tc-secundario mt-0 max-w-3xl text-sm" data-testid="plazo-impugnacion">
+          @if (d.escaneosSoloAdminDesde; as desde) {
+            @if (plazoVencido()) {
+              Venció el plazo de impugnación (dos meses desde que se adjuntó el acta, Ley 675, art.
+              49): las copias escaneadas de los poderes solo las descarga la administración y cada
+              descarga queda registrada.
+            } @else {
+              Hasta el {{ desde | date: 'dd/MM/yyyy' }} corre el plazo de impugnación (dos meses
+              desde que se adjuntó el acta); después, las copias escaneadas de los poderes solo las
+              descargará la administración.
+            }
           } @else {
-            Hasta el {{ desde | date: 'dd/MM/yyyy' }} corre el plazo de impugnación; después, las
-            copias escaneadas de los poderes solo las descargará la administración.
+            El plazo de impugnación (dos meses, Ley 675, art. 49) empieza cuando se adjunte el acta;
+            mientras tanto, las copias escaneadas siguen disponibles como hasta ahora.
           }
           @if (d.asamblea.poderesDepuradosEn) {
             Las copias y los documentos de los apoderados se borraron el
-            {{ d.asamblea.poderesDepuradosEn | date: 'dd/MM/yyyy' }} al vencer la retención del
-            reglamento.
+            {{ d.asamblea.poderesDepuradosEn | date: 'dd/MM/yyyy' }} al cumplirse los
+            {{ d.asamblea.aniosRetencionPoderes }} años de retención de esta asamblea.
           }
         </p>
       }
@@ -260,7 +266,7 @@ export class PanelPoderes {
 
   protected readonly ocupado = signal(false);
   protected readonly abierta = computed(() => this.detalle().asamblea.estado === 'CONVOCADA');
-  /** Venció el plazo de impugnación (dos meses desde el cierre, lo calcula el servidor). */
+  /** Venció el plazo de impugnación (dos meses desde el acta, lo calcula el servidor). */
   protected readonly plazoVencido = computed(() => {
     const desde = this.detalle().escaneosSoloAdminDesde;
     return desde !== null && Date.parse(desde) <= Date.now();

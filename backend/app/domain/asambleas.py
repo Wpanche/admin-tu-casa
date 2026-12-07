@@ -43,7 +43,7 @@ PORCENTAJE_CALIFICADA = Decimal(70)
 MINIMO_PLURAL = 2
 # Plazo para impugnar las decisiones de la asamblea: dos meses (Ley 675 de 2001, art. 49; el
 # trámite es el del Código General del Proceso, art. 382). La ley lo cuenta desde la
-# comunicación o publicación del acta; aquí se cuenta desde el cierre de la reunión. Vencido,
+# comunicación o publicación del acta: aquí, desde que la administración la adjunta. Vencido,
 # la copia escaneada de los poderes solo la descarga la administración y cada descarga queda
 # en la auditoría.
 MESES_IMPUGNACION = 2
@@ -85,9 +85,21 @@ class DatosAsamblea:
 
 
 @dataclass(frozen=True, slots=True)
+class ReglasAsamblea:
+    """Valores del reglamento que la asamblea guarda al convocarse: un cambio posterior del
+    reglamento solo aplica a las asambleas que se convoquen después."""
+
+    # Espera después de la hora convocada antes de declarar la asamblea sin quórum.
+    minutos_tolerancia_quorum: int
+    # Años que se conservan las copias escaneadas de los poderes desde la fecha de la asamblea.
+    anios_retencion_poderes: int
+
+
+@dataclass(frozen=True, slots=True)
 class NuevaAsamblea:
     conjunto_id: UUID
     datos: DatosAsamblea
+    reglas: ReglasAsamblea
     convocatoria: Convocatoria
     asamblea_previa_id: UUID | None
     convocada_por_id: UUID
@@ -109,6 +121,9 @@ class Asamblea:
     motivo_cancelacion: str | None
     recordada_en: datetime | None
     acta_archivo_id: UUID | None
+    reglas: ReglasAsamblea
+    # Cuándo se adjuntó el acta: desde ahí corre el plazo de impugnación.
+    acta_adjuntada_en: datetime | None
     # Cuándo se borraron las copias escaneadas y los documentos de sus apoderados.
     poderes_depurados_en: datetime | None = None
 
@@ -176,11 +191,11 @@ def sumar_meses(instante: datetime, meses: int) -> datetime:
 def fin_plazo_impugnacion(asamblea: Asamblea) -> datetime | None:
     """Desde cuándo la copia escaneada de los poderes solo la descarga la administración.
 
-    El plazo corre desde el cierre de la reunión (o la declaratoria sin quórum o la
-    cancelación); mientras no termina, no hay plazo."""
-    if asamblea.cerrada_en is None:
+    El plazo corre desde que se adjunta el acta (su comunicación); mientras la asamblea no
+    tiene acta, el plazo no ha empezado."""
+    if asamblea.acta_adjuntada_en is None:
         return None
-    return sumar_meses(asamblea.cerrada_en, MESES_IMPUGNACION)
+    return sumar_meses(asamblea.acta_adjuntada_en, MESES_IMPUGNACION)
 
 
 def estado_escaneo(
@@ -209,6 +224,14 @@ class ReglamentoAsambleas:
     max_poderes: int | None
     # Años que se conservan las copias escaneadas de los poderes desde la fecha de la asamblea.
     anios_retencion_poderes: int
+
+    @property
+    def reglas(self) -> ReglasAsamblea:
+        """Lo que copia cada asamblea al convocarse (la tolerancia y la retención)."""
+        return ReglasAsamblea(
+            minutos_tolerancia_quorum=self.minutos_tolerancia_quorum,
+            anios_retencion_poderes=self.anios_retencion_poderes,
+        )
 
 
 @dataclass(frozen=True, slots=True)

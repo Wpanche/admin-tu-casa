@@ -1,5 +1,8 @@
 """Sección «Reglamento» de la configuración y retención de los poderes escaneados (Fase 15,
-migración 0033)."""
+migración 0033).
+
+Cada asamblea guarda al convocarse la tolerancia del quórum y los años de retención del
+reglamento vigente; el plazo de impugnación corre desde que se adjunta el acta."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
@@ -244,6 +247,8 @@ async def test_convocatoria_prellenada_tolerancia_y_segunda_convocatoria(
     assert del_reglamento.status_code == 201, del_reglamento.text
     primera = del_reglamento.json()
     assert (primera["sistemaVotacion"], primera["maxPoderes"]) == ("UNIDAD", 2)
+    # La asamblea guarda la tolerancia y la retención vigentes al convocarse.
+    assert (primera["minutosToleranciaQuorum"], primera["aniosRetencionPoderes"]) == (15, 10)
     # La administración los ajusta para una asamblea; ``null`` enviado es «sin límite».
     ajustada = await cliente.post(
         BASE,
@@ -264,8 +269,21 @@ async def test_convocatoria_prellenada_tolerancia_y_segunda_convocatoria(
         5,
     )
 
-    # Sin quórum: hay que esperar la tolerancia del reglamento después de la hora convocada.
+    # Un cambio posterior del reglamento solo aplica a las asambleas nuevas.
+    _reglamento(escenario, c.id, minutos_tolerancia_quorum=60, anios_retencion_poderes=4)
+    nueva = await cliente.post(
+        BASE, headers=admin, json=_convocatoria(reloj, fechaHora=reloj.en(60 * 96))
+    )
+    assert (nueva.json()["minutosToleranciaQuorum"], nueva.json()["aniosRetencionPoderes"]) == (
+        60,
+        4,
+    )
+
+    # Sin quórum: hay que esperar la tolerancia que guardó la asamblea (15, no los 60 del
+    # reglamento vigente) después de la hora convocada.
     url = f"{BASE}/{primera['id']}"
+    guardada = (await cliente.get(url, headers=admin)).json()["asamblea"]
+    assert (guardada["minutosToleranciaQuorum"], guardada["aniosRetencionPoderes"]) == (15, 10)
     assert (await cliente.post(f"{url}/inicio", headers=admin)).status_code == 200
     temprano = await cliente.post(f"{url}/sin-quorum", headers=admin)
     assert temprano.json()["codigo"] == "ANTES_DE_LA_HORA"
@@ -294,6 +312,11 @@ async def test_convocatoria_prellenada_tolerancia_y_segunda_convocatoria(
     )
     assert segunda.status_code == 201, segunda.text
     assert (segunda.json()["sistemaVotacion"], segunda.json()["maxPoderes"]) == ("UNIDAD", 2)
+    # También copia de la primera la tolerancia y la retención.
+    assert (
+        segunda.json()["minutosToleranciaQuorum"],
+        segunda.json()["aniosRetencionPoderes"],
+    ) == (15, 10)
 
 
 async def _asamblea_con_poder_en_papel(
@@ -363,22 +386,21 @@ def _poder(detalle: dict[str, Any], poder_id: str) -> dict[str, Any]:
     return next(p for p in detalle["poderes"] if p["id"] == poder_id)
 
 
-async def test_escaneo_solo_admin_tras_el_plazo_de_impugnacion_y_borrado_por_retencion(
-    cliente: httpx.AsyncClient,
-    escenario: Escenario,
-    dependencias: Dependencias,
-    reloj: _Reloj,
-    almacen: AlmacenEnMemoria,
+async def test_escaneo_solo_admin_dos_meses_despues_del_acta(
+    cliente: httpx.AsyncClient, escenario: Escenario, reloj: _Reloj
 ) -> None:
     c = _copropiedad(escenario)
     admin, consejo = c.de(c.admin), c.de(c.consejero)
     url, poder_id = await _asamblea_con_poder_en_papel(cliente, c, reloj, "Asamblea de 2026")
     documento = f"{url}/poderes/{poder_id}/documento"
 
-    # Mientras corre el plazo de impugnación rigen las reglas de siempre.
+    # Sin acta el plazo de impugnación no ha empezado, aunque pase más de un año del cierre:
+    # rigen las reglas de siempre.
     detalle = (await cliente.get(url, headers=admin)).json()
-    cierre = datetime.fromisoformat(detalle["asamblea"]["cerradaEn"])
-    assert datetime.fromisoformat(detalle["escaneosSoloAdminDesde"]) == sumar_meses(cierre, 2)
+    assert detalle["escaneosSoloAdminDesde"] is None
+    assert detalle["asamblea"]["actaAdjuntadaEn"] is None
+    reloj.avanzar(days=400)
+    detalle = (await cliente.get(url, headers=admin)).json()
     assert _poder(detalle, poder_id)["estadoEscaneo"] == "DISPONIBLE"
     assert (await cliente.get(documento, headers=consejo)).status_code == 200
     assert (await cliente.get(documento, headers=admin)).status_code == 200
@@ -391,8 +413,24 @@ async def test_escaneo_solo_admin_tras_el_plazo_de_impugnacion_y_borrado_por_ret
         == 1
     )
 
+    # Con el acta adjunta corren los dos meses, contados desde su carga. (El conjunto se da
+    # por creado hoy para que la prueba de tuCasa no lo deje en solo lectura.)
+    escenario.consultar(
+        "UPDATE conjuntos SET creado_en = %s WHERE id = %s RETURNING 1", (reloj.instante, c.id)
+    )
+    acta = await cliente.post(
+        f"{url}/acta", headers=admin, files={"acta": ("acta.pdf", PDF, "application/pdf")}
+    )
+    assert acta.status_code == 200, acta.text
+    acta_en = datetime.fromisoformat(acta.json()["actaAdjuntadaEn"])
+    assert acta_en == reloj.instante
+    detalle = (await cliente.get(url, headers=consejo)).json()
+    assert datetime.fromisoformat(detalle["escaneosSoloAdminDesde"]) == sumar_meses(acta_en, 2)
+    reloj.instante = sumar_meses(acta_en, 2) - timedelta(minutes=1)
+    assert (await cliente.get(documento, headers=consejo)).status_code == 200
+
     # Vencidos los dos meses: solo la administración, y cada descarga queda auditada.
-    reloj.instante = sumar_meses(cierre, 2) + timedelta(minutes=1)
+    reloj.instante = sumar_meses(acta_en, 2) + timedelta(minutes=1)
     detalle = (await cliente.get(url, headers=consejo)).json()
     assert _poder(detalle, poder_id)["estadoEscaneo"] == "SOLO_ADMIN"
     negado = await cliente.get(documento, headers=consejo)
@@ -407,8 +445,25 @@ async def test_escaneo_solo_admin_tras_el_plazo_de_impugnacion_y_borrado_por_ret
     assert len(auditadas) == 2
     assert auditadas[0]["unidadId"] == str(c.unidades["101"])
 
-    # Antes de los años de retención del reglamento la tarea no borra nada.
+
+async def test_borrado_del_escaneo_al_vencer_la_retencion_de_la_asamblea(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    reloj: _Reloj,
+    almacen: AlmacenEnMemoria,
+) -> None:
+    c = _copropiedad(escenario)
+    admin = c.de(c.admin)
+    # La asamblea se convoca con 3 años de retención en el reglamento.
     _reglamento(escenario, c.id, anios_retencion_poderes=3)
+    url, poder_id = await _asamblea_con_poder_en_papel(cliente, c, reloj, "Asamblea de 2026")
+    documento = f"{url}/poderes/{poder_id}/documento"
+    detalle = (await cliente.get(url, headers=admin)).json()
+
+    # Subir después la retención del reglamento no cambia la que guardó la asamblea (3 años);
+    # antes de que se cumplan la tarea no borra nada.
+    _reglamento(escenario, c.id, anios_retencion_poderes=20)
     fecha = datetime.fromisoformat(detalle["asamblea"]["fechaHora"])
     llave = escenario.consultar(
         "SELECT a.llave FROM archivos a JOIN poderes_asamblea p ON p.documento_archivo_id = a.id "
@@ -525,3 +580,44 @@ async def test_depuracion_por_asamblea_en_su_propio_punto_de_guardado(
         assert await depurar_poderes(uow, almacen, despues) == 1
     assert llave_a not in almacen.objetos
     assert url_b != url_a
+
+
+async def test_depuracion_con_los_anios_que_guardo_cada_asamblea(
+    cliente: httpx.AsyncClient,
+    escenario: Escenario,
+    dependencias: Dependencias,
+    reloj: _Reloj,
+    almacen: AlmacenEnMemoria,
+) -> None:
+    """Cada asamblea se depura con la retención del reglamento vigente cuando se convocó."""
+    c = _copropiedad(escenario)
+    _reglamento(escenario, c.id, anios_retencion_poderes=2)
+    url_corta, poder_corta = await _asamblea_con_poder_en_papel(cliente, c, reloj, "Con 2 años")
+    _reglamento(escenario, c.id, anios_retencion_poderes=5)
+    reloj.avanzar(hours=2)
+    url_larga, poder_larga = await _asamblea_con_poder_en_papel(cliente, c, reloj, "Con 5 años")
+    # Bajar el reglamento después no adelanta la depuración de las ya convocadas.
+    _reglamento(escenario, c.id, anios_retencion_poderes=1)
+    corta = (await cliente.get(url_corta, headers=c.de(c.admin))).json()["asamblea"]
+    larga = (await cliente.get(url_larga, headers=c.de(c.admin))).json()["asamblea"]
+    assert (corta["aniosRetencionPoderes"], larga["aniosRetencionPoderes"]) == (2, 5)
+
+    def depurado(poder_id: str) -> bool:
+        return bool(
+            escenario.consultar(
+                "SELECT depurado_en IS NOT NULL FROM poderes_asamblea WHERE id = %s", (poder_id,)
+            )
+        )
+
+    fecha_corta = datetime.fromisoformat(corta["fechaHora"])
+    fecha_larga = datetime.fromisoformat(larga["fechaHora"])
+    async with dependencias.transaccion() as uow:
+        assert await depurar_poderes(uow, almacen, sumar_meses(fecha_larga, 12 * 2)) == 1
+    assert (depurado(poder_corta), depurado(poder_larga)) == (True, False)
+    async with dependencias.transaccion() as uow:
+        antes = sumar_meses(fecha_larga, 12 * 5) - timedelta(minutes=1)
+        assert await depurar_poderes(uow, almacen, antes) == 0
+    async with dependencias.transaccion() as uow:
+        assert await depurar_poderes(uow, almacen, sumar_meses(fecha_larga, 12 * 5)) == 1
+    assert depurado(poder_larga)
+    assert fecha_corta < fecha_larga

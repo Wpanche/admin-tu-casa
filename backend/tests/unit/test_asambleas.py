@@ -13,6 +13,7 @@ from app.domain.asambleas import (
     ConteoOpcion,
     DatosAsamblea,
     Poder,
+    ReglasAsamblea,
     UnidadAsamblea,
     Votacion,
     estado_escaneo,
@@ -244,7 +245,9 @@ def test_documento_normalizado_a_letras_y_numeros() -> None:
     assert normalizar_documento("pa-12ab") == "PA12AB"
 
 
-def _asamblea_cerrada(cerrada_en: datetime | None) -> Asamblea:
+def _asamblea_cerrada(
+    cerrada_en: datetime | None, acta_adjuntada_en: datetime | None = None
+) -> Asamblea:
     return Asamblea(
         id=uuid4(),
         conjunto_id=uuid4(),
@@ -268,7 +271,9 @@ def _asamblea_cerrada(cerrada_en: datetime | None) -> Asamblea:
         cerrada_en=cerrada_en,
         motivo_cancelacion=None,
         recordada_en=None,
-        acta_archivo_id=None,
+        acta_archivo_id=uuid4() if acta_adjuntada_en else None,
+        reglas=ReglasAsamblea(minutos_tolerancia_quorum=0, anios_retencion_poderes=10),
+        acta_adjuntada_en=acta_adjuntada_en,
     )
 
 
@@ -298,16 +303,24 @@ def test_sumar_meses_al_ultimo_dia_del_mes() -> None:
 
 
 def test_estado_del_escaneo_segun_el_plazo_de_impugnacion() -> None:
+    """Los dos meses corren desde que se adjunta el acta, no desde el cierre."""
     cierre = AHORA + timedelta(hours=3)
-    asamblea = _asamblea_cerrada(cierre)
+    acta = datetime(2026, 4, 2, 10, 0, tzinfo=UTC)
+    asamblea = _asamblea_cerrada(cierre, acta)
     fin = fin_plazo_impugnacion(asamblea)
-    assert fin == datetime(2026, 5, 15, 22, 0, tzinfo=UTC)
+    assert fin == datetime(2026, 6, 2, 10, 0, tzinfo=UTC)
     papel = _poder(en_papel=True)
     assert estado_escaneo(papel, asamblea, fin - timedelta(seconds=1)) == (
         EstadoEscaneoPoder.DISPONIBLE
     )
     assert estado_escaneo(papel, asamblea, fin) == EstadoEscaneoPoder.SOLO_ADMIN
-    # Mientras la asamblea no termina no corre el plazo.
+    # Cerrada sin acta: el plazo no ha empezado, aunque pase más de un año del cierre.
+    sin_acta = _asamblea_cerrada(cierre)
+    assert fin_plazo_impugnacion(sin_acta) is None
+    assert estado_escaneo(papel, sin_acta, AHORA + timedelta(days=400)) == (
+        EstadoEscaneoPoder.DISPONIBLE
+    )
+    # Mientras la asamblea no termina tampoco corre el plazo.
     en_curso = _asamblea_cerrada(None)
     assert fin_plazo_impugnacion(en_curso) is None
     assert estado_escaneo(papel, en_curso, AHORA + timedelta(days=400)) == (

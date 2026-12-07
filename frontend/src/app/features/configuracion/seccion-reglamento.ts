@@ -22,11 +22,13 @@ const CAMPOS: readonly CampoEscalar[] = [
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
       <p class="m-0 text-sm">
-        Cada convocatoria arranca con el sistema de votación y el límite de poderes por apoderado
-        del reglamento; la administración los puede ajustar para una asamblea. La espera antes de
-        declarar una asamblea sin quórum corre desde la hora convocada. Las copias escaneadas de los
-        poderes en papel se borran al cumplirse los años de retención, contados desde la fecha de la
-        asamblea; se conserva la constancia de que la unidad votó por poder.
+        Cada asamblea guarda al convocarse los valores vigentes del reglamento: un cambio solo
+        aplica a las asambleas que se convoquen después (la segunda convocatoria copia los de la
+        primera). El sistema de votación y el límite de poderes por apoderado se pueden ajustar para
+        una asamblea. La espera antes de declarar una asamblea sin quórum corre desde la hora
+        convocada. Las copias escaneadas de los poderes en papel se borran al cumplirse los años de
+        retención, contados desde la fecha de la asamblea; se conserva la constancia de que la
+        unidad votó por poder.
       </p>
       <tc-seccion-escalares
         seccion="REGLAMENTO"

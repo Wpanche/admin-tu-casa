@@ -52,8 +52,9 @@ class RepositorioAsambleas(Protocol):
         motivo: str | None = None,
     ) -> None: ...
 
-    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> bool:
-        """Adjunta el acta solo si la asamblea no tiene una; ``False`` si ya la tenía."""
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID, ahora: datetime) -> bool:
+        """Adjunta el acta (con la fecha desde la que corre el plazo de impugnación) solo si
+        la asamblea no tiene una; ``False`` si ya la tenía."""
         ...
 
     async def por_recordar(
@@ -81,8 +82,8 @@ class RepositorioAsambleas(Protocol):
     # -- retención de los poderes escaneados ----------------------------------------------
 
     async def por_depurar(self, ahora: datetime) -> Sequence[AsambleaPorDepurar]:
-        """Asambleas terminadas cuya fecha más los años de retención del reglamento de su
-        conjunto ya pasó y cuyos poderes no se han depurado."""
+        """Asambleas terminadas cuya fecha más los años de retención que guardaron al
+        convocarse ya pasó y cuyos poderes no se han depurado."""
         ...
 
     async def depurar_poderes(

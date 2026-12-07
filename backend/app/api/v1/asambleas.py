@@ -141,6 +141,7 @@ async def adjuntar_acta(
         acta.filename or "acta.pdf",
         await leer_limitado(acta, deps.archivo_max_bytes),
         deps.archivo_max_bytes,
+        deps.reloj.ahora(),
     )
     return AsambleaSalida.desde(asamblea)
 

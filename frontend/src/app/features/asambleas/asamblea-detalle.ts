@@ -105,6 +105,14 @@ import { PanelVotaciones } from './panel-votaciones';
             <dd>{{ sistemas[a.sistemaVotacion] }}</dd>
             <dt>Poderes por persona</dt>
             <dd>{{ a.maxPoderes ?? 'Sin límite' }}</dd>
+            <dt>Espera para declararla sin quórum</dt>
+            <dd data-testid="tolerancia-quorum">
+              {{ a.minutosToleranciaQuorum }} minutos después de la hora convocada
+            </dd>
+            <dt>Retención de poderes escaneados</dt>
+            <dd data-testid="retencion-poderes">
+              {{ a.aniosRetencionPoderes }} años desde la fecha de la asamblea
+            </dd>
             <dt>Convocó</dt>
             <dd>{{ a.convocadaPor }}, {{ a.convocadaEn | date: 'dd/MM/yyyy' }}</dd>
           </dl>

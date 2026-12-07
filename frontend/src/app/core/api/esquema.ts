@@ -7149,6 +7149,12 @@ export interface components {
       motivoCancelacion: string | null;
       /** Tieneacta */
       tieneActa: boolean;
+      /** Actaadjuntadaen */
+      actaAdjuntadaEn: string | null;
+      /** Minutostoleranciaquorum */
+      minutosToleranciaQuorum: number;
+      /** Aniosretencionpoderes */
+      aniosRetencionPoderes: number;
       /** Poderesdepuradosen */
       poderesDepuradosEn: string | null;
     };

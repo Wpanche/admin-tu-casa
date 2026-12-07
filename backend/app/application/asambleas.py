@@ -12,14 +12,17 @@ Flujo:
     constancia. Si al cerrarla ya no hay quórum, la votación queda sin quórum al cierre y no
     adopta decisión. Al final la cierra (CERRADA) o, si no hubo quórum, la declara
     SIN_QUORUM y puede convocar la segunda reunión (art. 41), que copia de la primera el
-    tipo, el orden del día, el sistema de votación y el límite de poderes.
+    tipo, el orden del día, el sistema de votación, el límite de poderes, la tolerancia del
+    quórum y la retención de los poderes escaneados.
 
 El sistema de votación y el límite de poderes de la primera convocatoria arrancan con los del
 reglamento (sección «Reglamento» de la configuración) y se pueden ajustar para cada asamblea.
-El reglamento también fija la espera antes de declarar la asamblea sin quórum y los años que
-se conservan las copias escaneadas de los poderes. Vencido el plazo de impugnación (dos meses
-desde el cierre) la copia solo la descarga la administración, con auditoría de cada descarga;
-vencida la retención, una tarea periódica borra la copia y el documento del apoderado.
+Al convocarse, cada asamblea guarda además la espera antes de declararla sin quórum y los años
+que se conservan las copias escaneadas de los poderes vigentes en el reglamento: un cambio
+posterior del reglamento solo aplica a las asambleas que se convoquen después. Vencido el
+plazo de impugnación (dos meses desde que se adjunta el acta) la copia solo la descarga la
+administración, con auditoría de cada descarga; vencida la retención, una tarea periódica
+borra la copia y el documento del apoderado.
 
 La mesa solo registra votos de las asistencias que ella registró en el salón: quien asiste
 desde la app vota desde la app. Los votos de la mesa no quedan a nombre de ningún usuario.
@@ -481,13 +484,17 @@ async def convocar(
             )
         convocatoria = Convocatoria.SEGUNDA
         entrada = _de_la_primera(entrada, previa)
+        reglas = previa.reglas
     else:
-        entrada = _del_reglamento(entrada, await uow.asambleas.reglamento(contexto.conjunto_id))
+        vigente = await uow.asambleas.reglamento(contexto.conjunto_id)
+        entrada = _del_reglamento(entrada, vigente)
+        reglas = vigente.reglas
     datos = _validar_convocatoria(entrada, convocatoria, ahora)
     asamblea = await uow.asambleas.crear(
         NuevaAsamblea(
             conjunto_id=contexto.conjunto_id,
             datos=datos,
+            reglas=reglas,
             convocatoria=convocatoria,
             asamblea_previa_id=asamblea_previa_id,
             convocada_por_id=contexto.usuario.id,
@@ -786,14 +793,15 @@ async def declarar_sin_quorum(
             "La segunda convocatoria decide con cualquier número plural de propietarios",
         )
     _exigir_hora_convocada(asamblea, ahora, "La asamblea se declara sin quórum")
-    tolerancia = (await uow.asambleas.reglamento(contexto.conjunto_id)).minutos_tolerancia_quorum
+    # La espera que guardó la asamblea al convocarse (no la del reglamento vigente).
+    tolerancia = asamblea.reglas.minutos_tolerancia_quorum
     desde = asamblea.datos.fecha_hora + timedelta(minutes=tolerancia)
     if ahora < desde:
         faltan = math.ceil((desde - ahora).total_seconds() / 60)
         raise Conflicto(
             "TOLERANCIA_SIN_QUORUM",
-            f"El reglamento da {tolerancia} minutos de espera después de la hora convocada "
-            f"antes de declarar la asamblea sin quórum; faltan {faltan} minutos",
+            f"La asamblea se convocó con {tolerancia} minutos de espera después de la hora "
+            f"convocada antes de declararla sin quórum; faltan {faltan} minutos",
         )
     votaciones = await _sin_votacion_abierta(uow, asamblea)
     if any(v.estado == EstadoVotacion.CERRADA for v in votaciones):
@@ -830,8 +838,10 @@ async def adjuntar_acta(
     nombre: str,
     contenido: bytes,
     max_bytes: int,
+    ahora: datetime,
 ) -> Asamblea:
     """Adjunta el acta firmada una sola vez: no se reemplaza (lo impide también la base).
+    Desde ``ahora`` (su comunicación) corren los dos meses del plazo de impugnación.
 
     Una corrección del acta se aprueba como un acta nueva en la siguiente asamblea; versionar
     actas dentro de la plataforma queda fuera de esta revisión."""
@@ -851,7 +861,7 @@ async def adjuntar_acta(
         SOLO_PDF,
         max_bytes,
     )
-    if not await uow.asambleas.adjuntar_acta(asamblea.id, archivo.id):
+    if not await uow.asambleas.adjuntar_acta(asamblea.id, archivo.id, ahora):
         raise Conflicto("ACTA_YA_ADJUNTA", "La asamblea ya tiene el acta adjunta: no se reemplaza")
     await _auditar(
         uow,
@@ -1627,8 +1637,8 @@ async def _depurar_asamblea(
 
 
 async def depurar_poderes(uow: UnidadDeTrabajo, almacen: AlmacenArchivos, ahora: datetime) -> int:
-    """Tarea periódica: vencidos los años de retención del reglamento desde la fecha de la
-    asamblea, borra las copias escaneadas de los poderes (almacén y fila de ``archivos``) y el
+    """Tarea periódica: vencidos los años de retención que guardó la asamblea desde su
+    fecha, borra las copias escaneadas de los poderes (almacén y fila de ``archivos``) y el
     documento de los apoderados. Se conservan el poder (con el nombre del apoderado), la
     asistencia por poder y los votos: la constancia de que la unidad votó por poder.
 

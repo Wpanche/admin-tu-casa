@@ -19,6 +19,7 @@ from app.domain.asambleas import (
     Poder,
     Quorum,
     ReglamentoAsambleas,
+    ReglasAsamblea,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -114,6 +115,11 @@ def _asamblea(f: Fila) -> Asamblea:
         motivo_cancelacion=f["motivo_cancelacion"],
         recordada_en=f["recordada_en"],
         acta_archivo_id=f["acta_archivo_id"],
+        reglas=ReglasAsamblea(
+            minutos_tolerancia_quorum=f["minutos_tolerancia_quorum"],
+            anios_retencion_poderes=f["anios_retencion_poderes"],
+        ),
+        acta_adjuntada_en=f["acta_adjuntada_en"],
         poderes_depurados_en=f["poderes_depurados_en"],
     )
 
@@ -196,8 +202,9 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             """
             INSERT INTO asambleas (conjunto_id, tipo, convocatoria, modalidad, titulo,
                 orden_del_dia, fecha_hora, lugar, enlace_reunion, sistema_votacion,
-                max_poderes, asamblea_previa_id, convocada_por_id, convocada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                max_poderes, asamblea_previa_id, convocada_por_id, convocada_en,
+                minutos_tolerancia_quorum, anios_retencion_poderes)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -215,6 +222,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
                 nueva.asamblea_previa_id,
                 nueva.convocada_por_id,
                 nueva.convocada_en,
+                nueva.reglas.minutos_tolerancia_quorum,
+                nueva.reglas.anios_retencion_poderes,
             ),
         )
         creada = await self.por_id(nueva.conjunto_id, f["id"])
@@ -272,11 +281,11 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             (str(estado), cuando, motivo, asamblea_id),
         )
 
-    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> bool:
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID, ahora: datetime) -> bool:
         f = await self._uno(
-            "UPDATE asambleas SET acta_archivo_id = %s "
+            "UPDATE asambleas SET acta_archivo_id = %s, acta_adjuntada_en = %s "
             "WHERE id = %s AND acta_archivo_id IS NULL RETURNING id",
-            (archivo_id, asamblea_id),
+            (archivo_id, ahora, asamblea_id),
         )
         return f is not None
 
@@ -350,9 +359,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             """
             SELECT a.id, a.conjunto_id
               FROM asambleas a
-              JOIN configuracion_reglamento r ON r.conjunto_id = a.conjunto_id
              WHERE a.poderes_depurados_en IS NULL AND a.cerrada_en IS NOT NULL
-               AND a.fecha_hora + make_interval(years => r.anios_retencion_poderes) <= %s
+               AND a.fecha_hora + make_interval(years => a.anios_retencion_poderes) <= %s
              ORDER BY a.conjunto_id, a.fecha_hora
             """,
             (ahora,),

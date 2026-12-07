@@ -32,6 +32,9 @@ function asamblea(cambios: Partial<Asamblea> = {}): Asamblea {
     cerradaEn: null,
     motivoCancelacion: null,
     tieneActa: false,
+    actaAdjuntadaEn: null,
+    minutosToleranciaQuorum: 15,
+    aniosRetencionPoderes: 10,
     poderesDepuradosEn: null,
     ...cambios,
   };
@@ -343,7 +346,8 @@ test.describe('Asambleas de copropietarios', () => {
   test('la copia escaneada del poder solo la ve la administración tras el plazo de impugnación', async ({
     page,
   }) => {
-    const cerrada = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const cerrada = new Date(Date.now() - 120 * 86_400_000).toISOString();
+    const actaEn = new Date(Date.now() - 90 * 86_400_000).toISOString();
     const poder = (
       n: number,
       estadoEscaneo: DetalleAsamblea['poderes'][number]['estadoEscaneo'],
@@ -365,6 +369,8 @@ test.describe('Asambleas de copropietarios', () => {
         estado: 'CERRADA',
         iniciadaEn: cerrada,
         cerradaEn: cerrada,
+        tieneActa: true,
+        actaAdjuntadaEn: actaEn,
       }),
       escaneosSoloAdminDesde: new Date(Date.now() - 29 * 86_400_000).toISOString(),
       poderes: [poder(1, 'SOLO_ADMIN'), poder(2, 'ELIMINADO')],
@@ -395,6 +401,52 @@ test.describe('Asambleas de copropietarios', () => {
     await expect(
       page.getByRole('button', { name: /Ver el poder de la unidad T1 102/ }),
     ).toHaveCount(0);
+  });
+
+  test('sin acta no corre el plazo de impugnación y el detalle muestra las reglas de la asamblea', async ({
+    page,
+  }) => {
+    const cerrada = new Date(Date.now() - 400 * 86_400_000).toISOString();
+    const sinActa = detalle({
+      esControl: true,
+      asamblea: asamblea({
+        estado: 'CERRADA',
+        iniciadaEn: cerrada,
+        cerradaEn: cerrada,
+        minutosToleranciaQuorum: 20,
+        aniosRetencionPoderes: 3,
+      }),
+      escaneosSoloAdminDesde: null,
+      poderes: [
+        {
+          id: '00000000-0000-4000-8000-000000000e01',
+          unidadId: '00000000-0000-4000-8000-000000000f01',
+          unidad: 'T1 101',
+          otorgadoPor: null,
+          apoderadoNombre: 'Apoderado 1',
+          apoderadoDocumento: '52111221',
+          apoderadoTieneCuenta: null,
+          enPapel: true,
+          estadoEscaneo: 'DISPONIBLE',
+          registradoEn: cerrada,
+        },
+      ],
+    });
+    const consejo = new Escenario(page, perfil('Carla Consejera', ['CONSEJO']));
+    consejo.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => sinActa);
+    await consejo.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    // La tolerancia y la retención son las que la asamblea guardó al convocarse.
+    await expect(page.getByTestId('tolerancia-quorum')).toHaveText(
+      '20 minutos después de la hora convocada',
+    );
+    await expect(page.getByTestId('retencion-poderes')).toHaveText(
+      '3 años desde la fecha de la asamblea',
+    );
+    await page.getByRole('tab', { name: 'Poderes' }).click();
+    await expect(page.getByTestId('plazo-impugnacion')).toContainText(
+      'empieza cuando se adjunte el acta',
+    );
+    await expect(page.getByRole('button', { name: 'Ver poder' })).toBeVisible();
   });
 
   test('la administración ajusta el reglamento de las asambleas', async ({ page }) => {

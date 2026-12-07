@@ -55,6 +55,12 @@ class AsambleaSalida(Esquema):
     cerrada_en: datetime | None
     motivo_cancelacion: str | None
     tiene_acta: bool
+    # Cuándo se adjuntó el acta: desde ahí corren los dos meses del plazo de impugnación.
+    acta_adjuntada_en: datetime | None
+    # Reglas del reglamento que la asamblea guardó al convocarse (un cambio posterior del
+    # reglamento no las afecta).
+    minutos_tolerancia_quorum: int
+    anios_retencion_poderes: int
     # Cuándo se borraron las copias escaneadas de los poderes (retención del reglamento).
     poderes_depurados_en: datetime | None
 
@@ -81,6 +87,9 @@ class AsambleaSalida(Esquema):
             cerrada_en=a.cerrada_en,
             motivo_cancelacion=a.motivo_cancelacion,
             tiene_acta=a.acta_archivo_id is not None,
+            acta_adjuntada_en=a.acta_adjuntada_en,
+            minutos_tolerancia_quorum=a.reglas.minutos_tolerancia_quorum,
+            anios_retencion_poderes=a.reglas.anios_retencion_poderes,
             poderes_depurados_en=a.poderes_depurados_en,
         )
 

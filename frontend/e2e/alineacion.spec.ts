@@ -217,6 +217,9 @@ test.describe('Alineación de filas con campos', () => {
           cerradaEn: null,
           motivoCancelacion: null,
           tieneActa: false,
+          actaAdjuntadaEn: null,
+          minutosToleranciaQuorum: 15,
+          aniosRetencionPoderes: 10,
           poderesDepuradosEn: null,
         },
         quorum: {
@@ -303,7 +306,13 @@ test.describe('Alineación de filas con campos', () => {
       const base = detalle();
       e.en('GET', `/asambleas/${id}`, () => ({
         ...base,
-        asamblea: { ...base.asamblea, estado: 'CERRADA', cerradaEn: cerrada },
+        asamblea: {
+          ...base.asamblea,
+          estado: 'CERRADA',
+          cerradaEn: cerrada,
+          tieneActa: true,
+          actaAdjuntadaEn: cerrada,
+        },
         votaciones: [],
         escaneosSoloAdminDesde: new Date(Date.now() - 29 * 86_400_000).toISOString(),
         poderes: [poder(1, 'SOLO_ADMIN'), poder(2, 'ELIMINADO'), poder(3, null)],

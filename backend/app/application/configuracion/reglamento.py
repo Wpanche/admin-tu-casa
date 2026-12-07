@@ -10,10 +10,11 @@ Parámetros:
     reglamento.anios_retencion_poderes    años que se conservan las copias escaneadas de los
                                           poderes desde la fecha de la asamblea (1 a 20)
 
-El sistema de votación y el límite de poderes se copian a la asamblea al convocarla (la
-administración los puede ajustar en cada una): cambiar el reglamento no cambia las asambleas
-ya convocadas. Los valores por defecto los pone la migración 0033. Todo cambio pasa por la
-aprobación del consejo, como el resto de la configuración.
+Los cuatro valores se copian a la asamblea al convocarla (el sistema de votación y el límite
+de poderes la administración los puede ajustar en cada una; la segunda convocatoria los copia
+de la primera): cambiar el reglamento no cambia las asambleas ya convocadas. Los valores por
+defecto los pone la migración 0033. Todo cambio pasa por la aprobación del consejo, como el
+resto de la configuración.
 """
 
 from collections.abc import Callable, Mapping, Sequence
