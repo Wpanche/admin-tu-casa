@@ -10,6 +10,7 @@ import type {
   DetalleAsamblea,
   PoderAsamblea,
   PoderEntrada,
+  ReglamentoAsambleas,
   Representacion,
   VotacionAsamblea,
   VotacionEntrada,
@@ -32,6 +33,11 @@ export class AsambleasApi {
 
   listar(): Promise<Asamblea[]> {
     return firstValueFrom(this.http.get<Asamblea[]>(this.api));
+  }
+
+  /** Valores del reglamento con que arranca la convocatoria (solo la administración). */
+  reglamento(): Promise<ReglamentoAsambleas> {
+    return firstValueFrom(this.http.get<ReglamentoAsambleas>(`${this.api}/reglamento`));
   }
 
   convocar(datos: ConvocatoriaAsamblea): Promise<Asamblea> {

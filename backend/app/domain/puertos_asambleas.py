@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.domain.asambleas import (
     Asamblea,
+    AsambleaPorDepurar,
     Asistencia,
     NuevaAsamblea,
     NuevaAsistencia,
@@ -15,6 +16,7 @@ from app.domain.asambleas import (
     NuevoVoto,
     Poder,
     Quorum,
+    ReglamentoAsambleas,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -50,8 +52,9 @@ class RepositorioAsambleas(Protocol):
         motivo: str | None = None,
     ) -> None: ...
 
-    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID) -> bool:
-        """Adjunta el acta solo si la asamblea no tiene una; ``False`` si ya la tenía."""
+    async def adjuntar_acta(self, asamblea_id: UUID, archivo_id: UUID, ahora: datetime) -> bool:
+        """Adjunta el acta (con la fecha desde la que corre el plazo de impugnación) solo si
+        la asamblea no tiene una; ``False`` si ya la tenía."""
         ...
 
     async def por_recordar(
@@ -68,6 +71,30 @@ class RepositorioAsambleas(Protocol):
 
     async def unidades(self, conjunto_id: UUID) -> Sequence[UnidadAsamblea]:
         """Unidades privadas activas: son el total de la copropiedad."""
+        ...
+
+    # -- reglamento -----------------------------------------------------------------------
+
+    async def reglamento(self, conjunto_id: UUID) -> ReglamentoAsambleas: ...
+
+    async def guardar_reglamento(self, reglamento: ReglamentoAsambleas) -> None: ...
+
+    # -- retención de los poderes escaneados ----------------------------------------------
+
+    async def por_depurar(self, ahora: datetime) -> Sequence[AsambleaPorDepurar]:
+        """Asambleas terminadas cuya fecha más los años de retención que guardaron al
+        convocarse ya pasó y cuyos poderes no se han depurado."""
+        ...
+
+    async def depurar_poderes(
+        self, conjunto_id: UUID, asamblea_id: UUID, ahora: datetime
+    ) -> Sequence[UUID] | None:
+        """Borra el documento del apoderado y la referencia a la copia escaneada de cada
+        poder, y marca la asamblea. (La asistencia en el salón de un apoderado no guarda su
+        documento: está solo en el poder.)
+
+        Devuelve los archivos escaneados que quedaron sin referencia (para borrarlos), o
+        ``None`` si otra transacción ya la depuró o la tiene tomada."""
         ...
 
     # -- poderes --------------------------------------------------------------------------

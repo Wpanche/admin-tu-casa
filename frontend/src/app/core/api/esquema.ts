@@ -4476,6 +4476,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/asambleas/reglamento': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Reglamento
+     * @description Valores del reglamento con que arranca el formulario de la convocatoria (ADMIN).
+     */
+    get: operations['reglamento_api_v1_asambleas_reglamento_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/asambleas/{asamblea_id}': {
     parameters: {
       query?: never;
@@ -7129,6 +7149,14 @@ export interface components {
       motivoCancelacion: string | null;
       /** Tieneacta */
       tieneActa: boolean;
+      /** Actaadjuntadaen */
+      actaAdjuntadaEn: string | null;
+      /** Minutostoleranciaquorum */
+      minutosToleranciaQuorum: number;
+      /** Aniosretencionpoderes */
+      aniosRetencionPoderes: number;
+      /** Poderesdepuradosen */
+      poderesDepuradosEn: string | null;
     };
     /** AsignacionSalida */
     AsignacionSalida: {
@@ -8513,7 +8541,10 @@ export interface components {
      * ConvocatoriaEntrada
      * @description En la segunda convocatoria (``asambleaPreviaId``) el tipo, el orden del día, el sistema
      *     de votación y el límite de poderes se copian de la primera: lo que se envíe se ignora.
-     *     En la primera son obligatorios (``400 DATO_REQUERIDO`` u ``ORDEN_DEL_DIA_VACIO``).
+     *     En la primera, el tipo y el orden del día son obligatorios (``400 DATO_REQUERIDO`` u
+     *     ``ORDEN_DEL_DIA_VACIO``); si no se envía ``sistemaVotacion`` (o llega ``null``) o no se
+     *     envía ``maxPoderes``, se toman del reglamento del conjunto. ``maxPoderes: null`` enviado
+     *     expresamente es «sin límite» para esta asamblea.
      */
     ConvocatoriaEntrada: {
       tipo?: components['schemas']['TipoAsamblea'] | null;
@@ -8731,6 +8762,8 @@ export interface components {
       votos: components['schemas']['VotoSalida'][];
       /** Segundaconvocatoriaid */
       segundaConvocatoriaId: string | null;
+      /** Escaneossoloadmindesde */
+      escaneosSoloAdminDesde: string | null;
     };
     /** DetalleCuentaSalida */
     DetalleCuentaSalida: {
@@ -9476,6 +9509,12 @@ export interface components {
      * @enum {string}
      */
     EstadoEmprendimiento: 'PENDIENTE' | 'PUBLICADO' | 'RECHAZADO' | 'PAUSADO' | 'RETIRADO';
+    /**
+     * EstadoEscaneoPoder
+     * @description Copia escaneada de un poder en papel según el plazo de impugnación y la retención.
+     * @enum {string}
+     */
+    EstadoEscaneoPoder: 'DISPONIBLE' | 'SOLO_ADMIN' | 'ELIMINADO';
     /**
      * EstadoEventoDomicilios
      * @enum {string}
@@ -11658,11 +11697,12 @@ export interface components {
       /** Apoderadonombre */
       apoderadoNombre: string;
       /** Apoderadodocumento */
-      apoderadoDocumento: string;
+      apoderadoDocumento: string | null;
       /** Apoderadotienecuenta */
       apoderadoTieneCuenta: boolean | null;
       /** Enpapel */
       enPapel: boolean;
+      estadoEscaneo: components['schemas']['EstadoEscaneoPoder'] | null;
       /**
        * Registradoen
        * Format: date-time
@@ -12116,6 +12156,19 @@ export interface components {
      * @enum {string}
      */
     ReglaAprobacion: 'MAYORIA' | 'UNANIMIDAD';
+    /**
+     * ReglamentoSalida
+     * @description Valores del reglamento con que arranca la convocatoria (sección «Reglamento»).
+     */
+    ReglamentoSalida: {
+      sistemaVotacion: components['schemas']['SistemaVotacion'];
+      /** Maxpoderes */
+      maxPoderes: number | null;
+      /** Minutostoleranciaquorum */
+      minutosToleranciaQuorum: number;
+      /** Aniosretencionpoderes */
+      aniosRetencionPoderes: number;
+    };
     /** ReglasParqueaderoSalida */
     ReglasParqueaderoSalida: {
       modalidad: components['schemas']['ModalidadParqueadero'];
@@ -12680,6 +12733,7 @@ export interface components {
       | 'CONTABILIDAD'
       | 'COMERCIO'
       | 'DOMICILIOS'
+      | 'REGLAMENTO'
       | 'RETENCION';
     /** SeccionSalida */
     SeccionSalida: {
@@ -24294,6 +24348,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reglamento_api_v1_asambleas_reglamento_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReglamentoSalida'];
         };
       };
       /** @description Validation Error */

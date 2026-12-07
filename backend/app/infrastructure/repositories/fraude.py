@@ -941,7 +941,9 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
                        AND (m.fecha_fin IS NULL OR m.fecha_fin >= %(desde)s)
                 )
                 SELECT md5(p.asamblea_id::text
-                           || upper(regexp_replace(p.apoderado_documento, '[^0-9A-Za-z]', '', 'g')))
+                           || coalesce(upper(regexp_replace(p.apoderado_documento,
+                                                            '[^0-9A-Za-z]', '', 'g')),
+                                       p.id::text))
                            AS apoderado,
                        ARRAY(SELECT a.id FROM administracion a
                               WHERE a.id = p.apoderado_usuario_id

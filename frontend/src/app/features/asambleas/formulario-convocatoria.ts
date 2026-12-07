@@ -1,16 +1,19 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, type OnInit, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { AsambleasApi } from '../../core/api/asambleas-api';
 import type {
   ConvocatoriaAsamblea,
   ModalidadAsamblea,
+  ReglamentoAsambleas,
   SistemaVotacion,
   TipoAsamblea,
 } from '../../core/api/tipos';
+import { mensajeDeError } from '../../shared/errores';
 import { desdeFechaHoraLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import {
@@ -25,7 +28,9 @@ const DIAS_ORDINARIA = 15;
 
 /**
  * Convocatoria de una asamblea. El servidor valida la antelación, el lugar y el enlace; aquí
- * solo se muestran los campos que aplican a la modalidad elegida.
+ * solo se muestran los campos que aplican a la modalidad elegida. El sistema de votación y el
+ * límite de poderes arrancan con los del reglamento (Configuración → Reglamento) y se pueden
+ * ajustar para esta asamblea.
  */
 @Component({
   selector: 'tc-formulario-convocatoria',
@@ -82,21 +87,35 @@ const DIAS_ORDINARIA = 15;
         </mat-form-field>
         @if (!previaId()) {
           <mat-form-field class="min-w-56 flex-1">
-            <mat-label>Sistema de votación del reglamento</mat-label>
+            <mat-label>Sistema de votación</mat-label>
             <mat-select formControlName="sistemaVotacion">
               @for (s of sistemas; track s[0]) {
                 <mat-option [value]="s[0]">{{ s[1] }}</mat-option>
               }
             </mat-select>
+            @if (reglamento(); as r) {
+              <mat-hint>Reglamento: {{ sistemasPorClave[r.sistemaVotacion] }}</mat-hint>
+            }
           </mat-form-field>
           <mat-form-field class="w-44">
             <mat-label>Poderes por persona</mat-label>
             <input matInput type="number" min="1" max="100" formControlName="maxPoderes" />
-            <mat-hint>Vacío: sin límite</mat-hint>
+            <mat-hint>
+              @if (reglamento(); as r) {
+                Reglamento: {{ r.maxPoderes ?? 'sin límite' }}.
+              }
+              Vacío: sin límite
+            </mat-hint>
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
       </div>
+      @if (errorReglamento()) {
+        <p class="tc-error mt-0" role="alert">
+          No se pudo cargar el reglamento ({{ errorReglamento() }}). Si no eliges el sistema de
+          votación y el límite de poderes, se toman del reglamento al convocar.
+        </p>
+      }
       @if (modalidad() !== 'VIRTUAL') {
         <mat-form-field>
           <mat-label>Lugar</mat-label>
@@ -127,7 +146,7 @@ const DIAS_ORDINARIA = 15;
     </form>
   `,
 })
-export class FormularioConvocatoria {
+export class FormularioConvocatoria implements OnInit {
   readonly ocupado = input(false);
   /** Asamblea sin quórum de la que esta es la segunda convocatoria. */
   readonly previaId = input<string | null>(null);
@@ -141,13 +160,20 @@ export class FormularioConvocatoria {
     string,
   ][];
   protected readonly sistemas = Object.entries(NOMBRE_SISTEMA) as [SistemaVotacion, string][];
+  protected readonly sistemasPorClave = NOMBRE_SISTEMA;
+
+  private readonly api = inject(AsambleasApi);
+  /** Reglamento del conjunto con que arranca la convocatoria (``null`` mientras carga). */
+  protected readonly reglamento = signal<ReglamentoAsambleas | null>(null);
+  protected readonly errorReglamento = signal('');
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     tipo: ['ORDINARIA' as TipoAsamblea],
     modalidad: ['MIXTA' as ModalidadAsamblea],
     titulo: ['', [Validators.required, Validators.maxLength(200)]],
     fechaHora: ['', Validators.required],
-    sistemaVotacion: ['COEFICIENTE' as SistemaVotacion],
+    // Arrancan con los valores del reglamento (``ngOnInit``).
+    sistemaVotacion: [null as SistemaVotacion | null],
     maxPoderes: [null as number | null, [Validators.min(1), Validators.max(100)]],
     lugar: ['', Validators.maxLength(300)],
     enlaceReunion: ['', [Validators.maxLength(500), Validators.pattern(/^https:\/\/\S+$/)]],
@@ -160,6 +186,21 @@ export class FormularioConvocatoria {
   });
   protected readonly modalidad = computed(() => this.valores().modalidad);
   protected readonly esOrdinaria = computed(() => this.valores().tipo === 'ORDINARIA');
+
+  async ngOnInit(): Promise<void> {
+    // La segunda convocatoria copia de la primera: no necesita el reglamento.
+    if (this.previaId()) return;
+    try {
+      const reglamento = await this.api.reglamento();
+      this.reglamento.set(reglamento);
+      this.formulario.patchValue({
+        sistemaVotacion: reglamento.sistemaVotacion,
+        maxPoderes: reglamento.maxPoderes,
+      });
+    } catch (error) {
+      this.errorReglamento.set(mensajeDeError(error));
+    }
+  }
 
   protected convocar(): void {
     const v = this.formulario.getRawValue();
@@ -188,7 +229,11 @@ export class FormularioConvocatoria {
       lugar,
       enlaceReunion: enlace,
       sistemaVotacion: previa ? null : v.sistemaVotacion,
-      maxPoderes: previa ? null : v.maxPoderes || null,
+      // Sin el reglamento cargado y sin un límite escrito, el servidor toma el del reglamento;
+      // un límite vacío con el reglamento a la vista es «sin límite» para esta asamblea.
+      ...(previa || (!this.reglamento() && !v.maxPoderes)
+        ? {}
+        : { maxPoderes: v.maxPoderes || null }),
       asambleaPreviaId: previa,
     });
   }

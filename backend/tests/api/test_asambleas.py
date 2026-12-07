@@ -417,6 +417,7 @@ async def test_asamblea_con_poderes_quorum_y_votaciones(  # noqa: PLR0915
         "UPDATE votaciones_asamblea SET enunciado = 'Otra' WHERE asamblea_id = %s RETURNING 1",
         "UPDATE asistencias_asamblea SET retiro_en = now() WHERE asamblea_id = %s RETURNING 1",
         "UPDATE asambleas SET acta_archivo_id = NULL WHERE id = %s RETURNING 1",
+        "UPDATE asambleas SET acta_adjuntada_en = now() WHERE id = %s RETURNING 1",
     ):
         with pytest.raises(psycopg.errors.RaiseException):
             escenario.consultar(sentencia, (asamblea["id"],))

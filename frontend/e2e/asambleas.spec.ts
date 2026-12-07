@@ -5,6 +5,7 @@ import type {
   MiUnidadAsamblea,
   VotacionAsamblea,
 } from '../src/app/core/api/tipos';
+import { configuracionConvivencia } from './soporte/datos';
 import { Escenario, UNIDAD_ID, errorApi, perfil } from './soporte/escenario';
 
 const ASAMBLEA_ID = '00000000-0000-4000-8000-000000000b01';
@@ -31,6 +32,10 @@ function asamblea(cambios: Partial<Asamblea> = {}): Asamblea {
     cerradaEn: null,
     motivoCancelacion: null,
     tieneActa: false,
+    actaAdjuntadaEn: null,
+    minutosToleranciaQuorum: 15,
+    aniosRetencionPoderes: 10,
+    poderesDepuradosEn: null,
     ...cambios,
   };
 }
@@ -81,6 +86,7 @@ function detalle(cambios: Partial<DetalleAsamblea> = {}): DetalleAsamblea {
     votaciones: [],
     votos: [],
     segundaConvocatoriaId: null,
+    escaneosSoloAdminDesde: null,
     ...cambios,
   };
 }
@@ -106,6 +112,12 @@ test.describe('Asambleas de copropietarios', () => {
         lista = [asamblea()];
         return asamblea();
       })
+      .en('GET', '/asambleas/reglamento', () => ({
+        sistemaVotacion: 'UNIDAD',
+        maxPoderes: 3,
+        minutosToleranciaQuorum: 15,
+        aniosRetencionPoderes: 10,
+      }))
       .en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
       .en('GET', '/conjunto/unidades', () => [])
       .en('POST', `/asambleas/${ASAMBLEA_ID}/inicio`, () => {
@@ -119,6 +131,9 @@ test.describe('Asambleas de copropietarios', () => {
 
     await page.getByRole('button', { name: 'Convocar asamblea' }).click();
     const formulario = page.getByRole('region', { name: 'Convocar asamblea' });
+    // Arranca con el sistema de votación y el límite de poderes del reglamento.
+    await expect(formulario.getByLabel('Poderes por persona')).toHaveValue('3');
+    await expect(formulario.getByText('Reglamento: Un voto por unidad')).toBeVisible();
     await formulario.getByLabel('Título').fill('Asamblea general ordinaria 2027');
     await formulario.getByLabel('Fecha y hora').fill('2030-03-15T09:00');
     await formulario.getByLabel('Lugar').fill('Salón comunal');
@@ -138,7 +153,8 @@ test.describe('Asambleas de copropietarios', () => {
       ordenDelDia: ['Verificación del quórum', 'Aprobación de estados financieros'],
       lugar: 'Salón comunal',
       enlaceReunion: 'https://reunion.example.com/asamblea',
-      sistemaVotacion: 'COEFICIENTE',
+      sistemaVotacion: 'UNIDAD',
+      maxPoderes: 3,
       asambleaPreviaId: null,
     });
     await expect(
@@ -325,6 +341,140 @@ test.describe('Asambleas de copropietarios', () => {
         `/asambleas/${ASAMBLEA_ID}/asistencias/00000000-0000-4000-8000-000000000c01/retiro`,
       )[0].cuerpo,
     ).toEqual({ motivo: 'Se desconectó y no volvió' });
+  });
+
+  test('la copia escaneada del poder solo la ve la administración tras el plazo de impugnación', async ({
+    page,
+  }) => {
+    const cerrada = new Date(Date.now() - 120 * 86_400_000).toISOString();
+    const actaEn = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const poder = (
+      n: number,
+      estadoEscaneo: DetalleAsamblea['poderes'][number]['estadoEscaneo'],
+    ): DetalleAsamblea['poderes'][number] => ({
+      id: `00000000-0000-4000-8000-000000000e0${n}`,
+      unidadId: `00000000-0000-4000-8000-000000000f0${n}`,
+      unidad: `T1 10${n}`,
+      otorgadoPor: null,
+      apoderadoNombre: `Apoderado ${n}`,
+      apoderadoDocumento: estadoEscaneo === 'ELIMINADO' ? null : `5211122${n}`,
+      apoderadoTieneCuenta: null,
+      enPapel: true,
+      estadoEscaneo,
+      registradoEn: cerrada,
+    });
+    const vencida = detalle({
+      esControl: true,
+      asamblea: asamblea({
+        estado: 'CERRADA',
+        iniciadaEn: cerrada,
+        cerradaEn: cerrada,
+        tieneActa: true,
+        actaAdjuntadaEn: actaEn,
+      }),
+      escaneosSoloAdminDesde: new Date(Date.now() - 29 * 86_400_000).toISOString(),
+      poderes: [poder(1, 'SOLO_ADMIN'), poder(2, 'ELIMINADO')],
+    });
+    const consejo = new Escenario(page, perfil('Carla Consejera', ['CONSEJO']));
+    consejo.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => vencida);
+    await consejo.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    await page.getByRole('tab', { name: 'Poderes' }).click();
+    await expect(page.getByText('Venció el plazo de impugnación')).toBeVisible();
+    await expect(page.getByText('Solo la administración', { exact: true })).toBeVisible();
+    await expect(page.getByText('Copia borrada')).toBeVisible();
+    await expect(page.getByText('Documento borrado por retención')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver poder' })).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+    const admin = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    admin
+      .en('GET', `/asambleas/${ASAMBLEA_ID}`, () => vencida)
+      .en('GET', '/conjunto/unidades', () => [])
+      .en('GET', `/asambleas/${ASAMBLEA_ID}/poderes/${poder(1, null).id}/documento`, () => ({
+        url: 'https://almacen.example.com/poder.pdf',
+      }));
+    await admin.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    await page.getByRole('tab', { name: 'Poderes' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Ver el poder de la unidad T1 101 (queda registrado)' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Ver el poder de la unidad T1 102/ }),
+    ).toHaveCount(0);
+  });
+
+  test('sin acta no corre el plazo de impugnación y el detalle muestra las reglas de la asamblea', async ({
+    page,
+  }) => {
+    const cerrada = new Date(Date.now() - 400 * 86_400_000).toISOString();
+    const sinActa = detalle({
+      esControl: true,
+      asamblea: asamblea({
+        estado: 'CERRADA',
+        iniciadaEn: cerrada,
+        cerradaEn: cerrada,
+        minutosToleranciaQuorum: 20,
+        aniosRetencionPoderes: 3,
+      }),
+      escaneosSoloAdminDesde: null,
+      poderes: [
+        {
+          id: '00000000-0000-4000-8000-000000000e01',
+          unidadId: '00000000-0000-4000-8000-000000000f01',
+          unidad: 'T1 101',
+          otorgadoPor: null,
+          apoderadoNombre: 'Apoderado 1',
+          apoderadoDocumento: '52111221',
+          apoderadoTieneCuenta: null,
+          enPapel: true,
+          estadoEscaneo: 'DISPONIBLE',
+          registradoEn: cerrada,
+        },
+      ],
+    });
+    const consejo = new Escenario(page, perfil('Carla Consejera', ['CONSEJO']));
+    consejo.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => sinActa);
+    await consejo.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+    // La tolerancia y la retención son las que la asamblea guardó al convocarse.
+    await expect(page.getByTestId('tolerancia-quorum')).toHaveText(
+      '20 minutos después de la hora convocada',
+    );
+    await expect(page.getByTestId('retencion-poderes')).toHaveText(
+      '3 años desde la fecha de la asamblea',
+    );
+    await page.getByRole('tab', { name: 'Poderes' }).click();
+    await expect(page.getByTestId('plazo-impugnacion')).toContainText(
+      'empieza cuando se adjunte el acta',
+    );
+    await expect(page.getByRole('button', { name: 'Ver poder' })).toBeVisible();
+  });
+
+  test('la administración ajusta el reglamento de las asambleas', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', '/configuracion', configuracionConvivencia).en(
+      'POST',
+      '/configuracion/cambios',
+      () => ({ id: '00000000-0000-4000-8000-000000000a01', estado: 'PENDIENTE' }),
+    );
+    await e.iniciar('/admin/configuracion');
+    await page.getByRole('tab', { name: 'Reglamento' }).click();
+    const tolerancia = page.getByLabel(
+      'Minutos de espera después de la hora convocada antes de declarar sin quórum',
+    );
+    await expect(tolerancia).toHaveValue('0');
+    await tolerancia.fill('15');
+    await page.getByLabel('Poderes por apoderado por defecto (vacío: sin límite)').fill('2');
+    await page.getByRole('button', { name: 'Enviar al consejo' }).click();
+    await page.getByRole('dialog').getByLabel('Motivo del cambio').fill('Reforma del reglamento');
+    await page.getByRole('dialog').getByRole('button', { name: 'Enviar' }).click();
+    await expect(page.getByText('Solicitud enviada al consejo.')).toBeVisible();
+    expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toEqual({
+      motivo: 'Reforma del reglamento',
+      cambios: [
+        { parametro: 'reglamento.max_poderes', valor: 2 },
+        { parametro: 'reglamento.minutos_tolerancia_quorum', valor: 15 },
+      ],
+    });
   });
 
   test('un arrendatario ve que las asambleas son de los propietarios', async ({ page }) => {

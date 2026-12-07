@@ -25,6 +25,7 @@ import { SeccionContabilidad } from './seccion-contabilidad';
 import { SeccionEgresos } from './seccion-egresos';
 import { SeccionComercio } from './seccion-comercio';
 import { SeccionDomicilios } from './seccion-domicilios';
+import { SeccionReglamento } from './seccion-reglamento';
 import { SeccionRetencion } from './seccion-retencion';
 
 /**
@@ -51,6 +52,7 @@ import { SeccionRetencion } from './seccion-retencion';
     SeccionContabilidad,
     SeccionComercio,
     SeccionDomicilios,
+    SeccionReglamento,
     SeccionRetencion,
     Historial,
     DetalleSolicitud,
@@ -168,6 +170,15 @@ import { SeccionRetencion } from './seccion-retencion';
             [soloLectura]="soloLectura()"
             (propuesta)="propuesta($event)"
           />
+        </mat-tab>
+        <mat-tab label="Reglamento">
+          <ng-template matTabContent>
+            <tc-seccion-reglamento
+              [configuracion]="c"
+              [soloLectura]="soloLectura()"
+              (propuesta)="propuesta($event)"
+            />
+          </ng-template>
         </mat-tab>
         <mat-tab label="Egresos">
           <tc-seccion-egresos

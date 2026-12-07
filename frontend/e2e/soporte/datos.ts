@@ -251,6 +251,35 @@ export function configuracionConvivencia(): Configuracion {
           },
         ],
       },
+      {
+        seccion: 'REGLAMENTO',
+        parametros: [
+          {
+            parametro: 'reglamento.minutos_tolerancia_quorum',
+            etiqueta: 'Minutos de espera después de la hora convocada antes de declarar sin quórum',
+            valor: 0,
+            pendiente: false,
+          },
+          {
+            parametro: 'reglamento.sistema_votacion',
+            etiqueta: 'Sistema de votación por defecto',
+            valor: 'COEFICIENTE',
+            pendiente: false,
+          },
+          {
+            parametro: 'reglamento.max_poderes',
+            etiqueta: 'Poderes por apoderado por defecto (vacío: sin límite)',
+            valor: null,
+            pendiente: false,
+          },
+          {
+            parametro: 'reglamento.anios_retencion_poderes',
+            etiqueta: 'Años de retención de los poderes escaneados',
+            valor: 10,
+            pendiente: false,
+          },
+        ],
+      },
     ],
   };
 }

@@ -343,6 +343,8 @@ export type MiUnidadAsamblea = Esquema<'MiUnidadSalida'>;
 export type VotacionAsamblea = Esquema<'VotacionSalida'>;
 export type VotacionEntrada = Esquema<'VotacionEntrada'>;
 export type VotoAsamblea = Esquema<'VotoSalida'>;
+export type ReglamentoAsambleas = Esquema<'ReglamentoSalida'>;
+export type EstadoEscaneoPoder = Esquema<'EstadoEscaneoPoder'>;
 
 // Fase 17: comercio vecinal (tiendas cercanas, pautas y emprendimientos).
 export type CategoriaComercio = Esquema<'CategoriaSalida'>;

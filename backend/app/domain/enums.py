@@ -81,6 +81,7 @@ class SeccionConfiguracion(StrEnum):
     CONTABILIDAD = "CONTABILIDAD"
     COMERCIO = "COMERCIO"
     DOMICILIOS = "DOMICILIOS"
+    REGLAMENTO = "REGLAMENTO"
     RETENCION = "RETENCION"
 
 
@@ -906,6 +907,17 @@ class SistemaVotacion(StrEnum):
     COEFICIENTE = "COEFICIENTE"
     # Un voto por unidad, cuando el reglamento así lo dispone.
     UNIDAD = "UNIDAD"
+
+
+class EstadoEscaneoPoder(StrEnum):
+    """Copia escaneada de un poder en papel según el plazo de impugnación y la retención."""
+
+    # Mientras corre el plazo de impugnación: la administración y los órganos de control.
+    DISPONIBLE = "DISPONIBLE"
+    # Vencido el plazo de impugnación: solo la administración, y cada descarga queda auditada.
+    SOLO_ADMIN = "SOLO_ADMIN"
+    # Vencida la retención del reglamento: la copia y el documento del apoderado se borraron.
+    ELIMINADO = "ELIMINADO"
 
 
 class EstadoAsamblea(StrEnum):

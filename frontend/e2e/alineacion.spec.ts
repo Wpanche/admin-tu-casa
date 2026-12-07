@@ -217,6 +217,10 @@ test.describe('Alineación de filas con campos', () => {
           cerradaEn: null,
           motivoCancelacion: null,
           tieneActa: false,
+          actaAdjuntadaEn: null,
+          minutosToleranciaQuorum: 15,
+          aniosRetencionPoderes: 10,
+          poderesDepuradosEn: null,
         },
         quorum: {
           unidadesPresentes: 0,
@@ -266,6 +270,7 @@ test.describe('Alineación de filas con campos', () => {
         ],
         votos: [],
         segundaConvocatoriaId: null,
+        escaneosSoloAdminDesde: null,
       });
       e.en('GET', `/asambleas/${id}`, detalle).en('GET', '/conjunto/unidades', () => []);
       await e.iniciar(`/asambleas/${id}`);
@@ -280,6 +285,42 @@ test.describe('Alineación de filas con campos', () => {
       await page.getByRole('tab', { name: 'Asistencia' }).click();
       await page.getByRole('button', { name: 'Registrar llegada' }).waitFor();
       expect(await desalineados(page)).toEqual([]);
+
+      // Cerrada y vencido el plazo de impugnación: las copias escaneadas en cada estado.
+      const cerrada = new Date(Date.now() - 90 * 86_400_000).toISOString();
+      const poder = (
+        n: number,
+        estadoEscaneo: DetalleAsamblea['poderes'][number]['estadoEscaneo'],
+      ): DetalleAsamblea['poderes'][number] => ({
+        id: `00000000-0000-4000-8000-000000000e0${n}`,
+        unidadId: `00000000-0000-4000-8000-000000000f0${n}`,
+        unidad: `T1 10${n}`,
+        otorgadoPor: estadoEscaneo ? null : 'Propietario',
+        apoderadoNombre: 'Apoderado con un nombre bastante largo',
+        apoderadoDocumento: estadoEscaneo === 'ELIMINADO' ? null : '52111222',
+        apoderadoTieneCuenta: false,
+        enPapel: estadoEscaneo !== null,
+        estadoEscaneo,
+        registradoEn: cerrada,
+      });
+      const base = detalle();
+      e.en('GET', `/asambleas/${id}`, () => ({
+        ...base,
+        asamblea: {
+          ...base.asamblea,
+          estado: 'CERRADA',
+          cerradaEn: cerrada,
+          tieneActa: true,
+          actaAdjuntadaEn: cerrada,
+        },
+        votaciones: [],
+        escaneosSoloAdminDesde: new Date(Date.now() - 29 * 86_400_000).toISOString(),
+        poderes: [poder(1, 'SOLO_ADMIN'), poder(2, 'ELIMINADO'), poder(3, null)],
+      }));
+      await page.reload();
+      await page.getByRole('tab', { name: 'Poderes' }).click();
+      await page.getByText('Copia borrada').waitFor();
+      expect(await desalineados(page), 'copias escaneadas de los poderes').toEqual([]);
     });
   }
 
@@ -486,6 +527,11 @@ test.describe('Alineación de filas con campos', () => {
       await page.getByRole('tab', { name: 'Zonas comunes' }).click();
       await page.getByLabel('Zona esencial').waitFor();
       expect(await desalineados(page), 'zonas comunes').toEqual([]);
+      // A 375 px las pestañas se paginan: se abre de nuevo desde el principio.
+      await page.reload();
+      await page.getByRole('tab', { name: 'Reglamento' }).click();
+      await page.getByLabel('Años de retención de los poderes escaneados').waitFor();
+      expect(await desalineados(page), 'reglamento').toEqual([]);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
 
       const residente = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
