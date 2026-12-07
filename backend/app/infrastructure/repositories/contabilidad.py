@@ -60,7 +60,8 @@ _HECHOS = f"""
            'Cuenta de cobro ' || c.anio || '-' || c.numero AS referencia, i.valor,
            pr.documento AS tercero_documento, {_NOMBRE_TERCERO_UNIDAD} AS tercero_nombre,
            i.concepto_cobro_id::text AS clave, cc.nombre AS nombre_clave,
-           false AS efectivo, 0::bigint AS aplicado, COALESCE(fp.iva, 0)::bigint AS iva
+           false AS efectivo, 0::bigint AS aplicado, COALESCE(fp.iva, 0)::bigint AS iva,
+           0::bigint AS valor_recaudado
       FROM cuentas_cobro c
       JOIN cuenta_cobro_items i ON i.cuenta_cobro_id = c.id
       LEFT JOIN conceptos_cobro cc ON cc.id = i.concepto_cobro_id
@@ -76,7 +77,7 @@ _HECHOS = f"""
     UNION ALL
     SELECT 'INTERES', c.id, %(hasta)s::date,
            'Cuenta de cobro ' || c.anio || '-' || c.numero, im.valor,
-           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
       FROM intereses_mora im
       JOIN cuentas_cobro c ON c.id = im.cuenta_cobro_id
       JOIN unidades un ON un.id = c.unidad_id
@@ -92,7 +93,7 @@ _HECHOS = f"""
                  FROM aplicaciones_pago a
                 WHERE a.pago_id = p.id AND (a.creada_en AT TIME ZONE %(zona)s)::date <= %(hasta)s
            ), 0),
-           0
+           0, 0
       FROM pagos_cuota p
       JOIN unidades un ON un.id = p.unidad_id
       {_PROPIETARIO}
@@ -102,7 +103,7 @@ _HECHOS = f"""
     SELECT 'APLICACION_SALDO', p.id, max((a.creada_en AT TIME ZONE %(zona)s)::date),
            'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo,
            sum(a.monto_interes + a.monto_capital),
-           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
       FROM aplicaciones_pago a
       JOIN pagos_cuota p ON p.id = a.pago_id
       JOIN unidades un ON un.id = p.unidad_id
@@ -115,7 +116,7 @@ _HECHOS = f"""
     UNION ALL
     SELECT 'PAGO_PARQUEADERO', pp.id, (pp.actualizado_en AT TIME ZONE %(zona)s)::date,
            'Parqueadero visitante ' || cp.anio || '-' || cp.numero, pp.monto,
-           NULL, NULL, NULL, NULL, pp.metodo = 'EFECTIVO', 0, COALESCE(f.iva, 0)
+           NULL, NULL, NULL, NULL, pp.metodo = 'EFECTIVO', 0, COALESCE(f.iva, 0), 0
       FROM pagos_parqueadero pp
       JOIN cobros_parqueadero cp ON cp.id = pp.cobro_id
       LEFT JOIN facturas_electronicas f
@@ -123,11 +124,14 @@ _HECHOS = f"""
      WHERE pp.conjunto_id = %(conjunto)s AND pp.estado = 'APROBADO'
        AND (pp.actualizado_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     -- El alquiler entra en el mes en que se recaudó (``pagada_en``), aunque la reserva se
-    -- cancele después; la devolución sale en el mes de la cancelación (``reembolsada_en``).
+    -- cancele después; la devolución sale el día en que la administración la marca pagada
+    -- (``devoluciones_reserva.pagada_en``), por lo devuelto y con su parte del IVA (la parte
+    -- retenida sigue como ingreso del mes del recaudo).
     UNION ALL
     SELECT 'RESERVA_ZONA', r.id, (r.pagada_en AT TIME ZONE %(zona)s)::date,
            'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'), r.valor,
-           us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0, COALESCE(f.iva, 0)
+           us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0, COALESCE(f.iva, 0),
+           0
       FROM reservas_zona r
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN usuarios us ON us.id = r.solicitante_id
@@ -135,20 +139,22 @@ _HECHOS = f"""
      WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en IS NOT NULL
        AND (r.pagada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
-    SELECT 'REEMBOLSO_RESERVA', r.id, (r.reembolsada_en AT TIME ZONE %(zona)s)::date,
+    SELECT 'REEMBOLSO_RESERVA', r.id, (d.pagada_en AT TIME ZONE %(zona)s)::date,
            'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'),
-           r.reembolso_valor, us.documento_identidad, us.nombre_completo, NULL, NULL, false, 0,
-           CASE WHEN r.reembolso_valor = r.valor THEN COALESCE(f.iva, 0) ELSE 0 END
-      FROM reservas_zona r
+           d.valor, us.documento_identidad, us.nombre_completo, NULL, NULL,
+           COALESCE(d.medio = 'EFECTIVO', false), 0, COALESCE(f.iva, 0), d.valor_pagado
+      FROM devoluciones_reserva d
+      JOIN reservas_zona r ON r.id = d.reserva_id AND r.conjunto_id = d.conjunto_id
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN usuarios us ON us.id = r.solicitante_id
       LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id
-     WHERE r.conjunto_id = %(conjunto)s AND r.reembolsada_en IS NOT NULL
-       AND (r.reembolsada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+     WHERE d.conjunto_id = %(conjunto)s AND d.estado = 'PAGADA'
+       AND (d.pagada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'EGRESO', e.id, e.fecha_pago,
            'Egreso ' || e.anio || '-' || e.numero || ' - ' || left(e.descripcion, 80), e.valor,
-           pv.nit, pv.nombre, e.categoria_id::text, ce.nombre, e.medio_pago = 'EFECTIVO', 0, 0
+           pv.nit, pv.nombre, e.categoria_id::text, ce.nombre, e.medio_pago = 'EFECTIVO', 0, 0,
+           0
       FROM egresos e
       JOIN proveedores pv ON pv.id = e.proveedor_id
       JOIN categorias_egreso ce ON ce.id = e.categoria_id
@@ -271,6 +277,7 @@ def _hecho(f: Fila) -> HechoContable:
         efectivo=f["efectivo"],
         aplicado=int(f["aplicado"]),
         iva=int(f["iva"]),
+        valor_recaudado=int(f["valor_recaudado"]),
     )
 
 

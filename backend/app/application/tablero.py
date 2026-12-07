@@ -20,6 +20,7 @@ _CONVIVENCIA_ACTIVOS = frozenset(
         EstadoSancion.EN_DECISION,
         EstadoSancion.SANCIONADO,
         EstadoSancion.EN_RECURSO,
+        EstadoSancion.PENDIENTE_INSTANCIA,
     }
 )
 

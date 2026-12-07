@@ -2,6 +2,7 @@ import type {
   Comunicado,
   Configuracion,
   DetallePqrs,
+  Devolucion,
   Expediente,
   Ocupante,
   PeriodoResidencia,
@@ -48,8 +49,28 @@ export function reserva(cambios: Partial<Reserva> = {}): Reserva {
     motivo: null,
     creadaEn: new Date().toISOString(),
     pagadaEn: null,
-    reembolsadaEn: null,
-    reembolsoValor: null,
+    devolucion: null,
+    ...cambios,
+  };
+}
+
+/** Devolución de una reserva pagada y cancelada (por defecto, pendiente de pago). */
+export function devolucion(cambios: Partial<Devolucion> = {}): Devolucion {
+  return {
+    estado: 'PENDIENTE',
+    valorPagado: 150000,
+    porcentaje: 50,
+    valor: 75000,
+    motivo: 'Cambio de planes',
+    horasAnticipacion: '30.00',
+    horasMinimasTramo: 24,
+    creadaEn: new Date().toISOString(),
+    medio: null,
+    fechaPago: null,
+    referencia: null,
+    tieneSoporte: false,
+    pagadaEn: null,
+    pagadaPorNombre: null,
     ...cambios,
   };
 }
@@ -201,6 +222,12 @@ export function configuracionConvivencia(): Configuracion {
             parametro: 'zonas.max_reservas_activas',
             etiqueta: 'Reservas activas por unidad en una misma zona',
             valor: 2,
+            pendiente: false,
+          },
+          {
+            parametro: 'zonas.tramos_devolucion',
+            etiqueta: 'Devolución al cancelar una reserva pagada',
+            valor: [{ horasMinimas: 0, porcentaje: 100 }],
             pendiente: false,
           },
           {

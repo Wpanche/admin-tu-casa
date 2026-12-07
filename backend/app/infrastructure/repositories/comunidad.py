@@ -4,23 +4,31 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from uuid import UUID
 
+from psycopg.types.json import Jsonb
+
 from app.domain.comunidad import (
     Comunicado,
     ConfiguracionZonas,
     DatosComunicado,
     DatosZona,
+    DevolucionReserva,
     MensajePqrs,
+    NuevaDevolucion,
     NuevaPqrs,
     NuevaReserva,
+    PagoDevolucion,
     Pqrs,
     Reserva,
     ResumenPqrs,
+    TramoDevolucion,
     ZonaComun,
 )
 from app.domain.enums import (
     CategoriaComunicado,
+    EstadoDevolucion,
     EstadoPqrs,
     EstadoReserva,
+    MedioPagoEgreso,
     TipoPqrs,
 )
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, Filtros, RepositorioBase
@@ -128,22 +136,41 @@ class RepositorioZonasPostgres(RepositorioBase):
             "FROM configuracion_zonas WHERE conjunto_id = %s",
             (conjunto_id,),
         )
+        tramos = await self._todos(
+            "SELECT horas_minimas, porcentaje FROM tramos_devolucion_reserva "
+            "WHERE conjunto_id = %s ORDER BY horas_minimas",
+            (conjunto_id,),
+        )
         return ConfiguracionZonas(
             conjunto_id=fila["conjunto_id"],
             horas_vencimiento_pendiente=fila["horas_vencimiento_pendiente"],
             max_reservas_activas=fila["max_reservas_activas"],
+            tramos_devolucion=tuple(
+                TramoDevolucion(t["horas_minimas"], t["porcentaje"]) for t in tramos
+            ),
         )
 
     async def guardar_configuracion(self, configuracion: ConfiguracionZonas) -> None:
+        conjunto_id = configuracion.conjunto_id
         await self._ejecutar(
             "UPDATE configuracion_zonas SET horas_vencimiento_pendiente = %s, "
             "max_reservas_activas = %s WHERE conjunto_id = %s",
             (
                 configuracion.horas_vencimiento_pendiente,
                 configuracion.max_reservas_activas,
-                configuracion.conjunto_id,
+                conjunto_id,
             ),
         )
+        # La política se reemplaza completa (la validó la sección antes de guardarla).
+        await self._ejecutar(
+            "DELETE FROM tramos_devolucion_reserva WHERE conjunto_id = %s", (conjunto_id,)
+        )
+        for tramo in sorted(configuracion.tramos_devolucion):
+            await self._ejecutar(
+                "INSERT INTO tramos_devolucion_reserva (conjunto_id, horas_minimas, porcentaje) "
+                "VALUES (%s, %s, %s)",
+                (conjunto_id, tramo.horas_minimas, tramo.porcentaje),
+            )
 
     async def actualizar(self, conjunto_id: UUID, zona_id: UUID, datos: DatosZona) -> None:
         await self._ejecutar(
@@ -164,12 +191,43 @@ _CONSULTA_RESERVAS = f"""
     SELECT r.id, r.conjunto_id, r.zona_comun_id, z.nombre AS zona_nombre, r.unidad_id,
            {ETIQUETA_UNIDAD}, r.solicitante_id, u.nombre_completo AS solicitante_nombre,
            r.fecha_reserva, r.hora_inicio, r.hora_fin, r.asistentes, r.observaciones, r.valor,
-           r.estado, r.motivo, r.creada_en, r.pagada_en, r.reembolsada_en, r.reembolso_valor
+           r.estado, r.motivo, r.creada_en, r.pagada_en,
+           d.id AS d_id, d.valor_pagado AS d_valor_pagado, d.porcentaje AS d_porcentaje,
+           d.valor AS d_valor, d.estado AS d_estado, d.motivo AS d_motivo,
+           d.calculo AS d_calculo, d.creada_en AS d_creada_en, d.medio AS d_medio,
+           d.fecha_pago AS d_fecha_pago, d.referencia AS d_referencia,
+           d.soporte_archivo_id AS d_soporte_archivo_id, d.pagada_en AS d_pagada_en,
+           dp.nombre_completo AS d_pagada_por_nombre, d.migrada AS d_migrada
       FROM reservas_zona r
       JOIN zonas_comunes z ON z.id = r.zona_comun_id
       JOIN unidades un ON un.id = r.unidad_id
       JOIN usuarios u ON u.id = r.solicitante_id
+      LEFT JOIN devoluciones_reserva d ON d.reserva_id = r.id AND d.conjunto_id = r.conjunto_id
+      LEFT JOIN usuarios dp ON dp.id = d.pagada_por_id
 """
+
+
+def _devolucion(f: Fila) -> DevolucionReserva | None:
+    if f["d_id"] is None:
+        return None
+    return DevolucionReserva(
+        id=f["d_id"],
+        reserva_id=f["id"],
+        valor_pagado=int(f["d_valor_pagado"]),
+        porcentaje=f["d_porcentaje"],
+        valor=int(f["d_valor"]),
+        estado=EstadoDevolucion(f["d_estado"]),
+        motivo=f["d_motivo"],
+        calculo=f["d_calculo"],
+        creada_en=f["d_creada_en"],
+        medio=MedioPagoEgreso(f["d_medio"]) if f["d_medio"] else None,
+        fecha_pago=f["d_fecha_pago"],
+        referencia=f["d_referencia"],
+        soporte_archivo_id=f["d_soporte_archivo_id"],
+        pagada_en=f["d_pagada_en"],
+        pagada_por_nombre=f["d_pagada_por_nombre"],
+        migrada=f["d_migrada"],
+    )
 
 
 def _reserva(f: Fila) -> Reserva:
@@ -192,8 +250,7 @@ def _reserva(f: Fila) -> Reserva:
         motivo=f["motivo"],
         creada_en=f["creada_en"],
         pagada_en=f["pagada_en"],
-        reembolsada_en=f["reembolsada_en"],
-        reembolso_valor=int(f["reembolso_valor"]) if f["reembolso_valor"] is not None else None,
+        devolucion=_devolucion(f),
     )
 
 
@@ -291,14 +348,62 @@ class RepositorioReservasPostgres(RepositorioBase):
             (str(estado), resuelta_por_id, motivo, cuando, pagada_en, conjunto_id, reserva_id),
         )
 
-    async def registrar_reembolso(
-        self, conjunto_id: UUID, reserva_id: UUID, valor: int, por_id: UUID, cuando: datetime
+    async def registrar_devolucion(self, nueva: NuevaDevolucion) -> None:
+        calculo = nueva.calculo
+        await self._ejecutar(
+            """
+            INSERT INTO devoluciones_reserva (conjunto_id, reserva_id, valor_pagado, porcentaje,
+                valor, estado, motivo, calculo, creada_por_id, creada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                nueva.conjunto_id,
+                nueva.reserva_id,
+                calculo.valor_pagado,
+                calculo.tramo.porcentaje,
+                calculo.valor,
+                str(calculo.estado),
+                nueva.motivo,
+                Jsonb(dict(nueva.detalle)),
+                nueva.creada_por_id,
+                nueva.creada_en,
+            ),
+        )
+
+    async def pagar_devolucion(
+        self, conjunto_id: UUID, reserva_id: UUID, pago: PagoDevolucion
     ) -> None:
         await self._ejecutar(
-            "UPDATE reservas_zona SET reembolsada_en = %s, reembolso_valor = %s, "
-            "reembolsada_por_id = %s WHERE conjunto_id = %s AND id = %s",
-            (cuando, valor, por_id, conjunto_id, reserva_id),
+            """
+            UPDATE devoluciones_reserva
+               SET estado = 'PAGADA', medio = %s, fecha_pago = %s, referencia = %s,
+                   soporte_archivo_id = %s, pagada_por_id = %s, pagada_en = %s
+             WHERE conjunto_id = %s AND reserva_id = %s AND estado = 'PENDIENTE'
+            """,
+            (
+                str(pago.medio),
+                pago.fecha_pago,
+                pago.referencia,
+                pago.soporte_archivo_id,
+                pago.pagada_por_id,
+                pago.pagada_en,
+                conjunto_id,
+                reserva_id,
+            ),
         )
+
+    async def con_devolucion(
+        self, conjunto_id: UUID, estado: EstadoDevolucion | None
+    ) -> Sequence[Reserva]:
+        filtros = Filtros("r.conjunto_id = %s", conjunto_id)
+        filtros.y("d.id IS NOT NULL")
+        if estado is not None:
+            filtros.y("d.estado = %s", str(estado))
+        filas = await self._todos(
+            f"{_CONSULTA_RESERVAS} WHERE {filtros.sql} ORDER BY d.creada_en LIMIT 1000",
+            filtros.parametros,
+        )
+        return [_reserva(f) for f in filas]
 
     async def activas_de_unidad(
         self, conjunto_id: UUID, zona_id: UUID, unidad_id: UUID, hoy: date

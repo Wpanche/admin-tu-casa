@@ -12,9 +12,13 @@ la tarea periódica ``reservasVencidas`` la vence. Cada unidad tiene un tope de 
 por zona.
 
 Recaudo y devolución: al confirmar una reserva con alquiler queda fija la fecha del recaudo
-(``pagada_en``); si después se cancela, se registra la devolución (fecha, valor y responsable).
-La exportación contable lleva el ingreso al mes del recaudo y la devolución al de la
-cancelación, así cancelar no borra un ingreso de un mes ya exportado.
+(``pagada_en``). Si después se cancela, la política de devolución del conjunto (tramos por horas
+de anticipación respecto al inicio de la franja) fija el valor a devolver: con 0 % queda
+constancia sin devolución; si no, la devolución queda PENDIENTE hasta que la administración la
+marca PAGADA con medio, fecha, referencia y soporte. Si cancela la administración, la
+cancelación no es imputable al residente y se devuelve todo. La exportación contable lleva el
+ingreso al mes del recaudo y la devolución al día en que se marca pagada, así cancelar no borra
+un ingreso de un mes ya exportado y la parte retenida sigue siendo ingreso.
 
 Historial: el propietario ve todas las reservas de su unidad; el arrendatario y el familiar, las
 creadas desde el inicio de su membresía.
@@ -22,22 +26,50 @@ creadas desde el inicio de su membresía.
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
+from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.facturacion_electronica import anular_por_origen
 from app.application.notificaciones import AvisosDiferidos, Notificador, ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
-from app.domain.comunidad import NuevaReserva, Reserva, ZonaComun
+from app.domain.comunidad import (
+    CalculoDevolucion,
+    NuevaDevolucion,
+    NuevaReserva,
+    PagoDevolucion,
+    Reserva,
+    TramoDevolucion,
+    ZonaComun,
+    calcular_devolucion,
+)
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
-from app.domain.enums import EstadoReserva, OrigenFactura, Rol, TipoResidente
-from app.domain.puertos import AvisoInmediato, UnidadDeTrabajo
+from app.domain.enums import (
+    EstadoDevolucion,
+    EstadoReserva,
+    MedioPagoEgreso,
+    OrigenFactura,
+    Rol,
+    TipoResidente,
+)
+from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
 _MAX_TEXTO = 1000
+_MAX_REFERENCIA = 200
+# Cancelación de la administración: no es imputable al residente, se devuelve todo.
+_DEVOLUCION_COMPLETA = (TramoDevolucion(horas_minimas=0, porcentaje=100),)
 _MAX_RANGO_DIAS = 62
 ESTADOS_ACTIVOS = frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA})
 MENSAJE_MORA = "Tu unidad presenta saldo vencido; ponte al día para reservar"
+
+
+@dataclass(frozen=True, slots=True)
+class DatosPagoDevolucion:
+    medio: MedioPagoEgreso
+    fecha_pago: date
+    referencia: str
 
 
 def puede_reservar(membresia: Membresia) -> bool:
@@ -279,8 +311,10 @@ async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -
     )
 
 
-async def _reserva(uow: UnidadDeTrabajo, contexto: ContextoConjunto, reserva_id: UUID) -> Reserva:
-    reserva = await uow.reservas.por_id(contexto.conjunto_id, reserva_id, bloquear=True)
+async def _reserva(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, reserva_id: UUID, *, bloquear: bool = True
+) -> Reserva:
+    reserva = await uow.reservas.por_id(contexto.conjunto_id, reserva_id, bloquear=bloquear)
     visible = reserva is not None and (
         contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO)
         or (
@@ -365,6 +399,85 @@ async def resolver(
     return await _reserva(uow, contexto, reserva.id)
 
 
+def _detalle_calculo(
+    calculo: CalculoDevolucion,
+    tramos: Sequence[TramoDevolucion],
+    inicio: datetime,
+    ahora: datetime,
+    por_administracion: bool,
+) -> dict[str, object]:
+    """Lo que se guarda del cálculo para explicarlo después (la política puede cambiar)."""
+    return {
+        "inicioReserva": inicio.isoformat(),
+        "canceladaEn": ahora.isoformat(),
+        "horasAnticipacion": str(calculo.horas_anticipacion),
+        "tramo": {
+            "horasMinimas": calculo.tramo.horas_minimas,
+            "porcentaje": calculo.tramo.porcentaje,
+        },
+        "politica": [{"horasMinimas": t.horas_minimas, "porcentaje": t.porcentaje} for t in tramos],
+        "canceladaPor": "ADMINISTRACION" if por_administracion else "RESIDENTE",
+    }
+
+
+def _texto_devolucion(calculo: CalculoDevolucion) -> str:
+    if calculo.valor == 0:
+        return (
+            f"Según la política de devolución del conjunto ({calculo.tramo.porcentaje} % al "
+            f"cancelar con {calculo.horas_anticipacion} horas de anticipación), no hay "
+            "devolución del alquiler."
+        )
+    return (
+        f"Se te devolverán {_pesos(calculo.valor)} ({calculo.tramo.porcentaje} % de "
+        f"{_pesos(calculo.valor_pagado)}); la administración te avisará cuando la pague."
+    )
+
+
+async def _registrar_devolucion(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    reserva: Reserva,
+    motivo: str,
+    por_administracion: bool,
+    ahora: datetime,
+) -> CalculoDevolucion:
+    inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
+    if por_administracion:
+        tramos: Sequence[TramoDevolucion] = _DEVOLUCION_COMPLETA
+    else:
+        tramos = (await uow.zonas.configuracion(contexto.conjunto_id)).tramos_devolucion
+    calculo = calcular_devolucion(reserva.valor, tramos, inicio, ahora)
+    await uow.reservas.registrar_devolucion(
+        NuevaDevolucion(
+            conjunto_id=contexto.conjunto_id,
+            reserva_id=reserva.id,
+            calculo=calculo,
+            motivo=motivo,
+            detalle=_detalle_calculo(calculo, tramos, inicio, ahora, por_administracion),
+            creada_por_id=contexto.usuario.id,
+            creada_en=ahora,
+        )
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_DEVOLUCION_CALCULADA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={
+                "valorPagado": calculo.valor_pagado,
+                "porcentaje": calculo.tramo.porcentaje,
+                "horasAnticipacion": str(calculo.horas_anticipacion),
+                "valor": calculo.valor,
+                "estado": calculo.estado,
+                "motivo": motivo,
+            },
+        )
+    )
+    return calculo
+
+
 async def cancelar(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
@@ -376,8 +489,10 @@ async def cancelar(
     """Quien reside en la unidad cancela antes de la hora de inicio; la administración
     puede cancelar con motivo (por ejemplo, un cierre de la zona por mantenimiento).
 
-    Si el alquiler ya se había recaudado, queda registrada su devolución (fecha, valor y quién
-    canceló) y se avisa a la administración para que la haga efectiva."""
+    ``ahora`` va en la zona horaria del conjunto. Si el alquiler ya se había recaudado, se
+    calcula la devolución con la política del conjunto (o completa, si cancela la
+    administración), se avisa a quien reservó con el valor y, si hay algo que devolver, a la
+    administración para que la pague."""
     reserva = await _reserva(uow, contexto, reserva_id)
     es_admin = contexto.tiene_rol(Rol.ADMIN)
     if not es_admin and not any(puede_reservar(m) for m in contexto.residencias(reserva.unidad_id)):
@@ -409,44 +524,44 @@ async def cancelar(
             datos={"motivo": detalle},
         )
     )
-    if reserva.pagada:
-        await uow.reservas.registrar_reembolso(
-            contexto.conjunto_id, reserva.id, reserva.valor, contexto.usuario.id, ahora
-        )
-        await uow.auditoria.registrar(
-            EventoAuditoria(
-                accion="RESERVA_REEMBOLSADA",
-                entidad="reserva_zona",
-                entidad_id=str(reserva.id),
-                usuario_id=contexto.usuario.id,
-                conjunto_id=contexto.conjunto_id,
-                datos={"valor": reserva.valor, "motivo": detalle},
-            )
-        )
-        if not es_admin:
-            await _avisar_admin(
-                uow,
-                notificaciones,
-                contexto.conjunto_id,
-                AvisoInmediato(
-                    tipo="RESERVA_REEMBOLSO",
-                    titulo=f"Devolución pendiente: {reserva.zona_nombre}",
-                    cuerpo=f"{reserva.unidad_etiqueta} canceló la reserva del "
-                    f"{reserva.fecha:%d/%m/%Y}; devuelve {_pesos(reserva.valor)}.",
-                    ruta="/zonas-comunes",
-                    etiqueta=f"reserva-{reserva.id}",
-                ),
-            )
-    # Si el alquiler ya se facturó electrónicamente, la factura se anula (README, 6.22).
-    await anular_por_origen(
-        uow,
-        contexto.conjunto_id,
-        OrigenFactura.RESERVA_ZONA,
-        reserva.id,
-        f"Reserva cancelada: {detalle}",
-        ahora,
+    calculo = (
+        await _registrar_devolucion(uow, contexto, reserva, detalle, es_admin, ahora)
+        if reserva.pagada
+        else None
     )
-    if es_admin and reserva.solicitante_id != contexto.usuario.id:
+    if calculo is not None and calculo.valor > 0:
+        await _avisar_admin(
+            uow,
+            notificaciones,
+            contexto.conjunto_id,
+            AvisoInmediato(
+                tipo="RESERVA_REEMBOLSO",
+                titulo=f"Devolución pendiente: {reserva.zona_nombre}",
+                cuerpo=f"Se canceló la reserva de {reserva.unidad_etiqueta} del "
+                f"{reserva.fecha:%d/%m/%Y}; devuelve {_pesos(calculo.valor)} y márcala pagada.",
+                ruta="/zonas-comunes",
+                etiqueta=f"reserva-{reserva.id}",
+            ),
+        )
+    # Si el alquiler ya se facturó electrónicamente y se devuelve todo, la factura se anula
+    # (README, 6.22). Si el conjunto retiene una parte, esa parte sigue siendo ingreso y la
+    # factura no se anula.
+    if calculo is None or calculo.valor == reserva.valor:
+        await anular_por_origen(
+            uow,
+            contexto.conjunto_id,
+            OrigenFactura.RESERVA_ZONA,
+            reserva.id,
+            f"Reserva cancelada: {detalle}",
+            ahora,
+        )
+    otro_cancelo = es_admin and reserva.solicitante_id != contexto.usuario.id
+    if otro_cancelo or calculo is not None:
+        cuerpo = f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada."
+        if otro_cancelo:
+            cuerpo = f"{cuerpo} Motivo: {detalle}."
+        if calculo is not None:
+            cuerpo = f"{cuerpo} {_texto_devolucion(calculo)}"
         await _avisar_solicitante(
             uow,
             notificaciones,
@@ -454,17 +569,137 @@ async def cancelar(
             AvisoInmediato(
                 tipo="RESERVA_CANCELADA",
                 titulo=f"Reserva cancelada: {reserva.zona_nombre}",
-                cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} fue cancelada. Motivo: {detalle}"
-                + (
-                    f". Se registró la devolución de {_pesos(reserva.valor)}."
-                    if reserva.pagada
-                    else ""
-                ),
+                cuerpo=cuerpo,
                 ruta="/zonas-comunes",
                 etiqueta=f"reserva-{reserva.id}",
             ),
         )
     return await _reserva(uow, contexto, reserva.id)
+
+
+async def politica_devolucion(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto
+) -> Sequence[TramoDevolucion]:
+    """Tramos vigentes: quien reserva los consulta antes de cancelar."""
+    return (await uow.zonas.configuracion(contexto.conjunto_id)).tramos_devolucion
+
+
+async def devoluciones(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, estado: EstadoDevolucion | None
+) -> Sequence[Reserva]:
+    """Reservas canceladas con devolución: la administración las paga y el consejo consulta."""
+    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
+    return await uow.reservas.con_devolucion(contexto.conjunto_id, estado)
+
+
+async def marcar_devolucion_pagada(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    reserva_id: UUID,
+    pago: DatosPagoDevolucion,
+    soporte: tuple[str, bytes] | None,
+    max_bytes: int,
+    ahora: datetime,
+) -> Reserva:
+    """La administración registra que devolvió el alquiler: medio, fecha (no futura ni
+    anterior a la cancelación), referencia y, si lo hay, el soporte (un soporte contable: se
+    guarda tal como se recibió). ``ahora`` va en la zona horaria del conjunto."""
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
+    reserva = await _reserva(uow, contexto, reserva_id)
+    devolucion = reserva.devolucion
+    if devolucion is None or devolucion.estado != EstadoDevolucion.PENDIENTE:
+        raise Conflicto("DEVOLUCION_NO_PENDIENTE", "La reserva no tiene una devolución pendiente")
+    if pago.fecha_pago > ahora.date():
+        raise DatosInvalidos("FECHA_FUTURA", "La fecha del pago no puede ser futura")
+    if pago.fecha_pago < devolucion.creada_en.astimezone(ahora.tzinfo).date():
+        raise DatosInvalidos(
+            "FECHA_ANTERIOR_A_CANCELACION",
+            "La fecha del pago no puede ser anterior a la cancelación de la reserva",
+        )
+    referencia = pago.referencia.strip()
+    if not referencia or len(referencia) > _MAX_REFERENCIA:
+        raise DatosInvalidos(
+            "REFERENCIA_INVALIDA", f"La referencia debe tener de 1 a {_MAX_REFERENCIA} caracteres"
+        )
+    soporte_id = None
+    if soporte is not None:
+        nombre, contenido = soporte
+        archivo = await guardar_archivo(
+            uow,
+            almacen,
+            contexto.conjunto_id,
+            contexto.usuario.id,
+            "devoluciones",
+            nombre,
+            contenido,
+            PDF_O_IMAGEN,
+            max_bytes,
+            # Soporte contable de la devolución: se guarda tal como se recibió.
+            conservar_original=True,
+        )
+        soporte_id = archivo.id
+    await uow.reservas.pagar_devolucion(
+        contexto.conjunto_id,
+        reserva.id,
+        PagoDevolucion(
+            medio=pago.medio,
+            fecha_pago=pago.fecha_pago,
+            referencia=referencia,
+            soporte_archivo_id=soporte_id,
+            pagada_por_id=contexto.usuario.id,
+            pagada_en=ahora,
+        ),
+    )
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_DEVOLUCION_PAGADA",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={
+                "antes": {"estado": devolucion.estado},
+                "despues": {
+                    "estado": EstadoDevolucion.PAGADA,
+                    "valor": devolucion.valor,
+                    "medio": pago.medio,
+                    "fechaPago": pago.fecha_pago.isoformat(),
+                    "referencia": referencia,
+                    "soporte": str(soporte_id) if soporte_id else None,
+                },
+            },
+        )
+    )
+    await _avisar_solicitante(
+        uow,
+        notificaciones,
+        reserva,
+        AvisoInmediato(
+            tipo="RESERVA_DEVOLUCION_PAGADA",
+            titulo=f"Devolución pagada: {reserva.zona_nombre}",
+            cuerpo=f"La administración te devolvió {_pesos(devolucion.valor)} de la reserva del "
+            f"{reserva.fecha:%d/%m/%Y} el {pago.fecha_pago:%d/%m/%Y} (referencia {referencia}).",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
+    return await _reserva(uow, contexto, reserva.id)
+
+
+async def soporte_devolucion(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, reserva_id: UUID
+) -> str:
+    reserva = await _reserva(uow, contexto, reserva_id, bloquear=False)
+    devolucion = reserva.devolucion
+    if devolucion is None or devolucion.soporte_archivo_id is None:
+        raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "La devolución no tiene soporte")
+    return await url_de(
+        almacen, await uow.archivos.por_id(contexto.conjunto_id, devolucion.soporte_archivo_id)
+    )
 
 
 async def _vencer(

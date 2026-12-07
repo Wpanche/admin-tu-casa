@@ -29,10 +29,12 @@ from app.domain.comunidad import (
     MensajePqrs,
     MultaPendiente,
     NuevaActuacion,
+    NuevaDevolucion,
     NuevaEjecucion,
     NuevaPqrs,
     NuevaReserva,
     NuevoProceso,
+    PagoDevolucion,
     PlanMantenimiento,
     Poliza,
     Pqrs,
@@ -45,6 +47,7 @@ from app.domain.comunidad import (
 )
 from app.domain.enums import (
     CategoriaComunicado,
+    EstadoDevolucion,
     EstadoPqrs,
     EstadoReserva,
     EstadoSancion,
@@ -105,9 +108,19 @@ class RepositorioReservas(Protocol):
         """Cambia el estado; ``pagada_en`` fija el recaudo del alquiler (no se borra después)."""
         ...
 
-    async def registrar_reembolso(
-        self, conjunto_id: UUID, reserva_id: UUID, valor: int, por_id: UUID, cuando: datetime
+    async def registrar_devolucion(self, nueva: NuevaDevolucion) -> None:
+        """Devolución calculada al cancelar una reserva pagada (PENDIENTE o SIN_DEVOLUCION)."""
+        ...
+
+    async def pagar_devolucion(
+        self, conjunto_id: UUID, reserva_id: UUID, pago: PagoDevolucion
     ) -> None: ...
+
+    async def con_devolucion(
+        self, conjunto_id: UUID, estado: EstadoDevolucion | None
+    ) -> Sequence[Reserva]:
+        """Reservas canceladas con devolución (en ese estado), las más antiguas primero."""
+        ...
 
     async def activas_de_unidad(
         self, conjunto_id: UUID, zona_id: UUID, unidad_id: UUID, hoy: date

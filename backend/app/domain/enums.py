@@ -463,6 +463,15 @@ class EstadoReserva(StrEnum):
     CANCELADA = "CANCELADA"
 
 
+class EstadoDevolucion(StrEnum):
+    """Devolución del alquiler de una reserva pagada que se cancela."""
+
+    # La política de devolución dio 0 %: no hay nada que devolver (queda constancia).
+    SIN_DEVOLUCION = "SIN_DEVOLUCION"
+    PENDIENTE = "PENDIENTE"
+    PAGADA = "PAGADA"
+
+
 class CategoriaComunicado(StrEnum):
     GENERAL = "GENERAL"
     MANTENIMIENTO = "MANTENIMIENTO"
@@ -503,6 +512,9 @@ class EstadoSancion(StrEnum):
     ARCHIVADO = "ARCHIVADO"
     EN_RECURSO = "EN_RECURSO"
     EN_FIRME = "EN_FIRME"
+    # Ningún consejero puede votar: la administración reabre la votación, registra la decisión
+    # de la asamblea o archiva. No corre ningún plazo en contra de la unidad.
+    PENDIENTE_INSTANCIA = "PENDIENTE_INSTANCIA"
 
 
 class RondaSancion(StrEnum):
@@ -522,6 +534,12 @@ class TipoActuacion(StrEnum):
     FIRMEZA = "FIRMEZA"
     # Constancia de los consejeros que no votan por residir en la unidad del proceso.
     IMPEDIMENTO = "IMPEDIMENTO"
+    # El proceso queda sin consejeros habilitados para votar (pendiente de instancia).
+    SIN_INSTANCIA = "SIN_INSTANCIA"
+    # La administración reabre la votación del consejo de un proceso pendiente de instancia.
+    REAPERTURA = "REAPERTURA"
+    # La administración remite el proceso a la asamblea y registra lo que ella decidió.
+    REMISION_ASAMBLEA = "REMISION_ASAMBLEA"
 
 
 class TipoPoliza(StrEnum):

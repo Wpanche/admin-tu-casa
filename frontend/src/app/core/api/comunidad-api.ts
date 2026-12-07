@@ -8,6 +8,7 @@ import type {
   ComunicadoEntrada,
   Descarga,
   DetallePqrs,
+  EstadoDevolucion,
   EstadoPqrs,
   EstadoReserva,
   FranjaOcupada,
@@ -16,7 +17,9 @@ import type {
   ReservaEntrada,
   ReservaPorteria,
   ResumenPqrs,
+  MedioPagoEgreso,
   TipoPqrs,
+  TramoDevolucion,
   ZonaComun,
 } from './tipos';
 
@@ -77,6 +80,43 @@ export class ComunidadApi {
   cancelarReserva(id: string, motivo: string | null): Promise<Reserva> {
     return firstValueFrom(
       this.http.post<Reserva>(this.url('reservas', id, 'cancelar'), { motivo }),
+    );
+  }
+
+  /** Tramos de devolución al cancelar una reserva pagada. */
+  politicaDevolucion(): Promise<TramoDevolucion[]> {
+    return firstValueFrom(
+      this.http.get<TramoDevolucion[]>(`${this.api}/zonas-comunes/politica-devolucion`),
+    );
+  }
+
+  /** Reservas canceladas con devolución (administración y consejo). */
+  devoluciones(estado: EstadoDevolucion | null = null): Promise<Reserva[]> {
+    return firstValueFrom(
+      this.http.get<Reserva[]>(`${this.api}/reservas/devoluciones`, {
+        params: parametros({ estado }),
+      }),
+    );
+  }
+
+  pagarDevolucion(
+    id: string,
+    pago: { medio: MedioPagoEgreso; fecha: string; referencia: string },
+    soporte: File | null,
+  ): Promise<Reserva> {
+    const datos = new FormData();
+    datos.append('medio', pago.medio);
+    datos.append('fecha', pago.fecha);
+    datos.append('referencia', pago.referencia);
+    if (soporte) datos.append('soporte', soporte);
+    return firstValueFrom(
+      this.http.post<Reserva>(this.url('reservas', id, 'devolucion/pago'), datos),
+    );
+  }
+
+  soporteDevolucion(id: string): Promise<Descarga> {
+    return firstValueFrom(
+      this.http.get<Descarga>(this.url('reservas', id, 'devolucion/soporte')),
     );
   }
 

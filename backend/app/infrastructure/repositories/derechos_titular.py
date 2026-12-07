@@ -598,11 +598,15 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
                 f"""
                 SELECT {_UNIDAD}, z.nombre AS zona,
                        r.fecha_reserva, r.hora_inicio, r.hora_fin, r.asistentes, r.observaciones,
-                       r.valor, r.estado, r.motivo, r.creada_en, r.pagada_en, r.reembolsada_en,
-                       r.reembolso_valor
+                       r.valor, r.estado, r.motivo, r.creada_en, r.pagada_en,
+                       d.estado AS devolucion_estado, d.porcentaje AS devolucion_porcentaje,
+                       d.valor AS devolucion_valor, d.medio AS devolucion_medio,
+                       d.fecha_pago AS devolucion_fecha_pago
                   FROM reservas_zona r
                   JOIN zonas_comunes z ON z.id = r.zona_comun_id
                   JOIN unidades un ON un.id = r.unidad_id
+                  LEFT JOIN devoluciones_reserva d
+                    ON d.reserva_id = r.id AND d.conjunto_id = r.conjunto_id
                  WHERE r.conjunto_id = %s AND r.solicitante_id = %s
                  ORDER BY r.creada_en
                 """,

@@ -5,7 +5,14 @@ import type {
   DetalleAsamblea,
   PagoDuplicado,
 } from '../src/app/core/api/tipos';
-import { configuracionConvivencia, fichaConResidencia, ZONA } from './soporte/datos';
+import {
+  configuracionConvivencia,
+  devolucion,
+  expediente,
+  fichaConResidencia,
+  reserva,
+  ZONA,
+} from './soporte/datos';
 import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, membresia, perfil } from './soporte/escenario';
 
 /**
@@ -499,6 +506,42 @@ test.describe('Alineación de filas con campos', () => {
       await residente.iniciar('/zonas-comunes');
       await page.getByRole('region', { name: 'Restricción por sanción' }).waitFor();
       expect(await desalineados(page), 'reservas con restricción').toEqual([]);
+    });
+
+    test(`devoluciones: tramos, pago pendiente y remisión a la asamblea a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
+      const cancelada = reserva({
+        estado: 'CANCELADA',
+        valor: 150000,
+        pagadaEn: new Date().toISOString(),
+        devolucion: devolucion(),
+      });
+      const proceso = expediente({ estado: 'PENDIENTE_INSTANCIA' }, []);
+      admin
+        .en('GET', '/configuracion', configuracionConvivencia)
+        .en('GET', '/zonas-comunes', () => [ZONA])
+        .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+        .en('GET', '/reservas', () => [cancelada])
+        .en('GET', '/reservas/devoluciones', () => [cancelada])
+        .en('GET', `/convivencia/procesos/${proceso.proceso.id}`, () => proceso);
+      await admin.iniciar('/admin/configuracion');
+      await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+      await page.getByRole('button', { name: 'Agregar tramo' }).click();
+      await page.getByRole('button', { name: 'Quitar' }).first().waitFor();
+      expect(await desalineados(page), 'tramos de devolución').toEqual([]);
+
+      await page.goto('/zonas-comunes');
+      await page.getByRole('button', { name: 'Marcar pagada' }).click();
+      await page.getByLabel('Referencia').waitFor();
+      expect(await desalineados(page), 'pago de la devolución').toEqual([]);
+
+      await page.goto(`/convivencia/${proceso.proceso.id}`);
+      await page.getByRole('button', { name: 'Remitir a la asamblea' }).click();
+      await page.getByLabel('Multa (opcional)').waitFor();
+      expect(await desalineados(page), 'remisión a la asamblea').toEqual([]);
     });
   }
 

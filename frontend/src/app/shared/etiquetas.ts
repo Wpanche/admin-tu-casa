@@ -6,6 +6,7 @@ import type {
   Periodicidad,
   TipoCondicion,
   EstadoPqrs,
+  EstadoDevolucion,
   EstadoReserva,
   EstadoSancion,
   OrganoDecisor,
@@ -182,6 +183,12 @@ export const NOMBRE_ESTADO_RESERVA: Record<EstadoReserva, string> = {
   CANCELADA: 'Cancelada',
 };
 
+export const NOMBRE_ESTADO_DEVOLUCION: Record<EstadoDevolucion, string> = {
+  SIN_DEVOLUCION: 'Sin devolución',
+  PENDIENTE: 'Devolución pendiente',
+  PAGADA: 'Devolución pagada',
+};
+
 export const NOMBRE_CATEGORIA_COMUNICADO: Record<CategoriaComunicado, string> = {
   GENERAL: 'General',
   MANTENIMIENTO: 'Mantenimiento',
@@ -222,6 +229,7 @@ export const NOMBRE_ESTADO_SANCION: Record<EstadoSancion, string> = {
   ARCHIVADO: 'Archivado',
   EN_RECURSO: 'En recurso',
   EN_FIRME: 'En firme',
+  PENDIENTE_INSTANCIA: 'Pendiente de instancia',
 };
 
 export const NOMBRE_ACTUACION: Record<TipoActuacion, string> = {
@@ -235,6 +243,9 @@ export const NOMBRE_ACTUACION: Record<TipoActuacion, string> = {
   ARCHIVO: 'Archivo',
   FIRMEZA: 'Firmeza',
   IMPEDIMENTO: 'Consejeros impedidos',
+  SIN_INSTANCIA: 'Sin consejo que decida',
+  REAPERTURA: 'Reapertura de la votación',
+  REMISION_ASAMBLEA: 'Remisión a la asamblea',
 };
 
 export const NOMBRE_TIPO_POLIZA: Record<TipoPoliza, string> = {
