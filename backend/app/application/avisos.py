@@ -289,7 +289,7 @@ class Avisos:
             f"No hay tasa de referencia registrada para el {_fecha(hoy)} y no se pudo leer de la "
             "fuente oficial. Sin ella no se liquidan intereses de mora este mes.\n\n"
             "Regístrala con la resolución de la Superintendencia Financiera en "
-            f"{self._url}/plataforma/tasas"
+            f"{self._url}/plataforma/tasas-referencia"
         )
         await self._encolar(
             uow, None, tipo, destinatarios, "[tuCasa] Falta la tasa de referencia del mes", cuerpo

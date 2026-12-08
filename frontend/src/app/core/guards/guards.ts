@@ -46,9 +46,9 @@ export const consentimientoGuard: CanActivateFn = async () => {
   const router = inject(Router);
   const perfil = await inject(SesionService).asegurar();
   if (perfil.politicaDatosAceptada) return true;
-  // Sin política publicada, el SUPER_ADMIN debe publicarla antes de cualquier otra cosa.
+  // Sin política publicada, el SUPER_ADMIN ve sus primeros pasos: publicarla es el primero.
   if (!perfil.politicaDatosPublicada && perfil.superAdmin) {
-    return router.createUrlTree(['/plataforma/politicas-datos']);
+    return router.createUrlTree(['/plataforma/primeros-pasos']);
   }
   return router.createUrlTree(['/habeas-data']);
 };

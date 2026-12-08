@@ -13,6 +13,8 @@ from app.api.schemas.configuracion import (
     SolicitudSalida,
     VotoEntrada,
 )
+from app.api.schemas.primeros_pasos import PrimerosPasosSalida
+from app.application import primeros_pasos
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import EstadoSolicitud, Rol
 
@@ -27,6 +29,12 @@ Lectura = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN, Rol.CONS
 @router.get("", response_model=ConfiguracionSalida)
 async def configuracion(uow: Uow, deps: Deps, contexto: Lectura) -> ConfiguracionSalida:
     return ConfiguracionSalida.desde(await deps.motor.configuracion(uow, contexto.conjunto_id))
+
+
+@router.get("/primeros-pasos", response_model=PrimerosPasosSalida)
+async def primeros_pasos_conjunto(uow: Uow, contexto: Lectura) -> PrimerosPasosSalida:
+    """Lo que falta para pasar el conjunto a operación y quién lo completa."""
+    return PrimerosPasosSalida.desde(await primeros_pasos.pasos_conjunto(uow, contexto.conjunto_id))
 
 
 @router.post("/cambios", response_model=SolicitudSalida, status_code=201)

@@ -57,7 +57,14 @@ export const routes: Routes = [
     canActivate: [sesionGuard, mfaGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),
     children: [
-      // Publicar la política de datos no exige haberla aceptado (aún puede no existir).
+      // Los primeros pasos y la publicación de la política no exigen haberla aceptado: aún
+      // puede no existir.
+      {
+        path: 'plataforma/primeros-pasos',
+        canActivate: [superAdminGuard],
+        loadComponent: () => import('./features/plataforma/primeros-pasos').then((m) => m.PrimerosPasos),
+        title: 'Primeros pasos · tuCasa',
+      },
       {
         path: 'plataforma/politicas-datos',
         canActivate: [superAdminGuard],

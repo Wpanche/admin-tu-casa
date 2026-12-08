@@ -901,6 +901,17 @@ Todos los parámetros del conjunto y la gestión de usuarios están en **una sol
 - Desde ese momento todo cambio de configuración pasa por el flujo de aprobación.
 - Si el conjunto no tiene consejo (por ejemplo, un edificio pequeño donde la asamblea no lo eligió), el SUPER_ADMIN puede designar a quienes cumplan esa función según el reglamento, siempre con el acta de la asamblea que los nombra.
 
+#### Primeros pasos
+
+El portal guía la carga de los datos iniciales obligatorios con una **lista de pasos**. El estado de cada paso **no se guarda**: se calcula en cada consulta a partir de los datos reales, así que un paso se marca como hecho en cuanto el dato existe, venga de donde venga. Cada paso dice si es obligatorio u opcional, quién lo completa (tuCasa o la administración) y lleva un botón a la pantalla donde se hace.
+
+| Lista | Dónde se ve | Pasos (los opcionales entre paréntesis) |
+|---|---|---|
+| **Plataforma** (`GET /plataforma/primeros-pasos`) | `/plataforma/primeros-pasos`; el SUPER_ADMIN entra ahí hasta completar los obligatorios | Publicar la política de datos, aceptarla, tarifa base vigente, datos de facturación de tuCasa, (tasa de referencia del mes), primer conjunto y un administrador en cada conjunto activo (con avance «x de y») |
+| **Conjunto** (`GET /configuracion/primeros-pasos` y `GET /plataforma/conjuntos/{id}/primeros-pasos`) | En la ventana de configuración, un aviso en el inicio del ADMIN y el detalle del conjunto en la plataforma, solo durante `CONFIGURACION_INICIAL` | Unidades activas, coeficientes que suman 100 %, propietario residente en cada unidad (con avance), administrador, consejo (distinto del administrador), (revisor fiscal), (un canal de recaudo activo) y enviar la configuración inicial al consejo |
+
+Los pasos que hace tuCasa (administrador, consejo y revisor fiscal) se muestran al ADMIN como «Lo completa tuCasa», sin botón.
+
 ### 6.14 Propietarios auditores
 
 **Objetivo:** que propietarios independientes de la administración y del consejo puedan revisar la información financiera y de control, para dar transparencia y prevenir fraudes.
@@ -1331,7 +1342,7 @@ frontend/
 | `/admin/configuracion` | ADMIN | Ventana de configuración: todos los parámetros y usuarios del conjunto |
 | `/auditoria/**` | AUDITOR | Información financiera y de control en lectura, hallazgos, alertas, señales de IA (si está habilitada) e informe de cierre del turno |
 | `/consejo/**` | CONSEJO | Solicitudes de cambio por aprobar, configuración en modo lectura, recaudo, conciliación e informes |
-| `/plataforma/**` | SUPER_ADMIN | Conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones, facturas y solicitudes de los titulares ante tuCasa |
+| `/plataforma/**` | SUPER_ADMIN | Primeros pasos de la plataforma, conjuntos, administradores, tarifa base, condiciones negociadas, suscripciones, facturas y solicitudes de los titulares ante tuCasa |
 
 ### 7.4 Flujo de contrato API → frontend
 

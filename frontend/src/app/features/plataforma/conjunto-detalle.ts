@@ -11,9 +11,11 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { PlataformaApi } from '../../core/api/plataforma-api';
-import type { Conjunto, Documento, Miembro } from '../../core/api/tipos';
+import type { Conjunto, Documento, Miembro, PrimerosPasos } from '../../core/api/tipos';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
+import { ListaPasos } from '../../shared/primeros-pasos/lista-pasos';
+import { TEXTOS_CONJUNTO_PLATAFORMA } from '../../shared/primeros-pasos/textos';
 import { SeccionSuscripcion } from './seccion-suscripcion';
 
 /**
@@ -34,6 +36,7 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
     MatProgressBarModule,
     MatSelectModule,
     SeccionSuscripcion,
+    ListaPasos,
   ],
   template: `
     <a mat-button routerLink="/plataforma/conjuntos"><mat-icon>arrow_back</mat-icon> Conjuntos</a>
@@ -46,6 +49,13 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
     @if (conjunto(); as c) {
       <h1 class="text-2xl">{{ c.nombre }}</h1>
       <p>NIT {{ c.nit }} · {{ c.etapa === 'EN_OPERACION' ? 'En operación' : 'Configuración inicial' }}</p>
+
+      @if (c.etapa === 'CONFIGURACION_INICIAL' && pasos(); as p) {
+        <section class="mb-6 max-w-3xl" aria-labelledby="primeros-pasos">
+          <h2 id="primeros-pasos" class="text-lg">Primeros pasos del conjunto</h2>
+          <tc-lista-pasos [pasos]="p.pasos" [textos]="textosPasos" quienPuede="TUCASA" />
+        </section>
+      }
 
       <tc-seccion-suscripcion [conjuntoId]="c.id" />
 
@@ -161,6 +171,8 @@ export class ConjuntoDetalle {
   protected readonly actas = signal<Documento[]>([]);
   protected readonly organos = signal<Miembro[]>([]);
   protected readonly propietarios = signal<Miembro[]>([]);
+  protected readonly pasos = signal<PrimerosPasos | null>(null);
+  protected readonly textosPasos = TEXTOS_CONJUNTO_PLATAFORMA;
   protected readonly archivoActa = signal<File | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
@@ -177,12 +189,14 @@ export class ConjuntoDetalle {
     this.cargando.set(true);
     this.error.set('');
     try {
-      const [conjunto, actas, organos, propietarios] = await Promise.all([
+      const [conjunto, actas, organos, propietarios, pasos] = await Promise.all([
         this.api.conjunto(id),
         this.api.actas(id),
         this.api.organos(id),
         this.api.propietarios(id),
+        this.api.primerosPasosConjunto(id).catch(() => null),
       ]);
+      this.pasos.set(pasos);
       this.conjunto.set(conjunto);
       this.actas.set(actas);
       this.organos.set(organos);

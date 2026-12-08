@@ -400,3 +400,5 @@ export type TipoSolicitudTitular = Esquema<'TipoSolicitudTitular'>;
 export type EstadoSolicitudTitular = Esquema<'EstadoSolicitudTitular'>;
 export type DetalleSolicitudTitular = Esquema<'DetalleSolicitudTitularSalida'>;
 export type RespuestaSolicitudTitular = Esquema<'RespuestaSolicitudEntrada'>;
+export type PrimerosPasos = Esquema<'PrimerosPasosSalida'>;
+export type Paso = Esquema<'PrimerPasoSalida'>;

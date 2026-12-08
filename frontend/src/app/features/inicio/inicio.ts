@@ -5,6 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { GestionApi } from '../../core/api/gestion-api';
 import { PushApi } from '../../core/api/push-api';
@@ -191,6 +192,20 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
           <p class="tc-secundario tc-bienvenida-fecha m-0">{{ hoy }}</p>
         </div>
       </header>
+      @if (pasosPendientes() !== null && conjunto.etapa === 'CONFIGURACION_INICIAL') {
+        <div class="tc-aviso mb-4 max-w-5xl" role="status">
+          <p class="m-0">
+            <strong>El conjunto está en configuración inicial.</strong>
+            @if (pasosPendientes()) {
+              Faltan {{ pasosPendientes() }} {{ pasosPendientes() === 1 ? 'paso obligatorio' : 'pasos obligatorios' }}
+              para pasar a operación.
+            } @else {
+              Los pasos obligatorios están completos: ya puedes enviarlo al consejo.
+            }
+          </p>
+          <a mat-flat-button class="mt-2" routerLink="/admin/configuracion">Ver primeros pasos</a>
+        </div>
+      }
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
@@ -344,6 +359,7 @@ export class Inicio {
   private readonly api = inject(ConjuntoApi);
   private readonly push = inject(PushApi);
   private readonly gestion = inject(GestionApi);
+  private readonly configuracion = inject(ConfiguracionApi);
 
   protected readonly nombreRol = NOMBRE_ROL;
   protected readonly contar = contar;
@@ -370,6 +386,8 @@ export class Inicio {
   protected readonly conjunto = signal<Conjunto | null>(null);
   protected readonly cobertura = signal<CoberturaPush | null>(null);
   protected readonly tablero = signal<Tablero | null>(null);
+  /** Pasos obligatorios sin completar; null si no aplica (no es ADMIN o ya está en operación). */
+  protected readonly pasosPendientes = signal<number | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
 
@@ -402,6 +420,8 @@ export class Inicio {
       this.conjunto.set(conjunto);
       this.cobertura.set(cobertura);
       this.tablero.set(tablero);
+      const pasos = esAdmin && conjunto.etapa === 'CONFIGURACION_INICIAL' ? await this.configuracion.primerosPasos().catch(() => null) : null;
+      this.pasosPendientes.set(pasos ? pasos.pasos.filter((p) => p.obligatorio && p.estado !== 'HECHO').length : null);
     } catch (error) {
       this.error.set(mensajeDeError(error));
     } finally {
