@@ -118,10 +118,12 @@ Resources:
           ContentTypeOptions: { Override: true }
           FrameOptions: { FrameOption: DENY, Override: true }
           ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          # El service worker descarga fuentes y hojas externas con fetch(): eso se rige por
+          # connect-src, así que cada origen de font-src y style-src también va en connect-src.
           ContentSecurityPolicy:
             Override: true
             ContentSecurityPolicy: !Sub
-              - "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ${OrigenApi}https://${DominioCognito} https://*.chime.aws wss://*.chime.aws https://*.amazonaws.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+              - "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ${OrigenApi}https://${DominioCognito} https://fonts.googleapis.com https://fonts.gstatic.com https://*.chime.aws wss://*.chime.aws https://*.amazonaws.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
               - OrigenApi: !If [ConDominio, !Sub "https://${DominioApi} ", ""]
         # Cámara (lector de QR en portería) y micrófono (llamadas) solo para la propia app.
         CustomHeadersConfig:
