@@ -189,6 +189,10 @@ Seguridad:
    pon su ARN en `ci.ProveedorOidcExistente`. Si no, déjalo vacío. Del mismo modo, si el
    bucket `tucasa-<amb>-artefactos-<cuenta>` ya existe fuera del stack, pon su nombre en
    `ci.BucketArtefactosExistente`; así CloudFormation lo usa en vez de intentar crearlo.
+   Si GitHub emite el `sub` del token con IDs (`repo:dueño@id/repo@id:environment:dev`), pon
+   `ci.IdPropietarioGithub` e `ci.IdRepositorioGithub` (`gh api repos/<dueño>/<repo> --jq
+   '.owner.id, .id'`); los roles aceptan ambos formatos. El paso «Mostrar las afirmaciones del
+   token OIDC» del flujo «Infraestructura» muestra el `sub` que llega.
 
 2. **Crea el environment `dev` en GitHub** (Settings → Environments → New environment). En
    *Deployment branches and tags* elige *Selected branches* → `main`. Opcional: *Required
