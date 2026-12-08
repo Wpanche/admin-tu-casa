@@ -261,4 +261,25 @@ test.describe('Identidad con pantallas propias de tuCasa', () => {
     });
     soloRutasDeLaApp(page, urls);
   });
+
+  test('un SUPER_ADMIN sin la app autenticadora ingresa y pasa a configurarla', async ({
+    page,
+  }) => {
+    // El guard de MFA consulta Cognito después de cargar el perfil: no debe romper la navegación.
+    const cognito = new CognitoSimulado(page)
+      .en('InitiateAuth', () => retoContrasena(USUARIO))
+      .en('RespondToAuthChallenge', () => autenticado(USUARIO))
+      .en('GetUser', () => ({ Username: USUARIO, UserAttributes: [], UserMFASettingList: [] }))
+      .en('AssociateSoftwareToken', () => ({ SecretCode: SECRETO_TOTP }));
+    await cognito.instalar();
+    const plataforma = { ...perfil('Plataforma', []), superAdmin: true, mfaRequerido: true };
+    await new Escenario(page, plataforma).iniciarSinSesion('/auth/login');
+
+    await ingresar(page);
+
+    await expect(page).toHaveURL(/\/auth\/configurar-mfa$/);
+    await expect(page.getByText(SECRETO_TOTP)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(cognito.enviadas('GetUser')).toHaveLength(1);
+  });
 });

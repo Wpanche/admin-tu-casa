@@ -19,22 +19,26 @@ export const sesionGuard: CanActivateFn = async (_ruta, estado): Promise<boolean
     await sesion.asegurar();
     return true;
   } catch (error) {
-    if (error instanceof ErrorApi && error.estado === 403) return router.createUrlTree(['/sin-acceso']);
+    if (error instanceof ErrorApi && error.estado === 403)
+      return router.createUrlTree(['/sin-acceso']);
     throw error;
   }
 };
 
 /** Solo para las pantallas de ingreso: con sesión activa no tiene sentido mostrarlas. */
-export const invitadoGuard: CanActivateFn = async () =>
-  (await inject(AutenticacionService).haySesion()) ? inject(Router).createUrlTree(['/']) : true;
+export const invitadoGuard: CanActivateFn = async () => {
+  const inicio = inject(Router).createUrlTree(['/']);
+  return (await inject(AutenticacionService).haySesion()) ? inicio : true;
+};
 
 /** ADMIN y SUPER_ADMIN deben tener la verificación en dos pasos activa. */
 export const mfaGuard: CanActivateFn = async () => {
+  // inject() solo funciona antes del primer await: después ya no hay contexto de inyección.
+  const identidad = inject(CLIENTE_IDENTIDAD);
+  const router = inject(Router);
   const perfil = await inject(SesionService).asegurar();
   if (!perfil.mfaRequerido) return true;
-  return (await inject(CLIENTE_IDENTIDAD).totpActivo())
-    ? true
-    : inject(Router).createUrlTree(['/auth/configurar-mfa']);
+  return (await identidad.totpActivo()) ? true : router.createUrlTree(['/auth/configurar-mfa']);
 };
 
 /** Exige haber aceptado la política de tratamiento de datos vigente. */
@@ -49,8 +53,10 @@ export const consentimientoGuard: CanActivateFn = async () => {
   return router.createUrlTree(['/habeas-data']);
 };
 
-export const superAdminGuard: CanActivateFn = async () =>
-  (await inject(SesionService).asegurar()).superAdmin ? true : inject(Router).createUrlTree(['/']);
+export const superAdminGuard: CanActivateFn = async () => {
+  const inicio = inject(Router).createUrlTree(['/']);
+  return (await inject(SesionService).asegurar()).superAdmin ? true : inicio;
+};
 
 /** La vigilancia antifraude encendida en el conjunto activo y alguien que revisa señales. */
 export const vigilanciaGuard: CanActivateFn = async () => {
@@ -75,7 +81,8 @@ export const comercioGuard: CanActivateFn = async (ruta) => {
 /** Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta). */
 export const rolGuard: CanActivateFn = async (ruta) => {
   const sesion = inject(SesionService);
+  const inicio = inject(Router).createUrlTree(['/']);
   await sesion.asegurar();
   const roles = (ruta.data['roles'] ?? []) as Rol[];
-  return sesion.tieneRol(...roles) ? true : inject(Router).createUrlTree(['/']);
+  return sesion.tieneRol(...roles) ? true : inicio;
 };
