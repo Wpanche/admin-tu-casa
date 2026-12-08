@@ -17,6 +17,16 @@ Parameters:
     Type: String
     Default: ""
     Description: ARN del proveedor OIDC de GitHub si ya existe en la cuenta; vacio para crearlo.
+  IdPropietarioGithub:
+    Type: String
+    Default: ""
+    AllowedPattern: '^[0-9]*$'
+    Description: ID numerico del dueno del repositorio; GitHub lo incluye en el sub del token (owner@id/repo@id).
+  IdRepositorioGithub:
+    Type: String
+    Default: ""
+    AllowedPattern: '^[0-9]*$'
+    Description: ID numerico del repositorio; va con IdPropietarioGithub.
   BucketArtefactosExistente:
     Type: String
     Default: ""
@@ -26,6 +36,9 @@ Parameters:
 Conditions:
   CrearProveedor: !Equals [!Ref ProveedorOidcExistente, ""]
   CrearBucket: !Equals [!Ref BucketArtefactosExistente, ""]
+  SujetoConIds: !And
+    - !Not [!Equals [!Ref IdPropietarioGithub, ""]]
+    - !Not [!Equals [!Ref IdRepositorioGithub, ""]]
 
 Resources:
   ProveedorOidc:
@@ -144,7 +157,15 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
+                # GitHub puede emitir el sub con IDs (repo:owner@id/repo@id:...); se aceptan ambos.
+                token.actions.githubusercontent.com:sub: !If
+                  - SujetoConIds
+                  - - !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
+                    - !Sub
+                      - "repo:${Duenio}@${IdPropietarioGithub}/${Repo}@${IdRepositorioGithub}:environment:${EntornoGithub}"
+                      - Duenio: !Select [0, !Split ["/", !Ref RepositorioGithub]]
+                        Repo: !Select [1, !Split ["/", !Ref RepositorioGithub]]
+                  - !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
       ManagedPolicyArns: [!Ref PoliticaDespliegue]
 
   # Rol de servicio con el que CloudFormation crea los recursos de los stacks. Solo
@@ -180,7 +201,15 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
+                # GitHub puede emitir el sub con IDs (repo:owner@id/repo@id:...); se aceptan ambos.
+                token.actions.githubusercontent.com:sub: !If
+                  - SujetoConIds
+                  - - !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
+                    - !Sub
+                      - "repo:${Duenio}@${IdPropietarioGithub}/${Repo}@${IdRepositorioGithub}:environment:${EntornoGithub}"
+                      - Duenio: !Select [0, !Split ["/", !Ref RepositorioGithub]]
+                        Repo: !Select [1, !Split ["/", !Ref RepositorioGithub]]
+                  - !Sub "repo:${RepositorioGithub}:environment:${EntornoGithub}"
       ManagedPolicyArns: [!Ref PoliticaDespliegue]
       Policies:
         - PolicyName: despliegue-infraestructura
