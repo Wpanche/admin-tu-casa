@@ -34,7 +34,13 @@ async def publicar_politica(
     uow: Uow, deps: Deps, super_admin: SuperAdminSinConsentimiento, entrada: PoliticaEntrada
 ) -> PoliticaSalida:
     politica = await habeas_data.publicar_politica(
-        uow, deps.reloj, super_admin, entrada.version, entrada.texto, entrada.vigente_desde
+        uow,
+        deps.reloj,
+        deps.zona_horaria,
+        super_admin,
+        entrada.version,
+        entrada.texto,
+        entrada.vigente_desde,
     )
     return PoliticaSalida.desde(politica)
 

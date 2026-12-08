@@ -2,8 +2,9 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, ServicioNoDisponible
 from app.domain.entidades import EventoAuditoria, NuevaPoliticaDatos, PoliticaDatos, Usuario
@@ -68,17 +69,22 @@ async def aceptar_politica(
 async def publicar_politica(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    zona_horaria: ZoneInfo,
     publicador: Usuario,
     version: str,
     texto: str,
-    vigente_desde: datetime | None,
+    vigente_desde: date | None,
 ) -> PoliticaDatos:
+    """Publica una versión que rige desde el inicio de ``vigente_desde`` en la hora local;
+    vacío o el día de hoy = desde este momento."""
     version, texto = version.strip(), texto.strip()
     if not version or not texto:
         raise DatosInvalidos("POLITICA_INCOMPLETA", "La versión y el texto son obligatorios")
     ahora = reloj.ahora()
-    inicio = vigente_desde or ahora
-    if inicio < ahora:
+    hoy = ahora.astimezone(zona_horaria).date()
+    dia = vigente_desde or hoy
+    inicio = ahora if dia == hoy else datetime.combine(dia, time.min, tzinfo=zona_horaria)
+    if dia < hoy:
         raise DatosInvalidos(
             "VIGENCIA_PASADA", "La vigencia de una política no puede empezar en el pasado"
         )
