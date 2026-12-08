@@ -8,6 +8,11 @@ export interface ConfiguracionApp {
     readonly userPoolId: string;
     readonly clientId: string;
   };
+  /**
+   * Si es verdadero, la versión nueva del portal se aplica sola en cuanto el navegador la descarga
+   * (ambientes de desarrollo). Si no, se le ofrece al usuario con un aviso.
+   */
+  readonly actualizacionAutomatica: boolean;
 }
 
 export const CONFIGURACION = new InjectionToken<ConfiguracionApp>('CONFIGURACION');
@@ -42,6 +47,7 @@ export function validarConfiguracion(valor: unknown): ConfiguracionApp {
       userPoolId: texto(cognito['userPoolId'], 'cognito.userPoolId'),
       clientId: texto(cognito['clientId'], 'cognito.clientId'),
     },
+    actualizacionAutomatica: raiz['actualizacionAutomatica'] === true,
   };
 }
 

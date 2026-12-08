@@ -23,4 +23,14 @@ describe('validarConfiguracion', () => {
       ConfiguracionInvalida,
     );
   });
+
+  it('la actualización automática solo se activa con un true explícito', () => {
+    expect(validarConfiguracion(valida).actualizacionAutomatica).toBe(false);
+    expect(
+      validarConfiguracion({ ...valida, actualizacionAutomatica: 'si' }).actualizacionAutomatica,
+    ).toBe(false);
+    expect(
+      validarConfiguracion({ ...valida, actualizacionAutomatica: true }).actualizacionAutomatica,
+    ).toBe(true);
+  });
 });

@@ -41,3 +41,20 @@ def test_ningun_archivo_sin_hash_queda_inmutable() -> None:
 
 def test_cada_despliegue_invalida_toda_la_distribucion() -> None:
     assert '--paths "/*"' in FLUJO.read_text(encoding="utf-8")
+
+
+def test_el_build_lleva_la_version_del_despliegue() -> None:
+    """La marca de agua del portal muestra el commit compilado en el JavaScript."""
+    flujo = FLUJO.read_text(encoding="utf-8")
+    assert '--define "VERSION_PORTAL=' in flujo
+    assert "GITHUB_SHA" in flujo
+
+
+def test_cloudfront_se_invalida_completo_en_cada_despliegue() -> None:
+    flujo = FLUJO.read_text(encoding="utf-8")
+    assert re.search(r'create-invalidation[^\n]*\\\n\s*--paths "/\*"', flujo)
+
+
+def test_fuera_de_produccion_el_portal_se_actualiza_solo() -> None:
+    script = (RAIZ / "infra" / "escribir-config.sh").read_text(encoding="utf-8")
+    assert '"actualizacionAutomatica": ambiente != "prod"' in script

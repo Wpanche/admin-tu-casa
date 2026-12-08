@@ -23,6 +23,7 @@ import {
 } from './core/interceptors/interceptores';
 import { NotificacionesPushService } from './core/push/notificaciones-push.service';
 import { TemaService } from './core/tema/tema.service';
+import { ActualizacionService } from './core/version/actualizacion.service';
 
 /** Raíz de composición: aquí se eligen las implementaciones concretas. */
 export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConfig {
@@ -48,6 +49,7 @@ export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConf
       provideAppInitializer(() => {
         inject(TemaService);
         inject(NotificacionesPushService);
+        inject(ActualizacionService);
       }),
     ],
   };
