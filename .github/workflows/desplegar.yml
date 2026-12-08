@@ -173,7 +173,9 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm run build
+          # La versión va dentro del JavaScript: la marca de agua muestra el código que se ejecuta.
+          VERSION="${GITHUB_SHA::7} · $(date -u '+%Y-%m-%d %H:%M') UTC"
+          npm run build -- --define "VERSION_PORTAL='$VERSION'"
           SALIDA=dist/frontend/browser
           ../infra/escribir-config.sh "$AMBIENTE" "$SALIDA/config.json"
           BUCKET="s3://${{ steps.stacks.outputs.bucket }}"
