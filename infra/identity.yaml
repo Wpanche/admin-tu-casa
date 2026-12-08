@@ -70,7 +70,6 @@ Resources:
         AttributesRequireVerificationBeforeUpdate: [email]
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
-        UnusedAccountValidityDays: 7
       Policies:
         PasswordPolicy:
           MinimumLength: 10
