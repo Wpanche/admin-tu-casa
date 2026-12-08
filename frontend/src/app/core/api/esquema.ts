@@ -108,6 +108,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/primeros-pasos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Primeros Pasos Plataforma
+     * @description Lo que falta para que la plataforma pueda dar de alta y operar conjuntos. Responde aun
+     *     sin política publicada ni aceptada: es justamente lo primero que indica.
+     */
+    get: operations['primeros_pasos_plataforma_api_v1_plataforma_primeros_pasos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/conjuntos/{conjunto_id}/primeros-pasos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Primeros Pasos Conjunto */
+    get: operations['primeros_pasos_conjunto_api_v1_plataforma_conjuntos__conjunto_id__primeros_pasos_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/retencion': {
     parameters: {
       query?: never;
@@ -558,6 +596,26 @@ export interface paths {
     };
     /** Configuracion */
     get: operations['configuracion_api_v1_configuracion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/configuracion/primeros-pasos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Primeros Pasos Conjunto
+     * @description Lo que falta para pasar el conjunto a operación y quién lo completa.
+     */
+    get: operations['primeros_pasos_conjunto_api_v1_configuracion_primeros_pasos_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -9583,6 +9641,11 @@ export interface components {
      */
     EstadoParaProveedor: 'RECIBIDO' | 'EN_TRAMITE' | 'PAGADO' | 'DEVUELTO';
     /**
+     * EstadoPaso
+     * @enum {string}
+     */
+    EstadoPaso: 'HECHO' | 'EN_CURSO' | 'PENDIENTE';
+    /**
      * EstadoPauta
      * @enum {string}
      */
@@ -11880,6 +11943,26 @@ export interface components {
       /** Cuotavigente */
       cuotaVigente: number | null;
     };
+    /** PrimerPasoSalida */
+    PrimerPasoSalida: {
+      /** Clave */
+      clave: string;
+      estado: components['schemas']['EstadoPaso'];
+      /** Obligatorio */
+      obligatorio: boolean;
+      responsable: components['schemas']['ResponsablePaso'];
+      /** Hechos */
+      hechos: number | null;
+      /** Total */
+      total: number | null;
+    };
+    /** PrimerosPasosSalida */
+    PrimerosPasosSalida: {
+      /** Completos */
+      completos: boolean;
+      /** Pasos */
+      pasos: components['schemas']['PrimerPasoSalida'][];
+    };
     /** ProcesoEntrada */
     ProcesoEntrada: {
       /**
@@ -12424,6 +12507,12 @@ export interface components {
       /** Motivo */
       motivo?: string | null;
     };
+    /**
+     * ResponsablePaso
+     * @description Quién puede completar el paso: tuCasa (SUPER_ADMIN) o el administrador del conjunto.
+     * @enum {string}
+     */
+    ResponsablePaso: 'TUCASA' | 'ADMINISTRADOR';
     /** RespuestaHallazgoSalida */
     RespuestaHallazgoSalida: {
       /**
@@ -14548,6 +14637,57 @@ export interface operations {
       };
     };
   };
+  primeros_pasos_plataforma_api_v1_plataforma_primeros_pasos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrimerosPasosSalida'];
+        };
+      };
+    };
+  };
+  primeros_pasos_conjunto_api_v1_plataforma_conjuntos__conjunto_id__primeros_pasos_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conjunto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrimerosPasosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   obtener_retencion_api_v1_plataforma_retencion_get: {
     parameters: {
       query?: never;
@@ -15482,6 +15622,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConfiguracionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  primeros_pasos_conjunto_api_v1_configuracion_primeros_pasos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrimerosPasosSalida'];
         };
       };
       /** @description Validation Error */

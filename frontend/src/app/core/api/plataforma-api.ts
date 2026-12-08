@@ -13,6 +13,7 @@ import type {
   MembresiaCreada,
   Politica,
   PoliticaEntrada,
+  PrimerosPasos,
   RetencionPlataforma,
   RetencionPlataformaEntrada,
 } from './tipos';
@@ -21,6 +22,15 @@ import type {
 export class PlataformaApi {
   private readonly http = inject(HttpClient);
   private readonly base = `${inject(CONFIGURACION).apiUrl}/plataforma`;
+
+  /** Lo que falta para que la plataforma quede lista; responde aun sin política aceptada. */
+  primerosPasos(): Promise<PrimerosPasos> {
+    return firstValueFrom(this.http.get<PrimerosPasos>(`${this.base}/primeros-pasos`));
+  }
+
+  primerosPasosConjunto(conjuntoId: string): Promise<PrimerosPasos> {
+    return firstValueFrom(this.http.get<PrimerosPasos>(`${this.base}/conjuntos/${conjuntoId}/primeros-pasos`));
+  }
 
   politicas(): Promise<Politica[]> {
     return firstValueFrom(this.http.get<Politica[]>(`${this.base}/politicas-datos`));

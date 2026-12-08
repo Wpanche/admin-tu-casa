@@ -5,10 +5,16 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ConfiguracionApi } from '../../core/api/configuracion-api';
-import type { Configuracion as ConfiguracionVigente, Solicitud } from '../../core/api/tipos';
+import type {
+  Configuracion as ConfiguracionVigente,
+  PrimerosPasos,
+  Solicitud,
+} from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { ListaPasos } from '../../shared/primeros-pasos/lista-pasos';
+import { TEXTOS_CONJUNTO_ADMIN } from '../../shared/primeros-pasos/textos';
 import { DetalleSolicitud } from './detalle-solicitud';
 import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
@@ -56,6 +62,7 @@ import { SeccionRetencion } from './seccion-retencion';
     SeccionRetencion,
     Historial,
     DetalleSolicitud,
+    ListaPasos,
   ],
   template: `
     <h1 class="text-2xl">
@@ -94,6 +101,17 @@ import { SeccionRetencion } from './seccion-retencion';
           </p>
         }
       </div>
+      @if (!soloLectura() && c.etapa === 'CONFIGURACION_INICIAL' && pasos(); as p) {
+        <section class="mb-6 max-w-3xl" aria-labelledby="primeros-pasos">
+          <h2 id="primeros-pasos" class="text-lg">Primeros pasos</h2>
+          <tc-lista-pasos
+            [pasos]="p.pasos"
+            [textos]="textosPasos"
+            quienPuede="ADMINISTRADOR"
+            (ir)="irAPaso($event)"
+          />
+        </section>
+      }
       @if (c.solicitudOperacion; as s) {
         <h2 class="text-lg">Solicitud de paso a operación</h2>
         <tc-detalle-solicitud
@@ -102,7 +120,7 @@ import { SeccionRetencion } from './seccion-retencion';
           (actualizada)="recargar()"
         />
       }
-      <mat-tab-group mat-stretch-tabs="false">
+      <mat-tab-group id="secciones" mat-stretch-tabs="false" [(selectedIndex)]="pestana">
         @if (soloLectura()) {
           <mat-tab label="Solicitudes">
             <tc-historial estadoInicial="PENDIENTE" [version]="version()" />
@@ -251,6 +269,10 @@ export class Configuracion {
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
+  protected readonly pasos = signal<PrimerosPasos | null>(null);
+  protected readonly textosPasos = TEXTOS_CONJUNTO_ADMIN;
+  /** Pestaña visible; los primeros pasos la cambian para llevar a la sección que falta. */
+  protected readonly pestana = signal(0);
 
   constructor() {
     effect(() => {
@@ -262,13 +284,26 @@ export class Configuracion {
     this.cargando.set(true);
     this.error.set('');
     try {
-      this.configuracion.set(await this.api.configuracion());
+      const configuracion = await this.api.configuracion();
+      this.configuracion.set(configuracion);
       this.version.update((v) => v + 1);
+      const enConfiguracion =
+        configuracion.etapa === 'CONFIGURACION_INICIAL' && !this.soloLectura();
+      // La lista es una ayuda: si no carga, la configuración sigue disponible.
+      this.pasos.set(enConfiguracion ? await this.api.primerosPasos().catch(() => null) : null);
     } catch (error) {
       this.error.set(mensajeDeError(error));
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  /** Lleva a la pestaña donde se completa el paso (el orden es el de las pestañas). */
+  protected irAPaso(clave: string): void {
+    const pestanas: Record<string, number> = { UNIDADES: 1, COEFICIENTES: 1, RECAUDO: 5 };
+    if (pestanas[clave] === undefined) return;
+    this.pestana.set(pestanas[clave]);
+    document.getElementById('secciones')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   protected async propuesta(solicitud: Solicitud | null): Promise<void> {

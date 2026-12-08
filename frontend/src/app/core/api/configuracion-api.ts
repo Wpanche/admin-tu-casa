@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
-import type { CambioPropuesto, Configuracion, EstadoSolicitud, Solicitud, Voto } from './tipos';
+import type { CambioPropuesto, Configuracion, EstadoSolicitud, PrimerosPasos, Solicitud, Voto } from './tipos';
 
 /** Configuración del conjunto activo y solicitudes de cambio aprobadas por el consejo. */
 @Injectable({ providedIn: 'root' })
@@ -12,6 +12,11 @@ export class ConfiguracionApi {
 
   configuracion(): Promise<Configuracion> {
     return firstValueFrom(this.http.get<Configuracion>(this.base));
+  }
+
+  /** Lo que falta para pasar el conjunto a operación y quién lo completa. */
+  primerosPasos(): Promise<PrimerosPasos> {
+    return firstValueFrom(this.http.get<PrimerosPasos>(`${this.base}/primeros-pasos`));
   }
 
   proponer(motivo: string, cambios: CambioPropuesto[]): Promise<Solicitud> {

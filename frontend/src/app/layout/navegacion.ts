@@ -276,6 +276,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
 ];
 
 export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
+  { ruta: '/plataforma/primeros-pasos', texto: 'Primeros pasos', icono: 'checklist', roles: [] },
   { ruta: '/plataforma/conjuntos', texto: 'Conjuntos', icono: 'domain', roles: [] },
   { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },

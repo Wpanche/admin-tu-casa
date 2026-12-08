@@ -17,9 +17,10 @@ from app.api.schemas.esquemas import (
     PoliticaEntrada,
     PoliticaSalida,
 )
+from app.api.schemas.primeros_pasos import PrimerosPasosSalida
 from app.api.schemas.registros import ConsejeroEntrada, DocumentoSalida, RevisorEntrada
 from app.api.schemas.retencion import RetencionPlataformaEntrada, RetencionPlataformaSalida
-from app.application import conjuntos, habeas_data, organos, retencion, usuarios
+from app.application import conjuntos, habeas_data, organos, primeros_pasos, retencion, usuarios
 
 router = APIRouter(prefix="/plataforma", tags=["plataforma"])
 
@@ -43,6 +44,24 @@ async def publicar_politica(
         entrada.vigente_desde,
     )
     return PoliticaSalida.desde(politica)
+
+
+@router.get("/primeros-pasos", response_model=PrimerosPasosSalida)
+async def primeros_pasos_plataforma(
+    uow: Uow, deps: Deps, super_admin: SuperAdminSinConsentimiento
+) -> PrimerosPasosSalida:
+    """Lo que falta para que la plataforma pueda dar de alta y operar conjuntos. Responde aun
+    sin política publicada ni aceptada: es justamente lo primero que indica."""
+    return PrimerosPasosSalida.desde(
+        await primeros_pasos.pasos_plataforma(uow, super_admin, deps.reloj.ahora(), deps.hoy())
+    )
+
+
+@router.get("/conjuntos/{conjunto_id}/primeros-pasos", response_model=PrimerosPasosSalida)
+async def primeros_pasos_conjunto(
+    conjunto_id: UUID, uow: Uow, _: SuperAdmin
+) -> PrimerosPasosSalida:
+    return PrimerosPasosSalida.desde(await primeros_pasos.pasos_conjunto(uow, conjunto_id))
 
 
 @router.get("/retencion", response_model=RetencionPlataformaSalida)

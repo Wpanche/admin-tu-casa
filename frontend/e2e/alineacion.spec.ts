@@ -880,3 +880,96 @@ test.describe('Alineación de sorteos con compromiso, pagos duplicados y vehícu
     });
   }
 });
+
+/**
+ * En la lista de primeros pasos los íconos, los textos y los botones de todos los pasos quedan en
+ * las mismas columnas, y la página no se desborda a lo ancho. Devuelve lo que no cuadra.
+ */
+async function pasosDesalineados(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const problemas: string[] = [];
+    const pasos = Array.from(document.querySelectorAll<HTMLElement>('.tc-paso'));
+    const bordes = (selector: string, lado: 'left' | 'right') =>
+      pasos
+        .map((p) => p.querySelector(selector)?.getBoundingClientRect()[lado])
+        .filter((x): x is number => x !== undefined);
+    const igual = (nombre: string, valores: number[]) => {
+      if (valores.length && Math.max(...valores) - Math.min(...valores) > 1) {
+        problemas.push(`${nombre}: ${valores.map((v) => v.toFixed(1)).join(', ')}`);
+      }
+    };
+    igual('íconos', bordes('.tc-paso-icono', 'left'));
+    igual('títulos', bordes('.tc-paso-titulo', 'left'));
+    const angosto = window.innerWidth < 600;
+    igual('botones', bordes('.tc-paso-accion', angosto ? 'left' : 'right'));
+    if (angosto) {
+      for (const p of pasos) {
+        const boton = p.querySelector('.tc-paso-accion')?.getBoundingClientRect();
+        const titulo = p.querySelector('.tc-paso-titulo')!.getBoundingClientRect();
+        if (boton && Math.abs(boton.left - titulo.left) > 1)
+          problemas.push('botón fuera de la columna del texto');
+      }
+    }
+    if (document.documentElement.scrollWidth > window.innerWidth)
+      problemas.push('desborde horizontal');
+    return problemas;
+  });
+}
+
+test.describe('Alineación de los primeros pasos', () => {
+  const paso = (clave: string, estado: string, cambios: Record<string, unknown> = {}) => ({
+    clave,
+    estado,
+    obligatorio: true,
+    responsable: 'TUCASA',
+    hechos: null,
+    total: null,
+    ...cambios,
+  });
+
+  for (const ancho of [1280, 375]) {
+    test(`primeros pasos de la plataforma a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, { ...perfil('Plataforma', []), superAdmin: true });
+      e.en('GET', '/plataforma/primeros-pasos', () => ({
+        completos: false,
+        pasos: [
+          paso('POLITICA_PUBLICADA', 'HECHO'),
+          paso('POLITICA_ACEPTADA', 'HECHO'),
+          paso('TARIFA_BASE', 'PENDIENTE'),
+          paso('DATOS_FACTURACION', 'PENDIENTE'),
+          paso('TASA_REFERENCIA', 'PENDIENTE', { obligatorio: false }),
+          paso('PRIMER_CONJUNTO', 'HECHO'),
+          paso('ADMINISTRADORES', 'EN_CURSO', { hechos: 1, total: 3 }),
+        ],
+      }));
+      await e.iniciar('/plataforma/primeros-pasos');
+      await expect(page.getByRole('link', { name: 'Ir a la tarifa' })).toBeVisible();
+      expect(await pasosDesalineados(page)).toEqual([]);
+    });
+
+    test(`primeros pasos del conjunto en configuración a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/configuracion', () => ({
+        ...configuracionConvivencia(),
+        etapa: 'CONFIGURACION_INICIAL',
+      })).en('GET', '/configuracion/primeros-pasos', () => ({
+        completos: false,
+        pasos: [
+          paso('UNIDADES', 'HECHO', { responsable: 'ADMINISTRADOR', total: 12 }),
+          paso('COEFICIENTES', 'PENDIENTE', { responsable: 'ADMINISTRADOR' }),
+          paso('PROPIETARIOS', 'EN_CURSO', { responsable: 'ADMINISTRADOR', hechos: 4, total: 12 }),
+          paso('ADMINISTRADOR', 'HECHO'),
+          paso('CONSEJO', 'PENDIENTE', { total: 0 }),
+          paso('REVISOR_FISCAL', 'PENDIENTE', { obligatorio: false }),
+          paso('RECAUDO', 'PENDIENTE', { responsable: 'ADMINISTRADOR', obligatorio: false }),
+          paso('OPERACION', 'PENDIENTE', { responsable: 'ADMINISTRADOR' }),
+        ],
+      }));
+      await e.iniciar('/admin/configuracion');
+      await expect(page.getByRole('button', { name: 'Ir a coeficientes' })).toBeVisible();
+      expect(await pasosDesalineados(page)).toEqual([]);
+    });
+  }
+});
