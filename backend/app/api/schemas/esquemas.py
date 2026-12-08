@@ -122,7 +122,8 @@ class PoliticaEntrada(Esquema):
     texto: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100_000)
     ]
-    vigente_desde: datetime | None = None
+    # Día del calendario local desde el que rige; vacío u hoy = desde ya.
+    vigente_desde: date | None = None
 
 
 class ConjuntoEntrada(Esquema):
