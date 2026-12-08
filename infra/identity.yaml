@@ -17,6 +17,16 @@ Parameters:
     Type: String
     Description: Remitente visible, por ejemplo "tuCasa <no-responder@dominio>".
     MinLength: 3
+  CorreosCognito:
+    Type: String
+    Default: SES
+    AllowedValues: [SES, COGNITO]
+    Description: >-
+      SES envia los correos de Cognito con la identidad verificada. COGNITO usa el correo propio
+      de Cognito (unos 50 al dia, sin verificar nada en SES); solo para desarrollo.
+
+Conditions:
+  CorreosPorSes: !Equals [!Ref CorreosCognito, SES]
 
 Resources:
   RolMensajes:
@@ -82,10 +92,12 @@ Resources:
       EnabledMfas: [SOFTWARE_TOKEN_MFA]
       AccountRecoverySetting:
         RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }]
-      EmailConfiguration:
-        EmailSendingAccount: DEVELOPER
-        SourceArn: !Ref IdentidadSes
-        From: !Ref CorreoRemitente
+      EmailConfiguration: !If
+        - CorreosPorSes
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Ref IdentidadSes
+          From: !Ref CorreoRemitente
+        - EmailSendingAccount: COGNITO_DEFAULT
       Schema:
         - Name: email
           AttributeDataType: String
