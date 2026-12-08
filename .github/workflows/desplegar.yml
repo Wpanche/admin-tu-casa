@@ -176,10 +176,17 @@ jobs:
           npm run build
           SALIDA=dist/frontend/browser
           ../infra/escribir-config.sh "$AMBIENTE" "$SALIDA/config.json"
-          # Archivos con hash: cache larga. index.html y config.json: siempre frescos.
-          aws s3 sync "$SALIDA" "s3://${{ steps.stacks.outputs.bucket }}" --delete \
-            --exclude index.html --exclude config.json --cache-control "public,max-age=31536000,immutable"
-          aws s3 cp "$SALIDA/index.html" "s3://${{ steps.stacks.outputs.bucket }}/index.html" --cache-control "no-cache"
-          aws s3 cp "$SALIDA/config.json" "s3://${{ steps.stacks.outputs.bucket }}/config.json" --cache-control "no-store"
+          BUCKET="s3://${{ steps.stacks.outputs.bucket }}"
+          # Solo los archivos con hash en el nombre llevan cache larga; si cambian, cambia el nombre.
+          CON_HASH=(--exclude "*" --include "main-*.js" --include "chunk-*.js" --include "polyfills-*.js"
+            --include "styles-*.css" --include "media/*")
+          aws s3 sync "$SALIDA" "$BUCKET" --delete "${CON_HASH[@]}" \
+            --cache-control "public,max-age=31536000,immutable"
+          # El resto (favicon, manifiesto, íconos, service worker) conserva su nombre: se revalida.
+          aws s3 sync "$SALIDA" "$BUCKET" --delete --exclude "main-*.js" --exclude "chunk-*.js" \
+            --exclude "polyfills-*.js" --exclude "styles-*.css" --exclude "media/*" \
+            --exclude index.html --exclude config.json --cache-control "no-cache"
+          aws s3 cp "$SALIDA/index.html" "$BUCKET/index.html" --cache-control "no-cache"
+          aws s3 cp "$SALIDA/config.json" "$BUCKET/config.json" --cache-control "no-store"
           aws cloudfront create-invalidation --distribution-id "${{ steps.stacks.outputs.distribucion }}" \
-            --paths /index.html /config.json >/dev/null
+            --paths "/*" >/dev/null
