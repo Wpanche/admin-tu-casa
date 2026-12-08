@@ -712,6 +712,14 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
   - `CANCELADA`: sin acceso; los datos se conservan según la política de retención.
 - La factura de suscripción es un documento comercial; la factura electrónica ante la DIAN la emite tuCasa con su proveedor de facturación por fuera del sistema (fuera del alcance del MVP).
 
+#### Página de venta
+
+- La raíz del portal (`/`) muestra la página de venta a quien no ha iniciado sesión; con sesión, `/` lleva al portal como siempre. La página también está en `/planes` para cualquiera.
+- **No tiene precios propios.** Lee la tarifa base vigente con `GET /publico/tarifa`: tramos, valor mínimo mensual, descuento por pago anual y días de prueba. Si aún no hay tarifa vigente, no muestra precios e invita a escribir.
+- La calculadora pide la cantidad de viviendas y consulta `GET /publico/tarifa/cotizacion?viviendas=N`, que usa el mismo cálculo de la factura (`liquidar`) sin condiciones negociadas. Muestra el valor mensual, el anual y el detalle por tramo.
+- El contacto (nombre, ciudad, correo y teléfono) sale de los **datos de facturación de tuCasa**. Los botones abren un correo con la cotización calculada.
+- Una tarifa con fecha futura se publica sola el día que entra en vigencia. Cambiar los precios de la página es registrar una nueva versión de la tarifa base en `/plataforma/tarifas`.
+
 ### 6.10 Parqueaderos
 
 #### Modalidades (configurables por conjunto)
@@ -1333,7 +1341,8 @@ frontend/
 | `/sin-acceso` | Autenticado | El usuario no tiene membresías activas |
 | `/cuenta/**` | Autenticado | Perfil, seguridad, notificaciones y «Mis datos» (copia de los datos y solicitudes del titular) |
 | `/solicitudes-titular/**` | ADMIN | Solicitudes de los titulares ante el conjunto, con alerta de vencimiento |
-| `/` | Autenticado | Redirección según el rol en el conjunto activo |
+| `/` | Público / Autenticado | Página de venta para visitantes; con sesión, redirección según el rol en el conjunto activo |
+| `/planes` | Público | Página de venta con la tarifa vigente y la calculadora |
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
 | `/verificar/:codigo` | Público | Verificación de un paz y salvo o certificado de deuda (sin montos) |
 | `/revisoria/**` | REVISOR_FISCAL | Lo mismo que `/auditoria/**`, más exportaciones contables |

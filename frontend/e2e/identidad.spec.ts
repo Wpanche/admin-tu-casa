@@ -57,9 +57,13 @@ test.describe('Identidad con pantallas propias de tuCasa', () => {
       .en('InitiateAuth', () => retoContrasena(USUARIO))
       .en('RespondToAuthChallenge', () => autenticado(USUARIO));
     await cognito.instalar();
-    await guarda(page).iniciarSinSesion('/');
+    // Sin sesión, la raíz es la página de venta; de ahí se entra con «Ingresar».
+    await guarda(page)
+      .en('GET', '/publico/tarifa', () => ({ plan: null, contacto: null }))
+      .iniciarSinSesion('/');
+    await page.getByRole('link', { name: 'Ingresar', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/auth\/login\?retorno=/);
+    await expect(page).toHaveURL(/\/auth\/login$/);
     await expect(page.getByRole('heading', { name: 'Ingresar a tuCasa' })).toBeVisible();
     await ingresar(page);
 

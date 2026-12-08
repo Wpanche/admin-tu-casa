@@ -5474,6 +5474,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/publico/tarifa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Tarifa Vigente
+     * @description Tarifa base vigente y contacto de tuCasa, tal como los registró el SUPER_ADMIN.
+     */
+    get: operations['tarifa_vigente_api_v1_publico_tarifa_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/tarifa/cotizacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Cotizar
+     * @description Valor mensual y anual para una cantidad de viviendas, con el cálculo de la factura.
+     */
+    get: operations['cotizar_api_v1_publico_tarifa_cotizacion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/ia': {
     parameters: {
       query?: never;
@@ -8536,6 +8576,17 @@ export interface components {
       /** Sitioweb */
       sitioWeb?: string | null;
     };
+    /** ContactoPublicoSalida */
+    ContactoPublicoSalida: {
+      /** Nombre */
+      nombre: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Telefono */
+      telefono: string | null;
+      /** Email */
+      email: string;
+    };
     /** ConteoSalida */
     ConteoSalida: {
       /** Opcion */
@@ -8685,6 +8736,13 @@ export interface components {
       fechaEntrega: string | null;
       /** Recibidopornombre */
       recibidoPorNombre: string | null;
+    };
+    /** CotizacionSalida */
+    CotizacionSalida: {
+      /** Viviendas */
+      viviendas: number;
+      mensual: components['schemas']['LiquidacionPublicaSalida'];
+      anual: components['schemas']['LiquidacionPublicaSalida'];
     };
     /** CuentaCobroSalida */
     CuentaCobroSalida: {
@@ -10479,6 +10537,13 @@ export interface components {
       /** Guardanombre */
       guardaNombre: string | null;
     };
+    /** LiquidacionPublicaSalida */
+    LiquidacionPublicaSalida: {
+      /** Valortotal */
+      valorTotal: number;
+      /** Pasos */
+      pasos: components['schemas']['PasoSalida'][];
+    };
     /** LlamadaEntrada */
     LlamadaEntrada: {
       /**
@@ -11694,6 +11759,24 @@ export interface components {
        * Format: date-time
        */
       creadoEn: string;
+    };
+    /** PlanPublicoSalida */
+    PlanPublicoSalida: {
+      /** Nombre */
+      nombre: string;
+      /**
+       * Vigentedesde
+       * Format: date
+       */
+      vigenteDesde: string;
+      /** Valorminimomensual */
+      valorMinimoMensual: number;
+      /** Descuentopagoanualpct */
+      descuentoPagoAnualPct: string;
+      /** Diasprueba */
+      diasPrueba: number;
+      /** Tramos */
+      tramos: components['schemas']['TramoEsquema'][];
     };
     /** PlanSalida */
     PlanSalida: {
@@ -13185,6 +13268,11 @@ export interface components {
       diasPago: number;
       /** Tramos */
       tramos: components['schemas']['TramoEsquema'][];
+    };
+    /** TarifaPublicaSalida */
+    TarifaPublicaSalida: {
+      plan: components['schemas']['PlanPublicoSalida'] | null;
+      contacto: components['schemas']['ContactoPublicoSalida'] | null;
     };
     /** TarifaSalida */
     TarifaSalida: {
@@ -26655,6 +26743,57 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  tarifa_vigente_api_v1_publico_tarifa_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarifaPublicaSalida'];
+        };
+      };
+    };
+  };
+  cotizar_api_v1_publico_tarifa_cotizacion_get: {
+    parameters: {
+      query: {
+        viviendas: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CotizacionSalida'];
         };
       };
       /** @description Validation Error */
