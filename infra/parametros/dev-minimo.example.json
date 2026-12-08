@@ -18,7 +18,8 @@
   "identity": {
     "UrlAplicacion": "cloudfront",
     "IdentidadSes": "<ARN de la identidad verificada en SES>",
-    "CorreoRemitente": "<Nombre <remitente@dominio>>"
+    "CorreoRemitente": "<Nombre <remitente@dominio>>",
+    "CorreosCognito": "SES"
   },
   "ci": {
     "RepositorioGithub": "<owner/repositorio>",

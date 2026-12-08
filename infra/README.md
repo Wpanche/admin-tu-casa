@@ -76,6 +76,11 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
    (solicitudes de cambio, ocupantes, vencimientos de mascotas) desde la identidad de SES que
    exporta el stack de identidad.
 
+   Mientras desarrollas, `identity.CorreosCognito = "COGNITO"` deja que Cognito envíe sus
+   correos (invitación, recuperación de clave) con su correo propio, sin verificar nada en SES
+   (unos 50 al día). Los avisos de la API siguen saliendo por SES y no se entregan hasta que la
+   identidad esté verificada. En producción usa `"SES"`.
+
 ## Ambiente de desarrollo con recursos mínimos
 
 `parametros/dev-minimo.example.json` trae dev con los tamaños más pequeños y **sin dominio**.
