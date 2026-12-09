@@ -93,32 +93,44 @@ def _minutos(hora: time) -> int:
     return hora.hour * 60 + hora.minute
 
 
-def _validar_franja(zona: ZonaComun, nueva: NuevaReserva, ahora: datetime) -> None:
+def validar_franja(
+    zona: ZonaComun,
+    fecha: date,
+    hora_inicio: time,
+    hora_fin: time,
+    asistentes: int,
+    ahora: datetime,
+) -> None:
+    """Horario, duración, anticipación y capacidad de la zona (residentes y externos)."""
     d = zona.datos
     hoy = ahora.date()
-    if nueva.hora_fin <= nueva.hora_inicio:
+    if hora_fin <= hora_inicio:
         raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
-    if nueva.fecha < hoy or (nueva.fecha == hoy and nueva.hora_inicio <= ahora.time()):
+    if fecha < hoy or (fecha == hoy and hora_inicio <= ahora.time()):
         raise DatosInvalidos("FECHA_PASADA", "La franja elegida ya pasó")
-    if nueva.fecha > hoy + timedelta(days=d.anticipacion_dias):
+    if fecha > hoy + timedelta(days=d.anticipacion_dias):
         raise DatosInvalidos(
             "ANTICIPACION_EXCEDIDA",
             f"{d.nombre} se reserva con máximo {d.anticipacion_dias} días de anticipación",
         )
-    if nueva.hora_inicio < d.horario_apertura or nueva.hora_fin > d.horario_cierre:
+    if hora_inicio < d.horario_apertura or hora_fin > d.horario_cierre:
         raise DatosInvalidos(
             "FUERA_DE_HORARIO",
             f"{d.nombre} se puede reservar entre {d.horario_apertura:%H:%M} y "
             f"{d.horario_cierre:%H:%M}",
         )
-    if _minutos(nueva.hora_fin) - _minutos(nueva.hora_inicio) > d.max_horas * 60:
+    if _minutos(hora_fin) - _minutos(hora_inicio) > d.max_horas * 60:
         raise DatosInvalidos(
             "DURACION_EXCEDIDA", f"{d.nombre} se reserva por máximo {d.max_horas} horas"
         )
-    if nueva.asistentes < 1 or nueva.asistentes > d.capacidad:
+    if asistentes < 1 or asistentes > d.capacidad:
         raise DatosInvalidos(
             "CAPACIDAD_EXCEDIDA", f"{d.nombre} admite máximo {d.capacidad} personas"
         )
+
+
+def _validar_franja(zona: ZonaComun, nueva: NuevaReserva, ahora: datetime) -> None:
+    validar_franja(zona, nueva.fecha, nueva.hora_inicio, nueva.hora_fin, nueva.asistentes, ahora)
 
 
 async def unidad_en_mora(

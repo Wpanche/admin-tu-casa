@@ -60,6 +60,7 @@ CREATE TABLE reservas_externas (
     resuelta_en        timestamptz,
     pagada_en          timestamptz,
     cancelada_por      text CHECK (cancelada_por IN ('EXTERNO', 'ADMINISTRACION')),
+    cancelada_en       timestamptz,
     acepta_reglamento  boolean NOT NULL CHECK (acepta_reglamento),
     autoriza_datos     boolean NOT NULL CHECK (autoriza_datos),
     anonimizada_en     timestamptz,
@@ -86,6 +87,7 @@ CREATE TABLE reservas_externas (
     CHECK (estado <> 'RECHAZADA' OR motivo IS NOT NULL),
     CHECK (cancelada_por IS DISTINCT FROM 'ADMINISTRACION' OR motivo IS NOT NULL),
     CHECK ((estado = 'CANCELADA') = (cancelada_por IS NOT NULL)),
+    CHECK ((cancelada_por IS NULL) = (cancelada_en IS NULL)),
     CHECK (estado NOT IN ('APROBADA', 'PAGO_EN_REVISION', 'CONFIRMADA', 'RECHAZADA')
            OR resuelta_en IS NOT NULL),
     CHECK (pagada_en IS NULL OR valor > 0),

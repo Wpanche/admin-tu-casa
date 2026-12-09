@@ -239,7 +239,8 @@ CATEGORIAS_ASIGNABLES = frozenset({CategoriaParqueadero.PRIVADO, CategoriaParque
 
 class EstadoCelda(StrEnum):
     LIBRE = "LIBRE"
-    # Celda asignada a una vivienda, vacía y sin ofrecer en préstamo.
+    # Celda asignada a una vivienda, vacía y sin ofrecer en préstamo, o reservada por un
+    # externo durante su franja (README, 6.31).
     RESERVADA = "RESERVADA"
     OCUPADA_RESIDENTE = "OCUPADA_RESIDENTE"
     OCUPADA_VISITANTE = "OCUPADA_VISITANTE"
@@ -687,6 +688,7 @@ class TipoHechoContable(StrEnum):
 class OrigenFactura(StrEnum):
     COBRO_PARQUEADERO = "COBRO_PARQUEADERO"
     RESERVA_ZONA = "RESERVA_ZONA"
+    RESERVA_EXTERNA = "RESERVA_EXTERNA"
     OTRO_INGRESO_GRAVADO = "OTRO_INGRESO_GRAVADO"
 
 

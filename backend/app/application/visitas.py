@@ -44,6 +44,7 @@ from app.domain.porteria import (
     RegistroAcceso,
 )
 from app.domain.puertos import AvisoInmediato, Reloj, UnidadDeTrabajo
+from app.domain.reservas_externas import TIPOS_CORREO_RESERVA_EXTERNA
 
 _log = logging.getLogger("tucasa.visitas")
 
@@ -671,9 +672,11 @@ async def _anonimizar_conjunto(
     total += await uow.trasteos.anonimizar(conjunto, limite.date(), ahora)
     total += await uow.domicilios.anonimizar(conjunto, limite, ahora)
     total += await uow.correspondencia.anonimizar(conjunto, limite, ahora)
+    total += await uow.reservas_externas.anonimizar(conjunto, limite, ahora)
     # Los correos de respaldo de estos avisos repiten nombres de visitantes y de quien recibió
     # la correspondencia: se purgan con la misma retención.
     await uow.correos.purgar(conjunto, TIPOS_CORREO_PORTERIA, limite)
+    await uow.correos.purgar(conjunto, TIPOS_CORREO_RESERVA_EXTERNA, limite)
     return total
 
 

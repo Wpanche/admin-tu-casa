@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
-from app.domain.contabilidad import HechoContable, Tercero
+from app.domain.contabilidad import CLAVE_REEMBOLSO_PARQUEADERO, HechoContable, Tercero
 from app.domain.enums import (
     EstadoFactura,
     EstadoNotaCredito,
@@ -138,6 +138,34 @@ _HECHOS = f"""
       LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id
      WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en IS NOT NULL
        AND (r.pagada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+    -- Reserva de un externo (README, 6.31): ingreso de zonas o de parqueadero el día del pago;
+    -- si la administración la cancela, la devolución (total) sale el día de la cancelación.
+    UNION ALL
+    SELECT CASE r.recurso WHEN 'ZONA' THEN 'RESERVA_ZONA' ELSE 'PAGO_PARQUEADERO' END, r.id,
+           (r.pagada_en AT TIME ZONE %(zona)s)::date,
+           left('Reserva externo ' || COALESCE(z.nombre, 'celda ' || p.codigo) || ' '
+                || to_char(r.fecha, 'DD/MM/YYYY'), 200), r.valor,
+           r.documento, r.nombre, NULL, NULL, false, 0, COALESCE(f.iva, 0), 0
+      FROM reservas_externas r
+      LEFT JOIN zonas_comunes z ON z.id = r.zona_comun_id
+      LEFT JOIN parqueaderos p ON p.id = r.parqueadero_id
+      LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_EXTERNA' AND f.origen_id = r.id
+     WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en IS NOT NULL
+       AND (r.pagada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+    UNION ALL
+    SELECT 'REEMBOLSO_RESERVA', r.id, (r.cancelada_en AT TIME ZONE %(zona)s)::date,
+           left('Reserva externo ' || COALESCE(z.nombre, 'celda ' || p.codigo) || ' '
+                || to_char(r.fecha, 'DD/MM/YYYY'), 200), r.valor,
+           r.documento, r.nombre,
+           CASE r.recurso WHEN 'PARQUEADERO' THEN %(clave_parqueadero)s END, NULL, false, 0,
+           COALESCE(f.iva, 0), r.valor
+      FROM reservas_externas r
+      LEFT JOIN zonas_comunes z ON z.id = r.zona_comun_id
+      LEFT JOIN parqueaderos p ON p.id = r.parqueadero_id
+      LEFT JOIN facturas_electronicas f ON f.origen = 'RESERVA_EXTERNA' AND f.origen_id = r.id
+     WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en IS NOT NULL
+       AND r.cancelada_por = 'ADMINISTRACION'
+       AND (r.cancelada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'REEMBOLSO_RESERVA', r.id, (d.pagada_en AT TIME ZONE %(zona)s)::date,
            'Reserva ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'),
@@ -164,6 +192,7 @@ _HECHOS = f"""
 
 _INGRESOS_GRAVADOS = """
     SELECT 'COBRO_PARQUEADERO' AS origen, c.id AS origen_id, c.valor_final::bigint AS total,
+           NULL::text AS tipo, NULL::text AS tipo_documento,
            NULL::text AS nombre, NULL::text AS documento, NULL::text AS correo,
            'Parqueadero visitante ' || c.anio || '-' || c.numero AS descripcion,
            CASE pp.metodo WHEN 'EFECTIVO' THEN 'EFECTIVO'
@@ -185,8 +214,8 @@ _INGRESOS_GRAVADOS = """
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'COBRO_PARQUEADERO' AND f.origen_id = c.id)
     UNION ALL
-    SELECT 'RESERVA_ZONA', r.id, r.valor, us.nombre_completo, us.documento_identidad,
-           us.email::text,
+    SELECT 'RESERVA_ZONA', r.id, r.valor, NULL, NULL, us.nombre_completo,
+           us.documento_identidad, us.email::text,
            left('Alquiler ' || z.nombre || ' ' || to_char(r.fecha_reserva, 'DD/MM/YYYY'), 200),
            'NO_DEFINIDO'
       FROM reservas_zona r
@@ -196,6 +225,32 @@ _INGRESOS_GRAVADOS = """
        AND r.pagada_en >= %(desde)s
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
                         WHERE f.origen = 'RESERVA_ZONA' AND f.origen_id = r.id)
+    UNION ALL
+    -- Reserva de un externo (README, 6.31): se factura a quien reservó, con los datos que dio.
+    SELECT 'RESERVA_EXTERNA', r.id, r.valor,
+           CASE r.tipo_documento WHEN 'NIT' THEN 'PERSONA_JURIDICA' ELSE 'PERSONA_NATURAL' END,
+           r.tipo_documento, r.nombre, r.documento, r.correo::text,
+           left(CASE r.recurso
+                     WHEN 'ZONA' THEN 'Alquiler ' || z.nombre || ' '
+                                      || to_char(r.fecha, 'DD/MM/YYYY')
+                     ELSE 'Parqueadero ' || p.codigo || ' desde '
+                          || to_char(r.fecha, 'DD/MM/YYYY') || ' (' || r.dias || ' días)'
+                END, 200),
+           CASE pr.metodo WHEN 'LLAVE_BRE_B' THEN 'TRANSFERENCIA' ELSE 'OTRO' END
+      FROM reservas_externas r
+      LEFT JOIN zonas_comunes z ON z.id = r.zona_comun_id
+      LEFT JOIN parqueaderos p ON p.id = r.parqueadero_id
+      LEFT JOIN LATERAL (
+            SELECT pg.metodo FROM pagos_reserva_externa pg
+             WHERE pg.reserva_id = r.id AND pg.estado = 'APROBADO'
+             ORDER BY pg.actualizado_en DESC LIMIT 1
+      ) pr ON true
+     WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en >= %(desde)s
+       AND r.estado IN ('CONFIRMADA', 'CANCELADA') AND r.valor > 0
+       AND r.anonimizada_en IS NULL
+       AND ((r.recurso = 'ZONA' AND %(zonas)s) OR (r.recurso = 'PARQUEADERO' AND %(parqueadero)s))
+       AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
+                        WHERE f.origen = 'RESERVA_EXTERNA' AND f.origen_id = r.id)
 """
 
 # Facturas con su nota crédito (si la tiene) y quien la pidió.
@@ -435,6 +490,7 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 "hasta": hasta,
                 "periodo": f"{desde:%Y-%m}",
                 "zona": zona,
+                "clave_parqueadero": CLAVE_REEMBOLSO_PARQUEADERO,
             },
         )
         return [_hecho(f) for f in filas]
@@ -509,6 +565,8 @@ class RepositorioContabilidadPostgres(RepositorioBase):
                 origen_id=f["origen_id"],
                 total=int(f["total"]),
                 adquiriente={
+                    "tipo": f["tipo"],
+                    "tipoDocumento": f["tipo_documento"],
                     "nombre": f["nombre"],
                     "documento": f["documento"],
                     "correo": f["correo"],

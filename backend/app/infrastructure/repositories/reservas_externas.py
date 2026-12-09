@@ -275,10 +275,11 @@ class RepositorioReservasExternasPostgres(RepositorioBase):
         await self._ejecutar(
             """
             UPDATE reservas_externas
-               SET estado = 'CANCELADA', cancelada_por = %s, motivo = %s, actualizada_en = %s
+               SET estado = 'CANCELADA', cancelada_por = %s, cancelada_en = %s, motivo = %s,
+                   actualizada_en = %s
              WHERE conjunto_id = %s AND id = %s
             """,
-            (str(por), motivo, ahora, conjunto_id, reserva_id),
+            (str(por), ahora, motivo, ahora, conjunto_id, reserva_id),
         )
 
     async def vencer(self, ahora: datetime) -> Sequence[ReservaExterna]:
@@ -308,18 +309,16 @@ class RepositorioReservasExternasPostgres(RepositorioBase):
                 reservas.append(reserva)
         return reservas
 
-    async def anonimizar(self, ahora: datetime) -> int:
+    async def anonimizar(self, conjunto_id: UUID, limite: datetime, ahora: datetime) -> int:
         cursor = await self._conexion.execute(
             """
-            UPDATE reservas_externas r
+            UPDATE reservas_externas
                SET nombre = NULL, documento = NULL, correo = NULL, telefono = NULL,
                    placa = NULL, observaciones = NULL, anonimizada_en = %s, actualizada_en = %s
-              FROM configuracion_porteria cp
-             WHERE cp.conjunto_id = r.conjunto_id AND r.anonimizada_en IS NULL
-               AND r.estado <> ALL(%s)
-               AND r.hasta + make_interval(months => cp.meses_retencion_visitantes) <= %s
+             WHERE conjunto_id = %s AND anonimizada_en IS NULL AND estado <> ALL(%s)
+               AND hasta <= %s
             """,
-            (ahora, ahora, _ABIERTOS, ahora),
+            (ahora, ahora, conjunto_id, _ABIERTOS, limite),
         )
         return cursor.rowcount
 

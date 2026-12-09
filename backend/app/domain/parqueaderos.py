@@ -53,6 +53,10 @@ TIPOS_CORREO_PARQUEADERO = frozenset(
 # -- configuración --------------------------------------------------------------------
 
 
+# Horas que puede quedarse un visitante como máximo (tope de la regla del conjunto).
+MAX_HORAS_VISITANTE = 72
+
+
 @dataclass(frozen=True, slots=True)
 class ConfiguracionParqueaderos:
     conjunto_id: UUID
@@ -366,6 +370,15 @@ class SituacionCelda:
     ocupacion: Ocupacion | None
     prestamo: Prestamo | None
     aviso: AvisoLlegada | None
+    # Franjas (inicio, fin) de las reservas vivas de externos que aún no terminan (6.31).
+    reservas_externas: tuple[tuple[datetime, datetime], ...] = ()
+
+    def reservada_a_externo(self, ahora: datetime) -> bool:
+        return any(desde <= ahora < hasta for desde, hasta in self.reservas_externas)
+
+    def proxima_reserva_externa(self, ahora: datetime) -> datetime | None:
+        proximas = [desde for desde, _ in self.reservas_externas if desde > ahora]
+        return min(proximas) if proximas else None
 
 
 def disponible_para_visitantes(
@@ -404,6 +417,8 @@ def estado_celda(
         return _estado_ocupada(situacion, ocupacion, ahora)
     if situacion.aviso is not None and situacion.aviso.vigente(ahora):
         return EstadoCelda.RESIDENTE_EN_CAMINO
+    if situacion.reservada_a_externo(ahora):
+        return EstadoCelda.RESERVADA
     if disponible_para_visitantes(situacion, configuracion, ahora):
         return EstadoCelda.LIBRE
     return EstadoCelda.RESERVADA
@@ -618,8 +633,12 @@ def fin_previsto_visitante(
     horas_max: int,
     fin_autorizacion: datetime | None,
     fin_prestamo: datetime | None,
+    reserva_externa: datetime | None = None,
 ) -> datetime:
-    """Hora límite del visitante: el menor entre el máximo, la autorización y el préstamo."""
+    """Hora límite del visitante: el menor entre el máximo, la autorización, el préstamo y el
+    inicio de la próxima reserva de un externo en la celda."""
     limites = [inicio + timedelta(hours=horas_max)]
-    limites.extend(f for f in (fin_autorizacion, fin_prestamo) if f is not None and f > inicio)
+    limites.extend(
+        f for f in (fin_autorizacion, fin_prestamo, reserva_externa) if f is not None and f > inicio
+    )
     return min(limites)

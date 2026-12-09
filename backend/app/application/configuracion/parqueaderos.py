@@ -47,7 +47,12 @@ from app.domain.enums import (
     TipoVehiculo,
     UnidadCobro,
 )
-from app.domain.parqueaderos import ConfiguracionParqueaderos, DatosCelda, DatosTarifa
+from app.domain.parqueaderos import (
+    MAX_HORAS_VISITANTE,
+    ConfiguracionParqueaderos,
+    DatosCelda,
+    DatosTarifa,
+)
 from app.domain.puertos import Reloj, UnidadDeTrabajo
 
 _PREFIJO = "parqueaderos."
@@ -75,7 +80,7 @@ _CAMPOS: dict[
     ),
     "horas_max_visitante": (
         "Horas máximas de un visitante",
-        lambda p, v: entero(p, v, 1, 72),
+        lambda p, v: entero(p, v, 1, MAX_HORAS_VISITANTE),
         lambda c: c.horas_max_visitante,
         lambda c, v: replace(c, horas_max_visitante=int(str(v))),
     ),

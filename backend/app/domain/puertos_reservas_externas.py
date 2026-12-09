@@ -92,9 +92,9 @@ class RepositorioReservasExternas(Protocol):
         aprobadas sin pagar dentro del plazo. Devuelve las vencidas para avisar al externo."""
         ...
 
-    async def anonimizar(self, ahora: datetime) -> int:
-        """Borra los datos personales de las reservas terminadas cuya retención venció (la de
-        datos de visitantes de cada conjunto)."""
+    async def anonimizar(self, conjunto_id: UUID, limite: datetime, ahora: datetime) -> int:
+        """Borra los datos personales de las reservas cerradas cuya franja terminó antes del
+        límite (la retención de datos de visitantes del conjunto)."""
         ...
 
     # -- pagos ---------------------------------------------------------------------------

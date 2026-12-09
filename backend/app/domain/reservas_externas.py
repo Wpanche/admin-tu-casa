@@ -27,6 +27,12 @@ LARGO_OBSERVACIONES = 1000
 LARGO_MOTIVO = (5, 1000)
 LARGO_REFERENCIA_TRANSFERENCIA = (4, 60)
 PREFIJO_REFERENCIA = "externa-"
+# Anticipación máxima para reservar una celda (las zonas usan la suya).
+MAX_ANTICIPACION_DIAS_CELDA = 90
+# Tipo de los correos al externo y de los avisos a la administración: llevan su nombre (y la
+# placa), así que se purgan con la retención de datos de visitantes.
+TIPO_CORREO = "RESERVA_EXTERNA"
+TIPOS_CORREO_RESERVA_EXTERNA = frozenset({TIPO_CORREO})
 # Documentos que acepta la reserva: los de un adquiriente de factura, salvo la tarjeta de
 # identidad (un menor no contrata el alquiler).
 DOCUMENTOS = frozenset(TipoDocumentoAdquiriente) - {TipoDocumentoAdquiriente.TI}
