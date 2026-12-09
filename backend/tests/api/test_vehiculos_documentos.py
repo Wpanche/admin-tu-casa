@@ -1,4 +1,4 @@
-"""Vehículos con documentos por tipo y revisión de la administración (README, 6.31)."""
+"""Vehículos con documentos por tipo y revisión de la administración (README, 6.32)."""
 
 from datetime import date, timedelta
 

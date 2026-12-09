@@ -207,6 +207,8 @@ class VehiculoSalida(Esquema):
     estado: EstadoVehiculo
     motivo_rechazo: str | None
     revisado_en: datetime | None
+    # Inscrito al sorteo de parqueaderos (README, 6.33).
+    solicita_parqueadero: bool
 
     @classmethod
     def desde(cls, v: Vehiculo) -> "VehiculoSalida":
@@ -219,7 +221,12 @@ class VehiculoSalida(Esquema):
             estado=v.estado,
             motivo_rechazo=v.motivo_rechazo,
             revisado_en=v.revisado_en,
+            solicita_parqueadero=v.solicita_parqueadero,
         )
+
+
+class SolicitudParqueaderoEntrada(Esquema):
+    solicita: bool
 
 
 NombreRequisito = Annotated[

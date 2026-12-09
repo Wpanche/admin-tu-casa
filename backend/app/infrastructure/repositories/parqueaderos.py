@@ -39,6 +39,7 @@ from app.domain.parqueaderos import (
     Prestamo,
     Sorteo,
     TarifaVisitante,
+    VehiculoSorteo,
 )
 from app.domain.puertos import EventoTiempoReal, ExcesoTiempo, UsoCelda, UsoPorHora
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, RepositorioBase
@@ -50,7 +51,8 @@ CANAL_EVENTOS = "tucasa_eventos"
 _COLUMNAS_CONFIGURACION = (
     "conjunto_id, modalidad, horas_max_visitante, permite_prestamo, "
     "minutos_vigencia_aviso_llegada, cobro_activo, modo_inicio_cobro, unidad_cobro, "
-    "minutos_fraccion, metodos_permitidos, valor_dia_externo, max_dias_externo"
+    "minutos_fraccion, metodos_permitidos, valor_dia_externo, max_dias_externo, "
+    "cupo_sorteo_carro, cupo_sorteo_moto, cupo_sorteo_bicicleta, excluir_morosos_sorteo"
 )
 
 
@@ -70,6 +72,10 @@ def _configuracion(fila: Fila) -> ConfiguracionParqueaderos:
         ),
         valor_dia_externo=int(fila["valor_dia_externo"]),
         max_dias_externo=int(fila["max_dias_externo"]),
+        cupo_sorteo_carro=int(fila["cupo_sorteo_carro"]),
+        cupo_sorteo_moto=int(fila["cupo_sorteo_moto"]),
+        cupo_sorteo_bicicleta=int(fila["cupo_sorteo_bicicleta"]),
+        excluir_morosos_sorteo=fila["excluir_morosos_sorteo"],
     )
 
 
@@ -110,7 +116,8 @@ class RepositorioConfiguracionParqueaderosPostgres(RepositorioBase):
                    minutos_vigencia_aviso_llegada = %s, cobro_activo = %s,
                    modo_inicio_cobro = %s, unidad_cobro = %s, minutos_fraccion = %s,
                    metodos_permitidos = %s::text[], valor_dia_externo = %s,
-                   max_dias_externo = %s
+                   max_dias_externo = %s, cupo_sorteo_carro = %s, cupo_sorteo_moto = %s,
+                   cupo_sorteo_bicicleta = %s, excluir_morosos_sorteo = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -125,6 +132,10 @@ class RepositorioConfiguracionParqueaderosPostgres(RepositorioBase):
                 [str(m) for m in configuracion.metodos_permitidos],
                 configuracion.valor_dia_externo,
                 configuracion.max_dias_externo,
+                configuracion.cupo_sorteo_carro,
+                configuracion.cupo_sorteo_moto,
+                configuracion.cupo_sorteo_bicicleta,
+                configuracion.excluir_morosos_sorteo,
                 configuracion.conjunto_id,
             ),
         )
@@ -229,8 +240,41 @@ def _asignacion(fila: Fila) -> Asignacion:
 
 _COLUMNAS_SORTEO = (
     "id, conjunto_id, realizado_por_id, fecha, vigencia_hasta, algoritmo, semilla, "
-    "participantes, celdas, resultado, anulado_en, anulado_por_id, motivo_anulacion"
+    "participantes, celdas, resultado, anulado_en, anulado_por_id, motivo_anulacion, "
+    "vehiculos, tipos_celdas"
 )
+
+
+def _vehiculos_sorteo(valor: object) -> tuple[VehiculoSorteo, ...] | None:
+    if valor is None:
+        return None
+    return tuple(
+        VehiculoSorteo(
+            vehiculo_id=UUID(v["vehiculoId"]),
+            unidad_id=UUID(v["unidadId"]),
+            tipo=TipoVehiculo(v["tipo"]),
+        )
+        for v in valor  # type: ignore[attr-defined]
+    )
+
+
+def _tipos_celdas(valor: object) -> tuple[TipoVehiculo, ...] | None:
+    return None if valor is None else tuple(TipoVehiculo(t) for t in valor)  # type: ignore[attr-defined]
+
+
+def _json_vehiculos(vehiculos: Sequence[VehiculoSorteo] | None) -> Jsonb | None:
+    if vehiculos is None:
+        return None
+    return Jsonb(
+        [
+            {"vehiculoId": str(v.vehiculo_id), "unidadId": str(v.unidad_id), "tipo": str(v.tipo)}
+            for v in vehiculos
+        ]
+    )
+
+
+def _json_tipos(tipos: Sequence[TipoVehiculo] | None) -> Jsonb | None:
+    return None if tipos is None else Jsonb([str(t) for t in tipos])
 
 
 def _sorteo(fila: Fila) -> Sorteo:
@@ -244,17 +288,23 @@ def _sorteo(fila: Fila) -> Sorteo:
         semilla=fila["semilla"],
         participantes=tuple(UUID(p) for p in fila["participantes"]),
         celdas=tuple(UUID(c) for c in fila["celdas"]),
-        resultado=tuple((UUID(r["unidadId"]), UUID(r["parqueaderoId"])) for r in fila["resultado"]),
+        # En los sorteos por vehículo el ganador es el vehículo; en los de vivienda, la unidad.
+        resultado=tuple(
+            (UUID(r.get("vehiculoId") or r["unidadId"]), UUID(r["parqueaderoId"]))
+            for r in fila["resultado"]
+        ),
         anulado_en=fila["anulado_en"],
         anulado_por_id=fila["anulado_por_id"],
         motivo_anulacion=fila["motivo_anulacion"],
+        vehiculos=_vehiculos_sorteo(fila["vehiculos"]),
+        tipos_celdas=_tipos_celdas(fila["tipos_celdas"]),
     )
 
 
 _COLUMNAS_COMPROMISO = (
     "id, conjunto_id, publicado_por_id, publicado_en, vigencia_hasta, hash, semilla, "
     "participantes, celdas, lista_canonica, estado, sorteo_id, ejecutado_en, anulado_en, "
-    "anulado_por_id, motivo_anulacion"
+    "anulado_por_id, motivo_anulacion, algoritmo, vehiculos, tipos_celdas"
 )
 
 
@@ -276,6 +326,9 @@ def _compromiso(fila: Fila) -> CompromisoSorteo:
         anulado_en=fila["anulado_en"],
         anulado_por_id=fila["anulado_por_id"],
         motivo_anulacion=fila["motivo_anulacion"],
+        algoritmo=fila["algoritmo"],
+        vehiculos=_vehiculos_sorteo(fila["vehiculos"]),
+        tipos_celdas=_tipos_celdas(fila["tipos_celdas"]),
     )
 
 
@@ -440,12 +493,16 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
         participantes: Sequence[UUID],
         celdas: Sequence[UUID],
         resultado: Sequence[tuple[UUID, UUID]],
+        vehiculos: Sequence[VehiculoSorteo] | None = None,
+        tipos_celdas: Sequence[TipoVehiculo] | None = None,
     ) -> Sorteo:
+        clave = "unidadId" if vehiculos is None else "vehiculoId"
         fila = await self._uno_obligatorio(
             f"""
             INSERT INTO sorteos_parqueaderos (conjunto_id, realizado_por_id, fecha,
-                vigencia_hasta, algoritmo, semilla, participantes, celdas, resultado)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                vigencia_hasta, algoritmo, semilla, participantes, celdas, resultado,
+                vehiculos, tipos_celdas)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING {_COLUMNAS_SORTEO}
             """,
             (
@@ -457,7 +514,9 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
                 semilla,
                 Jsonb([str(p) for p in participantes]),
                 Jsonb([str(c) for c in celdas]),
-                Jsonb([{"unidadId": str(u), "parqueaderoId": str(p)} for u, p in resultado]),
+                Jsonb([{clave: str(u), "parqueaderoId": str(p)} for u, p in resultado]),
+                _json_vehiculos(vehiculos),
+                _json_tipos(tipos_celdas),
             ),
         )
         return _sorteo(fila)
@@ -498,8 +557,8 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
             f"""
             INSERT INTO compromisos_sorteo_parqueaderos (conjunto_id, publicado_por_id,
                 publicado_en, vigencia_hasta, hash, semilla, participantes, celdas,
-                lista_canonica)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                lista_canonica, algoritmo, vehiculos, tipos_celdas)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (conjunto_id) WHERE estado = 'PUBLICADO' DO NOTHING
             RETURNING {_COLUMNAS_COMPROMISO}
             """,
@@ -513,6 +572,9 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
                 Jsonb([str(p) for p in nuevo.participantes]),
                 Jsonb([str(c) for c in nuevo.celdas]),
                 nuevo.lista_canonica,
+                nuevo.algoritmo,
+                _json_vehiculos(nuevo.vehiculos),
+                _json_tipos(nuevo.tipos_celdas),
             ),
         )
         return _compromiso(fila) if fila else None

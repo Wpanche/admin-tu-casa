@@ -982,6 +982,7 @@ function compromisoParqueadero(): CompromisoSorteo {
     participantes: [UNIDAD_ID],
     celdas: [CELDA_ID],
     estado: 'PUBLICADO',
+    porVehiculo: false,
     semilla: null,
     hashCoincide: null,
     sorteoId: null,
@@ -1043,7 +1044,7 @@ test.describe('Alineación de sorteos con compromiso, pagos duplicados y vehícu
       e.en('GET', '/parqueaderos/sorteos', () => [])
         .en('GET', '/parqueaderos/sorteos/compromisos', () => [compromisoParqueadero()])
         .en('GET', '/parqueaderos/asignaciones', () => ({ celdas: [], asignaciones: [] }))
-        .en('GET', '/unidades', () => [])
+        .en('GET', '/parqueaderos/sorteos/inscritos', () => [])
         .en('GET', '/parqueaderos/pagos-duplicados', () => [pagoDuplicado()]);
 
       await e.iniciar('/admin/parqueaderos?pestana=sorteo');

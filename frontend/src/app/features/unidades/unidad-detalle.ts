@@ -9,7 +9,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { type MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -205,6 +205,16 @@ import { MatTooltipModule } from '@angular/material/tooltip';
                 · {{ v.marcaColor }}
               }
               <span class="tc-pastilla" [class]="clasesEstadoVehiculo[v.estado]">{{ estadosVehiculo[v.estado] }}</span>
+              @if (puedeRegistrarVehiculo()) {
+                <mat-slide-toggle
+                  [checked]="v.solicitaParqueadero"
+                  (change)="solicitarParqueadero(v, $event)"
+                  [aria-label]="'Inscribir ' + v.placa + ' en el sorteo de parqueaderos'"
+                  >En el sorteo</mat-slide-toggle
+                >
+              } @else if (v.solicitaParqueadero) {
+                <span class="tc-pastilla tc-info">En el sorteo</span>
+              }
               <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
                 <mat-icon aria-hidden="true">folder_open</mat-icon>
                 Documentos
@@ -222,7 +232,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         @if (puedeRegistrarVehiculo()) {
           <p class="mb-0 mt-2 text-sm" role="note">
             Después de registrarlo, sube sus documentos en «Documentos»: la administración lo revisa y
-            solo los vehículos aprobados participan en el sorteo de parqueaderos.
+            solo los vehículos aprobados participan en el sorteo de parqueaderos. Activa «En el
+            sorteo» en los que pidan celda: cada unidad inscribe hasta el cupo de cada tipo que fijan
+            la administración y el consejo.
           </p>
           <form class="mt-2 flex flex-wrap items-start gap-2" (ngSubmit)="registrarVehiculo()" aria-label="Registrar vehículo">
             <mat-form-field class="w-36">
@@ -481,6 +493,23 @@ export class UnidadDetalle {
     );
     const actualizado = await firstValueFrom(ref.afterClosed());
     if (actualizado) this.vehiculos.update((lista) => lista.map((x) => (x.id === actualizado.id ? actualizado : x)));
+  }
+
+  protected async solicitarParqueadero(v: Vehiculo, cambio: MatSlideToggleChange): Promise<void> {
+    const solicita = cambio.checked;
+    try {
+      const actualizado = await this.registrosApi.solicitarParqueadero(v.id, solicita);
+      this.vehiculos.update((lista) => lista.map((x) => (x.id === actualizado.id ? actualizado : x)));
+      this.avisos.open(
+        solicita ? `${v.placa} quedó inscrito en el sorteo.` : `${v.placa} salió del sorteo.`,
+        'Cerrar',
+        { duration: 4000 },
+      );
+    } catch (error) {
+      // El vehículo no cambió: el interruptor vuelve a como estaba.
+      cambio.source.checked = !solicita;
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
+    }
   }
 
   protected async retirarVehiculo(v: Vehiculo): Promise<void> {

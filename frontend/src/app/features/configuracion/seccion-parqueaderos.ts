@@ -61,7 +61,11 @@ type Regla =
   | 'minutos_fraccion'
   | 'metodos_permitidos'
   | 'valor_dia_externo'
-  | 'max_dias_externo';
+  | 'max_dias_externo'
+  | 'cupo_sorteo_carro'
+  | 'cupo_sorteo_moto'
+  | 'cupo_sorteo_bicicleta'
+  | 'excluir_morosos_sorteo';
 
 const REGLAS: readonly Regla[] = [
   'modalidad',
@@ -75,6 +79,10 @@ const REGLAS: readonly Regla[] = [
   'metodos_permitidos',
   'valor_dia_externo',
   'max_dias_externo',
+  'cupo_sorteo_carro',
+  'cupo_sorteo_moto',
+  'cupo_sorteo_bicicleta',
+  'excluir_morosos_sorteo',
 ];
 
 const MODALIDADES: readonly { valor: ModalidadParqueadero; texto: string }[] = [
@@ -235,6 +243,39 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
         <mat-checkbox class="mt-2" formControlName="permite_prestamo">{{
           etiqueta('permite_prestamo')
         }}</mat-checkbox>
+
+        <h2 class="mt-4 text-lg">Sorteo de parqueaderos</h2>
+        <p class="m-0 text-sm">
+          Cuántos vehículos de cada tipo inscribe cada unidad al sorteo. Con 0, ese tipo no
+          participa. Los fijan la administración y el consejo.
+        </p>
+        <div class="tc-cupos-sorteo mt-2">
+          <mat-form-field>
+            <mat-label>{{ etiqueta('cupo_sorteo_carro') }}</mat-label>
+            <input matInput type="number" min="0" max="10" formControlName="cupo_sorteo_carro" />
+            <mat-hint>Entre 0 y 10.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ etiqueta('cupo_sorteo_moto') }}</mat-label>
+            <input matInput type="number" min="0" max="10" formControlName="cupo_sorteo_moto" />
+            <mat-hint>Entre 0 y 10.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>{{ etiqueta('cupo_sorteo_bicicleta') }}</mat-label>
+            <input matInput type="number" min="0" max="10" formControlName="cupo_sorteo_bicicleta" />
+            <mat-hint>Entre 0 y 10.</mat-hint>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+        </div>
+        <mat-checkbox class="mt-2" formControlName="excluir_morosos_sorteo">{{
+          etiqueta('excluir_morosos_sorteo')
+        }}</mat-checkbox>
+        <p class="m-0 text-sm">
+          Regla automática: si está activa, el sorteo deja fuera a las unidades con cuotas vencidas
+          sin pagar. No hay excepciones manuales.
+        </p>
 
         <h2 class="mt-4 text-lg">Reserva de celdas por externos</h2>
         <p class="m-0 text-sm">
@@ -689,6 +730,13 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
       }
     </div>
   `,
+  styles: `
+    .tc-cupos-sorteo {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+      gap: 0 0.75rem;
+    }
+  `,
 })
 export class SeccionParqueaderos {
   readonly configuracion = input.required<Configuracion>();
@@ -724,6 +772,10 @@ export class SeccionParqueaderos {
     metodos_permitidos: this.fb.control<MetodoCobroParqueadero[]>([]),
     valor_dia_externo: [0, [Validators.required, Validators.min(0)]],
     max_dias_externo: [3, [Validators.required, Validators.min(1), Validators.max(30)]],
+    cupo_sorteo_carro: [1, [Validators.required, Validators.min(0), Validators.max(10)]],
+    cupo_sorteo_moto: [1, [Validators.required, Validators.min(0), Validators.max(10)]],
+    cupo_sorteo_bicicleta: [1, [Validators.required, Validators.min(0), Validators.max(10)]],
+    excluir_morosos_sorteo: [false],
   });
   protected readonly tarifas = this.fb.group({
     CARRO: this.grupoTarifa(),
@@ -912,6 +964,7 @@ export class SeccionParqueaderos {
     switch (regla) {
       case 'permite_prestamo':
       case 'cobro_activo':
+      case 'excluir_morosos_sorteo':
         return valor === true;
       case 'minutos_fraccion':
         return numero(valor);
@@ -921,6 +974,9 @@ export class SeccionParqueaderos {
       case 'minutos_vigencia_aviso_llegada':
       case 'valor_dia_externo':
       case 'max_dias_externo':
+      case 'cupo_sorteo_carro':
+      case 'cupo_sorteo_moto':
+      case 'cupo_sorteo_bicicleta':
         return numero(valor) ?? 0;
       default:
         return String(valor);
@@ -937,7 +993,8 @@ export class SeccionParqueaderos {
       regla === 'horas_max_visitante' ||
       regla === 'minutos_vigencia_aviso_llegada' ||
       regla === 'valor_dia_externo' ||
-      regla === 'max_dias_externo'
+      regla === 'max_dias_externo' ||
+      regla.startsWith('cupo_sorteo_')
     ) {
       return numero(valor);
     }

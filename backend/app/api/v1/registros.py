@@ -19,6 +19,7 @@ from app.api.schemas.registros import (
     RequisitoVehiculoCambio,
     RequisitoVehiculoEntrada,
     RequisitoVehiculoSalida,
+    SolicitudParqueaderoEntrada,
     VehiculoEntrada,
     VehiculoSalida,
     VencimientoSalida,
@@ -179,6 +180,15 @@ async def rechazar_vehiculo(
     vehiculo = await registros.rechazar_vehiculo(
         uow, deps.notificaciones, contexto, vehiculo_id, entrada.motivo
     )
+    return VehiculoSalida.desde(vehiculo)
+
+
+@router.put("/vehiculos/{vehiculo_id}/solicitud-parqueadero", response_model=VehiculoSalida)
+async def solicitar_parqueadero(
+    vehiculo_id: UUID, uow: Uow, contexto: Contexto, entrada: SolicitudParqueaderoEntrada
+) -> VehiculoSalida:
+    """Inscribe o retira el vehículo del sorteo de parqueaderos, dentro del cupo por tipo."""
+    vehiculo = await registros.solicitar_parqueadero(uow, contexto, vehiculo_id, entrada.solicita)
     return VehiculoSalida.desde(vehiculo)
 
 

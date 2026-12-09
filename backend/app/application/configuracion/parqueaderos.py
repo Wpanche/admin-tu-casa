@@ -10,6 +10,9 @@ Parámetros:
     parqueaderos.valor_dia_externo        valor por día de una celda de visitantes reservada
                                           por un externo (0: sin cobro)
     parqueaderos.max_dias_externo         días seguidos (1 a 30) que un externo puede reservar
+    parqueaderos.cupo_sorteo_<tipo>       vehículos de ese tipo (0 a 10) que una unidad inscribe
+                                          al sorteo: carro, moto y bicicleta
+    parqueaderos.excluir_morosos_sorteo   las unidades con saldo vencido no entran al sorteo
 
 Las celdas nuevas se crean con un parámetro por celda, así la importación por Excel es
 una propuesta más que el consejo revisa antes de aplicarse.
@@ -133,6 +136,30 @@ _CAMPOS: dict[
         lambda p, v: entero(p, v, 1, 30),
         lambda c: c.max_dias_externo,
         lambda c, v: replace(c, max_dias_externo=int(str(v))),
+    ),
+    "cupo_sorteo_carro": (
+        "Carros por unidad en el sorteo",
+        lambda p, v: entero(p, v, 0, 10),
+        lambda c: c.cupo_sorteo_carro,
+        lambda c, v: replace(c, cupo_sorteo_carro=int(str(v))),
+    ),
+    "cupo_sorteo_moto": (
+        "Motos por unidad en el sorteo",
+        lambda p, v: entero(p, v, 0, 10),
+        lambda c: c.cupo_sorteo_moto,
+        lambda c, v: replace(c, cupo_sorteo_moto=int(str(v))),
+    ),
+    "cupo_sorteo_bicicleta": (
+        "Bicicletas por unidad en el sorteo",
+        lambda p, v: entero(p, v, 0, 10),
+        lambda c: c.cupo_sorteo_bicicleta,
+        lambda c, v: replace(c, cupo_sorteo_bicicleta=int(str(v))),
+    ),
+    "excluir_morosos_sorteo": (
+        "Las unidades con saldo vencido no entran al sorteo",
+        booleano,
+        lambda c: c.excluir_morosos_sorteo,
+        lambda c, v: replace(c, excluir_morosos_sorteo=bool(v)),
     ),
     "metodos_permitidos": (
         "Métodos de pago del parqueadero",

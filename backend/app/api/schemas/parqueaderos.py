@@ -20,6 +20,7 @@ from app.application.parqueaderos import (
     ValorEnCurso,
     hash_verificado,
 )
+from app.application.sorteo_vehiculos import Inscrito
 from app.domain.enums import (
     CategoriaParqueadero,
     CausaPagoDuplicado,
@@ -32,6 +33,7 @@ from app.domain.enums import (
     MetodoCobroParqueadero,
     MetodoPago,
     ModalidadParqueadero,
+    MotivoFueraSorteo,
     OrigenAsignacion,
     ResolucionPagoDuplicado,
     TipoOcupacion,
@@ -362,16 +364,43 @@ class AsignarCeldaEntrada(Esquema):
 
 
 class SorteoEntrada(Esquema):
+    """La administración elige las celdas; los vehículos los pone el sistema (README, 6.33)."""
+
     celda_ids: list[UUID] = Field(min_length=1, max_length=2000)
-    unidad_ids: list[UUID] = Field(min_length=1, max_length=5000)
     vigencia_hasta: date
 
 
 class ParejaSorteoSalida(Esquema):
     unidad_id: UUID
     unidad_etiqueta: str
+    # En los sorteos por vehículo, el vehículo ganador (nulo en los de vivienda).
+    vehiculo_id: UUID | None = None
     parqueadero_id: UUID
     parqueadero_codigo: str
+
+
+class InscritoSorteoSalida(Esquema):
+    """Vehículo inscrito al sorteo: entra (motivo nulo) o queda fuera por el motivo dado."""
+
+    vehiculo_id: UUID
+    placa: str
+    tipo: TipoVehiculo
+    unidad_id: UUID
+    unidad_etiqueta: str
+    motivo: MotivoFueraSorteo | None
+    detalle: str | None
+
+    @classmethod
+    def desde(cls, i: Inscrito) -> "InscritoSorteoSalida":
+        return cls(
+            vehiculo_id=i.vehiculo.id,
+            placa=i.vehiculo.placa,
+            tipo=i.vehiculo.tipo,
+            unidad_id=i.vehiculo.unidad_id,
+            unidad_etiqueta=i.unidad_etiqueta,
+            motivo=i.motivo,
+            detalle=i.detalle,
+        )
 
 
 class AnulacionSorteoEntrada(Esquema):
@@ -391,6 +420,8 @@ class CompromisoSorteoSalida(Esquema):
     lista_canonica: str
     participantes: list[UUID]
     celdas: list[UUID]
+    # Sorteo por vehículo: los participantes son vehículos y cada celda va a uno de su tipo.
+    por_vehiculo: bool
     estado: EstadoCompromisoSorteo
     semilla: str | None
     # Con la semilla revelada: si el hash coincide (None mientras sea secreta).
@@ -411,6 +442,7 @@ class CompromisoSorteoSalida(Esquema):
             lista_canonica=c.lista_canonica,
             participantes=list(c.participantes),
             celdas=list(c.celdas),
+            por_vehiculo=c.por_vehiculo,
             estado=c.estado,
             semilla=c.semilla_revelada,
             hash_coincide=hash_verificado(c),
@@ -429,6 +461,7 @@ class SorteoSalida(Esquema):
     semilla: str
     participantes: list[UUID]
     celdas: list[UUID]
+    por_vehiculo: bool = False
     resultado: list[ParejaSorteoSalida]
     # Al repetir el algoritmo con la semilla publicada se obtiene el mismo resultado.
     reproducido: bool | None = None
@@ -449,6 +482,7 @@ class SorteoSalida(Esquema):
     ) -> "SorteoSalida":
         etiquetas = etiquetas or {}
         codigos = codigos or {}
+        unidad_de = {v.vehiculo_id: v.unidad_id for v in s.vehiculos or ()}
         return cls(
             id=s.id,
             fecha=s.fecha,
@@ -457,10 +491,12 @@ class SorteoSalida(Esquema):
             semilla=s.semilla,
             participantes=list(s.participantes),
             celdas=list(s.celdas),
+            por_vehiculo=s.por_vehiculo,
             resultado=[
                 ParejaSorteoSalida(
-                    unidad_id=u,
+                    unidad_id=unidad_de.get(u, u),
                     unidad_etiqueta=etiquetas.get(u, ""),
+                    vehiculo_id=u if s.por_vehiculo else None,
                     parqueadero_id=c,
                     parqueadero_codigo=codigos.get(c, ""),
                 )

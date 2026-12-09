@@ -131,6 +131,7 @@ from app.domain.parqueaderos import (
     Sorteo,
     TarifaVisitante,
     TurnoCaja,
+    VehiculoSorteo,
 )
 from app.domain.porteria import (
     AutorizacionVisita,
@@ -636,6 +637,17 @@ class RepositorioVehiculos(Protocol):
         tipo: TipoVehiculo,
         marca_color: str | None,
     ) -> Vehiculo: ...
+
+    async def solicitar_parqueadero(
+        self, conjunto_id: UUID, vehiculo_id: UUID, solicita: bool
+    ) -> Vehiculo:
+        """Inscribe o retira el vehículo del sorteo de parqueaderos."""
+        ...
+
+    async def solicitantes(self, conjunto_id: UUID) -> Sequence[Vehiculo]:
+        """Vehículos activos inscritos al sorteo, por unidad y tipo, del más antiguo al más
+        reciente."""
+        ...
 
     async def desactivar(self, conjunto_id: UUID, vehiculo_id: UUID) -> None: ...
 
@@ -1272,6 +1284,8 @@ class RepositorioParqueaderos(Protocol):
         participantes: Sequence[UUID],
         celdas: Sequence[UUID],
         resultado: Sequence[tuple[UUID, UUID]],
+        vehiculos: Sequence[VehiculoSorteo] | None = None,
+        tipos_celdas: Sequence[TipoVehiculo] | None = None,
     ) -> Sorteo: ...
 
     async def sorteo(self, conjunto_id: UUID, sorteo_id: UUID) -> Sorteo | None: ...

@@ -18,6 +18,7 @@ function vehiculo(cambios: Partial<Vehiculo> = {}): Vehiculo {
     estado: 'PENDIENTE',
     motivoRechazo: null,
     revisadoEn: null,
+    solicitaParqueadero: false,
     ...cambios,
   };
 }

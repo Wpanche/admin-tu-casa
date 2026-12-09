@@ -17,28 +17,26 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { ParqueaderosApi } from '../../core/api/parqueaderos-api';
 import type {
   Asignacion,
   Celda,
   CompromisoSorteo as Compromiso,
+  InscritoSorteo,
   Sorteo,
-  Unidad,
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { CompromisoSorteo } from '../../shared/compromiso-sorteo';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
-import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
+import { NOMBRE_MOTIVO_FUERA_SORTEO, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 
-const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.trim();
-
 /**
- * Sorteo de celdas comunales con compromiso previo. La administración publica el hash de una
- * semilla secreta y de la lista; después sortea con esa semilla y la revela. Cualquiera con
- * acceso ve el hash, la semilla, el algoritmo y el resultado, y si todo coincide.
+ * Sorteo de celdas comunales con compromiso previo. La administración elige las celdas; los
+ * vehículos los pone el sistema (los inscritos que cumplen las reglas, README 6.33). Se publica
+ * el hash de una semilla secreta y de la lista; después se sortea con esa semilla y se revela.
+ * Cualquiera con acceso ve el hash, la semilla, el algoritmo y el resultado, y si todo coincide.
  */
 @Component({
   selector: 'tc-admin-sorteo',
@@ -66,9 +64,10 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
           <h2 id="compromiso-publicado" class="m-0 text-lg">Compromiso publicado</h2>
           <p class="m-0 text-sm">
             Publicado el {{ c.publicadoEn | date: 'dd/MM/yyyy HH:mm' }}:
-            {{ c.participantes.length }} viviendas y {{ c.celdas.length }} celdas, vigencia hasta
-            el {{ c.vigenciaHasta | date: 'dd/MM/yyyy' }}. Las viviendas recibieron el hash. La
-            lista ya no cambia: para cambiarla, anula el compromiso y publica otro.
+            {{ c.participantes.length }} {{ c.porVehiculo ? 'vehículos' : 'viviendas' }} y
+            {{ c.celdas.length }} celdas, vigencia hasta el {{ c.vigenciaHasta | date: 'dd/MM/yyyy' }}.
+            Las unidades participantes recibieron el hash. La lista ya no cambia: para cambiarla,
+            anula el compromiso y publica otro.
           </p>
           <tc-compromiso-sorteo
             [hash]="c.hash"
@@ -95,10 +94,13 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
         <form class="flex flex-col gap-2" (ngSubmit)="publicar()" aria-labelledby="nuevo-sorteo">
           <h2 id="nuevo-sorteo" class="m-0 text-lg">Nuevo sorteo</h2>
           <p class="m-0 text-sm">
-            Se sortean celdas comunales entre las viviendas elegidas. Primero se publica el
-            compromiso: el hash de una semilla secreta y de la lista, que reciben las viviendas.
-            Al sortear se revela la semilla, la asignación actual de las celdas sorteadas termina y
-            las viviendas reciben el resultado. Las celdas ocupadas no se pueden sortear.
+            Eliges las celdas comunales; participan los vehículos que las unidades inscribieron,
+            aprobados y con documentos vigentes, dentro del cupo de su tipo y, si el consejo activó
+            la regla, de unidades sin saldo vencido. Cada celda se sortea entre los vehículos de su
+            mismo tipo. Primero se publica el compromiso: el hash de una semilla secreta y de la
+            lista, que reciben las unidades. Al sortear se revela la semilla, la asignación actual
+            de las celdas sorteadas termina y las unidades reciben el resultado. Las celdas ocupadas
+            no se pueden sortear.
           </p>
           <mat-form-field class="w-full sm:w-56">
             <mat-label>Vigente hasta</mat-label>
@@ -142,21 +144,32 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
             </fieldset>
             <fieldset class="m-0 rounded-lg border border-solid p-3">
               <legend class="px-1 font-medium">
-                Viviendas participantes ({{ unidadesElegidas().size }} de {{ viviendas().length }})
+                Vehículos inscritos ({{ entran().length }} entran de {{ inscritosDelTipo().length }})
               </legend>
-              <div class="flex gap-2">
-                <button mat-button type="button" (click)="todasLasViviendas(true)">Todas</button>
-                <button mat-button type="button" (click)="todasLasViviendas(false)">Ninguna</button>
-              </div>
-              <ul class="m-0 max-h-72 list-none overflow-auto p-0">
-                @for (u of viviendas(); track u.id) {
+              <p class="m-0 text-sm">
+                @if (celdasElegidas().size === 0) {
+                  Elige las celdas para ver quién entra a cada tipo.
+                } @else {
+                  Solo cuentan los vehículos del tipo de las celdas elegidas.
+                }
+                La lista la arma el sistema con las reglas; no se edita a mano.
+              </p>
+              @if (inscritosDelTipo().length === 0) {
+                <p class="m-0 text-sm">Ninguna unidad ha inscrito vehículos de ese tipo.</p>
+              }
+              <ul class="tc-inscritos m-0 max-h-72 list-none overflow-auto p-0">
+                @for (i of inscritosDelTipo(); track i.vehiculoId) {
                   <li>
-                    <mat-checkbox
-                      [checked]="unidadesElegidas().has(u.id)"
-                      (change)="alternar(unidadesElegidas, u.id, $event.checked)"
-                    >
-                      {{ etiqueta(u) }}
-                    </mat-checkbox>
+                    <span class="min-w-0">
+                      <strong>{{ i.placa }}</strong> · {{ vehiculos[i.tipo] }} · {{ i.unidadEtiqueta }}
+                    </span>
+                    @if (i.motivo) {
+                      <span class="tc-pastilla tc-mal" [title]="i.detalle ?? ''">
+                        {{ motivos[i.motivo] }}{{ i.detalle ? ': ' + i.detalle : '' }}
+                      </span>
+                    } @else {
+                      <span class="tc-pastilla tc-ok">Entra</span>
+                    }
                   </li>
                 }
               </ul>
@@ -173,7 +186,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
                 ocupado() ||
                 !vigencia() ||
                 celdasElegidas().size === 0 ||
-                unidadesElegidas().size === 0
+                entran().length === 0
               "
             >
               Publicar compromiso
@@ -197,7 +210,7 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
                 <th scope="col">Fecha</th>
                 <th scope="col">Vigente hasta</th>
                 <th scope="col">Celdas</th>
-                <th scope="col">Viviendas</th>
+                <th scope="col">Participantes</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
@@ -289,12 +302,13 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
             <dd class="m-0">{{ d.vigenciaHasta | date: 'dd/MM/yyyy' }}</dd>
             <dt class="font-medium">Participantes</dt>
             <dd class="m-0">
-              {{ d.participantes.length }} viviendas, {{ d.celdas.length }} celdas
+              {{ d.participantes.length }} {{ d.porVehiculo ? 'vehículos' : 'viviendas' }},
+              {{ d.celdas.length }} celdas
             </dd>
           </dl>
           <p class="m-0 text-sm">
-            Con la semilla y las listas ordenadas de viviendas y celdas, cualquiera puede repetir el
-            algoritmo y comprobar el resultado.
+            Con la semilla y las listas ordenadas de participantes y celdas, cualquiera puede repetir
+            el algoritmo y comprobar el resultado.
           </p>
           @if (d.compromiso; as c) {
             <tc-compromiso-sorteo
@@ -314,12 +328,12 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Vivienda</th>
+                  <th scope="col">{{ d.porVehiculo ? 'Unidad y vehículo' : 'Vivienda' }}</th>
                   <th scope="col">Celda</th>
                 </tr>
               </thead>
               <tbody>
-                @for (r of d.resultado; track r.unidadId) {
+                @for (r of d.resultado; track r.parqueaderoId) {
                   <tr>
                     <td>{{ r.unidadEtiqueta || r.unidadId }}</td>
                     <td>{{ r.parqueaderoCodigo || r.parqueaderoId }}</td>
@@ -330,7 +344,8 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
           </div>
           @if (d.participantes.length > d.resultado.length) {
             <p class="m-0 text-sm">
-              {{ d.participantes.length - d.resultado.length }} viviendas no obtuvieron celda.
+              {{ d.participantes.length - d.resultado.length }}
+              {{ d.porVehiculo ? 'vehículos' : 'viviendas' }} no obtuvieron celda.
             </p>
           }
           @if (esAdmin() && !d.anuladoEn) {
@@ -348,18 +363,28 @@ const etiquetaUnidad = (u: Unidad): string => `${u.torreBloque} ${u.numero}`.tri
       }
     </div>
   `,
+  styles: `
+    .tc-inscritos li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem 0.5rem;
+      padding: 0.25rem 0;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+  `,
 })
 export class AdminSorteo {
   readonly esAdmin = input(false);
 
   private readonly api = inject(ParqueaderosApi);
-  private readonly conjuntoApi = inject(ConjuntoApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
   private readonly dialogo = inject(MatDialog);
 
   protected readonly vehiculos = NOMBRE_TIPO_VEHICULO;
-  protected readonly etiqueta = etiquetaUnidad;
+  protected readonly motivos = NOMBRE_MOTIVO_FUERA_SORTEO;
   protected readonly manana = aFechaLocal(new Date(Date.now() + 86_400_000));
 
   protected readonly sorteos = signal<Sorteo[]>([]);
@@ -372,11 +397,10 @@ export class AdminSorteo {
   );
   private readonly celdas = signal<Celda[]>([]);
   private readonly asignaciones = signal<Asignacion[]>([]);
-  private readonly unidades = signal<Unidad[]>([]);
+  private readonly inscritos = signal<InscritoSorteo[]>([]);
   protected readonly detalle = signal<Sorteo | null>(null);
   protected readonly vigencia = signal('');
   protected readonly celdasElegidas = signal<ReadonlySet<string>>(new Set());
-  protected readonly unidadesElegidas = signal<ReadonlySet<string>>(new Set());
   protected readonly cargando = signal(false);
   protected readonly cargandoDetalle = signal(false);
   protected readonly ocupado = signal(false);
@@ -388,11 +412,17 @@ export class AdminSorteo {
       .filter((c) => c.categoria === 'COMUNAL' && !c.fueraDeServicio)
       .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true })),
   );
-  protected readonly viviendas = computed(() =>
-    this.unidades()
-      .filter((u) => u.activa && u.tipo !== 'PARQUEADERO')
-      .sort((a, b) => etiquetaUnidad(a).localeCompare(etiquetaUnidad(b), 'es', { numeric: true })),
-  );
+  /** Los inscritos del tipo de las celdas elegidas (todos mientras no se elija ninguna). */
+  protected readonly inscritosDelTipo = computed(() => {
+    const elegidas = this.celdasElegidas();
+    const tipos = new Set(
+      this.celdasSorteables()
+        .filter((c) => elegidas.has(c.id))
+        .map((c) => c.tipoVehiculo),
+    );
+    return this.inscritos().filter((i) => tipos.size === 0 || tipos.has(i.tipo));
+  });
+  protected readonly entran = computed(() => this.inscritosDelTipo().filter((i) => !i.motivo));
   private readonly asignadas = computed(
     () => new Map(this.asignaciones().map((a) => [a.parqueaderoId, a.unidadEtiqueta])),
   );
@@ -408,17 +438,17 @@ export class AdminSorteo {
     this.error.set('');
     try {
       if (this.esAdmin()) {
-        const [sorteos, compromisos, asignaciones, unidades] = await Promise.all([
+        const [sorteos, compromisos, asignaciones, inscritos] = await Promise.all([
           this.api.sorteos(),
           this.api.compromisos(),
           this.api.asignaciones(),
-          this.conjuntoApi.unidades(),
+          this.api.inscritosSorteo(),
         ]);
         this.sorteos.set(sorteos);
         this.compromisos.set(compromisos);
         this.celdas.set(asignaciones.celdas);
         this.asignaciones.set(asignaciones.asignaciones);
-        this.unidades.set(unidades);
+        this.inscritos.set(inscritos);
       } else {
         const [sorteos, compromisos] = await Promise.all([
           this.api.sorteos(),
@@ -455,26 +485,19 @@ export class AdminSorteo {
     this.celdasElegidas.set(new Set(todas ? this.celdasSorteables().map((c) => c.id) : []));
   }
 
-  protected todasLasViviendas(todas: boolean): void {
-    this.unidadesElegidas.set(new Set(todas ? this.viviendas().map((u) => u.id) : []));
-  }
-
   protected async publicar(): Promise<void> {
-    if (!this.vigencia() || this.celdasElegidas().size === 0 || this.unidadesElegidas().size === 0)
-      return;
+    if (!this.vigencia() || this.celdasElegidas().size === 0 || this.entran().length === 0) return;
     this.ocupado.set(true);
     this.errorSorteo.set('');
     try {
       await this.api.publicarCompromiso({
         celdaIds: [...this.celdasElegidas()],
-        unidadIds: [...this.unidadesElegidas()],
         vigenciaHasta: this.vigencia(),
       });
-      this.avisos.open('Compromiso publicado. Las viviendas recibieron el hash.', 'Cerrar', {
+      this.avisos.open('Compromiso publicado. Las unidades recibieron el hash.', 'Cerrar', {
         duration: 5000,
       });
       this.celdasElegidas.set(new Set());
-      this.unidadesElegidas.set(new Set());
       await this.cargar();
     } catch (error) {
       this.errorSorteo.set(mensajeDeError(error));
@@ -488,7 +511,7 @@ export class AdminSorteo {
     this.errorSorteo.set('');
     try {
       const sorteo = await this.api.ejecutarCompromiso(compromiso.id);
-      this.avisos.open('Sorteo realizado. Las viviendas recibirán el resultado.', 'Cerrar', {
+      this.avisos.open('Sorteo realizado. Las unidades recibirán el resultado.', 'Cerrar', {
         duration: 5000,
       });
       this.detalle.set(sorteo);

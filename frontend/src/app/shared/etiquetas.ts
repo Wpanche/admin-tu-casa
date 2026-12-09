@@ -34,6 +34,7 @@ import type {
   EstadoCopiaDatos,
   EstadoSolicitudTitular,
   TipoSolicitudTitular,
+  MotivoFueraSorteo,
 } from '../core/api/tipos';
 
 export const NOMBRE_ROL: Record<Rol, string> = {
@@ -102,6 +103,15 @@ export const NOMBRE_TIPO_VEHICULO: Record<TipoVehiculo, string> = {
   CARRO: 'Carro',
   MOTO: 'Moto',
   BICICLETA: 'Bicicleta',
+};
+
+/** Por qué un vehículo inscrito no entra al sorteo de parqueaderos. */
+export const NOMBRE_MOTIVO_FUERA_SORTEO: Record<MotivoFueraSorteo, string> = {
+  SUPERA_CUPO: 'Supera el cupo de su tipo',
+  POR_REVISAR: 'Documentos por revisar',
+  RECHAZADO: 'Vehículo rechazado',
+  DOCUMENTOS_INCOMPLETOS: 'Documentos incompletos o vencidos',
+  SALDO_VENCIDO: 'La unidad tiene saldo vencido',
 };
 
 export const NOMBRE_ESTADO_VISITA: Record<EstadoVisita, string> = {

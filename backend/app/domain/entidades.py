@@ -319,6 +319,8 @@ class Vehiculo:
     estado: EstadoVehiculo = EstadoVehiculo.PENDIENTE
     motivo_rechazo: str | None = None
     revisado_en: datetime | None = None
+    # La unidad lo inscribe al sorteo de parqueaderos (README, 6.33).
+    solicita_parqueadero: bool = False
 
 
 @dataclass(frozen=True, slots=True)

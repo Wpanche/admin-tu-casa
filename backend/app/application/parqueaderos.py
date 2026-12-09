@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.registros import normalizar_placa
+from app.application.sorteo_vehiculos import Inscrito, inscritos_sorteo
 from app.application.visitas import residentes_que_habitan
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario, Vehiculo
@@ -27,7 +28,7 @@ from app.domain.enums import (
     TipoVehiculo,
 )
 from app.domain.parqueaderos import (
-    ALGORITMO_SORTEO,
+    ALGORITMO_SORTEO_VEHICULOS,
     MAX_HORAS_VISITANTE,
     Asignacion,
     AvisoLlegada,
@@ -42,11 +43,13 @@ from app.domain.parqueaderos import (
     SituacionCelda,
     Sorteo,
     TarifaVisitante,
+    VehiculoSorteo,
     estado_celda,
     fin_previsto_visitante,
     liquidar,
     prioridad_para_visitante,
     sortear,
+    sortear_por_tipo,
 )
 from app.domain.puertos import (
     AvisoInmediato,
@@ -58,7 +61,7 @@ from app.domain.puertos import (
     UsoPorHora,
 )
 from app.domain.reservas_externas import RecursoExterno
-from app.domain.sorteos import coincide, huella, lista_parqueaderos
+from app.domain.sorteos import coincide, huella, lista_parqueaderos, lista_parqueaderos_vehiculos
 
 ROLES_PORTERIA = frozenset({Rol.GUARD, Rol.ADMIN})
 ROLES_CONTROL = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
@@ -1053,19 +1056,50 @@ async def _celdas_para_sorteo(
     return celdas
 
 
-async def _validar_participantes(
-    uow: UnidadDeTrabajo,
-    conjunto_id: UUID,
-    celda_ids: Sequence[UUID],
-    unidad_ids: Sequence[UUID],
-) -> list[Parqueadero]:
-    """Bloquea y valida las celdas (comunales, libres, sin sorteo vigente) y las viviendas."""
-    celdas = await _celdas_para_sorteo(uow, conjunto_id, celda_ids)
+async def _validar_viviendas(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_ids: Sequence[UUID]
+) -> None:
     for unidad_id in unidad_ids:
         unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
         if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
-            raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las viviendas no existe")
-    return celdas
+            raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las unidades no existe")
+
+
+async def inscritos(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> list[Inscrito]:
+    """Vehículos inscritos al sorteo y, para cada uno, si entra o por qué queda fuera."""
+    exigir_roles(contexto, Rol.ADMIN)
+    configuracion = await configuracion_habilitada(uow, contexto.conjunto_id)
+    return await inscritos_sorteo(uow, contexto.conjunto_id, configuracion, hoy)
+
+
+_NOMBRE_TIPO_VEHICULO = {
+    TipoVehiculo.CARRO: "Carro",
+    TipoVehiculo.MOTO: "Moto",
+    TipoVehiculo.BICICLETA: "Bicicleta",
+}
+
+
+def _lista_compromiso(compromiso: CompromisoSorteo) -> str:
+    if compromiso.vehiculos is None or compromiso.tipos_celdas is None:
+        return lista_parqueaderos(compromiso.participantes, compromiso.celdas)
+    return lista_parqueaderos_vehiculos(
+        ((v.vehiculo_id, v.unidad_id, v.tipo) for v in compromiso.vehiculos),
+        compromiso.celdas,
+        compromiso.tipos_celdas,
+    )
+
+
+def _resultado(
+    semilla: str,
+    participantes: Sequence[UUID],
+    celdas: Sequence[UUID],
+    vehiculos: Sequence[VehiculoSorteo] | None,
+    tipos_celdas: Sequence[TipoVehiculo] | None,
+) -> list[tuple[UUID, UUID]]:
+    """El sorteo por vivienda o por vehículo, según cómo se publicó."""
+    if vehiculos is None or tipos_celdas is None:
+        return sortear(semilla, participantes, celdas)
+    return sortear_por_tipo(semilla, vehiculos, celdas, tipos_celdas)
 
 
 async def publicar_compromiso_sorteo(
@@ -1074,28 +1108,47 @@ async def publicar_compromiso_sorteo(
     notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     celda_ids: Sequence[UUID],
-    unidad_ids: Sequence[UUID],
     vigencia_hasta: date,
     hoy: date,
 ) -> CompromisoSorteo:
     """Publica el compromiso previo del sorteo: el hash de una semilla secreta y de la lista
-    canónica de viviendas y celdas. La lista ya no cambia: para cambiarla se anula el
-    compromiso y se publica otro."""
+    canónica de vehículos y celdas. La administración elige las celdas; los vehículos los pone
+    el sistema (los inscritos que cumplen las reglas, README 6.33), del mismo tipo que alguna
+    celda. La lista ya no cambia: para cambiarla se anula el compromiso y se publica otro."""
     exigir_roles(contexto, Rol.ADMIN)
     conjunto_id = contexto.conjunto_id
-    await configuracion_habilitada(uow, conjunto_id)
+    configuracion = await configuracion_habilitada(uow, conjunto_id)
     if vigencia_hasta <= hoy:
         raise DatosInvalidos("VIGENCIA_INVALIDA", "La vigencia debe terminar después de hoy")
-    if not celda_ids or not unidad_ids:
-        raise DatosInvalidos("SORTEO_VACIO", "Elige las celdas y las viviendas participantes")
-    if len(set(celda_ids)) != len(celda_ids) or len(set(unidad_ids)) != len(unidad_ids):
-        raise DatosInvalidos("SORTEO_REPETIDO", "Hay celdas o viviendas repetidas")
-    celdas = await _validar_participantes(uow, conjunto_id, celda_ids, unidad_ids)
+    if not celda_ids:
+        raise DatosInvalidos("SORTEO_VACIO", "Elige las celdas que se sortean")
+    if len(set(celda_ids)) != len(celda_ids):
+        raise DatosInvalidos("SORTEO_REPETIDO", "Hay celdas repetidas")
+    celdas = await _celdas_para_sorteo(uow, conjunto_id, celda_ids)
     celdas.sort(key=lambda c: c.codigo)
-    participantes = tuple(sorted(unidad_ids, key=str))
+    tipos_en_juego = {c.tipo_vehiculo for c in celdas}
+    vehiculos = tuple(
+        sorted(
+            (
+                i.para_sorteo()
+                for i in await inscritos_sorteo(uow, conjunto_id, configuracion, hoy)
+                if i.participa and i.vehiculo.tipo in tipos_en_juego
+            ),
+            key=lambda v: str(v.vehiculo_id),
+        )
+    )
+    if not vehiculos:
+        raise DatosInvalidos(
+            "SIN_PARTICIPANTES",
+            "Ningún vehículo inscrito cumple las reglas para esas celdas",
+        )
+    participantes = tuple(v.vehiculo_id for v in vehiculos)
     orden_celdas = tuple(c.id for c in celdas)
+    tipos_celdas = tuple(c.tipo_vehiculo for c in celdas)
     semilla = secrets.token_hex(32)
-    lista = lista_parqueaderos(participantes, orden_celdas)
+    lista = lista_parqueaderos_vehiculos(
+        ((v.vehiculo_id, v.unidad_id, v.tipo) for v in vehiculos), orden_celdas, tipos_celdas
+    )
     compromiso = await uow.parqueaderos.publicar_compromiso(
         NuevoCompromisoSorteo(
             conjunto_id=conjunto_id,
@@ -1107,6 +1160,9 @@ async def publicar_compromiso_sorteo(
             participantes=participantes,
             celdas=orden_celdas,
             lista_canonica=lista,
+            algoritmo=ALGORITMO_SORTEO_VEHICULOS,
+            vehiculos=vehiculos,
+            tipos_celdas=tipos_celdas,
         )
     )
     if compromiso is None:
@@ -1126,10 +1182,19 @@ async def publicar_compromiso_sorteo(
                 "hash": compromiso.hash,
                 "listaCanonica": lista,
                 "vigenciaHasta": vigencia_hasta.isoformat(),
+                "excluirMorosos": configuracion.excluir_morosos_sorteo,
             },
         )
     )
-    for unidad_id in participantes:
+    por_unidad: dict[UUID, int] = {}
+    for v in vehiculos:
+        por_unidad[v.unidad_id] = por_unidad.get(v.unidad_id, 0) + 1
+    for unidad_id, cuantos in por_unidad.items():
+        quienes = (
+            "Tu vehículo participa"
+            if cuantos == 1
+            else f"{cuantos} vehículos de tu unidad participan"
+        )
         await notificaciones.notificar(
             uow,
             conjunto_id,
@@ -1138,9 +1203,9 @@ async def publicar_compromiso_sorteo(
                 tipo="SORTEO_PARQUEADEROS",
                 titulo="Sorteo de parqueaderos anunciado",
                 cuerpo=(
-                    f"Tu vivienda participa en un sorteo de {len(orden_celdas)} celdas. "
-                    f"Compromiso publicado (SHA-256): {compromiso.hash}. Con él podrás "
-                    "verificar el resultado."
+                    f"{quienes} "
+                    f"en un sorteo de {len(orden_celdas)} celdas. Compromiso publicado "
+                    f"(SHA-256): {compromiso.hash}. Con él podrás verificar el resultado."
                 ),
                 ruta="/parqueadero",
                 etiqueta=f"compromiso-{compromiso.id}",
@@ -1172,7 +1237,7 @@ async def ejecutar_compromiso_sorteo(
 ) -> Sorteo:
     """Realiza el sorteo comprometido: usa la semilla publicada en el hash, la revela y deja
     el resultado reproducible. Si algo de la lista ya no se puede sortear (una celda ocupada,
-    una vivienda retirada), no se sortea: se anula el compromiso y se publica otro."""
+    una unidad retirada), no se sortea: se anula el compromiso y se publica otro."""
     exigir_roles(contexto, Rol.ADMIN)
     conjunto_id = contexto.conjunto_id
     await configuracion_habilitada(uow, conjunto_id)
@@ -1184,27 +1249,36 @@ async def ejecutar_compromiso_sorteo(
             "COMPROMISO_INVALIDO",
             "La vigencia del compromiso ya terminó: anúlalo y publica uno nuevo",
         )
+    vehiculos = compromiso.vehiculos
+    unidad_de = (
+        {v.vehiculo_id: v.unidad_id for v in vehiculos}
+        if vehiculos is not None
+        else {u: u for u in compromiso.participantes}
+    )
     try:
-        celdas = await _validar_participantes(
-            uow, conjunto_id, compromiso.celdas, compromiso.participantes
-        )
+        celdas = await _celdas_para_sorteo(uow, conjunto_id, compromiso.celdas)
+        await _validar_viviendas(uow, conjunto_id, sorted(set(unidad_de.values()), key=str))
     except (Conflicto, NoEncontrado) as error:
         raise Conflicto(
             "COMPROMISO_INVALIDO", f"{error.mensaje}. Anula el compromiso y publica uno nuevo"
         ) from error
     semilla, participantes = compromiso.semilla, compromiso.participantes
-    resultado = sortear(semilla, participantes, compromiso.celdas)
+    resultado = _resultado(
+        semilla, participantes, compromiso.celdas, vehiculos, compromiso.tipos_celdas
+    )
     ahora = reloj.ahora()
     sorteo = await uow.parqueaderos.registrar_sorteo(
         conjunto_id,
         contexto.usuario.id,
         ahora,
         compromiso.vigencia_hasta,
-        ALGORITMO_SORTEO,
+        compromiso.algoritmo,
         semilla,
         participantes,
         compromiso.celdas,
         resultado,
+        vehiculos,
+        compromiso.tipos_celdas,
     )
     if not await uow.parqueaderos.marcar_compromiso_ejecutado(
         conjunto_id, compromiso.id, sorteo.id, ahora
@@ -1216,13 +1290,13 @@ async def ejecutar_compromiso_sorteo(
         actual = await uow.parqueaderos.asignacion_vigente(conjunto_id, celda.id)
         if actual is not None:
             await _terminar_asignacion(uow, conjunto_id, actual, ahora)
-    for unidad_id, celda_id in resultado:
+    for ganador, celda_id in resultado:
         await uow.parqueaderos.asignar(
             NuevaAsignacion(
                 conjunto_id=conjunto_id,
                 parqueadero_id=celda_id,
-                unidad_id=unidad_id,
-                vehiculo_id=None,
+                unidad_id=unidad_de[ganador],
+                vehiculo_id=ganador if vehiculos is not None else None,
                 origen=OrigenAsignacion.SORTEO,
                 sorteo_id=sorteo.id,
                 fecha_inicio=ahora,
@@ -1238,20 +1312,59 @@ async def ejecutar_compromiso_sorteo(
             usuario_id=contexto.usuario.id,
             conjunto_id=conjunto_id,
             datos={
-                "algoritmo": ALGORITMO_SORTEO,
+                "algoritmo": compromiso.algoritmo,
                 "compromisoId": str(compromiso.id),
                 "hash": compromiso.hash,
                 "semilla": semilla,
                 "participantes": [str(u) for u in participantes],
                 "celdas": [str(c) for c in compromiso.celdas],
-                "resultado": [{"unidadId": str(u), "parqueaderoId": str(p)} for u, p in resultado],
+                "resultado": [
+                    {"participanteId": str(u), "parqueaderoId": str(p)} for u, p in resultado
+                ],
                 "vigenciaHasta": vigencia_hasta.isoformat(),
             },
         )
     )
+    await _avisar_resultado(
+        uow, notificaciones, conjunto_id, sorteo, unidad_de, resultado, por_id, vehiculos
+    )
+    await publicar(uow, conjunto_id, EVENTO_CELDAS, set(unidad_de.values()))
+    return sorteo
+
+
+async def _avisar_resultado(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    conjunto_id: UUID,
+    sorteo: Sorteo,
+    unidad_de: dict[UUID, UUID],
+    resultado: Sequence[tuple[UUID, UUID]],
+    celdas: dict[UUID, Parqueadero],
+    vehiculos: Sequence[VehiculoSorteo] | None,
+) -> None:
+    """Un aviso por unidad con lo que le correspondió (por vehículo, en los sorteos nuevos)."""
     ganadores = dict(resultado)
-    for unidad_id in participantes:
-        celda_ganada = por_id.get(ganadores[unidad_id]) if unidad_id in ganadores else None
+    lineas: dict[UUID, list[str]] = {}
+    for participante, unidad_id in unidad_de.items():
+        celda = celdas.get(ganadores[participante]) if participante in ganadores else None
+        if vehiculos is None:
+            texto = (
+                f"A tu vivienda le correspondió la celda {celda.codigo} hasta el "
+                f"{sorteo.vigencia_hasta:%d/%m/%Y}."
+                if celda
+                else "Esta vez no alcanzó una celda para tu vivienda."
+            )
+        else:
+            vehiculo = await uow.vehiculos.por_id(conjunto_id, participante)
+            nombre = f"tu vehículo {vehiculo.placa}" if vehiculo else "tu vehículo"
+            texto = (
+                f"A {nombre} le correspondió la celda {celda.codigo} hasta el "
+                f"{sorteo.vigencia_hasta:%d/%m/%Y}."
+                if celda
+                else f"Esta vez no alcanzó una celda para {nombre}."
+            )
+        lineas.setdefault(unidad_id, []).append(texto)
+    for unidad_id, textos in lineas.items():
         await notificaciones.notificar(
             uow,
             conjunto_id,
@@ -1259,18 +1372,11 @@ async def ejecutar_compromiso_sorteo(
             AvisoInmediato(
                 tipo="SORTEO_PARQUEADEROS",
                 titulo="Resultado del sorteo de parqueaderos",
-                cuerpo=(
-                    f"A tu vivienda le correspondió la celda {celda_ganada.codigo} hasta el "
-                    f"{vigencia_hasta:%d/%m/%Y}."
-                    if celda_ganada
-                    else "Esta vez no alcanzó una celda para tu vivienda."
-                ),
+                cuerpo=" ".join(textos),
                 ruta="/parqueadero",
                 etiqueta=f"sorteo-{sorteo.id}",
             ),
         )
-    await publicar(uow, conjunto_id, EVENTO_CELDAS, participantes)
-    return sorteo
 
 
 async def anular_compromiso_sorteo(
@@ -1317,9 +1423,9 @@ async def anular_compromiso_sorteo(
 
 def compromiso_integro(compromiso: CompromisoSorteo) -> bool:
     """La lista guardada es la de sus viviendas y celdas, y el hash es el de la semilla."""
-    return compromiso.lista_canonica == lista_parqueaderos(
-        compromiso.participantes, compromiso.celdas
-    ) and coincide(compromiso.hash, compromiso.semilla, compromiso.lista_canonica)
+    return compromiso.lista_canonica == _lista_compromiso(compromiso) and coincide(
+        compromiso.hash, compromiso.semilla, compromiso.lista_canonica
+    )
 
 
 def hash_verificado(compromiso: CompromisoSorteo) -> bool | None:
@@ -1424,7 +1530,9 @@ async def ver_sorteo(
     sorteo = await uow.parqueaderos.sorteo(contexto.conjunto_id, sorteo_id)
     if sorteo is None:
         raise NoEncontrado("SORTEO_NO_ENCONTRADO", "El sorteo no existe")
-    repetido = sortear(sorteo.semilla, sorteo.participantes, sorteo.celdas)
+    repetido = _resultado(
+        sorteo.semilla, sorteo.participantes, sorteo.celdas, sorteo.vehiculos, sorteo.tipos_celdas
+    )
     unidades = {
         u.id: f"{u.torre_bloque} {u.numero}".strip()
         for u in await uow.unidades.listar(contexto.conjunto_id)
@@ -1438,6 +1546,8 @@ async def ver_sorteo(
         else compromiso.semilla == sorteo.semilla
         and compromiso.participantes == sorteo.participantes
         and compromiso.celdas == sorteo.celdas
+        and compromiso.vehiculos == sorteo.vehiculos
+        and compromiso.tipos_celdas == sorteo.tipos_celdas
         and compromiso_integro(compromiso)
     )
     return SorteoVerificado(
@@ -1445,7 +1555,16 @@ async def ver_sorteo(
         reproducido=tuple(repetido) == sorteo.resultado,
         compromiso=compromiso,
         hash_coincide=hash_coincide,
-        etiquetas_unidades={u: unidades.get(u, "") for u in sorteo.participantes},
+        etiquetas_unidades=(
+            {u: unidades.get(u, "") for u in sorteo.participantes}
+            if sorteo.vehiculos is None
+            # En un sorteo por vehículo cada participante se muestra con su unidad y su tipo;
+            # la placa no se publica a todo el conjunto.
+            else {
+                v.vehiculo_id: f"{unidades.get(v.unidad_id, '')} · {_NOMBRE_TIPO_VEHICULO[v.tipo]}"
+                for v in sorteo.vehiculos
+            }
+        ),
         codigos_celdas={c: celdas.get(c, "") for c in sorteo.celdas},
     )
 
