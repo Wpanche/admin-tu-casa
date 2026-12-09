@@ -203,7 +203,13 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
               Los pasos obligatorios están completos: ya puedes enviarlo al consejo.
             }
           </p>
-          <a mat-flat-button class="mt-2" routerLink="/admin/configuracion">Ver primeros pasos</a>
+          <a
+            mat-flat-button
+            class="mt-2"
+            routerLink="/admin/configuracion"
+            [queryParams]="{ pasos: 'ver' }"
+            >Ver primeros pasos</a
+          >
         </div>
       }
       @if (tablero(); as t) {

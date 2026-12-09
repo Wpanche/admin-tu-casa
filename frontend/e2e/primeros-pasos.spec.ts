@@ -124,12 +124,11 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
   await expect(page.getByText(/Faltan 4 pasos obligatorios/)).toBeVisible();
   await page.getByRole('link', { name: 'Ver primeros pasos' }).click();
 
+  // El enlace abre los pasos en un diálogo; detrás quedan los formularios.
+  const lista = page.getByRole('dialog', { name: 'Primeros pasos' });
+  await expect(lista).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/configuracion$/);
-  const lista = page.getByRole('region', { name: 'Primeros pasos' });
-  // Plegada, el avance sigue a la vista junto al título.
-  await expect(
-    lista.getByRole('paragraph').filter({ hasText: '2 de 6 pasos obligatorios completos' }),
-  ).toBeVisible();
+  await expect(lista.getByText('2 de 6 pasos obligatorios completos')).toBeVisible();
   await expect(
     lista.getByRole('heading', {
       name: /Registrar el propietario de cada unidad \(En curso \(1 de 2\)\)/,
@@ -143,6 +142,7 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
   await expect(consejo.getByRole('button')).toHaveCount(0);
 
   await lista.getByRole('button', { name: 'Ir a coeficientes' }).click();
+  await expect(lista).toBeHidden();
   await expect(page).toHaveURL(/seccion=coeficientes/);
   const titulo = page.getByRole('heading', { level: 2, name: 'Unidades y coeficientes' });
   await expect(titulo).toBeFocused();
@@ -152,20 +152,16 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
       .getByRole('link', { name: 'Unidades y coeficientes' }),
   ).toHaveAttribute('aria-current', 'page');
 
-  // La lista se puede ocultar para dejar a la vista la sección; la preferencia se recuerda.
-  await page.getByRole('button', { name: 'Ocultar pasos' }).click();
+  // Sin el diálogo, la pantalla no ocupa espacio con la lista: el avance va en un botón.
   await expect(
-    lista.getByRole('heading', { name: /Completar los coeficientes al 100/ }),
-  ).toBeHidden();
-  // Plegada, el avance sigue a la vista junto al título.
-  await expect(
-    lista.getByRole('paragraph').filter({ hasText: '2 de 6 pasos obligatorios completos' }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Ver pasos' })).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
+    page.getByRole('heading', { name: /Completar los coeficientes al 100/ }),
+  ).toHaveCount(0);
+  const boton = page.getByRole('button', { name: 'Primeros pasos · 2 de 6' });
+  await boton.click();
+  await expect(lista).toBeVisible();
+  await lista.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(lista).toBeHidden();
+  await expect(boton).toBeFocused();
   await expect(titulo).toBeVisible();
 });
 

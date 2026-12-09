@@ -19,7 +19,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { DialogoUnidad } from './dialogo-unidad';
-import { ImportacionCsv } from './importacion-csv';
+import { ImportacionUnidades } from './importacion-unidades';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 interface CambioUnidad {
@@ -53,7 +53,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
-    ImportacionCsv,
+    ImportacionUnidades,
     MatTooltipModule,
   ],
   template: `
@@ -191,8 +191,8 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
         </ul>
       }
 
-      <h2 class="mt-6 text-lg">Importar desde CSV</h2>
-      <tc-importacion-csv [enOperacion]="enOperacion()" (aplicada)="importada($event)" />
+      <h3 class="mt-6 text-base">Cargar unidades desde Excel</h3>
+      <tc-importacion-unidades [enOperacion]="enOperacion()" (aplicada)="importada($event)" />
     }
   `,
 })

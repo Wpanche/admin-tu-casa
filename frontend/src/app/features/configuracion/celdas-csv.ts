@@ -176,13 +176,22 @@ function aEnum(texto: string): string {
   return texto.trim().toUpperCase().replace(/\s+/g, '_');
 }
 
-/**
- * Analiza un CSV de celdas (`codigo,zona,tipo_vehiculo,categoria[,unidad_privada]`).
- * `unidad_privada` es la etiqueta de una unidad PARQUEADERO (p. ej. «P 12»). Cada fila
- * se valida contra el conjunto y contra las filas anteriores del mismo archivo.
- */
+/** Analiza un CSV de celdas; ver {@link analizarFilasCeldas}. */
 export function analizarCsvCeldas(contenido: string, contexto: ContextoCeldas): AnalisisCsvCeldas {
-  const filas = leerCsv(contenido)
+  return analizarFilasCeldas(leerCsv(contenido), contexto);
+}
+
+/**
+ * Analiza las filas de una hoja de celdas (`codigo,zona,tipo_vehiculo,categoria[,unidad_privada]`),
+ * leídas de la plantilla de Excel o de un CSV. `unidad_privada` es la etiqueta de una unidad
+ * PARQUEADERO (p. ej. «P 12»). Cada fila se valida contra el conjunto y contra las filas
+ * anteriores del mismo archivo.
+ */
+export function analizarFilasCeldas(
+  hoja: readonly (readonly string[])[],
+  contexto: ContextoCeldas,
+): AnalisisCsvCeldas {
+  const filas = hoja
     .map((campos, i) => ({ linea: i + 1, campos: campos.map((c) => c.trim()) }))
     .filter((f) => f.campos.some((c) => c !== ''));
   const encabezado = filas.shift();

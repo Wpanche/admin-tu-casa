@@ -11,7 +11,7 @@ Parámetros:
                                           por un externo (0: sin cobro)
     parqueaderos.max_dias_externo         días seguidos (1 a 30) que un externo puede reservar
 
-Las celdas nuevas se crean con un parámetro por celda, así la importación por CSV es
+Las celdas nuevas se crean con un parámetro por celda, así la importación por Excel es
 una propuesta más que el consejo revisa antes de aplicarse.
 """
 
@@ -21,6 +21,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
+from app.application.configuracion.coeficientes import etiqueta_unidad
 from app.application.configuracion.secciones import (
     ContextoCambio,
     Parametro,
@@ -34,7 +35,8 @@ from app.application.configuracion.secciones import (
     uuid_de,
 )
 from app.core.errores import Conflicto
-from app.domain.entidades import Cambio, Conjunto
+from app.core.hojas import ColumnaPlantilla, libro_plantilla
+from app.domain.entidades import Cambio, Conjunto, Unidad
 from app.domain.enums import (
     CATEGORIAS_POR_MODALIDAD,
     CategoriaParqueadero,
@@ -469,3 +471,45 @@ async def _validar_celdas(
                 f"{_CELDA}{datos.codigo}",
                 "la unidad privada debe ser una unidad PARQUEADERO activa",
             )
+
+
+def plantilla_celdas(modalidad: ModalidadParqueadero, unidades: Sequence[Unidad]) -> bytes:
+    """Plantilla de Excel para cargar celdas: listas con los tipos de vehículo, las categorías
+    que admite la modalidad y las unidades tipo parqueadero activas del conjunto."""
+    categorias = tuple(
+        c.value for c in CategoriaParqueadero if c in CATEGORIAS_POR_MODALIDAD[modalidad]
+    )
+    parqueaderos = tuple(
+        sorted(
+            etiqueta_unidad(u.torre_bloque, u.numero)
+            for u in unidades
+            if u.activa and u.tipo == TipoUnidad.PARQUEADERO
+        )
+    )
+    columnas = (
+        ColumnaPlantilla(
+            "codigo", "Código de la celda: letras, números y guiones (máximo 20), p. ej. S1-012."
+        ),
+        ColumnaPlantilla("zona", "Zona o nivel donde está la celda, p. ej. Sótano 1.", ancho=20),
+        ColumnaPlantilla(
+            "tipo_vehiculo", "Elige de la lista.", opciones=tuple(t.value for t in TipoVehiculo)
+        ),
+        ColumnaPlantilla(
+            "categoria",
+            "Elige de la lista; solo aparecen las que admite la modalidad del conjunto.",
+            opciones=categorias,
+            ancho=22,
+        ),
+        ColumnaPlantilla(
+            "unidad_privada",
+            "Opcional, solo para celdas PRIVADO: la unidad tipo parqueadero a la que corresponde.",
+            opciones=parqueaderos,
+            ancho=18,
+        ),
+    )
+    instrucciones = (
+        "Llena una fila por celda en la hoja «Datos»; no cambies el encabezado.",
+        "Guarda el archivo como Excel (.xlsx) y súbelo en Configuración → Parqueaderos. "
+        "Las celdas se agregan al borrador y se envían en una sola solicitud.",
+    )
+    return libro_plantilla(columnas, instrucciones)

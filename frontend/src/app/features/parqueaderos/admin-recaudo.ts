@@ -15,19 +15,7 @@ import {
   NOMBRE_METODO_PAGO,
 } from './residente-formato';
 import { Vacio } from '../../shared/vacio';
-
-/** Descarga un archivo generado en memoria con el nombre indicado. */
-function guardarArchivo(contenido: Blob, nombre: string): void {
-  const url = URL.createObjectURL(contenido);
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = nombre;
-  enlace.rel = 'noopener';
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+import { guardarArchivo } from '../../shared/descargas';
 
 /** Recaudo de parqueaderos por periodo: totales por método, detalle, CSV y turnos de caja. */
 @Component({

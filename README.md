@@ -872,7 +872,8 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
 Todos los parámetros del conjunto y la gestión de usuarios están en **una sola ventana de configuración** (`/admin/configuracion`), organizada por secciones. El consejo tiene la misma ventana en modo lectura, con las solicitudes por aprobar.
 
 - **Navegación:** un menú lateral agrupa las secciones por tema (El conjunto, Operación, Dinero, Datos y registro; el consejo ve además «Solicitudes»). En pantallas angostas el menú es una lista «Sección». La sección abierta va en la URL (`?seccion=general`, `?seccion=parqueaderos`…), así que el enlace se puede compartir y el botón Atrás vuelve a la anterior. Cada sección abre con su título y una frase de lo que se define allí, y el menú marca las que tienen cambios esperando al consejo. Las secciones ya abiertas siguen montadas al pasar a otra, para no perder lo que se estaba editando (`features/configuracion/secciones.ts`).
-- **Primeros pasos:** en configuración inicial, la lista muestra con una barra de avance solo los pasos que faltan, y los completos quedan en una línea. Se puede ocultar; la preferencia se guarda en ese navegador. «Ir a coeficientes» o «Ir a recaudo» abre la sección y pone el foco en su título.
+- **Primeros pasos:** en configuración inicial, la pantalla abre con los formularios a la vista. Los pasos van en un diálogo que se abre con el botón «Primeros pasos · x de y» del aviso de etapa (o desde el enlace «Ver primeros pasos» del inicio, `?pasos=ver`). El diálogo muestra la barra de avance, los pasos que faltan y los completos en una línea. «Ir a coeficientes» o «Ir a recaudo» lo cierra, abre la sección y pone el foco en su título.
+- **Cargas desde Excel:** las unidades (Unidades y coeficientes) y las celdas (Parqueaderos) se cargan en tres pasos: descargar la plantilla, llenarla y subirla para ver la vista previa. La plantilla de unidades (`GET /unidades/importacion/plantilla`) trae las unidades activas ya registradas y la lista de tipos. La de celdas (`GET /parqueaderos/celdas/plantilla?modalidad=`) trae listas con los tipos de vehículo, las categorías que admite la modalidad elegida y las unidades tipo parqueadero. Las dos traen una hoja «Instrucciones», encabezado fijo y columnas de texto para que Excel no quite ceros a la izquierda. Se sigue aceptando CSV. El servidor lee la hoja «Datos» (o la primera) con `app/core/hojas.py`. Las celdas se leen con `POST /parqueaderos/celdas/lectura` y se validan en el portal contra el borrador; el servidor las valida otra vez al proponerlas.
 - **Datos generales:** campos agrupados (Identificación, Ubicación, Contacto de la administración) en dos columnas, con ayudas de formato y un mensaje de error que dice cómo corregir el NIT, el teléfono o el correo, con las mismas reglas del servidor.
 
 | Pestaña | Parámetros | ¿Requiere aprobación del consejo? |
@@ -1367,7 +1368,7 @@ frontend/
 │   │       ├── auditoria/                   # AUDITOR: consultas financieras, hallazgos, alertas, registro de accesos
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
-│   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
+│   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, Excel
 │   │       │   ├── configuracion/           # Ventana de configuración por secciones (menú lateral), borradores, envío a aprobación, historial
 │   │       │   ├── usuarios/                # Invitar, reenviar, restablecer contraseña/MFA, desactivar (también como pestaña de configuración)
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
@@ -1459,7 +1460,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 - [x] API y pantallas de CRUD de torres y unidades, edición de coeficientes.
 - [x] Indicador visual de la suma de coeficientes (100 %) con alerta de desfase.
-- [x] Importación de unidades por CSV con vista previa y validación fila a fila.
+- [x] Importación de unidades desde una plantilla de Excel (o CSV) con vista previa y validación fila a fila.
 - [x] Pantalla de usuarios del conjunto: invitar propietarios, arrendatarios, familiares y guardas (`AdminCreateUser`), ver el estado de cada cuenta, reenviar invitación, forzar restablecimiento de contraseña, restablecer MFA y desactivar o reactivar con revocación de sesiones.
 - [x] Pantalla de plataforma (SUPER_ADMIN): crear conjuntos, invitar a sus administradores y registrar a los consejeros con su acta.
 - [x] Rol CONSEJO y motor de configuración: ventana de configuración por pestañas (datos generales, coeficientes, usuarios y roles, historial), borradores, solicitudes de cambio con aprobación unánime del consejo, recordatorios, vencimiento y aplicación atómica.
@@ -1491,7 +1492,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 
 ### Fase 4 — Parqueaderos
 
-- [x] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o importación CSV), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
+- [x] Pestaña de parqueaderos en la ventana de configuración (sujeta a aprobación del consejo): modalidad (privado, comunal, mixto), celdas (manual o desde la plantilla de Excel), categorías y reglas (horas máximas de visitante, préstamo permitido, vigencia del aviso de llegada).
 - [x] Asignación de celdas a viviendas (propiedad o asignación manual) y sorteo auditable de celdas comunales.
 - [x] Infraestructura de tiempo real: SSE con `LISTEN/NOTIFY` (Web Push ya existe desde la Fase 3).
 - [x] Portería: mapa de celdas en tiempo real con colores por estado, asignación de visitante en un toque desde la validación, reasignación, registro de entradas y salidas de vehículos de residentes y alertas de tiempo excedido.

@@ -1,9 +1,9 @@
-"""Censo de unidades: edición directa, torres e importación CSV."""
+"""Censo de unidades: edición directa, torres e importación desde Excel o CSV."""
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 
 from app.api.archivos import leer_limitado
 from app.api.deps import Deps, Uow, requiere_roles
@@ -18,8 +18,9 @@ from app.api.schemas.configuracion import (
 )
 from app.api.schemas.esquemas import UnidadSalida
 from app.application import unidades
-from app.application.importacion import analizar_csv, propuestas_de
+from app.application.importacion import analizar_archivo, plantilla_unidades, propuestas_de
 from app.core.errores import DatosInvalidos
+from app.core.hojas import tipo_xlsx
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import Rol, TipoUnidad
 
@@ -51,13 +52,28 @@ async def renombrar_torre(
     return RenombradoSalida(unidades=cantidad)
 
 
+@router.get(
+    "/unidades/importacion/plantilla",
+    response_class=Response,
+    responses={200: {"content": {tipo_xlsx(): {}}}},
+)
+async def plantilla_importacion(uow: Uow, contexto: SoloAdmin) -> Response:
+    """Plantilla de Excel con las unidades ya registradas, lista para completar."""
+    unidades_conjunto = await uow.unidades.listar(contexto.conjunto_id)
+    return Response(
+        content=plantilla_unidades(unidades_conjunto),
+        media_type=tipo_xlsx(),
+        headers={"Content-Disposition": 'attachment; filename="plantilla-unidades.xlsx"'},
+    )
+
+
 @router.post("/unidades/importacion/vista-previa", response_model=ImportacionSalida)
 async def vista_previa_importacion(
     uow: Uow, deps: Deps, contexto: SoloAdmin, archivo: Annotated[UploadFile, File()]
 ) -> ImportacionSalida:
     contenido = await leer_limitado(archivo, deps.archivo_max_bytes)
     existentes = await uow.unidades.listar(contexto.conjunto_id)
-    return ImportacionSalida.desde(analizar_csv(contenido, existentes))
+    return ImportacionSalida.desde(analizar_archivo(contenido, existentes))
 
 
 @router.post("/unidades/importacion", response_model=ImportacionAplicadaSalida)
@@ -69,7 +85,7 @@ async def confirmar_importacion(
     motivo: Annotated[str, Form(min_length=1, max_length=1000)],
 ) -> ImportacionAplicadaSalida:
     contenido = await leer_limitado(archivo, deps.archivo_max_bytes)
-    analisis = analizar_csv(contenido, await uow.unidades.listar(contexto.conjunto_id))
+    analisis = analizar_archivo(contenido, await uow.unidades.listar(contexto.conjunto_id))
     propuestas, correcciones = propuestas_de(analisis)
     if not propuestas and not correcciones:
         raise DatosInvalidos("SIN_CAMBIOS", "El archivo no trae cambios frente al censo actual")

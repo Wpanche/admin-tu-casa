@@ -553,6 +553,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/unidades/importacion/plantilla': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Plantilla Importacion
+     * @description Plantilla de Excel con las unidades ya registradas, lista para completar.
+     */
+    get: operations['plantilla_importacion_api_v1_unidades_importacion_plantilla_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/unidades/importacion/vista-previa': {
     parameters: {
       query?: never;
@@ -2093,6 +2113,47 @@ export interface paths {
     post?: never;
     /** Liberar Celda */
     delete: operations['liberar_celda_api_v1_parqueaderos_celdas__parqueadero_id__asignacion_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/celdas/plantilla': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Plantilla De Celdas
+     * @description Plantilla de Excel para cargar celdas con la modalidad que se está configurando.
+     */
+    get: operations['plantilla_de_celdas_api_v1_parqueaderos_celdas_plantilla_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/celdas/lectura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Leer Hoja De Celdas
+     * @description Filas de texto de un Excel o CSV de celdas; la vista previa se valida en el portal
+     *     contra el borrador y el servidor vuelve a validar al proponer.
+     */
+    post: operations['leer_hoja_de_celdas_api_v1_parqueaderos_celdas_lectura_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -8510,6 +8571,11 @@ export interface components {
       /** Columnadebito */
       columnaDebito?: string | null;
     };
+    /** Body_leer_hoja_de_celdas_api_v1_parqueaderos_celdas_lectura_post */
+    Body_leer_hoja_de_celdas_api_v1_parqueaderos_celdas_lectura_post: {
+      /** Archivo */
+      archivo: string;
+    };
     /** Body_pagar_api_v1_egresos__egreso_id__pago_post */
     Body_pagar_api_v1_egresos__egreso_id__pago_post: {
       /**
@@ -11198,6 +11264,11 @@ export interface components {
       errores: string[];
       /** Unidadid */
       unidadId: string | null;
+    };
+    /** FilasHojaSalida */
+    FilasHojaSalida: {
+      /** Filas */
+      filas: string[][];
     };
     /** FinCondicionEntrada */
     FinCondicionEntrada: {
@@ -17633,6 +17704,37 @@ export interface operations {
       };
     };
   };
+  plantilla_importacion_api_v1_unidades_importacion_plantilla_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   vista_previa_importacion_api_v1_unidades_importacion_vista_previa_post: {
     parameters: {
       query?: never;
@@ -21216,6 +21318,74 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  plantilla_de_celdas_api_v1_parqueaderos_celdas_plantilla_get: {
+    parameters: {
+      query: {
+        modalidad: components['schemas']['ModalidadParqueadero'];
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  leer_hoja_de_celdas_api_v1_parqueaderos_celdas_lectura_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_leer_hoja_de_celdas_api_v1_parqueaderos_celdas_lectura_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FilasHojaSalida'];
+        };
       };
       /** @description Validation Error */
       422: {

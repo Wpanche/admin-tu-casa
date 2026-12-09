@@ -1,13 +1,12 @@
-"""Importación de unidades desde un archivo CSV.
+"""Importación de unidades desde un archivo de Excel (.xlsx) o CSV.
 
 Columnas (encabezado obligatorio, en cualquier orden): torre, numero, tipo, coeficiente.
-Se aceptan coma o punto y coma como separador y coma decimal en el coeficiente. La vista
+La plantilla de Excel trae el encabezado, la lista de tipos y las unidades ya registradas.
+En CSV se aceptan coma o punto y coma como separador; en ambos, coma decimal. La vista
 previa valida fila por fila; al confirmar, las altas y los coeficientes pasan por el motor
 de configuración y las correcciones de tipo se aplican directamente.
 """
 
-import csv
-import io
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -22,6 +21,7 @@ from app.application.configuracion.coeficientes import (
 )
 from app.application.configuracion.secciones import coeficiente
 from app.core.errores import DatosInvalidos, ErrorDominio
+from app.core.hojas import ColumnaPlantilla, filas_de_hoja, libro_plantilla
 from app.domain.entidades import Unidad
 from app.domain.enums import TipoUnidad
 
@@ -66,19 +66,6 @@ def _normalizar(nombre: str) -> str:
     return sin_tildes.strip().lower()
 
 
-def _decodificar(contenido: bytes) -> str:
-    try:
-        return contenido.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        # Excel en Windows guarda los CSV en Latin-1 / Windows-1252.
-        return contenido.decode("latin-1")
-
-
-def _separador(texto: str) -> str:
-    primera = texto.split("\n", 1)[0]
-    return ";" if primera.count(";") > primera.count(",") else ","
-
-
 def _validar_fila(
     valores: dict[str, str], existente: Unidad | None, vistas: set[tuple[str, str]]
 ) -> tuple[TipoUnidad | None, Decimal | None, list[str]]:
@@ -108,10 +95,9 @@ def _validar_fila(
     return tipo, coef, errores
 
 
-def analizar_csv(contenido: bytes, unidades: Sequence[Unidad]) -> AnalisisImportacion:
+def analizar_archivo(contenido: bytes, unidades: Sequence[Unidad]) -> AnalisisImportacion:
     suma_actual = suma_coeficientes(unidades)
-    texto = _decodificar(contenido)
-    lector = csv.reader(io.StringIO(texto), delimiter=_separador(texto))
+    lector = iter(filas_de_hoja(contenido))
     try:
         encabezado = [_normalizar(c) for c in next(lector)]
     except StopIteration:
@@ -197,3 +183,30 @@ def propuestas_de(
             if fila.unidad.tipo != tipo:
                 correcciones_tipo.append(fila)
     return propuestas, correcciones_tipo
+
+
+def plantilla_unidades(unidades: Sequence[Unidad]) -> bytes:
+    """Plantilla de Excel para cargar unidades, con las unidades activas ya registradas."""
+    columnas = (
+        ColumnaPlantilla("torre", "Torre, bloque o interior. Déjala vacía si no aplica."),
+        ColumnaPlantilla("numero", "Número de la unidad, tal como aparece en la escritura."),
+        ColumnaPlantilla("tipo", "Elige de la lista.", opciones=tuple(t.value for t in TipoUnidad)),
+        ColumnaPlantilla(
+            "coeficiente",
+            "Coeficiente de copropiedad en porcentaje (p. ej. 0,8532). Todos deben sumar 100.",
+            ancho=16,
+        ),
+    )
+    instrucciones = (
+        "Llena una fila por unidad en la hoja «Datos»; no cambies el encabezado.",
+        "Las unidades que ya estaban registradas vienen precargadas: corrige su tipo o su "
+        "coeficiente si hace falta. Borrar una fila no da de baja la unidad.",
+        "Guarda el archivo como Excel (.xlsx) y súbelo en Configuración → Unidades y "
+        "coeficientes. Antes de aplicar verás una vista previa fila por fila.",
+    )
+    filas = [
+        (u.torre_bloque, u.numero, u.tipo.value, format(u.coeficiente, "f"))
+        for u in sorted(unidades, key=lambda u: (u.torre_bloque, u.numero))
+        if u.activa
+    ]
+    return libro_plantilla(columnas, instrucciones, filas, MAX_FILAS)

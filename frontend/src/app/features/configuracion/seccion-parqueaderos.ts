@@ -23,11 +23,12 @@ import type {
   Unidad,
 } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
+import { guardarArchivo } from '../../shared/descargas';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import {
   type AnalisisCsvCeldas,
-  analizarCsvCeldas,
+  analizarFilasCeldas,
   CATEGORIAS,
   CATEGORIAS_POR_MODALIDAD,
   type ContextoCeldas,
@@ -173,6 +174,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
  */
 @Component({
   selector: 'tc-seccion-parqueaderos',
+  styleUrl: './carga-plantilla.css',
   imports: [
     CampoArchivo,
     ReactiveFormsModule,
@@ -539,22 +541,57 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
             </div>
           </form>
 
-          <h3 class="mt-6 text-base">Importar celdas desde CSV</h3>
-          <p class="m-0 text-sm">
-            Columnas: <code>codigo</code>, <code>zona</code>, <code>tipo_vehiculo</code> (CARRO,
-            MOTO o BICICLETA), <code>categoria</code> (PRIVADO, COMUNAL, VISITANTE o
-            MOVILIDAD_REDUCIDA) y, opcional, <code>unidad_privada</code> con la unidad tipo
-            parqueadero tal como aparece en «Unidades y coeficientes» (p. ej. «P 12»). Separador
-            coma o punto y coma. Las celdas del archivo se agregan al borrador y se envían en una
-            sola solicitud junto con los demás cambios.
-          </p>
-          <tc-campo-archivo
-            class="mt-2"
-            etiqueta="Archivo CSV de celdas"
-            accept=".csv,text/csv"
-            [(archivo)]="csvCeldas"
-            (archivoChange)="elegirCsv($event)"
-          />
+          <h3 class="mt-6 text-base">Cargar celdas desde Excel</h3>
+          <ol class="tc-carga-pasos">
+            <li>
+              <span class="tc-carga-numero" aria-hidden="true">1</span>
+              <div>
+                <p class="tc-carga-titulo">Descarga la plantilla de Excel</p>
+                <p class="tc-carga-detalle">
+                  Trae listas con los tipos de vehículo, las categorías que admite la modalidad
+                  elegida y las unidades tipo parqueadero del conjunto.
+                </p>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="descargandoPlantilla() || modalidad() === 'SIN_PARQUEADERO'"
+                  (click)="descargarPlantilla()"
+                >
+                  <mat-icon aria-hidden="true">download</mat-icon>
+                  Descargar plantilla
+                </button>
+                @if (modalidad() === 'SIN_PARQUEADERO') {
+                  <p class="tc-carga-detalle mt-2 mb-0">Elige primero la modalidad de parqueaderos.</p>
+                }
+              </div>
+            </li>
+            <li>
+              <span class="tc-carga-numero" aria-hidden="true">2</span>
+              <div>
+                <p class="tc-carga-titulo">Llénala en Excel</p>
+                <p class="tc-carga-detalle">
+                  Una fila por celda: código, zona, tipo de vehículo y categoría; la unidad privada
+                  es opcional y solo para celdas privadas.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="tc-carga-numero" aria-hidden="true">3</span>
+              <div class="min-w-0 flex-1">
+                <p class="tc-carga-titulo">Súbela y revisa la vista previa</p>
+                <tc-campo-archivo
+                  etiqueta="Plantilla de celdas"
+                  accept=".xlsx,.csv"
+                  ayuda="Las celdas válidas se agregan al borrador y se envían en una sola solicitud."
+                  [(archivo)]="archivoCeldas"
+                  (archivoChange)="elegirHoja($event)"
+                />
+                @if (leyendoHoja()) {
+                  <mat-progress-bar class="mt-2" aria-label="Leyendo el archivo" mode="indeterminate" />
+                }
+              </div>
+            </li>
+          </ol>
           @if (analisis(); as a) {
             @for (e of a.erroresGenerales; track e) {
               <p class="tc-error" role="alert">{{ e }}</p>
@@ -571,7 +608,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               <div class="max-h-96 overflow-auto">
                 <table class="tc-tabla w-full">
                   <caption class="sr-only">
-                    Vista previa del CSV de celdas
+                    Vista previa de las celdas del archivo
                   </caption>
                   <thead>
                     <tr>
@@ -702,7 +739,7 @@ export class SeccionParqueaderos {
     reservableExternos: [false],
   });
 
-  private readonly modalidad = toSignal(this.reglas.controls.modalidad.valueChanges, {
+  protected readonly modalidad = toSignal(this.reglas.controls.modalidad.valueChanges, {
     initialValue: this.reglas.controls.modalidad.value,
   });
   protected readonly unidadCobro = toSignal(this.reglas.controls.unidad_cobro.valueChanges, {
@@ -714,7 +751,9 @@ export class SeccionParqueaderos {
   protected readonly editando = signal<string | null>(null);
   protected readonly erroresEditor = signal<string[]>([]);
   protected readonly analisis = signal<AnalisisCsvCeldas | null>(null);
-  protected readonly csvCeldas = signal<File | null>(null);
+  protected readonly archivoCeldas = signal<File | null>(null);
+  protected readonly leyendoHoja = signal(false);
+  protected readonly descargandoPlantilla = signal(false);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -994,21 +1033,36 @@ export class SeccionParqueaderos {
   protected descartarBorrador(): void {
     this.borrador.set(BORRADOR_VACIO);
     this.analisis.set(null);
-    this.csvCeldas.set(null);
+    this.archivoCeldas.set(null);
     this.cancelarEdicion();
   }
 
-  protected async elegirCsv(archivo: File | null): Promise<void> {
+  protected async descargarPlantilla(): Promise<void> {
+    this.descargandoPlantilla.set(true);
+    this.error.set('');
+    try {
+      guardarArchivo(
+        await this.conjuntoApi.plantillaCeldas(this.modalidad()),
+        'plantilla-celdas.xlsx',
+      );
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.descargandoPlantilla.set(false);
+    }
+  }
+
+  protected async elegirHoja(archivo: File | null): Promise<void> {
     this.analisis.set(null);
     if (!archivo) return;
+    this.leyendoHoja.set(true);
     try {
-      this.analisis.set(analizarCsvCeldas(await archivo.text(), this.contextoCeldas(null)));
-    } catch {
-      this.analisis.set({
-        erroresGenerales: ['No se pudo leer el archivo.'],
-        filas: [],
-        valido: false,
-      });
+      const filas = await this.conjuntoApi.leerHojaCeldas(archivo);
+      this.analisis.set(analizarFilasCeldas(filas, this.contextoCeldas(null)));
+    } catch (error) {
+      this.analisis.set({ erroresGenerales: [mensajeDeError(error)], filas: [], valido: false });
+    } finally {
+      this.leyendoHoja.set(false);
     }
   }
 
@@ -1016,7 +1070,7 @@ export class SeccionParqueaderos {
     const nuevas = analisis.filas.flatMap((f) => (f.datos ? [f.datos] : []));
     this.borrador.update((b) => ({ ...b, nuevas: [...b.nuevas, ...nuevas] }));
     this.analisis.set(null);
-    this.csvCeldas.set(null);
+    this.archivoCeldas.set(null);
   }
 
   // -- propuesta ------------------------------------------------------------------------

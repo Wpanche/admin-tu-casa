@@ -27,8 +27,6 @@ import type {
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
-import { ListaPasos } from '../../shared/primeros-pasos/lista-pasos';
-import { TEXTOS_CONJUNTO_ADMIN } from '../../shared/primeros-pasos/textos';
 import { DetalleSolicitud } from './detalle-solicitud';
 import { Historial } from './historial';
 import { SeccionAdministradores } from './seccion-administradores';
@@ -47,26 +45,8 @@ import { SeccionComercio } from './seccion-comercio';
 import { SeccionDomicilios } from './seccion-domicilios';
 import { SeccionReglamento } from './seccion-reglamento';
 import { SeccionRetencion } from './seccion-retencion';
+import { abrirPrimerosPasos, conteoPasos } from './dialogo-primeros-pasos';
 import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
-
-const PREFERENCIA_PASOS = 'tc-configuracion-pasos';
-
-/** Preferencia de este navegador; si el almacenamiento no está disponible, no hay preferencia. */
-function leerPreferencia(clave: string): string | null {
-  try {
-    return localStorage.getItem(clave);
-  } catch {
-    return null;
-  }
-}
-
-function guardarPreferencia(clave: string, valor: string): void {
-  try {
-    localStorage.setItem(clave, valor);
-  } catch {
-    // Sin almacenamiento la preferencia dura lo que dure la pantalla.
-  }
-}
 
 /**
  * Configuración del conjunto por secciones agrupadas (menú lateral; en pantallas angostas, una
@@ -100,7 +80,6 @@ function guardarPreferencia(clave: string, valor: string): void {
     SeccionRetencion,
     Historial,
     DetalleSolicitud,
-    ListaPasos,
   ],
   template: `
     <h1 class="text-2xl">
@@ -132,6 +111,12 @@ function guardarPreferencia(clave: string, valor: string): void {
             </p>
           }
         </div>
+        @if (!soloLectura() && c.etapa === 'CONFIGURACION_INICIAL' && pasos(); as p) {
+          <button mat-stroked-button type="button" (click)="verPasos(p.pasos)">
+            <mat-icon aria-hidden="true">checklist</mat-icon>
+            Primeros pasos · {{ conteoPasos(p.pasos) }}
+          </button>
+        }
         @if (c.etapa === 'CONFIGURACION_INICIAL' && !soloLectura() && !c.solicitudOperacion) {
           <button
             mat-flat-button
@@ -143,47 +128,6 @@ function guardarPreferencia(clave: string, valor: string): void {
           </button>
         }
       </div>
-      @if (!soloLectura() && c.etapa === 'CONFIGURACION_INICIAL' && pasos(); as p) {
-        <section class="tc-config-pasos" aria-labelledby="primeros-pasos">
-          <div class="tc-config-pasos-cabecera">
-            <div class="min-w-0 flex-1">
-              <h2 id="primeros-pasos" class="m-0 text-lg">Primeros pasos</h2>
-              @if (pasosPlegados()) {
-                <p class="tc-secundario m-0 text-sm">
-                  {{ resumenPasos(p.pasos) }}
-                </p>
-              }
-              <mat-progress-bar
-                class="mt-2"
-                mode="determinate"
-                [value]="avancePasos(p.pasos)"
-                [attr.aria-label]="'Avance de los primeros pasos'"
-              />
-            </div>
-            <button
-              mat-button
-              type="button"
-              aria-controls="lista-primeros-pasos"
-              [attr.aria-expanded]="!pasosPlegados()"
-              (click)="plegarPasos(!pasosPlegados())"
-            >
-              <mat-icon aria-hidden="true">{{
-                pasosPlegados() ? 'expand_more' : 'expand_less'
-              }}</mat-icon>
-              {{ pasosPlegados() ? 'Ver pasos' : 'Ocultar pasos' }}
-            </button>
-          </div>
-          <div id="lista-primeros-pasos" [hidden]="pasosPlegados()">
-            <tc-lista-pasos
-              [pasos]="p.pasos"
-              [textos]="textosPasos"
-              quienPuede="ADMINISTRADOR"
-              [resumirHechos]="true"
-              (ir)="irAPaso($event)"
-            />
-          </div>
-        </section>
-      }
       @if (c.solicitudOperacion; as s) {
         <h2 class="text-lg">Solicitud de paso a operación</h2>
         <tc-detalle-solicitud
@@ -383,22 +327,6 @@ function guardarPreferencia(clave: string, valor: string): void {
       background: var(--mat-sys-secondary-container);
       color: var(--mat-sys-on-secondary-container);
     }
-    .tc-config-pasos {
-      margin-bottom: 1.5rem;
-      padding: 1rem;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--tc-radio-m);
-      background: var(--mat-sys-surface-container-low);
-    }
-    .tc-config-pasos-cabecera {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      margin-bottom: 0.75rem;
-    }
-    .tc-config-pasos:has(#lista-primeros-pasos[hidden]) .tc-config-pasos-cabecera {
-      margin-bottom: 0;
-    }
     .tc-config {
       display: grid;
       grid-template-columns: 15rem minmax(0, 1fr);
@@ -504,6 +432,8 @@ export class Configuracion {
   readonly soloLectura = input(false);
   /** Sección abierta (`?seccion=` en la URL), para volver a ella o compartir el enlace. */
   readonly seccion = input<string>();
+  /** `?pasos=ver` (enlace del inicio) abre los primeros pasos al cargar. */
+  readonly abrirPasos = input<string>(undefined, { alias: 'pasos' });
 
   private readonly api = inject(ConfiguracionApi);
   private readonly sesion = inject(SesionService);
@@ -517,8 +447,6 @@ export class Configuracion {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly pasos = signal<PrimerosPasos | null>(null);
-  protected readonly textosPasos = TEXTOS_CONJUNTO_ADMIN;
-  protected readonly pasosPlegados = signal(leerPreferencia(PREFERENCIA_PASOS) === 'plegados');
 
   protected readonly grupos = computed(() => gruposPara(this.soloLectura()));
   private readonly disponibles = computed(
@@ -558,21 +486,11 @@ export class Configuracion {
     });
   }
 
-  protected avancePasos(pasos: readonly Paso[]): number {
-    const obligatorios = pasos.filter((p) => p.obligatorio);
-    if (obligatorios.length === 0) return 100;
-    return (obligatorios.filter((p) => p.estado === 'HECHO').length * 100) / obligatorios.length;
-  }
+  protected readonly conteoPasos = conteoPasos;
 
-  protected resumenPasos(pasos: readonly Paso[]): string {
-    const obligatorios = pasos.filter((p) => p.obligatorio);
-    const hechos = obligatorios.filter((p) => p.estado === 'HECHO').length;
-    return `${hechos} de ${obligatorios.length} pasos obligatorios completos`;
-  }
-
-  protected plegarPasos(plegados: boolean): void {
-    this.pasosPlegados.set(plegados);
-    guardarPreferencia(PREFERENCIA_PASOS, plegados ? 'plegados' : 'abiertos');
+  protected async verPasos(pasos: Paso[]): Promise<void> {
+    const clave = await abrirPrimerosPasos(this.dialogo, pasos);
+    if (clave) await this.irAPaso(clave);
   }
 
   protected irA(clave: ClaveSeccion): void {
@@ -589,7 +507,16 @@ export class Configuracion {
       const enConfiguracion =
         configuracion.etapa === 'CONFIGURACION_INICIAL' && !this.soloLectura();
       // La lista es una ayuda: si no carga, la configuración sigue disponible.
-      this.pasos.set(enConfiguracion ? await this.api.primerosPasos().catch(() => null) : null);
+      const pasos = enConfiguracion ? await this.api.primerosPasos().catch(() => null) : null;
+      this.pasos.set(pasos);
+      if (pasos && this.abrirPasos() === 'ver') {
+        await this.router.navigate([], {
+          queryParams: { pasos: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+        void this.verPasos(pasos.pasos);
+      }
     } catch (error) {
       this.error.set(mensajeDeError(error));
     } finally {
