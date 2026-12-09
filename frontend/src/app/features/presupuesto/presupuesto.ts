@@ -25,6 +25,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const NOMBRE_ESTADO_RUBRO: Record<EstadoRubro, string> = {
   EN_RANGO: 'En rango',
@@ -55,7 +56,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
  */
 @Component({
   selector: 'tc-presupuesto',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -438,10 +439,13 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                       ></textarea>
                       <mat-error tcErrorCampo></mat-error>
                     </mat-form-field>
-                    <label class="text-sm">
-                      Acta de la asamblea (PDF)
-                      <input type="file" accept="application/pdf" (change)="elegirActa($event)" />
-                    </label>
+                    <tc-campo-archivo
+                      class="basis-full"
+                      etiqueta="Acta de la asamblea (PDF)"
+                      accept="application/pdf"
+                      [obligatorio]="true"
+                      [(archivo)]="acta"
+                    />
                     <div class="mt-3">
                       <button
                         mat-flat-button
@@ -689,10 +693,6 @@ export class Presupuesto {
       this.simulacion.set(await this.api.cuotas(this.anio()));
       this.avisos.open('Otros ingresos guardados.', 'Cerrar', { duration: 4000 });
     });
-  }
-
-  protected elegirActa(evento: Event): void {
-    this.acta.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async aprobar(): Promise<void> {

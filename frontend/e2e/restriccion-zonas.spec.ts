@@ -6,6 +6,7 @@ import {
   ZONA_ESENCIAL_ID as ZONA_ID,
 } from './soporte/datos';
 import { Escenario, perfil } from './soporte/escenario';
+import { abrirSeccion } from './soporte/configuracion';
 
 /** Fase 19: la conducta define los días de restricción y una zona esencial nunca se restringe. */
 
@@ -39,7 +40,7 @@ test('la administración define los días de restricción de una conducta', asyn
   const e = new Escenario(page, perfil('Admin', ['ADMIN']));
   e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Convivencia' }).click();
+  await abrirSeccion(page, 'Convivencia');
   const dias = page.getByLabel('Restricción (días)');
   await expect(dias).toHaveValue('0');
   await dias.fill('400');
@@ -61,7 +62,7 @@ test('una zona esencial no se bloquea por mora', async ({ page }) => {
   const e = new Escenario(page, perfil('Admin', ['ADMIN']));
   e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+  await abrirSeccion(page, 'Zonas comunes');
   const mora = page.getByLabel('Bloquear si la unidad está en mora');
   await expect(mora).toBeChecked();
   await page.getByLabel('Zona esencial').check();
@@ -91,7 +92,7 @@ test('las reglas generales de reservas se proponen como cambio de la sección', 
   const e = new Escenario(page, perfil('Admin', ['ADMIN']));
   e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+  await abrirSeccion(page, 'Zonas comunes');
   await expect(page.getByLabel('Horas para confirmar una reserva pendiente')).toHaveValue('48');
   await page.getByLabel('Reservas activas por unidad en una zona').fill('3');
   await enviar(page);
@@ -106,7 +107,7 @@ test('la política de devolución se edita por tramos y se valida antes de propo
   const e = new Escenario(page, perfil('Admin', ['ADMIN']));
   e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+  await abrirSeccion(page, 'Zonas comunes');
   const politica = page.getByRole('group', { name: 'Devolución al cancelar una reserva pagada' });
   const horas = politica.getByLabel('Desde (horas de anticipación)');
   const porcentajes = politica.getByLabel('Porcentaje que se devuelve');

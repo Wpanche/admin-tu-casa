@@ -17,6 +17,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { ListaPasos } from '../../shared/primeros-pasos/lista-pasos';
 import { TEXTOS_CONJUNTO_PLATAFORMA } from '../../shared/primeros-pasos/textos';
 import { SeccionSuscripcion } from './seccion-suscripcion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * SUPER_ADMIN: suscripción, actas de nombramiento, consejo de administración y revisor fiscal de un
@@ -24,7 +25,7 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
  */
 @Component({
   selector: 'tc-conjunto-detalle',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     FormsModule,
     RouterLink,
@@ -92,7 +93,7 @@ import { SeccionSuscripcion } from './seccion-suscripcion';
             <input matInput name="tituloActa" [(ngModel)]="tituloActa" required maxlength="200" />
           </mat-form-field>
           <mat-checkbox name="visibleActa" [(ngModel)]="actaVisible">Visible para los residentes</mat-checkbox>
-          <input type="file" accept="application/pdf" aria-label="Acta en PDF" (change)="elegirActa($event)" />
+          <tc-campo-archivo etiqueta="Acta en PDF" accept="application/pdf" [obligatorio]="true" [(archivo)]="archivoActa" />
           <div>
             <button mat-stroked-button type="submit" class="mt-2" [disabled]="!archivoActa() || !tituloActa.trim()">
               Subir acta
@@ -206,10 +207,6 @@ export class ConjuntoDetalle {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirActa(evento: Event): void {
-    this.archivoActa.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async subirActa(): Promise<void> {

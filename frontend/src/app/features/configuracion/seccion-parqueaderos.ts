@@ -40,6 +40,7 @@ import {
 } from './celdas-csv';
 import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const PREFIJO = 'parqueaderos.';
 const TARIFA = 'parqueaderos.tarifa.';
@@ -173,6 +174,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
 @Component({
   selector: 'tc-seccion-parqueaderos',
   imports: [
+    CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
     MatButtonToggleModule,
@@ -546,10 +548,13 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
             coma o punto y coma. Las celdas del archivo se agregan al borrador y se envían en una
             sola solicitud junto con los demás cambios.
           </p>
-          <label class="mt-2 inline-flex items-center gap-2">
-            <span class="sr-only">Archivo CSV de celdas</span>
-            <input type="file" accept=".csv,text/csv" (change)="elegirCsv($event)" />
-          </label>
+          <tc-campo-archivo
+            class="mt-2"
+            etiqueta="Archivo CSV de celdas"
+            accept=".csv,text/csv"
+            [(archivo)]="csvCeldas"
+            (archivoChange)="elegirCsv($event)"
+          />
           @if (analisis(); as a) {
             @for (e of a.erroresGenerales; track e) {
               <p class="tc-error" role="alert">{{ e }}</p>
@@ -709,6 +714,7 @@ export class SeccionParqueaderos {
   protected readonly editando = signal<string | null>(null);
   protected readonly erroresEditor = signal<string[]>([]);
   protected readonly analisis = signal<AnalisisCsvCeldas | null>(null);
+  protected readonly csvCeldas = signal<File | null>(null);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -988,12 +994,11 @@ export class SeccionParqueaderos {
   protected descartarBorrador(): void {
     this.borrador.set(BORRADOR_VACIO);
     this.analisis.set(null);
+    this.csvCeldas.set(null);
     this.cancelarEdicion();
   }
 
-  protected async elegirCsv(evento: Event): Promise<void> {
-    const entrada = evento.target as HTMLInputElement;
-    const archivo = entrada.files?.[0];
+  protected async elegirCsv(archivo: File | null): Promise<void> {
     this.analisis.set(null);
     if (!archivo) return;
     try {
@@ -1004,8 +1009,6 @@ export class SeccionParqueaderos {
         filas: [],
         valido: false,
       });
-    } finally {
-      entrada.value = '';
     }
   }
 
@@ -1013,6 +1016,7 @@ export class SeccionParqueaderos {
     const nuevas = analisis.filas.flatMap((f) => (f.datos ? [f.datos] : []));
     this.borrador.update((b) => ({ ...b, nuevas: [...b.nuevas, ...nuevas] }));
     this.analisis.set(null);
+    this.csvCeldas.set(null);
   }
 
   // -- propuesta ------------------------------------------------------------------------

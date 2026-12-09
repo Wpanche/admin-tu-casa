@@ -17,6 +17,7 @@ import type {
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, NOMBRE_FORMATO_EXTRACTO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
 
@@ -26,7 +27,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
  */
 @Component({
   selector: 'tc-cartera-extractos',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -93,10 +94,12 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
               </mat-form-field>
             </div>
           }
-          <label class="flex flex-col gap-1">
-            <span>Archivo (CSV, Excel o TXT de recaudo)</span>
-            <input type="file" accept=".csv,.xlsx,.txt" (change)="elegirArchivo($event)" />
-          </label>
+          <tc-campo-archivo
+            etiqueta="Archivo de recaudo del banco"
+            accept=".csv,.xlsx,.txt"
+            [obligatorio]="true"
+            [(archivo)]="archivo"
+          />
           <div>
             <button mat-flat-button type="submit" [disabled]="ocupado() || !listo()">
               Importar
@@ -223,10 +226,6 @@ export class CarteraExtractos implements OnInit {
     const v = this.formulario.getRawValue();
     const columnas = !this.generico() || (v.fecha.trim() !== '' && v.valor.trim() !== '');
     return this.formulario.valid && columnas && this.archivo() !== null;
-  }
-
-  protected elegirArchivo(evento: Event): void {
-    this.archivo.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   private async cargar(): Promise<void> {

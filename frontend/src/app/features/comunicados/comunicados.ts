@@ -18,6 +18,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Muro de comunicados del conjunto. La administración publica (con fijados arriba y adjunto
@@ -27,6 +28,7 @@ import { Vacio } from '../../shared/vacio';
 @Component({
   selector: 'tc-comunicados',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -79,14 +81,12 @@ import { Vacio } from '../../shared/vacio';
           <div class="flex flex-wrap items-center gap-3">
             <mat-checkbox formControlName="fijado">Fijar arriba del muro</mat-checkbox>
             @if (!editando()) {
-              <label class="text-sm">
-                Adjunto (PDF o imagen, opcional)
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png"
-                  (change)="elegirAdjunto($event)"
-                />
-              </label>
+              <tc-campo-archivo
+                class="basis-full"
+                etiqueta="Adjunto (opcional)"
+                accept="application/pdf,image/jpeg,image/png"
+                [(archivo)]="archivo"
+              />
             }
             <span class="flex-1"></span>
             @if (editando()) {
@@ -201,10 +201,6 @@ export class Comunicados {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirAdjunto(evento: Event): void {
-    this.archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected editar(c: Comunicado): void {

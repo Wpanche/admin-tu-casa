@@ -16,6 +16,7 @@ import { NOMBRE_TIPO_POLIZA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {
@@ -25,7 +26,7 @@ export function diasHasta(fecha: string, hoy: string): number {
 /** Contratos con proveedores: documento, vigencia, renovación y alerta de vencimiento. */
 @Component({
   selector: 'tc-contratos',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -87,10 +88,13 @@ export function diasHasta(fecha: string, hoy: string): number {
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <mat-checkbox formControlName="renovacionAutomatica">Renovación automática</mat-checkbox>
-          <label class="text-sm">
-            Contrato firmado (PDF)
-            <input type="file" accept="application/pdf" (change)="elegir($event)" />
-          </label>
+          <tc-campo-archivo
+            class="basis-full"
+            etiqueta="Contrato firmado"
+            accept="application/pdf"
+            [obligatorio]="true"
+            [(archivo)]="documento"
+          />
           <span class="flex-1"></span>
           <button
             mat-flat-button
@@ -186,10 +190,6 @@ export class Contratos {
     return diasHasta(fecha, this.hoy);
   }
 
-  protected elegir(evento: Event): void {
-    this.documento.set((evento.target as HTMLInputElement).files?.[0] ?? null);
-  }
-
   protected async crear(): Promise<void> {
     const documento = this.documento();
     if (!documento) return;
@@ -247,7 +247,7 @@ export class Contratos {
  */
 @Component({
   selector: 'tc-polizas',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -312,10 +312,13 @@ export class Contratos {
           </mat-form-field>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <label class="text-sm">
-            Póliza (PDF)
-            <input type="file" accept="application/pdf" (change)="elegir($event)" />
-          </label>
+          <tc-campo-archivo
+            class="basis-full"
+            etiqueta="Póliza"
+            accept="application/pdf"
+            [obligatorio]="true"
+            [(archivo)]="documento"
+          />
           <span class="flex-1"></span>
           <button
             mat-flat-button
@@ -403,10 +406,6 @@ export class Polizas {
 
   protected dias(fecha: string): number {
     return diasHasta(fecha, this.hoy);
-  }
-
-  protected elegir(evento: Event): void {
-    this.documento.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async crear(): Promise<void> {

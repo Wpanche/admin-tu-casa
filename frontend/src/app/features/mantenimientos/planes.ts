@@ -22,6 +22,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { diasHasta } from './contratos-polizas';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Activos (ascensores, bombas, extintores…), planes de mantenimiento preventivo y su bitácora
@@ -29,7 +30,7 @@ import { VALIDACION } from '../../shared/validacion';
  */
 @Component({
   selector: 'tc-planes',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -237,22 +238,17 @@ import { VALIDACION } from '../../shared/validacion';
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div class="flex flex-wrap items-center gap-3">
-              <label class="text-sm">
-                Soporte (opcional)
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png"
-                  (change)="soporte = archivo($event)"
-                />
-              </label>
-              <label class="text-sm">
-                Certificado{{ exigeCertificado(p) ? '' : ' (opcional)' }}
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png"
-                  (change)="certificado = archivo($event)"
-                />
-              </label>
+              <tc-campo-archivo
+                etiqueta="Soporte (opcional)"
+                accept="application/pdf,image/jpeg,image/png"
+                [(archivo)]="soporte"
+              />
+              <tc-campo-archivo
+                [etiqueta]="'Certificado' + (exigeCertificado(p) ? '' : ' (opcional)')"
+                accept="application/pdf,image/jpeg,image/png"
+                [obligatorio]="exigeCertificado(p)"
+                [(archivo)]="certificado"
+              />
               <span class="flex-1"></span>
               <button mat-flat-button type="submit" [disabled]="ocupado()">
                 Registrar ejecución
@@ -346,10 +342,6 @@ export class Planes {
 
   protected exigeCertificado(p: PlanMantenimiento): boolean {
     return this.activos().find((a) => a.id === p.activoId)?.requiereCertificacion ?? false;
-  }
-
-  protected archivo(evento: Event): File | null {
-    return (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected editarActivo(a: ActivoMantenimiento): void {

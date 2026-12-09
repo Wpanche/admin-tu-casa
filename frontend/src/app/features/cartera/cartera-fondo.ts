@@ -14,6 +14,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_MOVIMIENTO_FONDO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. */
 const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'AJUSTE'];
@@ -22,6 +23,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
 @Component({
   selector: 'tc-cartera-fondo',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -90,18 +92,14 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
             <input matInput formControlName="descripcion" maxlength="500" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <label class="flex flex-col gap-1">
-            <span
-              >Soporte del movimiento (factura o comprobante, PDF o imagen){{
-                esUso() ? '' : ' · opcional'
-              }}</span
-            >
-            <input
-              type="file"
-              accept="application/pdf,image/png,image/jpeg"
-              (change)="elegirArchivo($event)"
-            />
-          </label>
+          <tc-campo-archivo
+            [etiqueta]="
+              'Soporte del movimiento (factura o comprobante)' + (esUso() ? '' : ' (opcional)')
+            "
+            accept="application/pdf,image/png,image/jpeg"
+            [obligatorio]="esUso()"
+            [(archivo)]="soporte"
+          />
           <div>
             <button mat-flat-button type="submit" [disabled]="ocupado() || !listo()">
               Registrar
@@ -192,10 +190,6 @@ export class CarteraFondo implements OnInit {
     } catch (e) {
       this.error.set(mensajeDeError(e));
     }
-  }
-
-  protected elegirArchivo(evento: Event): void {
-    this.soporte.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async registrar(): Promise<void> {

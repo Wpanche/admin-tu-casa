@@ -16,11 +16,12 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_MINUTA, NOMBRE_METODO, NOMBRE_TIPO_ACCESO } from '../../shared/etiquetas';
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Minuta digital de portería (solo se agregan entradas) y registro de accesos, con filtros. */
 @Component({
   selector: 'tc-minuta',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -67,11 +68,7 @@ import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
                   }
                 </mat-select>
               </mat-form-field>
-              <label class="flex items-center gap-2">
-                <mat-icon>photo_camera</mat-icon>
-                <span>{{ foto()?.name ?? 'Foto (opcional)' }}</span>
-                <input type="file" accept="image/*" capture="environment" class="text-sm" (change)="elegirFoto($event)" />
-              </label>
+              <tc-campo-archivo etiqueta="Foto (opcional)" accept="image/*" capture="environment" [(archivo)]="foto" />
             </div>
             <mat-form-field>
               <mat-label>Descripción</mat-label>
@@ -189,10 +186,6 @@ export class Minuta {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirFoto(evento: Event): void {
-    this.foto.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async anotar(): Promise<void> {

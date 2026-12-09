@@ -12,6 +12,7 @@ import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { VALIDACION } from '../../../../src/app/shared/validacion';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
 import type { VitrinaPublica } from './tipos';
+import { CampoArchivo } from '../../../../src/app/shared/campo-archivo';
 
 /** NIT colombiano: de 5 a 15 dígitos, con o sin dígito de verificación separado por guion. */
 const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
@@ -24,6 +25,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
   selector: 'tc-registro-proveedor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -133,19 +135,17 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="tc-rp-archivos">
-            <label>
-              <span>RUT (PDF)</span>
-              <input
-                type="file"
-                accept="application/pdf"
-                required
-                (change)="elegir($event, 'rut')"
-              />
-            </label>
-            <label>
-              <span>Cámara de comercio (PDF, opcional)</span>
-              <input type="file" accept="application/pdf" (change)="elegir($event, 'camara')" />
-            </label>
+            <tc-campo-archivo
+              etiqueta="RUT (PDF)"
+              accept="application/pdf"
+              [obligatorio]="true"
+              [(archivo)]="rut"
+            />
+            <tc-campo-archivo
+              etiqueta="Cámara de comercio (opcional)"
+              accept="application/pdf"
+              [(archivo)]="camara"
+            />
           </div>
           <mat-checkbox formControlName="autoriza">
             Autorizo a {{ v.nombre }} a tratar estos datos para evaluarme y contactarme como
@@ -233,14 +233,6 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
       gap: 0.75rem;
       margin-block: 0.5rem 1rem;
-      label {
-        display: grid;
-        gap: 0.25rem;
-        font: var(--mat-sys-body-medium);
-      }
-      input {
-        max-width: 100%;
-      }
     }
     .tc-rp-pie {
       padding-block: 1.5rem 2.5rem;
@@ -289,11 +281,6 @@ export class RegistroProveedorPagina implements OnInit {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegir(evento: Event, cual: 'rut' | 'camara'): void {
-    const archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
-    (cual === 'rut' ? this.rut : this.camara).set(archivo);
   }
 
   protected async enviar(): Promise<void> {

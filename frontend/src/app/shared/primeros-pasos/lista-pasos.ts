@@ -30,58 +30,66 @@ export interface TextoPaso {
     <ol class="tc-pasos">
       @for (paso of pasos(); track paso.clave; let i = $index) {
         @let texto = textos()[paso.clave];
-        <li class="tc-paso" [class.tc-paso-hecho]="paso.estado === 'HECHO'">
-          <mat-icon class="tc-paso-icono" [class]="'tc-paso-' + paso.estado" aria-hidden="true">{{
-            icono(paso)
-          }}</mat-icon>
-          <div class="tc-paso-cuerpo">
-            <h3 class="tc-paso-titulo">
-              <span class="sr-only">Paso {{ i + 1 }}: </span>{{ texto?.titulo ?? paso.clave }}
-              <span class="sr-only">({{ estado(paso) }})</span>
-            </h3>
-            <p class="tc-secundario m-0">{{ texto?.descripcion }}</p>
-            <p class="m-0 mt-1 flex flex-wrap items-center gap-2">
-              <span
-                class="tc-pastilla"
-                aria-hidden="true"
-                [class.tc-ok]="paso.estado === 'HECHO'"
-                >{{ estado(paso) }}</span
-              >
-              @if (!paso.obligatorio) {
-                <span class="tc-pastilla">Opcional</span>
+        @if (!(resumirHechos() && paso.estado === 'HECHO')) {
+          <li class="tc-paso" [class.tc-paso-hecho]="paso.estado === 'HECHO'">
+            <mat-icon class="tc-paso-icono" [class]="'tc-paso-' + paso.estado" aria-hidden="true">{{
+              icono(paso)
+            }}</mat-icon>
+            <div class="tc-paso-cuerpo">
+              <h3 class="tc-paso-titulo">
+                <span class="sr-only">Paso {{ i + 1 }}: </span>{{ texto?.titulo ?? paso.clave }}
+                <span class="sr-only">({{ estado(paso) }})</span>
+              </h3>
+              <p class="tc-secundario m-0">{{ texto?.descripcion }}</p>
+              <p class="m-0 mt-1 flex flex-wrap items-center gap-2">
+                <span
+                  class="tc-pastilla"
+                  aria-hidden="true"
+                  [class.tc-ok]="paso.estado === 'HECHO'"
+                  >{{ estado(paso) }}</span
+                >
+                @if (!paso.obligatorio) {
+                  <span class="tc-pastilla">Opcional</span>
+                }
+                @if (paso.responsable !== quienPuede()) {
+                  <span class="tc-secundario">{{
+                    paso.responsable === 'TUCASA'
+                      ? 'Lo completa tuCasa'
+                      : 'Lo completa la administración del conjunto'
+                  }}</span>
+                }
+              </p>
+            </div>
+            @if (paso.estado !== 'HECHO' && paso.responsable === quienPuede() && texto?.accion) {
+              @if (texto?.ruta; as ruta) {
+                <a
+                  mat-stroked-button
+                  class="tc-paso-accion"
+                  [routerLink]="ruta"
+                  [queryParams]="texto?.queryParams"
+                  >{{ texto?.accion }}</a
+                >
+              } @else {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="tc-paso-accion"
+                  (click)="ir.emit(paso.clave)"
+                >
+                  {{ texto?.accion }}
+                </button>
               }
-              @if (paso.responsable !== quienPuede()) {
-                <span class="tc-secundario">{{
-                  paso.responsable === 'TUCASA'
-                    ? 'Lo completa tuCasa'
-                    : 'Lo completa la administración del conjunto'
-                }}</span>
-              }
-            </p>
-          </div>
-          @if (paso.estado !== 'HECHO' && paso.responsable === quienPuede() && texto?.accion) {
-            @if (texto?.ruta; as ruta) {
-              <a
-                mat-stroked-button
-                class="tc-paso-accion"
-                [routerLink]="ruta"
-                [queryParams]="texto?.queryParams"
-                >{{ texto?.accion }}</a
-              >
-            } @else {
-              <button
-                mat-stroked-button
-                type="button"
-                class="tc-paso-accion"
-                (click)="ir.emit(paso.clave)"
-              >
-                {{ texto?.accion }}
-              </button>
             }
-          }
-        </li>
+          </li>
+        }
       }
     </ol>
+    @if (resumirHechos() && completos().length > 0) {
+      <p class="tc-pasos-hechos">
+        <mat-icon class="tc-paso-HECHO" aria-hidden="true">check_circle</mat-icon>
+        <span><strong>Completos:</strong> {{ completos().join(' · ') }}</span>
+      </p>
+    }
   `,
   styles: `
     .tc-pasos {
@@ -119,6 +127,14 @@ export interface TextoPaso {
     .tc-paso-accion {
       align-self: center;
     }
+    .tc-pasos-hechos {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin: 0.75rem 0 0;
+      font: var(--mat-sys-body-medium);
+      color: var(--mat-sys-on-surface-variant);
+    }
     @media (max-width: 599px) {
       .tc-paso {
         grid-template-columns: auto 1fr;
@@ -134,6 +150,8 @@ export class ListaPasos {
   readonly pasos = input.required<Paso[]>();
   readonly textos = input.required<Record<string, TextoPaso>>();
   readonly quienPuede = input.required<Paso['responsable']>();
+  /** Muestra los pasos hechos en una sola línea, para dejar a la vista los que faltan. */
+  readonly resumirHechos = input(false);
   readonly ir = output<string>();
 
   protected readonly obligatorios = computed(
@@ -141,6 +159,12 @@ export class ListaPasos {
   );
   protected readonly hechos = computed(
     () => this.pasos().filter((p) => p.obligatorio && p.estado === 'HECHO').length,
+  );
+
+  protected readonly completos = computed(() =>
+    this.pasos()
+      .filter((p) => p.estado === 'HECHO')
+      .map((p) => this.textos()[p.clave]?.titulo ?? p.clave),
   );
 
   protected icono(paso: Paso): string {

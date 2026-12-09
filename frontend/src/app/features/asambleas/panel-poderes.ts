@@ -1,14 +1,5 @@
 import { DatePipe } from '@angular/common';
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,6 +12,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
 
@@ -32,6 +24,7 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
 @Component({
   selector: 'tc-panel-poderes',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -117,10 +110,12 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
-          <label class="tc-archivo">
-            <span>Poder firmado (PDF o foto)</span>
-            <input #archivo type="file" accept="application/pdf,image/jpeg,image/png" />
-          </label>
+          <tc-campo-archivo
+            etiqueta="Poder firmado"
+            accept="application/pdf,image/jpeg,image/png"
+            [obligatorio]="true"
+            [(archivo)]="archivo"
+          />
           <div class="mt-2 flex justify-end">
             <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar poder</button>
           </div>
@@ -242,15 +237,6 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
       }
     </section>
   `,
-  styles: `
-    .tc-archivo {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      margin-block: 0.25rem 0.5rem;
-      font-size: 0.875rem;
-    }
-  `,
 })
 export class PanelPoderes {
   readonly detalle = input.required<DetalleAsamblea>();
@@ -262,7 +248,7 @@ export class PanelPoderes {
   private readonly api = inject(AsambleasApi);
   private readonly aviso = inject(MatSnackBar);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly archivo = viewChild<ElementRef<HTMLInputElement>>('archivo');
+  protected readonly archivo = signal<File | null>(null);
 
   protected readonly ocupado = signal(false);
   protected readonly abierta = computed(() => this.detalle().asamblea.estado === 'CONVOCADA');
@@ -340,7 +326,7 @@ export class PanelPoderes {
 
   protected async registrarPapel(): Promise<void> {
     this.papel.markAllAsTouched();
-    const documento = this.archivo()?.nativeElement.files?.[0];
+    const documento = this.archivo();
     if (!documento) {
       this.aviso.open('Adjunta el poder firmado.', 'Cerrar', AVISO_ERROR);
       return;
@@ -360,8 +346,7 @@ export class PanelPoderes {
     );
     if (listo) {
       this.papel.reset();
-      const entrada = this.archivo()?.nativeElement;
-      if (entrada) entrada.value = '';
+      this.archivo.set(null);
     }
   }
 

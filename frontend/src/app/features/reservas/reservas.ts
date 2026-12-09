@@ -33,6 +33,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { describirPolitica, estimarDevolucion, textoDevolucion } from './devolucion';
 import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Días que muestra el calendario de ocupación de una zona. */
 const DIAS_CALENDARIO = 14;
@@ -50,6 +51,7 @@ interface DiaOcupacion {
 @Component({
   selector: 'tc-reservas',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -279,14 +281,11 @@ interface DiaOcupacion {
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
-            <label class="flex flex-col gap-1 text-sm">
-              Soporte (opcional, PDF o imagen)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirSoporte($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              etiqueta="Soporte (opcional)"
+              accept="application/pdf,image/jpeg,image/png"
+              [(archivo)]="soporte"
+            />
             <div class="mt-2 flex flex-wrap gap-2">
               <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar pago</button>
               <button mat-button type="button" (click)="pagando.set(null)">Cancelar</button>
@@ -444,7 +443,7 @@ export class Reservas {
   protected readonly devolucionesPendientes = signal<Reserva[]>([]);
   /** Reserva cuya devolución se está registrando como pagada. */
   protected readonly pagando = signal<Reserva | null>(null);
-  private soporte: File | null = null;
+  protected soporte: File | null = null;
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -627,10 +626,6 @@ export class Reservas {
     this.soporte = null;
     this.pago.reset({ medio: 'TRANSFERENCIA', fecha: this.hoy, referencia: '' });
     this.pagando.set(r);
-  }
-
-  protected elegirSoporte(evento: Event): void {
-    this.soporte = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected async registrarPago(r: Reserva): Promise<void> {
