@@ -310,7 +310,7 @@ test.describe('Alineación del sorteo por vehículo', () => {
       ]).iniciar(`/unidades/${UNIDAD_ID}`);
       const interruptor = page.getByRole('switch', { name: /Inscribir ABC123/ });
       await interruptor.waitFor();
-      const fila = page.locator('li', { has: interruptor });
+      const fila = page.locator('tr', { has: interruptor });
       const [placa, toggle] = await Promise.all([
         fila.locator('strong').boundingBox(),
         fila.locator('mat-slide-toggle').boundingBox(),

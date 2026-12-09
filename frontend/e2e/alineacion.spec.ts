@@ -769,7 +769,7 @@ test.describe('Alineación de filas con campos', () => {
       const e = fichaConResidencia(new Escenario(page, perfil('Admin', ['ADMIN'])));
       await e.iniciar(`/unidades/${UNIDAD_ID}`);
       await page.getByRole('heading', { name: 'Historial de residencia' }).waitFor();
-      await page.getByLabel('Placa').waitFor();
+      await page.getByRole('button', { name: 'Registrar vehículo' }).waitFor();
       expect(await desalineados(page), 'ficha de la unidad').toEqual([]);
       // Sin desborde horizontal de la página (las tablas se desplazan dentro de su contenedor).
       const desborde = await page.evaluate(
@@ -1119,7 +1119,7 @@ test.describe('Alineación de sorteos con compromiso, pagos duplicados y vehícu
       await conUnidad(new Escenario(page, perfil('Pedro Propietario', ['RESIDENT'])), true).iniciar(
         `/unidades/${UNIDAD_ID}`,
       );
-      await page.getByRole('form', { name: 'Registrar vehículo' }).waitFor();
+      await page.getByRole('button', { name: 'Registrar vehículo' }).waitFor();
       expect(await desalineados(page), 'residente que vive en la unidad').toEqual([]);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
 
@@ -1133,7 +1133,7 @@ test.describe('Alineación de sorteos con compromiso, pagos duplicados y vehícu
       await expect(
         page.getByText('El registro de vehículos es para quien vive en la unidad'),
       ).toBeVisible();
-      await expect(page.getByRole('form', { name: 'Registrar vehículo' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Registrar vehículo' })).toHaveCount(0);
       expect(await desalineados(page), 'propietario que no vive en la unidad').toEqual([]);
     });
   }
