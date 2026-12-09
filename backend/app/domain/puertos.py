@@ -45,6 +45,7 @@ from app.domain.entidades import (
     CorreoSaliente,
     DatosMascota,
     Documento,
+    DocumentoVehiculo,
     EventoAuditoria,
     Identidad,
     Mascota,
@@ -61,6 +62,7 @@ from app.domain.entidades import (
     NuevoUsuario,
     PeriodoResidencia,
     PoliticaDatos,
+    RequisitoVehiculo,
     SolicitudCambio,
     Torre,
     Unidad,
@@ -86,6 +88,7 @@ from app.domain.enums import (
     EstadoPrestamo,
     EstadoSolicitud,
     EstadoTrasteo,
+    EstadoVehiculo,
     EstadoVisita,
     EtapaConjunto,
     FormatoExtracto,
@@ -605,7 +608,10 @@ class RepositorioDocumentos(Protocol):
 
 class RepositorioVehiculos(Protocol):
     async def listar(
-        self, conjunto_id: UUID, unidad_id: UUID | None = None
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID | None = None,
+        estado: EstadoVehiculo | None = None,
     ) -> Sequence[Vehiculo]: ...
 
     async def por_id(self, conjunto_id: UUID, vehiculo_id: UUID) -> Vehiculo | None: ...
@@ -638,6 +644,68 @@ class RepositorioVehiculos(Protocol):
     ) -> int:
         """Desactiva los vehículos de la unidad que registró esa persona; devuelve cuántos."""
         ...
+
+    async def revisar(
+        self,
+        conjunto_id: UUID,
+        vehiculo_id: UUID,
+        estado: EstadoVehiculo,
+        motivo_rechazo: str | None,
+        revisado_por_id: UUID | None,
+    ) -> Vehiculo:
+        """Fija el estado de revisión; ``PENDIENTE`` borra la revisión anterior."""
+        ...
+
+    async def documentos(
+        self, conjunto_id: UUID, vehiculo_id: UUID
+    ) -> Sequence[DocumentoVehiculo]: ...
+
+    async def agregar_documento(
+        self,
+        conjunto_id: UUID,
+        vehiculo_id: UUID,
+        requisito_id: UUID,
+        archivo_id: UUID,
+        vence_en: date | None,
+        subido_por_id: UUID,
+    ) -> DocumentoVehiculo: ...
+
+    async def quitar_documento(
+        self, conjunto_id: UUID, vehiculo_id: UUID, documento_id: UUID
+    ) -> UUID | None:
+        """Borra el documento y devuelve el id de su archivo (``None`` si no existía)."""
+        ...
+
+
+class RepositorioRequisitosVehiculo(Protocol):
+    async def listar(
+        self, conjunto_id: UUID, tipo: TipoVehiculo | None = None
+    ) -> Sequence[RequisitoVehiculo]:
+        """Los requisitos vigentes, por tipo y nombre."""
+        ...
+
+    async def por_id(self, conjunto_id: UUID, requisito_id: UUID) -> RequisitoVehiculo | None: ...
+
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoVehiculo,
+        nombre: str,
+        descripcion: str | None,
+        pide_vencimiento: bool,
+        creado_por_id: UUID,
+    ) -> RequisitoVehiculo: ...
+
+    async def actualizar(
+        self,
+        conjunto_id: UUID,
+        requisito_id: UUID,
+        nombre: str,
+        descripcion: str | None,
+        pide_vencimiento: bool,
+    ) -> RequisitoVehiculo: ...
+
+    async def desactivar(self, conjunto_id: UUID, requisito_id: UUID) -> None: ...
 
 
 TipoVencimiento = Literal["VACUNAS", "POLIZA"]
@@ -2227,6 +2295,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def vehiculos(self) -> RepositorioVehiculos: ...
+
+    @property
+    def requisitos_vehiculo(self) -> RepositorioRequisitosVehiculo: ...
 
     @property
     def mascotas(self) -> RepositorioMascotas: ...

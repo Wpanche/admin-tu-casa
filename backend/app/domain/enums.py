@@ -66,6 +66,14 @@ class TipoVehiculo(StrEnum):
     BICICLETA = "BICICLETA"
 
 
+class EstadoVehiculo(StrEnum):
+    """Revisión de la administración: solo los aprobados entran al sorteo de parqueaderos."""
+
+    PENDIENTE = "PENDIENTE"
+    APROBADO = "APROBADO"
+    RECHAZADO = "RECHAZADO"
+
+
 class SeccionConfiguracion(StrEnum):
     GENERAL = "GENERAL"
     COEFICIENTES = "COEFICIENTES"

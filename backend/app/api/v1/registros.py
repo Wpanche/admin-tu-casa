@@ -1,5 +1,6 @@
 """Vehículos, mascotas y repositorio documental del conjunto."""
 
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -11,15 +12,20 @@ from app.api.schemas.registros import (
     DescargaSalida,
     DocumentoEdicionEntrada,
     DocumentoSalida,
+    DocumentoVehiculoSalida,
     MascotaEntrada,
     MascotaSalida,
+    RechazoVehiculoEntrada,
+    RequisitoVehiculoCambio,
+    RequisitoVehiculoEntrada,
+    RequisitoVehiculoSalida,
     VehiculoEntrada,
     VehiculoSalida,
     VencimientoSalida,
 )
 from app.application import documentos, registros
 from app.domain.entidades import ContextoConjunto, DatosMascota
-from app.domain.enums import CategoriaDocumento, Rol
+from app.domain.enums import CategoriaDocumento, EstadoVehiculo, Rol, TipoVehiculo
 
 router = APIRouter(tags=["registros"])
 
@@ -43,9 +49,137 @@ def _datos(e: MascotaEntrada) -> DatosMascota:
 
 @router.get("/vehiculos", response_model=list[VehiculoSalida])
 async def listar_vehiculos(
-    uow: Uow, contexto: Contexto, unidad_id: UUID | None = None
+    uow: Uow,
+    contexto: Contexto,
+    unidad_id: UUID | None = None,
+    estado: EstadoVehiculo | None = None,
 ) -> list[VehiculoSalida]:
-    return [VehiculoSalida.desde(v) for v in await registros.vehiculos(uow, contexto, unidad_id)]
+    return [
+        VehiculoSalida.desde(v) for v in await registros.vehiculos(uow, contexto, unidad_id, estado)
+    ]
+
+
+@router.get("/vehiculos/requisitos", response_model=list[RequisitoVehiculoSalida])
+async def listar_requisitos_vehiculo(
+    uow: Uow, contexto: Contexto, tipo: TipoVehiculo | None = None
+) -> list[RequisitoVehiculoSalida]:
+    return [
+        RequisitoVehiculoSalida.desde(r)
+        for r in await registros.requisitos_vehiculo(uow, contexto, tipo)
+    ]
+
+
+@router.post("/vehiculos/requisitos", response_model=RequisitoVehiculoSalida, status_code=201)
+async def crear_requisito_vehiculo(
+    uow: Uow, contexto: SoloAdmin, entrada: RequisitoVehiculoEntrada
+) -> RequisitoVehiculoSalida:
+    requisito = await registros.crear_requisito_vehiculo(
+        uow,
+        contexto,
+        entrada.tipo_vehiculo,
+        entrada.nombre,
+        entrada.descripcion,
+        entrada.pide_vencimiento,
+    )
+    return RequisitoVehiculoSalida.desde(requisito)
+
+
+@router.put("/vehiculos/requisitos/{requisito_id}", response_model=RequisitoVehiculoSalida)
+async def actualizar_requisito_vehiculo(
+    requisito_id: UUID, uow: Uow, contexto: SoloAdmin, entrada: RequisitoVehiculoCambio
+) -> RequisitoVehiculoSalida:
+    requisito = await registros.actualizar_requisito_vehiculo(
+        uow, contexto, requisito_id, entrada.nombre, entrada.descripcion, entrada.pide_vencimiento
+    )
+    return RequisitoVehiculoSalida.desde(requisito)
+
+
+@router.delete("/vehiculos/requisitos/{requisito_id}", status_code=204)
+async def retirar_requisito_vehiculo(requisito_id: UUID, uow: Uow, contexto: SoloAdmin) -> None:
+    await registros.retirar_requisito_vehiculo(uow, contexto, requisito_id)
+
+
+@router.get("/vehiculos/{vehiculo_id}/documentos", response_model=list[DocumentoVehiculoSalida])
+async def listar_documentos_vehiculo(
+    vehiculo_id: UUID, uow: Uow, contexto: Contexto
+) -> list[DocumentoVehiculoSalida]:
+    return [
+        DocumentoVehiculoSalida.desde(d)
+        for d in await registros.documentos_vehiculo(uow, contexto, vehiculo_id)
+    ]
+
+
+@router.post(
+    "/vehiculos/{vehiculo_id}/documentos",
+    response_model=DocumentoVehiculoSalida,
+    status_code=201,
+)
+async def subir_documento_vehiculo(
+    vehiculo_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    requisito_id: Annotated[UUID, Form(alias="requisitoId")],
+    archivo: Annotated[UploadFile, File()],
+    vence_en: Annotated[date | None, Form(alias="venceEn")] = None,
+) -> DocumentoVehiculoSalida:
+    contenido = await leer_limitado(archivo, deps.archivo_max_bytes)
+    documento = await registros.subir_documento_vehiculo(
+        uow,
+        deps.almacen,
+        deps.imagenes,
+        contexto,
+        vehiculo_id,
+        requisito_id,
+        vence_en,
+        archivo.filename or "documento",
+        contenido,
+        deps.archivo_max_bytes,
+        deps.hoy(),
+    )
+    return DocumentoVehiculoSalida.desde(documento)
+
+
+@router.delete("/vehiculos/{vehiculo_id}/documentos/{documento_id}", status_code=204)
+async def quitar_documento_vehiculo(
+    vehiculo_id: UUID, documento_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> None:
+    await registros.quitar_documento_vehiculo(
+        uow, deps.almacen, contexto, vehiculo_id, documento_id
+    )
+
+
+@router.get(
+    "/vehiculos/{vehiculo_id}/documentos/{documento_id}/descarga",
+    response_model=DescargaSalida,
+)
+async def descargar_documento_vehiculo(
+    vehiculo_id: UUID, documento_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    url = await registros.url_documento_vehiculo(
+        uow, deps.almacen, contexto, vehiculo_id, documento_id
+    )
+    return DescargaSalida(url=url)
+
+
+@router.post("/vehiculos/{vehiculo_id}/aprobacion", response_model=VehiculoSalida)
+async def aprobar_vehiculo(
+    vehiculo_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin
+) -> VehiculoSalida:
+    vehiculo = await registros.aprobar_vehiculo(
+        uow, deps.notificaciones, contexto, vehiculo_id, deps.hoy()
+    )
+    return VehiculoSalida.desde(vehiculo)
+
+
+@router.post("/vehiculos/{vehiculo_id}/rechazo", response_model=VehiculoSalida)
+async def rechazar_vehiculo(
+    vehiculo_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: RechazoVehiculoEntrada
+) -> VehiculoSalida:
+    vehiculo = await registros.rechazar_vehiculo(
+        uow, deps.notificaciones, contexto, vehiculo_id, entrada.motivo
+    )
+    return VehiculoSalida.desde(vehiculo)
 
 
 @router.post("/unidades/{unidad_id}/vehiculos", response_model=VehiculoSalida, status_code=201)

@@ -111,6 +111,7 @@ from app.infrastructure.repositories.registros import (
     RepositorioArchivosPostgres,
     RepositorioDocumentosPostgres,
     RepositorioMascotasPostgres,
+    RepositorioRequisitosVehiculoPostgres,
     RepositorioVehiculosPostgres,
 )
 from app.infrastructure.repositories.reservas_externas import (
@@ -937,6 +938,7 @@ class UnidadDeTrabajoPostgres:
         self.archivos = RepositorioArchivosPostgres(conexion)
         self.documentos = RepositorioDocumentosPostgres(conexion)
         self.vehiculos = RepositorioVehiculosPostgres(conexion)
+        self.requisitos_vehiculo = RepositorioRequisitosVehiculoPostgres(conexion)
         self.mascotas = RepositorioMascotasPostgres(conexion)
         self.solicitudes = RepositorioSolicitudesPostgres(conexion)
         self.correos = RepositorioCorreosPostgres(conexion)

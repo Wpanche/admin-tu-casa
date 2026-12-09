@@ -31,6 +31,12 @@ import { abrirDescarga } from '../../shared/descargas';
 import { unidadesHabitadas } from '../visitas/unidades-propias';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE, NOMBRE_TIPO_UNIDAD, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
+import {
+  CLASE_ESTADO_VEHICULO,
+  DialogoDocumentosVehiculo,
+  NOMBRE_ESTADO_VEHICULO,
+  type DatosDocumentosVehiculo,
+} from '../registros/dialogo-documentos-vehiculo';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
 import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
@@ -193,11 +199,16 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         <h2 id="vehiculos" class="text-lg">Vehículos</h2>
         <ul class="m-0 list-none p-0">
           @for (v of vehiculos(); track v.id) {
-            <li class="flex items-center gap-2">
+            <li class="flex flex-wrap items-center gap-2">
               <strong>{{ v.placa }}</strong> · {{ tiposVehiculo[v.tipo] }}
               @if (v.marcaColor) {
                 · {{ v.marcaColor }}
               }
+              <span class="tc-pastilla" [class]="clasesEstadoVehiculo[v.estado]">{{ estadosVehiculo[v.estado] }}</span>
+              <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
+                <mat-icon aria-hidden="true">folder_open</mat-icon>
+                Documentos
+              </button>
               @if (puedeEditar()) {
                 <button mat-icon-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa" [matTooltip]="'Retirar ' + v.placa">
                   <mat-icon>delete</mat-icon>
@@ -209,6 +220,10 @@ import { MatTooltipModule } from '@angular/material/tooltip';
           }
         </ul>
         @if (puedeRegistrarVehiculo()) {
+          <p class="mb-0 mt-2 text-sm" role="note">
+            Después de registrarlo, sube sus documentos en «Documentos»: la administración lo revisa y
+            solo los vehículos aprobados participan en el sorteo de parqueaderos.
+          </p>
           <form class="mt-2 flex flex-wrap items-start gap-2" (ngSubmit)="registrarVehiculo()" aria-label="Registrar vehículo">
             <mat-form-field class="w-36">
               <mat-label>Placa</mat-label>
@@ -317,6 +332,8 @@ export class UnidadDetalle {
   };
 
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly estadosVehiculo = NOMBRE_ESTADO_VEHICULO;
+  protected readonly clasesEstadoVehiculo = CLASE_ESTADO_VEHICULO;
   private readonly usuarioId = computed(() => this.sesion.perfil()?.usuario.id ?? null);
   /** Mis membresías de residente en esta unidad. */
   private readonly propias = computed(() => this.ocupantes().filter((o) => o.usuarioId === this.usuarioId()));
@@ -451,6 +468,19 @@ export class UnidadDetalle {
       });
       this.nuevoVehiculo = { placa: '', tipo, marcaColor: '' };
     }, 'Vehículo registrado.');
+  }
+
+  protected async documentosVehiculo(v: Vehiculo): Promise<void> {
+    const ref = this.dialogo.open<DialogoDocumentosVehiculo, DatosDocumentosVehiculo, Vehiculo>(
+      DialogoDocumentosVehiculo,
+      {
+        data: { vehiculo: v, revisa: this.esAdmin(), edita: this.puedeRegistrarVehiculo() },
+        width: '44rem',
+        maxWidth: 'calc(100vw - 2rem)',
+      },
+    );
+    const actualizado = await firstValueFrom(ref.afterClosed());
+    if (actualizado) this.vehiculos.update((lista) => lista.map((x) => (x.id === actualizado.id ? actualizado : x)));
   }
 
   protected async retirarVehiculo(v: Vehiculo): Promise<void> {

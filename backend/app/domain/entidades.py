@@ -8,6 +8,7 @@ from uuid import UUID
 from app.domain.enums import (
     CategoriaDocumento,
     EstadoSolicitud,
+    EstadoVehiculo,
     EtapaConjunto,
     OrigenResidencia,
     Rol,
@@ -315,6 +316,31 @@ class Vehiculo:
     placa: str
     tipo: TipoVehiculo
     marca_color: str | None
+    estado: EstadoVehiculo = EstadoVehiculo.PENDIENTE
+    motivo_rechazo: str | None = None
+    revisado_en: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RequisitoVehiculo:
+    """Documento que la administración pide para un tipo de vehículo."""
+
+    id: UUID
+    conjunto_id: UUID
+    tipo_vehiculo: TipoVehiculo
+    nombre: str
+    descripcion: str | None
+    pide_vencimiento: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentoVehiculo:
+    id: UUID
+    vehiculo_id: UUID
+    requisito_id: UUID
+    archivo: Archivo
+    vence_en: date | None
+    subido_en: datetime
 
 
 @dataclass(frozen=True, slots=True)
