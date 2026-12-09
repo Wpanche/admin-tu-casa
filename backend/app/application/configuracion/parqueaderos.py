@@ -4,8 +4,12 @@ Parámetros:
     parqueaderos.<regla>                  modalidad, horas máximas, préstamo, cobro…
     parqueaderos.tarifa.<TIPO_VEHICULO>   {activa, minutosGratis, valorHora, topeDiario}
     parqueaderos.celda.<id>               {codigo, zona, tipoVehiculo, categoria,
-                                           unidadPrivadaId, activo}
-    parqueaderos.celda.nueva.<CODIGO>     {zona, tipoVehiculo, categoria, unidadPrivadaId}
+                                           unidadPrivadaId, activo, reservableExternos}
+    parqueaderos.celda.nueva.<CODIGO>     {zona, tipoVehiculo, categoria, unidadPrivadaId,
+                                           reservableExternos}
+    parqueaderos.valor_dia_externo        valor por día de una celda de visitantes reservada
+                                          por un externo (0: sin cobro)
+    parqueaderos.max_dias_externo         días seguidos (1 a 30) que un externo puede reservar
 
 Las celdas nuevas se crean con un parámetro por celda, así la importación por CSV es
 una propuesta más que el consejo revisa antes de aplicarse.
@@ -111,6 +115,18 @@ _CAMPOS: dict[
         lambda c: c.minutos_fraccion,
         lambda c, v: replace(c, minutos_fraccion=None if v is None else int(str(v))),
     ),
+    "valor_dia_externo": (
+        "Valor por día de una celda reservada por un externo",
+        lambda p, v: entero(p, v, 0),
+        lambda c: c.valor_dia_externo,
+        lambda c, v: replace(c, valor_dia_externo=int(str(v))),
+    ),
+    "max_dias_externo": (
+        "Días seguidos que un externo puede reservar una celda",
+        lambda p, v: entero(p, v, 1, 30),
+        lambda c: c.max_dias_externo,
+        lambda c, v: replace(c, max_dias_externo=int(str(v))),
+    ),
     "metodos_permitidos": (
         "Métodos de pago del parqueadero",
         lambda p, v: [m.value for m in opciones(p, v, MetodoCobroParqueadero)],
@@ -126,7 +142,15 @@ _CAMPOS: dict[
 
 _CAMPOS_TARIFA = frozenset({"activa", "minutosGratis", "valorHora", "topeDiario"})
 _CAMPOS_CELDA = frozenset(
-    {"codigo", "zona", "tipoVehiculo", "categoria", "unidadPrivadaId", "activo"}
+    {
+        "codigo",
+        "zona",
+        "tipoVehiculo",
+        "categoria",
+        "unidadPrivadaId",
+        "activo",
+        "reservableExternos",
+    }
 )
 
 
@@ -165,6 +189,7 @@ def _celda_json(datos: DatosCelda) -> dict[str, object]:
         "categoria": datos.categoria.value,
         "unidadPrivadaId": str(datos.unidad_privada_id) if datos.unidad_privada_id else None,
         "activo": datos.activo,
+        "reservableExternos": datos.reservable_externos,
     }
 
 
@@ -180,15 +205,22 @@ def _celda_de(parametro: str, valor: object, codigo: str | None) -> DatosCelda:
     campos = objeto(parametro, valor, _CAMPOS_CELDA)
     privada = campos.get("unidadPrivadaId")
     activo = campos.get("activo", True)
+    categoria = opcion(f"{parametro}.categoria", campos.get("categoria"), CategoriaParqueadero)
+    externos = booleano(f"{parametro}.reservableExternos", campos.get("reservableExternos", False))
+    if externos and categoria != CategoriaParqueadero.VISITANTE:
+        raise invalido(
+            f"{parametro}.reservableExternos", "solo una celda de visitantes se reserva a externos"
+        )
     return DatosCelda(
         codigo=codigo or _codigo(f"{parametro}.codigo", campos.get("codigo")),
         zona=texto(f"{parametro}.zona", campos.get("zona"), obligatorio=True, maximo=60) or "",
         tipo_vehiculo=opcion(f"{parametro}.tipoVehiculo", campos.get("tipoVehiculo"), TipoVehiculo),
-        categoria=opcion(f"{parametro}.categoria", campos.get("categoria"), CategoriaParqueadero),
+        categoria=categoria,
         unidad_privada_id=(
             None if privada in (None, "") else uuid_de(f"{parametro}.unidadPrivadaId", str(privada))
         ),
         activo=booleano(f"{parametro}.activo", activo),
+        reservable_externos=externos,
     )
 
 

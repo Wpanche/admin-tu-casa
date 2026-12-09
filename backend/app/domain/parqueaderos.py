@@ -65,6 +65,9 @@ class ConfiguracionParqueaderos:
     unidad_cobro: UnidadCobro
     minutos_fraccion: int | None
     metodos_permitidos: tuple[MetodoCobroParqueadero, ...]
+    # Reserva de celdas de visitantes por días a externos (README, 6.31).
+    valor_dia_externo: int = 0
+    max_dias_externo: int = 3
 
     @property
     def habilitado(self) -> bool:
@@ -127,6 +130,8 @@ class DatosCelda:
     categoria: CategoriaParqueadero
     unidad_privada_id: UUID | None
     activo: bool
+    # Una celda de visitantes que se ofrece por días a externos en la página pública.
+    reservable_externos: bool = False
 
 
 @dataclass(frozen=True, slots=True)

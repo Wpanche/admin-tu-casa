@@ -50,7 +50,7 @@ CANAL_EVENTOS = "tucasa_eventos"
 _COLUMNAS_CONFIGURACION = (
     "conjunto_id, modalidad, horas_max_visitante, permite_prestamo, "
     "minutos_vigencia_aviso_llegada, cobro_activo, modo_inicio_cobro, unidad_cobro, "
-    "minutos_fraccion, metodos_permitidos"
+    "minutos_fraccion, metodos_permitidos, valor_dia_externo, max_dias_externo"
 )
 
 
@@ -68,6 +68,8 @@ def _configuracion(fila: Fila) -> ConfiguracionParqueaderos:
         metodos_permitidos=tuple(
             m for m in MetodoCobroParqueadero if m.value in fila["metodos_permitidos"]
         ),
+        valor_dia_externo=int(fila["valor_dia_externo"]),
+        max_dias_externo=int(fila["max_dias_externo"]),
     )
 
 
@@ -107,7 +109,8 @@ class RepositorioConfiguracionParqueaderosPostgres(RepositorioBase):
                SET modalidad = %s, horas_max_visitante = %s, permite_prestamo = %s,
                    minutos_vigencia_aviso_llegada = %s, cobro_activo = %s,
                    modo_inicio_cobro = %s, unidad_cobro = %s, minutos_fraccion = %s,
-                   metodos_permitidos = %s::text[]
+                   metodos_permitidos = %s::text[], valor_dia_externo = %s,
+                   max_dias_externo = %s
              WHERE conjunto_id = %s
             """,
             (
@@ -120,6 +123,8 @@ class RepositorioConfiguracionParqueaderosPostgres(RepositorioBase):
                 str(configuracion.unidad_cobro),
                 configuracion.minutos_fraccion,
                 [str(m) for m in configuracion.metodos_permitidos],
+                configuracion.valor_dia_externo,
+                configuracion.max_dias_externo,
                 configuracion.conjunto_id,
             ),
         )
@@ -172,6 +177,7 @@ class RepositorioConfiguracionParqueaderosPostgres(RepositorioBase):
 _CONSULTA_CELDAS = """
     SELECT p.id, p.conjunto_id, p.codigo, p.zona, p.tipo_vehiculo, p.categoria,
            p.unidad_privada_id, p.fuera_de_servicio, p.motivo_fuera_servicio, p.activo,
+           p.reservable_externos,
            btrim(un.torre_bloque || ' ' || un.numero) AS unidad_privada_etiqueta
       FROM parqueaderos p
       LEFT JOIN unidades un ON un.id = p.unidad_privada_id
@@ -189,6 +195,7 @@ def _celda(fila: Fila) -> Parqueadero:
             categoria=CategoriaParqueadero(fila["categoria"]),
             unidad_privada_id=fila["unidad_privada_id"],
             activo=fila["activo"],
+            reservable_externos=fila["reservable_externos"],
         ),
         unidad_privada_etiqueta=fila["unidad_privada_etiqueta"],
         fuera_de_servicio=fila["fuera_de_servicio"],
@@ -304,8 +311,8 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
         fila = await self._uno_obligatorio(
             """
             INSERT INTO parqueaderos (conjunto_id, codigo, zona, tipo_vehiculo, categoria,
-                unidad_privada_id, activo)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                unidad_privada_id, activo, reservable_externos)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -316,6 +323,7 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
                 str(datos.categoria),
                 datos.unidad_privada_id,
                 datos.activo,
+                datos.reservable_externos,
             ),
         )
         celda = await self.por_id(conjunto_id, fila["id"])
@@ -328,7 +336,7 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
             """
             UPDATE parqueaderos
                SET codigo = %s, zona = %s, tipo_vehiculo = %s, categoria = %s,
-                   unidad_privada_id = %s, activo = %s
+                   unidad_privada_id = %s, activo = %s, reservable_externos = %s
              WHERE conjunto_id = %s AND id = %s
             """,
             (
@@ -338,6 +346,7 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
                 str(datos.categoria),
                 datos.unidad_privada_id,
                 datos.activo,
+                datos.reservable_externos,
                 conjunto_id,
                 parqueadero_id,
             ),
