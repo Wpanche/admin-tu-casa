@@ -11,7 +11,12 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 COPY migrations ./migrations
-RUN useradd --system --uid 10001 tucasa
+RUN useradd --system --uid 10001 tucasa \
+    && mkdir -p /tmp/cache && chmod 1777 /tmp /tmp/cache
+# En ECS la raíz es de solo lectura y /tmp es un volumen efímero. Fargate crea ese volumen como
+# root con 0755, salvo que la imagen declare el directorio como VOLUME: entonces copia sus permisos.
+# Con 1777 el usuario tucasa puede escribir los temporales (openpyxl al generar Excel, WeasyPrint).
+VOLUME ["/tmp"]
 USER tucasa
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
