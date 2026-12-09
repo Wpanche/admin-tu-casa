@@ -21,7 +21,8 @@ publico = APIRouter(tags=["publico"])
 
 DireccionWeb = Annotated[str, Path(min_length=3, max_length=60, pattern=r"^[A-Za-z0-9-]+$")]
 # Las fotos públicas cambian de id si se reemplazan: pueden quedar en cache un día.
-_CACHE_FOTO_PUBLICA = "public, max-age=86400"
+# Corto: una foto retirada o de un anuncio que dejó de publicarse no debe seguir en cachés.
+_CACHE_FOTO_PUBLICA = "public, max-age=300, must-revalidate"
 
 
 @router.get("/vitrina", response_model=VitrinaSalida)

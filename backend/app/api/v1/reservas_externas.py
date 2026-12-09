@@ -26,6 +26,7 @@ from app.api.schemas.reservas_externas import (
 )
 from app.application import reservas_externas
 from app.application.cobros import Pasarela
+from app.domain.enums import Rol
 from app.domain.reservas_externas import RecursoExterno
 
 router = APIRouter(tags=["reservas-externas"])
@@ -157,7 +158,7 @@ async def panel(uow: Uow, deps: Deps, contexto: Contexto) -> list[ReservaExterna
 @router.get("/reservas-externas/hoy", response_model=list[ReservaExternaSalida])
 async def del_dia(uow: Uow, deps: Deps, contexto: Contexto) -> list[ReservaExternaSalida]:
     return [
-        ReservaExternaSalida.de(r)
+        ReservaExternaSalida.de(r, contacto=contexto.tiene_rol(Rol.ADMIN))
         for r in await reservas_externas.del_dia(uow, contexto, deps.ahora_local())
     ]
 

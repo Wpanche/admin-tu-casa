@@ -696,6 +696,13 @@ async def terminar(
     if estado == EstadoLicitacion.CANCELADA:
         if licitacion.estado not in (EstadoLicitacion.BORRADOR, EstadoLicitacion.ABIERTA):
             raise Conflicto("ESTADO_INVALIDO", "Esta licitación ya no se puede cancelar")
+        # Con las propuestas ya abiertas, cancelar la sacaría de la página sin resultado: después
+        # del cierre solo se adjudica o se declara desierta, con su motivo público.
+        if licitacion.estado == EstadoLicitacion.ABIERTA and licitacion.cerrada(ahora):
+            raise Conflicto(
+                "LICITACION_CERRADA",
+                "La licitación ya cerró: adjudícala o declárala desierta",
+            )
     elif estado == EstadoLicitacion.DESIERTA:
         if licitacion.estado != EstadoLicitacion.ABIERTA or not licitacion.cerrada(ahora):
             raise Conflicto(
@@ -992,8 +999,8 @@ async def enviar_propuesta(
             invitacion.conjunto_id,
             await _usuarios(uow, invitacion.conjunto_id, Rol.ADMIN),
             f"Nueva propuesta: {licitacion.datos.titulo}",
-            f"{invitacion.proveedor_nombre} envió su propuesta. Van {recibidas}; se abren "
-            "al cierre.",
+            # Sin el nombre del proveedor: antes del cierre solo se sabe cuántas llegaron.
+            f"Llegó una propuesta. Van {recibidas}; se abren al cierre.",
             f"/licitaciones/{licitacion.id}",
             f"licitacion-{licitacion.id}",
         )

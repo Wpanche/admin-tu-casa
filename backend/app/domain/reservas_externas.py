@@ -230,8 +230,9 @@ def validar_placa(placa: str) -> str:
 
 
 def validar_referencia_transferencia(referencia: str) -> str:
+    """Solo letras y números en mayúscula: «abc-123» y «ABC 123» son la misma transferencia."""
     return _texto(
-        referencia,
+        re.sub(r"[^0-9A-Za-z]", "", referencia).upper(),
         LARGO_REFERENCIA_TRANSFERENCIA,
         "REFERENCIA_INVALIDA",
         "La referencia de la transferencia",

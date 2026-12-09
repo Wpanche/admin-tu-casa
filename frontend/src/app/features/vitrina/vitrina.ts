@@ -14,7 +14,7 @@ import { VitrinaApi } from '../../core/api/vitrina-api';
 import { CONFIGURACION } from '../../core/config/configuracion';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
-import { VALIDACION } from '../../shared/validacion';
+import { correoConDominio, VALIDACION } from '../../shared/validacion';
 import { RevisionAnuncios } from '../anuncios/revision-anuncios';
 import { FotosVitrina } from './fotos-vitrina';
 import { Vacantes } from './vacantes';
@@ -164,7 +164,7 @@ export class PaginaVitrina {
     direccionWeb: ['', [Validators.required, Validators.pattern(DIRECCION_WEB)]],
     descripcion: ['', Validators.maxLength(4000)],
     servicios: [''],
-    correoContacto: ['', [Validators.email, Validators.maxLength(254)]],
+    correoContacto: ['', [correoConDominio, Validators.maxLength(254)]],
     telefonoContacto: ['', [Validators.minLength(7), Validators.maxLength(20)]],
     mostrarDireccion: [true],
     publicada: [false],

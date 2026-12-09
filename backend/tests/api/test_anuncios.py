@@ -209,6 +209,11 @@ async def test_revision_publicacion_y_vencimiento(
     assert (
         await cliente.get(f"{_PUBLICO}/anuncios/{anuncio['id']}/fotos/{foto_id}")
     ).status_code == 404
+    # Vencido, renovarlo no lo publica de nuevo sin revisión: vuelve a la administración.
+    vencido = await cliente.post(f"{url}/renovacion", headers=c.de(c.propietario))
+    assert vencido.status_code == 200, vencido.text
+    assert vencido.json()["estado"] == "PENDIENTE"
+    assert (await cliente.get(_PUBLICO)).json()["anuncios"] == []
 
 
 async def test_rechazo_y_correccion_vuelven_a_revision(
@@ -291,11 +296,41 @@ async def test_deja_de_verse_si_el_autor_deja_de_ser_propietario(
         await cliente.post(f"/api/v1/anuncios/{anuncio['id']}/aprobacion", headers=c.de(c.admin))
     ).status_code == 200
     assert len((await cliente.get(_PUBLICO)).json()["anuncios"]) == 1
+    # La membresía terminó (fecha de fin pasada) aunque la tarea aún no la desactive.
+    escenario.consultar(
+        "UPDATE membresias SET fecha_inicio = current_date - 30, fecha_fin = current_date - 1 "
+        "WHERE usuario_id = %s RETURNING id",
+        (c.propietario.id,),
+    )
+    assert (await cliente.get(_PUBLICO)).json()["anuncios"] == []
+
+
+async def test_el_anuncio_del_anterior_propietario_no_bloquea_al_nuevo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    anterior = await _crear(cliente, c)
+    # Vende antes de que lo aprueben: ya no se puede aprobar.
     escenario.consultar(
         "UPDATE membresias SET activo = false WHERE usuario_id = %s RETURNING id",
         (c.propietario.id,),
     )
-    assert (await cliente.get(_PUBLICO)).json()["anuncios"] == []
+    aprobar = await cliente.post(
+        f"/api/v1/anuncios/{anterior['id']}/aprobacion", headers=c.de(c.admin)
+    )
+    assert (aprobar.status_code, aprobar.json()["codigo"]) == (409, "AUTOR_NO_PROPIETARIO")
+    # El nuevo propietario publica el suyo; el del anterior queda retirado.
+    escenario.consultar(
+        "UPDATE membresias SET unidad_id = %s, tipo_residente = 'PROPIETARIO', fecha_fin = NULL "
+        "WHERE usuario_id = %s RETURNING id",
+        (c.unidad, c.arrendatario.id),
+    )
+    nuevo = await cliente.post("/api/v1/anuncios", headers=c.de(c.arrendatario), json=_anuncio(c))
+    assert nuevo.status_code == 201, nuevo.text
+    assert (
+        escenario.consultar("SELECT estado FROM anuncios_unidad WHERE id = %s", (anterior["id"],))
+        == "RETIRADO"
+    )
 
 
 async def test_cupo_de_fotos(cliente: httpx.AsyncClient, escenario: Escenario) -> None:

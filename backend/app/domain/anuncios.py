@@ -121,7 +121,9 @@ def _rango(valor: int | None, maximo: int, codigo: str, nombre: str) -> int | No
 def validar_anuncio(datos: DatosAnuncio) -> DatosAnuncio:
     if not 0 < datos.precio <= MAX_PRECIO:
         raise DatosInvalidos("PRECIO_INVALIDO", "El precio debe ser mayor que cero")
-    if datos.area_m2 is not None and not Decimal(0) < datos.area_m2 <= MAX_AREA:
+    # La base guarda dos decimales: 0,001 m² quedaría en cero.
+    area = None if datos.area_m2 is None else datos.area_m2.quantize(Decimal("0.01"))
+    if area is not None and not Decimal("0.01") <= area <= MAX_AREA:
         raise DatosInvalidos("AREA_INVALIDA", "El área debe ser mayor que cero")
     telefono = _opcional(datos.telefono)
     if telefono is not None and not LARGO_TELEFONO[0] <= len(telefono) <= LARGO_TELEFONO[1]:
@@ -139,7 +141,7 @@ def validar_anuncio(datos: DatosAnuncio) -> DatosAnuncio:
             datos.descripcion, LARGO_DESCRIPCION, "DESCRIPCION_INVALIDA", "La descripción"
         ),
         precio=datos.precio,
-        area_m2=datos.area_m2,
+        area_m2=area,
         habitaciones=_rango(datos.habitaciones, 20, "HABITACIONES_INVALIDAS", "Habitaciones"),
         banos=_rango(datos.banos, 20, "BANOS_INVALIDOS", "Baños"),
         parqueaderos=_rango(datos.parqueaderos, 10, "PARQUEADEROS_INVALIDOS", "Parqueaderos"),

@@ -35,7 +35,13 @@ from app.application.facturacion_electronica import anular_por_origen
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.reservas import ESTADOS_ACTIVOS as ESTADOS_RESIDENTES
 from app.application.reservas import validar_franja
-from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.core.errores import (
+    AccesoDenegado,
+    Conflicto,
+    DatosInvalidos,
+    DemasiadosIntentos,
+    NoEncontrado,
+)
 from app.domain.comunidad import ZonaComun
 from app.domain.entidades import Conjunto, ContextoConjunto, EventoAuditoria
 from app.domain.enums import EstadoReserva, OrigenFactura, Rol, TipoLlaveBreB, TipoVehiculo
@@ -442,12 +448,12 @@ async def solicitar(
     if await uow.reservas_externas.abiertas(conjunto.id, solicitante.correo) >= (
         MAX_ABIERTAS_POR_CORREO
     ):
-        raise Conflicto(
+        raise DemasiadosIntentos(
             "DEMASIADAS_SOLICITUDES",
             "Ya tienes solicitudes sin pagar en este conjunto; espera su respuesta o cancélalas",
         )
     if await uow.reservas_externas.abiertas(conjunto.id) >= MAX_ABIERTAS_POR_CONJUNTO:
-        raise Conflicto(
+        raise DemasiadosIntentos(
             "DEMASIADAS_SOLICITUDES",
             "El conjunto tiene muchas solicitudes por revisar; intenta más tarde",
         )
@@ -591,6 +597,9 @@ async def reportar_transferencia(
     if (await _medios(uow, reserva.conjunto_id)).breb is None:
         raise Conflicto("BREB_NO_HABILITADO", "El conjunto no recibe pagos con llave Bre-B")
     limpia = validar_referencia_transferencia(referencia)
+    # La misma transferencia no paga además un cobro de parqueadero del conjunto.
+    if await uow.cobros.referencia_llave_usada(reserva.conjunto_id, limpia):
+        raise Conflicto("REFERENCIA_REPETIDA", "Esa transferencia ya se reportó")
     pago = await uow.reservas_externas.crear_pago(
         reserva.conjunto_id,
         reserva.id,
@@ -650,6 +659,22 @@ async def cancelar_por_externo(
 # -- Wompi ------------------------------------------------------------------------------------
 
 
+async def _franja_sigue_libre(uow: UnidadDeTrabajo, reserva: ReservaExterna) -> bool:
+    """Si la franja de una reserva vencida se puede recuperar. Bloquea la zona o la celda, como
+    al crear una reserva, para que nadie la tome mientras se decide."""
+    f, c = reserva.franja, reserva.conjunto_id
+    if f.recurso == RecursoExterno.ZONA:
+        await uow.zonas.por_id(c, f.recurso_id, bloquear=True)
+        return not await uow.reservas_externas.cruza_zona(c, f.recurso_id, f.desde, f.hasta)
+    await uow.parqueaderos.por_id(c, f.recurso_id, bloquear=True)
+    if await uow.reservas_externas.cruza_celda(c, f.recurso_id, f.desde, f.hasta):
+        return False
+    ocupacion = await uow.ocupaciones.abierta_de_celda(c, f.recurso_id)
+    return ocupacion is None or (
+        ocupacion.fin_previsto is not None and ocupacion.fin_previsto <= f.desde
+    )
+
+
 async def _confirmar(
     uow: UnidadDeTrabajo,
     avisos: Avisos,
@@ -665,19 +690,10 @@ async def _confirmar(
         EstadoReservaExterna.APROBADA,
         EstadoReservaExterna.PAGO_EN_REVISION,
     ):
-        f = reserva.franja
         libre = (
             reserva.estado == EstadoReservaExterna.VENCIDA
-            and f.desde > ahora
-            and not (
-                await uow.reservas_externas.cruza_zona(
-                    reserva.conjunto_id, f.recurso_id, f.desde, f.hasta
-                )
-                if f.recurso == RecursoExterno.ZONA
-                else await uow.reservas_externas.cruza_celda(
-                    reserva.conjunto_id, f.recurso_id, f.desde, f.hasta
-                )
-            )
+            and reserva.franja.desde > ahora
+            and await _franja_sigue_libre(uow, reserva)
         )
         if not libre:
             await _avisar_admin(
@@ -1015,20 +1031,19 @@ async def cancelar(
     if not reserva.viva or reserva.franja.hasta <= ahora:
         raise Conflicto("NO_CANCELABLE", "La reserva ya no está vigente")
     texto = validar_motivo(motivo)
+    # Una transferencia reportada puede haber llegado: se revisa antes (si entró, la reserva
+    # queda pagada y la cancelación avisa la devolución).
+    if any(
+        p.estado == EstadoPagoExterno.EN_REVISION
+        for p in await uow.reservas_externas.pagos(contexto.conjunto_id, reserva.id)
+    ):
+        raise Conflicto(
+            "PAGO_EN_REVISION", "Revisa primero la transferencia que reportó el externo"
+        )
     await uow.reservas_externas.cancelar(
         contexto.conjunto_id, reserva.id, CanceladaPor.ADMINISTRACION, texto, ahora
     )
     await uow.reservas_externas.anular_pagos_pendientes(contexto.conjunto_id, reserva.id, ahora)
-    for pago in await uow.reservas_externas.pagos(contexto.conjunto_id, reserva.id):
-        if pago.estado == EstadoPagoExterno.EN_REVISION:
-            await uow.reservas_externas.resolver_pago(
-                contexto.conjunto_id,
-                pago.id,
-                EstadoPagoExterno.RECHAZADO,
-                contexto.usuario.id,
-                f"Reserva cancelada: {texto}"[:1000],
-                ahora,
-            )
     pagada = reserva.pagada_en is not None
     if pagada:
         await anular_por_origen(

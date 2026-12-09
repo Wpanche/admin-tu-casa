@@ -9,6 +9,7 @@ consultan.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from uuid import UUID
 
 from app.application.archivos import JPEG, PNG, guardar_archivo
@@ -220,6 +221,11 @@ async def crear(
     if unidad is None or not unidad.activa:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
     validos = validar_anuncio(datos)
+    # Un anuncio de quien ya vendió no bloquea al propietario actual (ni reaparece si el
+    # anterior vuelve a tener una membresía).
+    await uow.anuncios.retirar_de_exautores(
+        contexto.conjunto_id, unidad_id, tipo, "El autor ya no es propietario de la unidad", ahora
+    )
     nuevo_id = await uow.anuncios.crear(
         contexto.conjunto_id, unidad_id, tipo, contexto.usuario.id, validos, ahora
     )
@@ -314,25 +320,39 @@ async def agregar_foto(
 async def quitar_foto(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     anuncio_id: UUID,
     foto_id: UUID,
+    ahora: datetime,
 ) -> AnuncioConFotos:
     anuncio = await _propio(uow, contexto, anuncio_id, bloquear=True)
     archivo_id = await uow.anuncios.quitar_foto(contexto.conjunto_id, anuncio.id, foto_id)
     if archivo_id is None:
         raise NoEncontrado("FOTO_NO_ENCONTRADA", "La foto no existe")
+    # Cambiar las fotos también es un cambio del anuncio: vuelve a revisión (README, 6.30).
+    await _a_revision(uow, notificaciones, contexto, anuncio, ahora)
+    # El objeto se borra del almacén solo si la transacción se confirma.
     for llave in await uow.archivos.eliminar(contexto.conjunto_id, [archivo_id]):
-        await almacen.eliminar(llave)
+        uow.al_confirmar(partial(almacen.eliminar, llave))
     return await _vista(uow, anuncio)
 
 
 async def renovar(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, anuncio_id: UUID, ahora: datetime
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    anuncio_id: UUID,
+    ahora: datetime,
 ) -> AnuncioConFotos:
     anuncio = await _propio(uow, contexto, anuncio_id, bloquear=True)
     if anuncio.estado != EstadoAnuncio.APROBADO:
         raise Conflicto("ANUNCIO_NO_APROBADO", "Solo se renueva un anuncio aprobado")
+    if anuncio.vence_en is None or anuncio.vence_en <= ahora:
+        # Vencido ya no se ve: vuelve a la administración, que lo aprueba por otros 90 días.
+        await _a_revision(uow, notificaciones, contexto, anuncio, ahora)
+        await _auditar(uow, contexto, "ANUNCIO_RENOVADO", anuncio.id, {"aRevision": True})
+        return await _vista(uow, await _anuncio(uow, contexto, anuncio.id))
     await uow.anuncios.renovar(contexto.conjunto_id, anuncio.id, vencimiento(ahora), ahora)
     await _auditar(uow, contexto, "ANUNCIO_RENOVADO", anuncio.id, {})
     return await _vista(uow, await _anuncio(uow, contexto, anuncio.id))
@@ -396,6 +416,11 @@ async def aprobar(
     ahora: datetime,
 ) -> AnuncioConFotos:
     anuncio = await _pendiente(uow, contexto, anuncio_id)
+    if not await uow.anuncios.autor_es_propietario(contexto.conjunto_id, anuncio.id):
+        raise Conflicto(
+            "AUTOR_NO_PROPIETARIO",
+            "Quien publicó el anuncio ya no es propietario de la unidad; recházalo",
+        )
     await uow.anuncios.aprobar(
         contexto.conjunto_id, anuncio.id, contexto.usuario.id, vencimiento(ahora), ahora
     )

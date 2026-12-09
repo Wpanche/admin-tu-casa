@@ -398,9 +398,14 @@ export class LicitacionDetalle {
     effect(() => {
       const r = this.requisitos();
       const { motivo, justificacion } = this.adjudicacion.controls;
-      const largo = [Validators.required, Validators.minLength(10), Validators.maxLength(2000)];
-      motivo.setValidators(r?.motivo ? largo : []);
-      justificacion.setValidators(r?.justificacion ? largo : []);
+      // Las mismas reglas de la API: el motivo desde 10 caracteres, la justificación desde 20.
+      const largo = (minimo: number) => [
+        Validators.required,
+        Validators.minLength(minimo),
+        Validators.maxLength(2000),
+      ];
+      motivo.setValidators(r?.motivo ? largo(10) : []);
+      justificacion.setValidators(r?.justificacion ? largo(20) : []);
       motivo.updateValueAndValidity();
       justificacion.updateValueAndValidity();
     });

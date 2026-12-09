@@ -24,6 +24,9 @@ LARGO_CARGO = (3, 120)
 LARGO_DESCRIPCION_VACANTE = (10, MAX_DESCRIPCION)
 LARGO_COMO_POSTULAR = (5, 500)
 _DIRECCION_WEB = re.compile(r"^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$")
+# Las mismas reglas que los CHECK de la tabla vitrinas (migración 0038).
+_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+LARGO_TELEFONO = (7, 20)
 
 
 class TipoContrato(StrEnum):
@@ -111,6 +114,18 @@ def limpiar_servicios(servicios: list[str]) -> tuple[str, ...]:
     if len(vistos) > MAX_SERVICIOS:
         raise DatosInvalidos("DEMASIADOS_SERVICIOS", f"Se admiten máximo {MAX_SERVICIOS} servicios")
     return tuple(vistos.values())
+
+
+def validar_contacto(correo: str | None, telefono: str | None) -> None:
+    """El correo y el teléfono de contacto, si vienen, deben poder usarse."""
+    if correo is not None and not _CORREO.match(correo):
+        raise DatosInvalidos("CORREO_INVALIDO", "Escribe un correo de contacto válido")
+    if telefono is not None and not LARGO_TELEFONO[0] <= len(telefono) <= LARGO_TELEFONO[1]:
+        raise DatosInvalidos(
+            "TELEFONO_INVALIDO",
+            f"El teléfono de contacto debe tener entre {LARGO_TELEFONO[0]} y "
+            f"{LARGO_TELEFONO[1]} caracteres",
+        )
 
 
 def exigir_publicable(vitrina: Vitrina) -> None:

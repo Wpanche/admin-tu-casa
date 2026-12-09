@@ -7,6 +7,7 @@ activo cuya suscripción no está cancelada.
 
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from functools import partial
 from uuid import UUID
 
 from app.application.archivos import JPEG, PNG, guardar_archivo
@@ -25,6 +26,7 @@ from app.domain.vitrina import (
     exigir_publicable,
     limpiar_servicios,
     sugerir_direccion_web,
+    validar_contacto,
     validar_direccion_web,
     validar_vacante,
 )
@@ -168,9 +170,13 @@ async def guardar(
         raise DatosInvalidos(
             "DESCRIPCION_INVALIDA", "La descripción admite máximo 4.000 caracteres"
         )
+    validar_contacto(vitrina.correo_contacto, vitrina.telefono_contacto)
     exigir_publicable(vitrina)
     await uow.vitrina.guardar(vitrina, contexto.usuario.id, ahora)
-    if anterior is None or anterior.publicada != vitrina.publicada:
+    # La primera vez que se guarda sin publicar no hay nada que retirar.
+    if (anterior is None and vitrina.publicada) or (
+        anterior is not None and anterior.publicada != vitrina.publicada
+    ):
         await _auditar(
             uow,
             contexto,
@@ -228,8 +234,9 @@ async def quitar_foto(
     archivo_id = await uow.vitrina.quitar_foto(contexto.conjunto_id, foto_id)
     if archivo_id is None:
         raise NoEncontrado("FOTO_NO_ENCONTRADA", "La foto no existe")
+    # El objeto se borra del almacén solo si la transacción se confirma.
     for llave in await uow.archivos.eliminar(contexto.conjunto_id, [archivo_id]):
-        await almacen.eliminar(llave)
+        uow.al_confirmar(partial(almacen.eliminar, llave))
     return await _vista(uow, contexto)
 
 

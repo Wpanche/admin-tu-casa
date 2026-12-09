@@ -26,7 +26,8 @@ publico = APIRouter(tags=["publico"])
 
 DireccionWeb = Annotated[str, Path(min_length=3, max_length=60, pattern=r"^[A-Za-z0-9-]+$")]
 # Una foto no cambia de contenido: si el propietario la reemplaza, cambia su id.
-_CACHE_FOTO_PUBLICA = "public, max-age=86400"
+# Corto: una foto retirada o de un anuncio que dejó de publicarse no debe seguir en cachés.
+_CACHE_FOTO_PUBLICA = "public, max-age=300, must-revalidate"
 
 
 @router.get("/anuncios/mios", response_model=MisAnunciosSalida)
@@ -104,14 +105,22 @@ async def quitar_foto(
     anuncio_id: UUID, foto_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
 ) -> AnuncioSalida:
     return AnuncioSalida.desde(
-        await anuncios.quitar_foto(uow, deps.almacen, contexto, anuncio_id, foto_id)
+        await anuncios.quitar_foto(
+            uow,
+            deps.almacen,
+            deps.notificaciones,
+            contexto,
+            anuncio_id,
+            foto_id,
+            deps.reloj.ahora(),
+        )
     )
 
 
 @router.post("/anuncios/{anuncio_id}/renovacion", response_model=AnuncioSalida)
 async def renovar(anuncio_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> AnuncioSalida:
     return AnuncioSalida.desde(
-        await anuncios.renovar(uow, contexto, anuncio_id, deps.reloj.ahora())
+        await anuncios.renovar(uow, deps.notificaciones, contexto, anuncio_id, deps.reloj.ahora())
     )
 
 

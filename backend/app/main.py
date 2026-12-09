@@ -774,6 +774,16 @@ def _construir(app: FastAPI) -> FastAPI:
             content={"codigo": "DATO_DUPLICADO", "mensaje": "El registro ya existe"},
         )
 
+    @app.exception_handler(pg_errors.CheckViolation)
+    async def manejar_restriccion(_: Request, error: pg_errors.CheckViolation) -> JSONResponse:
+        # Respaldo: la aplicación valida antes; si un dato llega a la regla de la base, es un
+        # error de quien lo envió, no del servidor.
+        _log.warning("Restricción de la base: %s", error.diag.constraint_name)
+        return JSONResponse(
+            status_code=422,
+            content={"codigo": "DATOS_INVALIDOS", "mensaje": "Algún dato no es válido"},
+        )
+
     @app.exception_handler(pg_errors.ExclusionViolation)
     async def manejar_cruce(_: Request, __: pg_errors.ExclusionViolation) -> JSONResponse:
         # Respaldo de la base cuando dos peticiones reservan la misma franja a la vez.

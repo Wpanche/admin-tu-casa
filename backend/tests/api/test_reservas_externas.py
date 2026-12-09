@@ -262,6 +262,26 @@ async def _ingreso_contable(
         assert ingreso.adquiriente["tipo"] == "PERSONA_NATURAL"
 
 
+async def _devuelta_sin_factura(
+    dependencias: Dependencias, c: Conjunto, hoy: date, ahora: datetime
+) -> None:
+    """Cancelada por la administración: el reembolso entra a la contabilidad y, devuelta toda,
+    la reserva ya no se factura (si se hubiera facturado, la factura se anula)."""
+    async with dependencias.pool.connection() as conexion:
+        uow = UnidadDeTrabajoPostgres(conexion)
+        hechos = await uow.contabilidad.hechos(c.id, hoy, hoy, "America/Bogota")
+        assert sorted(h.tipo for h in hechos) == [
+            TipoHechoContable.REEMBOLSO_RESERVA,
+            TipoHechoContable.RESERVA_ZONA,
+        ]
+        configuracion = replace(
+            await uow.contabilidad.configuracion(c.id),
+            gravar_zonas_comunes=True,
+            facturacion_desde=ahora - timedelta(days=1),
+        )
+        assert await uow.contabilidad.ingresos_sin_factura(configuracion) == []
+
+
 async def test_oferta_solo_con_vitrina_y_medio_de_pago(
     cliente: httpx.AsyncClient, escenario: Escenario, reloj: _Reloj
 ) -> None:
@@ -409,13 +429,7 @@ async def test_zona_aprobada_pagada_con_wompi_y_cancelada_por_la_administracion(
         "'RESERVA_EXTERNA' ORDER BY creado_en DESC LIMIT 1",
         (c.id,),
     )
-    async with dependencias.pool.connection() as conexion:
-        uow = UnidadDeTrabajoPostgres(conexion)
-        hechos = await uow.contabilidad.hechos(c.id, hoy, hoy, "America/Bogota")
-        assert sorted(h.tipo for h in hechos) == [
-            TipoHechoContable.REEMBOLSO_RESERVA,
-            TipoHechoContable.RESERVA_ZONA,
-        ]
+    await _devuelta_sin_factura(dependencias, c, hoy, reloj.ahora())
     # La franja quedó libre para un residente.
     libre = await cliente.post(
         "/api/v1/reservas",
@@ -496,6 +510,8 @@ async def test_celda_con_transferencia_bre_b_y_porteria(
     reloj.avanzar(days=1)
     [del_dia] = (await cliente.get("/api/v1/reservas-externas/hoy", headers=c.de(c.guarda))).json()
     assert (del_dia["placa"], del_dia["nombre"]) == ("ABC123", "Laura Gómez")
+    # Portería identifica al externo, pero no recibe su correo ni su teléfono.
+    assert (del_dia["correo"], del_dia["telefono"]) == (None, None)
     mapa = await cliente.get("/api/v1/parqueaderos/mapa", headers=c.de(c.guarda))
     assert mapa.status_code == 200, mapa.text
     estados = {m["celda"]["codigo"]: m["estado"] for m in mapa.json()["celdas"]}
@@ -511,10 +527,19 @@ async def test_visitante_sale_antes_de_la_reserva_de_un_externo(
     token = await _solicitar(cliente, _celda_externa(c.celdas["V-02"], manana))
     await _aprobar(cliente, c, await _id_por_token(cliente, token))
     reporte = await cliente.post(
-        f"/api/v1/publico/reservas-externas/{token}/transferencia", json={"referencia": "N12345"}
+        f"/api/v1/publico/reservas-externas/{token}/transferencia", json={"referencia": "n-12 345"}
     )
     assert reporte.status_code == 200, reporte.text
     [pago] = reporte.json()["pagos"]
+    # La referencia se guarda sin espacios ni guiones: la misma transferencia no se repite.
+    assert pago["referenciaTransferencia"] == "N12345"
+    # Con una transferencia por revisar, la administración la revisa antes de cancelar.
+    cancelada = await cliente.post(
+        f"/api/v1/reservas-externas/{await _id_por_token(cliente, token)}/cancelacion",
+        headers=c.de(c.admin),
+        json={"motivo": "Mantenimiento de la celda"},
+    )
+    assert (cancelada.status_code, cancelada.json()["codigo"]) == (409, "PAGO_EN_REVISION")
     await cliente.post(
         f"/api/v1/reservas-externas/pagos/{pago['id']}/revision",
         headers=c.de(c.admin),
@@ -600,7 +625,7 @@ async def test_cruces_limites_y_validaciones(
     # Máximo de solicitudes abiertas por correo.
     await _solicitar(cliente, _celda_externa(c.celdas["V-02"], manana))
     assert await rechazo(_zona_externa(c.salon, manana, "19:00", "21:00")) == (
-        409,
+        429,
         "DEMASIADAS_SOLICITUDES",
     )
 

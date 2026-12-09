@@ -1007,6 +1007,9 @@ class UnidadDeTrabajoPostgres:
             await self._efectos.revertir_desde(marca)
             raise
 
+    def al_confirmar(self, efecto: Efecto) -> None:
+        self._efectos.al_confirmar(efecto)
+
     def al_revertir(self, compensacion: Efecto) -> None:
         self._efectos.al_revertir(compensacion)
 
