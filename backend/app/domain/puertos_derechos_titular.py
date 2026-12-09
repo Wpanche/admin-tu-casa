@@ -51,6 +51,7 @@ class ResultadoAnonimizacion:
     """Lo anonimizado en un conjunto y los archivos cuyos objetos hay que borrar del almacén."""
 
     emprendimientos: int = 0
+    anuncios: int = 0
     pqrs: int = 0
     mensajes_pqrs: int = 0
     reservas: int = 0

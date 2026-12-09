@@ -491,6 +491,13 @@ async def test_bajo_el_umbral_no_hace_falta_justificar_y_desierta(
         json={"cierraEn": (reloj.ahora() + timedelta(days=3)).isoformat()},
     )
     assert tarde.json()["codigo"] == "LICITACION_CERRADA"
+    # Ya cerrada no se cancela (saldría de la página sin resultado): se declara desierta.
+    cancelar_tarde = await cliente.post(
+        f"{url}/termino",
+        headers=c.de(c.admin),
+        json={"estado": "CANCELADA", "motivo": "Mejor la repetimos con otros proveedores."},
+    )
+    assert cancelar_tarde.json()["codigo"] == "LICITACION_CERRADA"
     desierta = await cliente.post(
         f"{url}/termino",
         headers=c.de(c.admin),

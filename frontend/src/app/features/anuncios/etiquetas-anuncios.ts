@@ -24,6 +24,20 @@ export const CLASE_ESTADO_ANUNCIO: Record<EstadoAnuncio, string> = {
   RETIRADO: 'tc-info',
 };
 
+/** Aprobado pero ya vencido: no se ve en la página pública hasta renovarlo y revisarlo. */
+export function vencido(a: Anuncio, ahora: Date = new Date()): boolean {
+  return a.estado === 'APROBADO' && !!a.venceEn && new Date(a.venceEn) <= ahora;
+}
+
+/** Nombre del estado tal como lo ve la persona: un aprobado vencido no está «Publicado». */
+export function nombreEstado(a: Anuncio): string {
+  return vencido(a) ? 'Vencido' : NOMBRE_ESTADO_ANUNCIO[a.estado];
+}
+
+export function claseEstado(a: Anuncio): string {
+  return vencido(a) ? 'tc-info' : CLASE_ESTADO_ANUNCIO[a.estado];
+}
+
 /** «Apartamento · 3 habitaciones · 2 baños · 78,5 m²»: solo lo que el anuncio trae. */
 export function caracteristicas(a: Anuncio): string {
   const partes = [NOMBRE_TIPO_UNIDAD[a.tipoUnidad]];

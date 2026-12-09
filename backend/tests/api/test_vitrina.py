@@ -167,6 +167,15 @@ async def test_publicar_exige_descripcion_y_contacto(
         json=_ficha(correoContacto=" ", telefonoContacto=None),
     )
     assert sin_contacto.json()["codigo"] == "VITRINA_SIN_CONTACTO"
+    # El correo y el teléfono se validan antes de llegar a la base (antes respondía 500).
+    for cambios, codigo in (
+        ({"correoContacto": "admin@conjunto"}, "CORREO_INVALIDO"),
+        ({"telefonoContacto": "123"}, "TELEFONO_INVALIDO"),
+    ):
+        invalido = await cliente.put(
+            "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(**cambios)
+        )
+        assert (invalido.status_code, invalido.json()["codigo"]) == (422, codigo)
     for invalida in ("-pinos", "Pi", "los pinos", "los_pinos", "pinos-"):
         r = await cliente.put(
             "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(direccionWeb=invalida)

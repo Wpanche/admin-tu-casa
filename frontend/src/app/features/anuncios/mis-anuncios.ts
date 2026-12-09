@@ -11,11 +11,12 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import {
-  CLASE_ESTADO_ANUNCIO,
+  claseEstado,
   caracteristicas,
-  NOMBRE_ESTADO_ANUNCIO,
+  nombreEstado,
   NOMBRE_TIPO_ANUNCIO,
   precio,
+  vencido,
 } from './etiquetas-anuncios';
 import { FormularioAnuncio } from './formulario-anuncio';
 import { FotosAnuncio } from './fotos-anuncio';
@@ -78,15 +79,18 @@ import { FotosAnuncio } from './fotos-anuncio';
               <h2 class="m-0 min-w-0 flex-1 text-base font-medium">
                 {{ tipo[a.tipo] }} · {{ a.titulo }}
               </h2>
-              <span class="tc-pastilla" [class]="claseEstado[a.estado]">
-                {{ estados[a.estado] }}
+              <span class="tc-pastilla" [class]="claseEstado(a)">
+                {{ nombreEstado(a) }}
               </span>
             </div>
             <p class="tc-secundario m-0 text-sm">
               {{ a.unidadEtiqueta }} · {{ precio(a) }} · {{ caracteristicas(a) }}
             </p>
             @if (a.estado === 'APROBADO' && a.venceEn) {
-              <p class="m-0 text-sm">Publicado hasta el {{ a.venceEn | date: 'dd/MM/yyyy' }}.</p>
+              <p class="m-0 text-sm">
+                {{ vencido(a) ? 'Venció el' : 'Publicado hasta el' }}
+                {{ a.venceEn | date: 'dd/MM/yyyy' }}.
+              </p>
             }
             @if (a.motivoRechazo) {
               <p class="m-0 text-sm">Lo que pide la administración: {{ a.motivoRechazo }}</p>
@@ -156,8 +160,9 @@ export class MisAnuncios {
   private readonly avisos = inject(MatSnackBar);
 
   protected readonly tipo = NOMBRE_TIPO_ANUNCIO;
-  protected readonly estados = NOMBRE_ESTADO_ANUNCIO;
-  protected readonly claseEstado = CLASE_ESTADO_ANUNCIO;
+  protected readonly nombreEstado = nombreEstado;
+  protected readonly claseEstado = claseEstado;
+  protected readonly vencido = vencido;
   protected readonly caracteristicas = caracteristicas;
   protected readonly precio = precio;
   protected readonly datos = signal<Mios | null>(null);

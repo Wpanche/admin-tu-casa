@@ -196,13 +196,21 @@ Resources:
                     ComparisonOperator: GT
                     Size: 8192
                     TextTransformations: [{ Priority: 0, Type: NONE }]
+                # Solo se exime el registro de proveedores (multipart con el RUT).
                 - NotStatement:
                     Statement:
-                      ByteMatchStatement:
-                        FieldToMatch: { SingleHeader: { Name: content-type } }
-                        PositionalConstraint: STARTS_WITH
-                        SearchString: multipart/form-data
-                        TextTransformations: [{ Priority: 0, Type: LOWERCASE }]
+                      AndStatement:
+                        Statements:
+                          - ByteMatchStatement:
+                              FieldToMatch: { SingleHeader: { Name: content-type } }
+                              PositionalConstraint: STARTS_WITH
+                              SearchString: multipart/form-data
+                              TextTransformations: [{ Priority: 0, Type: LOWERCASE }]
+                          - ByteMatchStatement:
+                              FieldToMatch: { UriPath: {} }
+                              PositionalConstraint: ENDS_WITH
+                              SearchString: /proveedores
+                              TextTransformations: [{ Priority: 0, Type: NONE }]
           VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: cuerpo-grande }
         - Name: limite-por-ip
           Priority: 2
@@ -210,6 +218,30 @@ Resources:
           Statement:
             RateBasedStatement: { Limit: 1000, AggregateKeyType: IP }
           VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: limite-ip }
+        - Name: formularios-publicos
+          Priority: 3
+          Action: { Block: {} }
+          # Formularios sin sesion (solicitud de reserva de externos, registro de proveedores,
+          # propuestas): pocos envios por IP para que nadie llene los cupos de un conjunto.
+          Statement:
+            RateBasedStatement:
+              Limit: 20
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                AndStatement:
+                  Statements:
+                    - ByteMatchStatement:
+                        FieldToMatch: { Method: {} }
+                        PositionalConstraint: EXACTLY
+                        SearchString: POST
+                        TextTransformations: [{ Priority: 0, Type: NONE }]
+                    - ByteMatchStatement:
+                        FieldToMatch: { UriPath: {} }
+                        PositionalConstraint: STARTS_WITH
+                        SearchString: /api/v1/publico/
+                        TextTransformations: [{ Priority: 0, Type: NONE }]
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: formularios-publicos }
 
   Distribucion:
     Type: AWS::CloudFront::Distribution

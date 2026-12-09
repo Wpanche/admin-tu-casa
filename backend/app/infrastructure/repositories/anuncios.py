@@ -22,12 +22,15 @@ _CONSULTA = f"""
       JOIN usuarios u ON u.id = a.publicado_por_id
 """
 
-# El autor sigue siendo propietario activo de la unidad: si la vendió, el anuncio deja de verse.
+# El autor sigue siendo propietario activo de la unidad (con las mismas fechas que usa el acceso
+# al portal): si la vendió, el anuncio deja de verse.
 _AUTOR_PROPIETARIO = """
     EXISTS (SELECT 1 FROM membresias m
              WHERE m.usuario_id = a.publicado_por_id AND m.unidad_id = a.unidad_id
                AND m.conjunto_id = a.conjunto_id AND m.rol = 'RESIDENT'
-               AND m.tipo_residente = 'PROPIETARIO' AND m.activo)
+               AND m.tipo_residente = 'PROPIETARIO' AND m.activo
+               AND m.fecha_inicio <= current_date
+               AND (m.fecha_fin IS NULL OR m.fecha_fin >= current_date))
 """
 
 _COLUMNAS_DATOS = (
@@ -144,6 +147,30 @@ class RepositorioAnunciosPostgres(RepositorioBase):
             (conjunto_id, usuario_id),
         )
         return [_anuncio(f) for f in filas]
+
+    async def retirar_de_exautores(
+        self, conjunto_id: UUID, unidad_id: UUID, tipo: TipoAnuncio, motivo: str, ahora: datetime
+    ) -> int:
+        filas = await self._todos(
+            f"""
+            UPDATE anuncios_unidad a
+               SET estado = 'RETIRADO', motivo_retiro = %s, retirado_en = %s,
+                   actualizado_en = %s
+             WHERE a.conjunto_id = %s AND a.unidad_id = %s AND a.tipo = %s
+               AND a.estado IN ('PENDIENTE', 'APROBADO') AND NOT {_AUTOR_PROPIETARIO}
+            RETURNING a.id
+            """,
+            (motivo, ahora, ahora, conjunto_id, unidad_id, tipo),
+        )
+        return len(filas)
+
+    async def autor_es_propietario(self, conjunto_id: UUID, anuncio_id: UUID) -> bool:
+        fila = await self._uno(
+            f"SELECT 1 FROM anuncios_unidad a WHERE a.conjunto_id = %s AND a.id = %s "
+            f"AND {_AUTOR_PROPIETARIO}",
+            (conjunto_id, anuncio_id),
+        )
+        return fila is not None
 
     async def hay_vigente(
         self, unidad_id: UUID, tipo: TipoAnuncio, salvo_id: UUID | None = None

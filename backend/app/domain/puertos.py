@@ -2191,6 +2191,11 @@ class UnidadDeTrabajo(Protocol):
         ejecutan las compensaciones que registró)."""
         ...
 
+    def al_confirmar(self, efecto: Callable[[], Awaitable[None]]) -> None:
+        """Efecto externo que solo debe ocurrir si la transacción se confirma (por ejemplo,
+        borrar del almacenamiento el objeto de una fila eliminada)."""
+        ...
+
     def al_revertir(self, compensacion: Callable[[], Awaitable[None]]) -> None:
         """Compensa un efecto externo (por ejemplo, un objeto ya subido al almacenamiento) si la
         transacción, o el punto de guardado en curso, se revierte."""

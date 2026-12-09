@@ -712,6 +712,21 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
                 (c, u),
             )
         )
+        datos["anuncios"] = _registros(
+            await self._todos(
+                f"""
+                SELECT {_UNIDAD}, a.tipo, a.titulo, a.descripcion, a.precio, a.area_m2,
+                       a.habitaciones, a.banos, a.parqueaderos, a.contacto_nombre, a.telefono,
+                       a.correo, a.estado, a.motivo_rechazo, a.motivo_retiro, a.vence_en,
+                       (SELECT count(*) FROM anuncio_fotos f WHERE f.anuncio_id = a.id) AS fotos,
+                       a.creado_en, a.actualizado_en
+                  FROM anuncios_unidad a JOIN unidades un ON un.id = a.unidad_id
+                 WHERE a.conjunto_id = %s AND a.publicado_por_id = %s
+                 ORDER BY a.creado_en
+                """,
+                (c, u),
+            )
+        )
         datos["domicilios"] = _registros(
             await self._todos(
                 f"""
@@ -863,6 +878,22 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
             (c, u, NOMBRE_SUPRIMIDO, ahora, ahora),
         )
         archivos: list[UUID] = [f for fila in emprendimientos for f in fila["foto_ids"]]
+        # Anuncios de arriendo o venta: llevan su contacto y fotos de su vivienda, y no son
+        # prueba de nada; se borran con sus fotos (README, 6.30).
+        fotos_anuncios = await self._todos(
+            """
+            DELETE FROM anuncio_fotos f
+             USING anuncios_unidad a
+             WHERE f.anuncio_id = a.id AND a.conjunto_id = %s AND a.publicado_por_id = %s
+            RETURNING f.archivo_id
+            """,
+            (c, u),
+        )
+        archivos.extend(f["archivo_id"] for f in fotos_anuncios)
+        anuncios = await self._ejecutar(
+            "DELETE FROM anuncios_unidad WHERE conjunto_id = %s AND publicado_por_id = %s",
+            (c, u),
+        )
         # PQRS que radicó: su descripción y su evidencia, salvo las que originaron un proceso de
         # convivencia (son prueba del proceso). Las respuestas de la administración se conservan.
         pqrs = await self._todos(
@@ -930,6 +961,7 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
         )
         return ResultadoAnonimizacion(
             emprendimientos=len(emprendimientos),
+            anuncios=anuncios,
             pqrs=len(pqrs),
             mensajes_pqrs=len(mensajes),
             reservas=reservas,

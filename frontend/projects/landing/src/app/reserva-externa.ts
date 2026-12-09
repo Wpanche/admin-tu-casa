@@ -490,7 +490,7 @@ export class ReservaExternaPagina implements OnInit {
       placa: ['', [Validators.pattern(PATRON_PLACA)]],
       nombre: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]],
       tipoDocumento: ['CC' as TipoDocumentoExterno, Validators.required],
-      documento: ['', [Validators.required, Validators.minLength(4), Validators.maxLength(20)]],
+      documento: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(20)]],
       correo: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
       telefono: ['', [Validators.required, Validators.minLength(7), Validators.maxLength(20)]],
       observaciones: ['', Validators.maxLength(1000)],

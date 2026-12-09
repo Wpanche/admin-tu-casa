@@ -315,10 +315,11 @@ class RepositorioReservasExternasPostgres(RepositorioBase):
             UPDATE reservas_externas
                SET nombre = NULL, documento = NULL, correo = NULL, telefono = NULL,
                    placa = NULL, observaciones = NULL, anonimizada_en = %s, actualizada_en = %s
-             WHERE conjunto_id = %s AND anonimizada_en IS NULL AND estado <> ALL(%s)
-               AND hasta <= %s
+             WHERE conjunto_id = %s AND anonimizada_en IS NULL AND hasta <= %s
             """,
-            (ahora, ahora, conjunto_id, _ABIERTOS, limite),
+            # Cumplida la retención se borra en cualquier estado: una transferencia que nadie
+            # revisó no justifica guardar los datos del externo indefinidamente.
+            (ahora, ahora, conjunto_id, limite),
         )
         return cursor.rowcount
 

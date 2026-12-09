@@ -669,6 +669,7 @@ async def _suprimir_en_conjunto(
                 "radicado": solicitud.radicado,
                 "parcial": obligaciones.hay,
                 "emprendimientos": resultado.emprendimientos,
+                "anuncios": resultado.anuncios,
                 "pqrs": resultado.pqrs,
                 "mensajesPqrs": resultado.mensajes_pqrs,
                 "reservas": resultado.reservas,

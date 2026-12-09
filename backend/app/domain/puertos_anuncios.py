@@ -29,6 +29,15 @@ class RepositorioAnuncios(Protocol):
 
     async def de_usuario(self, conjunto_id: UUID, usuario_id: UUID) -> Sequence[Anuncio]: ...
 
+    async def retirar_de_exautores(
+        self, conjunto_id: UUID, unidad_id: UUID, tipo: TipoAnuncio, motivo: str, ahora: datetime
+    ) -> int:
+        """Retira los anuncios vigentes de la unidad y el tipo cuyo autor ya no es propietario
+        activo (vendió): no deben bloquear al nuevo propietario ni reaparecer."""
+        ...
+
+    async def autor_es_propietario(self, conjunto_id: UUID, anuncio_id: UUID) -> bool: ...
+
     async def hay_vigente(
         self, unidad_id: UUID, tipo: TipoAnuncio, salvo_id: UUID | None = None
     ) -> bool:

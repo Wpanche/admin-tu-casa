@@ -24,6 +24,17 @@ export function mensajeDeValidacion(errores: ValidationErrors | null): string {
   return typeof propio === 'string' ? propio : 'Revisa este campo.';
 }
 
+const CORREO_CON_DOMINIO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * Correo con un dominio completo (con punto después de la arroba), la misma regla de la API.
+ * `Validators.email` acepta un dominio sin punto, que el servidor rechaza.
+ */
+export function correoConDominio(control: AbstractControl): ValidationErrors | null {
+  const valor = String(control.value ?? '').trim();
+  return !valor || CORREO_CON_DOMINIO.test(valor) ? null : { email: true };
+}
+
 /**
  * `<mat-error tcErrorCampo />` dentro de un `mat-form-field`: muestra el mensaje del control del
  * campo. Material ya lo asocia con `aria-describedby` y lo muestra solo cuando el campo está en

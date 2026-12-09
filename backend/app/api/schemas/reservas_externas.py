@@ -284,16 +284,21 @@ class ReservaExternaSalida(FranjaExternaSalida):
 
     @classmethod
     def de(
-        cls, r: ReservaExterna, pagos: Sequence[PagoReservaExterna] = ()
+        cls,
+        r: ReservaExterna,
+        pagos: Sequence[PagoReservaExterna] = (),
+        *,
+        contacto: bool = True,
     ) -> "ReservaExternaSalida":
+        """``contacto=False`` para portería: identifica al externo, sin su correo ni teléfono."""
         s = r.solicitante
         return cls(
             **cls._campos(r),
             nombre=s.nombre if s else None,
             tipo_documento=s.tipo_documento if s else None,
             documento=s.documento if s else None,
-            correo=s.correo if s else None,
-            telefono=s.telefono if s else None,
+            correo=s.correo if s and contacto else None,
+            telefono=s.telefono if s and contacto else None,
             observaciones=r.observaciones,
             resuelta_en=r.resuelta_en,
             pagada_en=r.pagada_en,

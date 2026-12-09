@@ -246,7 +246,7 @@ _INGRESOS_GRAVADOS = """
              ORDER BY pg.actualizado_en DESC LIMIT 1
       ) pr ON true
      WHERE r.conjunto_id = %(conjunto)s AND r.pagada_en >= %(desde)s
-       AND r.estado IN ('CONFIRMADA', 'CANCELADA') AND r.valor > 0
+       AND r.estado = 'CONFIRMADA' AND r.valor > 0
        AND r.anonimizada_en IS NULL
        AND ((r.recurso = 'ZONA' AND %(zonas)s) OR (r.recurso = 'PARQUEADERO' AND %(parqueadero)s))
        AND NOT EXISTS (SELECT 1 FROM facturas_electronicas f
