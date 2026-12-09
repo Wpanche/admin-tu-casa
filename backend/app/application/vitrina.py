@@ -1,0 +1,349 @@
+"""Vitrina pública del conjunto (README, 6.30): ficha, fotos y vacantes.
+
+La administración (ADMIN) la edita y decide cuándo se publica; el consejo, el auditor y el
+revisor fiscal la ven en el portal. El público solo ve una vitrina publicada de un conjunto
+activo cuya suscripción no está cancelada.
+"""
+
+from dataclasses import dataclass, replace
+from datetime import date, datetime
+from uuid import UUID
+
+from app.application.archivos import JPEG, PNG, guardar_archivo
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.entidades import Conjunto, ContextoConjunto, EventoAuditoria
+from app.domain.enums import EstadoSuscripcion, Rol
+from app.domain.puertos import AlmacenArchivos, LimpiadorImagenes, UnidadDeTrabajo
+from app.domain.vitrina import (
+    MAX_DESCRIPCION,
+    MAX_DESCRIPCION_FOTO,
+    MAX_FOTOS,
+    DatosVacante,
+    FotoVitrina,
+    Vacante,
+    Vitrina,
+    exigir_publicable,
+    limpiar_servicios,
+    sugerir_direccion_web,
+    validar_direccion_web,
+    validar_vacante,
+)
+
+_LECTORES = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+_MAX_INTENTOS_DIRECCION = 50
+
+
+@dataclass(frozen=True, slots=True)
+class DatosVitrina:
+    direccion_web: str
+    publicada: bool
+    descripcion: str
+    servicios: list[str]
+    mostrar_direccion: bool
+    correo_contacto: str | None
+    telefono_contacto: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class VistaVitrina:
+    conjunto: Conjunto
+    vitrina: Vitrina
+    fotos: tuple[FotoVitrina, ...]
+    vacantes: tuple[Vacante, ...]
+    puede_editar: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FotoPublica:
+    contenido: bytes
+    tipo_contenido: str
+
+
+def _exigir_lector(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(*_LECTORES):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para ver la página pública")
+
+
+def _exigir_admin(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Solo la administración edita la página pública")
+
+
+async def _conjunto(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Conjunto:
+    conjunto = await uow.conjuntos.por_id(conjunto_id)
+    if conjunto is None:
+        raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
+    return conjunto
+
+
+async def _direccion_libre(uow: UnidadDeTrabajo, conjunto: Conjunto) -> str:
+    base = sugerir_direccion_web(conjunto.nombre)
+    for intento in range(_MAX_INTENTOS_DIRECCION):
+        candidata = base if intento == 0 else f"{base[:55]}-{intento + 1}"
+        if not await uow.vitrina.direccion_ocupada(candidata, conjunto.id):
+            return candidata
+    return f"{base[:40]}-{str(conjunto.id)[:8]}"
+
+
+async def _vitrina_o_borrador(uow: UnidadDeTrabajo, conjunto: Conjunto) -> Vitrina:
+    """La vitrina guardada o, si aún no existe, un borrador sin publicar con la dirección
+    sugerida (no se guarda hasta que la administración lo haga)."""
+    guardada = await uow.vitrina.de_conjunto(conjunto.id)
+    if guardada is not None:
+        return guardada
+    return Vitrina(
+        conjunto_id=conjunto.id,
+        direccion_web=await _direccion_libre(uow, conjunto),
+        publicada=False,
+        descripcion="",
+        servicios=(),
+        mostrar_direccion=True,
+        correo_contacto=conjunto.email_administracion,
+        telefono_contacto=conjunto.telefono,
+        actualizada_en=None,
+    )
+
+
+async def _vista(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> VistaVitrina:
+    conjunto = await _conjunto(uow, contexto.conjunto_id)
+    return VistaVitrina(
+        conjunto=conjunto,
+        vitrina=await _vitrina_o_borrador(uow, conjunto),
+        fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
+        vacantes=tuple(await uow.vitrina.vacantes(conjunto.id)),
+        puede_editar=contexto.tiene_rol(Rol.ADMIN),
+    )
+
+
+async def _auditar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    accion: str,
+    entidad_id: UUID,
+    datos: dict[str, object],
+) -> None:
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion=accion,
+            entidad="vitrina",
+            entidad_id=str(entidad_id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos=datos,
+        )
+    )
+
+
+async def consultar(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> VistaVitrina:
+    _exigir_lector(contexto)
+    return await _vista(uow, contexto)
+
+
+def _texto_opcional(valor: str | None) -> str | None:
+    limpio = (valor or "").strip()
+    return limpio or None
+
+
+async def guardar(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, datos: DatosVitrina, ahora: datetime
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    conjunto = await _conjunto(uow, contexto.conjunto_id)
+    direccion = validar_direccion_web(datos.direccion_web)
+    if await uow.vitrina.direccion_ocupada(direccion, conjunto.id):
+        raise Conflicto("DIRECCION_WEB_OCUPADA", "Otro conjunto ya usa esa dirección web")
+    anterior = await uow.vitrina.de_conjunto(conjunto.id)
+    vitrina = Vitrina(
+        conjunto_id=conjunto.id,
+        direccion_web=direccion,
+        publicada=datos.publicada,
+        descripcion=datos.descripcion.strip(),
+        servicios=limpiar_servicios(datos.servicios),
+        mostrar_direccion=datos.mostrar_direccion,
+        correo_contacto=_texto_opcional(datos.correo_contacto),
+        telefono_contacto=_texto_opcional(datos.telefono_contacto),
+        actualizada_en=ahora,
+    )
+    if len(vitrina.descripcion) > MAX_DESCRIPCION:
+        raise DatosInvalidos(
+            "DESCRIPCION_INVALIDA", "La descripción admite máximo 4.000 caracteres"
+        )
+    exigir_publicable(vitrina)
+    await uow.vitrina.guardar(vitrina, contexto.usuario.id, ahora)
+    if anterior is None or anterior.publicada != vitrina.publicada:
+        await _auditar(
+            uow,
+            contexto,
+            "VITRINA_PUBLICADA" if vitrina.publicada else "VITRINA_RETIRADA",
+            conjunto.id,
+            {"direccionWeb": direccion},
+        )
+    return await _vista(uow, contexto)
+
+
+async def agregar_foto(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
+    contexto: ContextoConjunto,
+    descripcion: str,
+    archivo: tuple[str, bytes],
+    max_bytes: int,
+    ahora: datetime,
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    texto = " ".join(descripcion.split())
+    if not texto or len(texto) > MAX_DESCRIPCION_FOTO:
+        raise DatosInvalidos(
+            "DESCRIPCION_FOTO_INVALIDA", "Describe la foto en máximo 150 caracteres"
+        )
+    if await uow.vitrina.contar_fotos(contexto.conjunto_id) >= MAX_FOTOS:
+        raise Conflicto("DEMASIADAS_FOTOS", f"La página admite máximo {MAX_FOTOS} fotos")
+    nombre, contenido = archivo
+    guardado = await guardar_archivo(
+        uow,
+        almacen,
+        contexto.conjunto_id,
+        contexto.usuario.id,
+        "vitrina",
+        nombre,
+        contenido,
+        (JPEG, PNG),
+        max_bytes,
+        limpiador,
+    )
+    await uow.vitrina.agregar_foto(
+        contexto.conjunto_id, guardado.id, texto, contexto.usuario.id, ahora
+    )
+    # El cupo se vuelve a contar con el conjunto bloqueado: dos subidas simultáneas no lo pasan.
+    if await uow.vitrina.contar_fotos(contexto.conjunto_id) > MAX_FOTOS:
+        raise Conflicto("DEMASIADAS_FOTOS", f"La página admite máximo {MAX_FOTOS} fotos")
+    return await _vista(uow, contexto)
+
+
+async def quitar_foto(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, foto_id: UUID
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    archivo_id = await uow.vitrina.quitar_foto(contexto.conjunto_id, foto_id)
+    if archivo_id is None:
+        raise NoEncontrado("FOTO_NO_ENCONTRADA", "La foto no existe")
+    for llave in await uow.archivos.eliminar(contexto.conjunto_id, [archivo_id]):
+        await almacen.eliminar(llave)
+    return await _vista(uow, contexto)
+
+
+async def ordenar_fotos(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, ids: list[UUID]
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    actuales = {f.id for f in await uow.vitrina.fotos(contexto.conjunto_id)}
+    if set(ids) != actuales or len(ids) != len(actuales):
+        raise DatosInvalidos("ORDEN_INVALIDO", "El orden debe incluir cada foto una sola vez")
+    await uow.vitrina.ordenar_fotos(contexto.conjunto_id, ids)
+    return await _vista(uow, contexto)
+
+
+async def foto_interna(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, foto_id: UUID
+) -> FotoPublica:
+    """Una foto para la vista previa del portal, aunque la página no esté publicada."""
+    _exigir_lector(contexto)
+    return await _leer_foto(uow, almacen, contexto.conjunto_id, foto_id)
+
+
+async def _leer_foto(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, conjunto_id: UUID, foto_id: UUID
+) -> FotoPublica:
+    foto = await uow.vitrina.foto(conjunto_id, foto_id)
+    archivo = await uow.archivos.por_id(conjunto_id, foto.archivo_id) if foto else None
+    if archivo is None:
+        raise NoEncontrado("FOTO_NO_ENCONTRADA", "La foto no existe")
+    return FotoPublica(await almacen.leer(archivo.llave), archivo.tipo_contenido)
+
+
+async def crear_vacante(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    datos: DatosVacante,
+    hoy: date,
+    ahora: datetime,
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    vacante = await uow.vitrina.crear_vacante(
+        contexto.conjunto_id, validar_vacante(datos, hoy), contexto.usuario.id, ahora
+    )
+    await _auditar(uow, contexto, "VACANTE_PUBLICADA", vacante.id, {"cargo": vacante.datos.cargo})
+    return await _vista(uow, contexto)
+
+
+async def actualizar_vacante(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    vacante_id: UUID,
+    datos: DatosVacante,
+    hoy: date,
+    ahora: datetime,
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    actualizada = await uow.vitrina.actualizar_vacante(
+        contexto.conjunto_id, vacante_id, validar_vacante(datos, hoy), ahora
+    )
+    if actualizada is None:
+        raise NoEncontrado("VACANTE_NO_ENCONTRADA", "La vacante no existe o ya está cerrada")
+    return await _vista(uow, contexto)
+
+
+async def cerrar_vacante(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vacante_id: UUID, ahora: datetime
+) -> VistaVitrina:
+    _exigir_admin(contexto)
+    if not await uow.vitrina.cerrar_vacante(contexto.conjunto_id, vacante_id, ahora):
+        raise NoEncontrado("VACANTE_NO_ENCONTRADA", "La vacante no existe o ya está cerrada")
+    await _auditar(uow, contexto, "VACANTE_CERRADA", vacante_id, {})
+    return await _vista(uow, contexto)
+
+
+# -- público (sin sesión) ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class VitrinaPublica:
+    conjunto: Conjunto
+    vitrina: Vitrina
+    fotos: tuple[FotoVitrina, ...]
+    vacantes: tuple[Vacante, ...]
+
+
+async def _publicada(uow: UnidadDeTrabajo, direccion_web: str) -> tuple[Conjunto, Vitrina]:
+    """La vitrina solo existe para el público si está publicada, el conjunto está activo y su
+    suscripción no está cancelada. Si no, responde 404 sin decir por qué."""
+    no_existe = NoEncontrado("VITRINA_NO_ENCONTRADA", "Esta página no existe")
+    vitrina = await uow.vitrina.por_direccion(direccion_web.strip().lower())
+    if vitrina is None or not vitrina.publicada:
+        raise no_existe
+    conjunto = await uow.conjuntos.por_id(vitrina.conjunto_id)
+    if conjunto is None or not conjunto.activo:
+        raise no_existe
+    if await uow.suscripciones.estado_de(conjunto.id) == EstadoSuscripcion.CANCELADA:
+        raise no_existe
+    return conjunto, vitrina
+
+
+async def publica(uow: UnidadDeTrabajo, direccion_web: str, hoy: date) -> VitrinaPublica:
+    conjunto, vitrina = await _publicada(uow, direccion_web)
+    if not vitrina.mostrar_direccion:
+        conjunto = replace(conjunto, direccion="")
+    return VitrinaPublica(
+        conjunto=conjunto,
+        vitrina=vitrina,
+        fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
+        vacantes=tuple(v for v in await uow.vitrina.vacantes(conjunto.id) if v.abierta(hoy)),
+    )
+
+
+async def foto_publica(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, direccion_web: str, foto_id: UUID
+) -> FotoPublica:
+    conjunto, _ = await _publicada(uow, direccion_web)
+    return await _leer_foto(uow, almacen, conjunto.id, foto_id)

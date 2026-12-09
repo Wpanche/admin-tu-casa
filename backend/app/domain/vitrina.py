@@ -1,0 +1,150 @@
+"""Vitrina pública del conjunto (README, 6.30).
+
+Es la página sin login que el conjunto publica en el dominio principal de tuCasa
+(``/c/<direccion_web>``): ficha con descripción, servicios y fotos, contacto y vacantes de
+empleo. Nada sale al público hasta que la administración la publica.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+from uuid import UUID
+
+from app.core.errores import DatosInvalidos
+
+MAX_FOTOS = 12
+MAX_SERVICIOS = 30
+MAX_LARGO_SERVICIO = 80
+MIN_DESCRIPCION_PUBLICAR = 40
+MAX_DESCRIPCION = 4000
+MAX_DESCRIPCION_FOTO = 150
+LARGO_CARGO = (3, 120)
+LARGO_DESCRIPCION_VACANTE = (10, MAX_DESCRIPCION)
+LARGO_COMO_POSTULAR = (5, 500)
+_DIRECCION_WEB = re.compile(r"^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$")
+
+
+class TipoContrato(StrEnum):
+    TERMINO_INDEFINIDO = "TERMINO_INDEFINIDO"
+    TERMINO_FIJO = "TERMINO_FIJO"
+    OBRA_LABOR = "OBRA_LABOR"
+    PRESTACION_SERVICIOS = "PRESTACION_SERVICIOS"
+    MEDIO_TIEMPO = "MEDIO_TIEMPO"
+
+
+@dataclass(frozen=True, slots=True)
+class Vitrina:
+    conjunto_id: UUID
+    direccion_web: str
+    publicada: bool
+    descripcion: str
+    servicios: tuple[str, ...]
+    mostrar_direccion: bool
+    correo_contacto: str | None
+    telefono_contacto: str | None
+    actualizada_en: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class FotoVitrina:
+    id: UUID
+    conjunto_id: UUID
+    archivo_id: UUID
+    descripcion: str
+    orden: int
+    tipo_contenido: str
+
+
+@dataclass(frozen=True, slots=True)
+class DatosVacante:
+    cargo: str
+    descripcion: str
+    tipo_contrato: TipoContrato
+    salario: int | None
+    como_postular: str
+    cierra: date
+
+
+@dataclass(frozen=True, slots=True)
+class Vacante:
+    id: UUID
+    conjunto_id: UUID
+    datos: DatosVacante
+    cerrada_en: datetime | None
+    creada_en: datetime
+
+    def abierta(self, hoy: date) -> bool:
+        return self.cerrada_en is None and self.datos.cierra >= hoy
+
+
+def sugerir_direccion_web(nombre: str) -> str:
+    """Dirección web a partir del nombre del conjunto: sin tildes, en minúsculas y con guiones."""
+    ascii_ = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().lower()
+    partes = re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")[:60].strip("-")
+    return partes if _DIRECCION_WEB.match(partes) else f"conjunto-{partes}".strip("-")[:60]
+
+
+def validar_direccion_web(valor: str) -> str:
+    direccion = valor.strip().lower()
+    if not _DIRECCION_WEB.match(direccion):
+        raise DatosInvalidos(
+            "DIRECCION_WEB_INVALIDA",
+            "La dirección web lleva de 3 a 60 letras minúsculas sin tildes, números o guiones, "
+            "y no empieza ni termina en guion",
+        )
+    return direccion
+
+
+def limpiar_servicios(servicios: list[str]) -> tuple[str, ...]:
+    vistos: dict[str, str] = {}
+    for servicio in servicios:
+        texto = " ".join(servicio.split())
+        if not texto:
+            continue
+        if len(texto) > MAX_LARGO_SERVICIO:
+            raise DatosInvalidos(
+                "SERVICIO_MUY_LARGO", f"Cada servicio admite máximo {MAX_LARGO_SERVICIO} caracteres"
+            )
+        vistos.setdefault(texto.lower(), texto)
+    if len(vistos) > MAX_SERVICIOS:
+        raise DatosInvalidos("DEMASIADOS_SERVICIOS", f"Se admiten máximo {MAX_SERVICIOS} servicios")
+    return tuple(vistos.values())
+
+
+def exigir_publicable(vitrina: Vitrina) -> None:
+    """Una vitrina publicada debe decir qué es el conjunto y cómo contactarlo."""
+    if not vitrina.publicada:
+        return
+    if len(vitrina.descripcion.strip()) < MIN_DESCRIPCION_PUBLICAR:
+        raise DatosInvalidos(
+            "VITRINA_INCOMPLETA",
+            "Para publicar, la descripción debe tener al menos "
+            f"{MIN_DESCRIPCION_PUBLICAR} caracteres",
+        )
+    if not vitrina.correo_contacto and not vitrina.telefono_contacto:
+        raise DatosInvalidos(
+            "VITRINA_SIN_CONTACTO", "Para publicar, registra un correo o un teléfono de contacto"
+        )
+
+
+def validar_vacante(datos: DatosVacante, hoy: date) -> DatosVacante:
+    cargo = " ".join(datos.cargo.split())
+    if not LARGO_CARGO[0] <= len(cargo) <= LARGO_CARGO[1]:
+        raise DatosInvalidos("CARGO_INVALIDO", "El cargo lleva entre 3 y 120 caracteres")
+    descripcion = datos.descripcion.strip()
+    if not LARGO_DESCRIPCION_VACANTE[0] <= len(descripcion) <= LARGO_DESCRIPCION_VACANTE[1]:
+        raise DatosInvalidos(
+            "DESCRIPCION_INVALIDA", "La descripción lleva entre 10 y 4.000 caracteres"
+        )
+    como = datos.como_postular.strip()
+    if not LARGO_COMO_POSTULAR[0] <= len(como) <= LARGO_COMO_POSTULAR[1]:
+        raise DatosInvalidos(
+            "COMO_POSTULAR_INVALIDO", "Indica cómo postularse (correo, teléfono o dirección)"
+        )
+    if datos.salario is not None and datos.salario <= 0:
+        raise DatosInvalidos("SALARIO_INVALIDO", "El salario debe ser mayor que cero")
+    if datos.cierra < hoy:
+        raise DatosInvalidos("CIERRE_PASADO", "La fecha de cierre no puede ser anterior a hoy")
+    return DatosVacante(cargo, descripcion, datos.tipo_contrato, datos.salario, como, datos.cierra)

@@ -1,0 +1,399 @@
+import { DatePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { Title } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
+import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
+import { pesos } from '../../../../src/app/shared/formato';
+import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
+import type { TipoContrato, VitrinaPublica } from './tipos';
+
+const CONTRATOS: Record<TipoContrato, string> = {
+  TERMINO_INDEFINIDO: 'Término indefinido',
+  TERMINO_FIJO: 'Término fijo',
+  OBRA_LABOR: 'Obra o labor',
+  PRESTACION_SERVICIOS: 'Prestación de servicios',
+  MEDIO_TIEMPO: 'Medio tiempo',
+};
+
+/**
+ * Página pública de un conjunto («/c/<dirección>»): lo que la administración publicó desde el
+ * portal. Si la página no existe o se retiró, se dice sin más detalle.
+ */
+@Component({
+  selector: 'tc-pagina-conjunto',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MarcaVersion,
+    RouterLink,
+  ],
+  template: `
+    <a class="tc-saltar" href="#contenido-conjunto">Saltar al contenido</a>
+    <header class="tc-pc-barra">
+      <div class="tc-pc-ancho flex items-center justify-between gap-3">
+        <span class="tc-pc-marca">
+          <mat-icon aria-hidden="true">apartment</mat-icon>
+          {{ vitrina()?.nombre ?? 'Conjunto' }}
+        </span>
+        @if (vitrina()?.vacantes?.length) {
+          <a mat-button href="#empleos">Empleos</a>
+        }
+      </div>
+    </header>
+
+    <main id="contenido-conjunto" tabindex="-1" class="outline-none">
+      @if (cargando()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Cargando la página del conjunto" />
+      } @else if (inexistente()) {
+        <section class="tc-pc-seccion">
+          <div class="tc-pc-ancho">
+            <h1 class="tc-pc-titulo">Esta página no está disponible</h1>
+            <p class="tc-pc-lema">
+              El conjunto no tiene una página pública con esta dirección o la retiró.
+            </p>
+            <a mat-flat-button routerLink="/">Conoce tuCasa</a>
+          </div>
+        </section>
+      } @else if (error()) {
+        <section class="tc-pc-seccion">
+          <div class="tc-pc-ancho">
+            <p class="tc-error" role="alert">{{ error() }}</p>
+          </div>
+        </section>
+      } @else if (vitrina(); as v) {
+        <section class="tc-pc-heroe" aria-labelledby="titulo-conjunto">
+          <div class="tc-pc-ancho">
+            <h1 id="titulo-conjunto" class="tc-pc-titulo">{{ v.nombre }}</h1>
+            <p class="tc-pc-ubicacion">
+              <mat-icon aria-hidden="true">location_on</mat-icon>
+              <span>
+                @if (v.direccion) {
+                  {{ v.direccion }} ·
+                }
+                {{ v.ciudad }}
+              </span>
+              @if (v.direccion) {
+                <a [href]="enlaceMapa()" target="_blank" rel="noopener">Ver en el mapa</a>
+              }
+            </p>
+            <p class="tc-pc-lema">{{ v.descripcion }}</p>
+          </div>
+        </section>
+
+        @if (v.fotos.length) {
+          <section class="tc-pc-seccion" aria-labelledby="titulo-fotos">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-fotos" class="tc-pc-subtitulo">Fotos</h2>
+              <ul class="tc-pc-fotos">
+                @for (f of v.fotos; track f.id) {
+                  <li>
+                    <figure class="m-0">
+                      <img
+                        [src]="urlFoto(f.id)"
+                        [alt]="f.descripcion"
+                        loading="lazy"
+                        decoding="async"
+                        width="400"
+                        height="300"
+                      />
+                      <figcaption>{{ f.descripcion }}</figcaption>
+                    </figure>
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.servicios.length) {
+          <section class="tc-pc-seccion tc-pc-alterna" aria-labelledby="titulo-servicios">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-servicios" class="tc-pc-subtitulo">Lo que ofrece el conjunto</h2>
+              <ul class="tc-pc-servicios">
+                @for (s of v.servicios; track s) {
+                  <li>
+                    <mat-icon aria-hidden="true">check_circle</mat-icon>
+                    <span>{{ s }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.vacantes.length) {
+          <section id="empleos" class="tc-pc-seccion" aria-labelledby="titulo-empleos">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-empleos" class="tc-pc-subtitulo">Trabaja con nosotros</h2>
+              <ul class="tc-pc-vacantes">
+                @for (vac of v.vacantes; track vac.id) {
+                  <li class="tc-tarjeta">
+                    <h3 class="m-0">{{ vac.cargo }}</h3>
+                    <dl class="tc-pc-datos">
+                      <div>
+                        <dt>Contrato</dt>
+                        <dd>{{ contrato(vac.tipoContrato) }}</dd>
+                      </div>
+                      @if (vac.salario) {
+                        <div>
+                          <dt>Salario</dt>
+                          <dd>{{ pesos(vac.salario) }}</dd>
+                        </div>
+                      }
+                      <div>
+                        <dt>Recibimos hojas de vida hasta</dt>
+                        <dd>{{ vac.cierra | date: 'longDate' }}</dd>
+                      </div>
+                    </dl>
+                    <p class="tc-pc-texto">{{ vac.descripcion }}</p>
+                    <p class="tc-pc-texto">
+                      <strong>Cómo postularse:</strong> {{ vac.comoPostular }}
+                    </p>
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.correoContacto || v.telefonoContacto) {
+          <section class="tc-pc-seccion tc-pc-alterna" aria-labelledby="titulo-contacto">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-contacto" class="tc-pc-subtitulo">Contacto de la administración</h2>
+              <div class="flex flex-wrap gap-3">
+                @if (v.correoContacto; as correo) {
+                  <a mat-flat-button [href]="'mailto:' + correo">
+                    <mat-icon aria-hidden="true">mail</mat-icon> {{ correo }}
+                  </a>
+                }
+                @if (v.telefonoContacto; as telefono) {
+                  <a mat-stroked-button [href]="'tel:' + telefono">
+                    <mat-icon aria-hidden="true">call</mat-icon> {{ telefono }}
+                  </a>
+                }
+              </div>
+            </div>
+          </section>
+        }
+      }
+    </main>
+
+    <footer class="tc-pc-pie">
+      <div class="tc-pc-ancho flex flex-wrap items-center justify-between gap-2">
+        <span>Página publicada por la administración del conjunto.</span>
+        <a routerLink="/">Hecha con tuCasa</a>
+      </div>
+    </footer>
+    <tc-marca-version />
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-height: 100dvh;
+      background: var(--mat-sys-surface);
+      color: var(--mat-sys-on-surface);
+    }
+    .tc-pc-ancho {
+      width: min(72rem, 100% - 2rem);
+      margin-inline: auto;
+    }
+    .tc-pc-barra {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding-block: 0.5rem;
+      background: color-mix(in srgb, var(--mat-sys-surface) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+    .tc-pc-marca {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 0;
+      font: var(--mat-sys-title-large);
+      color: var(--mat-sys-primary);
+      overflow-wrap: anywhere;
+    }
+    .tc-pc-heroe {
+      padding-block: clamp(2rem, 1.5rem + 4vw, 5rem);
+      background:
+        radial-gradient(
+          60rem 30rem at 10% -10%,
+          color-mix(in oklab, var(--mat-sys-primary) 16%, transparent),
+          transparent
+        ),
+        var(--mat-sys-surface-container-low);
+    }
+    .tc-pc-titulo {
+      margin: 0 0 0.75rem;
+      font: var(--mat-sys-display-small);
+      font-size: clamp(1.75rem, 1.3rem + 2.2vw, 3rem);
+      line-height: 1.1;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .tc-pc-ubicacion {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+      margin: 0 0 1rem;
+      color: var(--mat-sys-on-surface-variant);
+      a {
+        color: var(--mat-sys-primary);
+      }
+    }
+    .tc-pc-lema,
+    .tc-pc-texto {
+      max-width: 65ch;
+      margin: 0;
+      white-space: pre-line;
+      text-wrap: pretty;
+    }
+    .tc-pc-lema {
+      font: var(--mat-sys-body-large);
+    }
+    .tc-pc-seccion {
+      padding-block: clamp(1.75rem, 1.25rem + 2.5vw, 3.5rem);
+    }
+    .tc-pc-alterna {
+      background: var(--mat-sys-surface-container-low);
+    }
+    .tc-pc-subtitulo {
+      margin: 0 0 1.25rem;
+      font: var(--mat-sys-headline-small);
+    }
+    .tc-pc-fotos {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+      gap: 1rem;
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: var(--mat-sys-corner-medium);
+        background: var(--mat-sys-surface-container);
+      }
+      figcaption {
+        margin-top: 0.375rem;
+        color: var(--mat-sys-on-surface-variant);
+      }
+    }
+    .tc-pc-servicios {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+      gap: 0.75rem 1.5rem;
+      li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+      }
+      mat-icon {
+        flex: none;
+        color: var(--mat-sys-primary);
+      }
+    }
+    .tc-pc-vacantes {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+      gap: 1rem;
+      > li {
+        display: grid;
+        align-content: start;
+        gap: 0.75rem;
+        padding: 1.25rem;
+      }
+      h3 {
+        font: var(--mat-sys-title-medium);
+      }
+    }
+    .tc-pc-datos {
+      display: grid;
+      gap: 0.5rem;
+      margin: 0;
+      dt {
+        font: var(--mat-sys-label-medium);
+        color: var(--mat-sys-on-surface-variant);
+      }
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+    .tc-pc-pie {
+      padding-block: 1.5rem 2.5rem;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+      color: var(--mat-sys-on-surface-variant);
+      a {
+        color: var(--mat-sys-primary);
+      }
+    }
+  `,
+})
+export class PaginaConjunto implements OnInit {
+  private readonly api = inject(PublicoApi);
+  private readonly titulo = inject(Title);
+
+  /** Dirección web del conjunto (parámetro de la ruta). */
+  readonly direccion = input.required<string>();
+
+  protected readonly pesos = pesos;
+  protected readonly vitrina = signal<VitrinaPublica | null>(null);
+  protected readonly cargando = signal(true);
+  protected readonly inexistente = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly enlaceMapa = computed(() => {
+    const v = this.vitrina();
+    if (!v?.direccion) return '';
+    const consulta = encodeURIComponent(`${v.direccion}, ${v.ciudad}`);
+    return `https://www.google.com/maps/search/?api=1&query=${consulta}`;
+  });
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const v = await this.api.conjunto(this.direccion());
+      this.vitrina.set(v);
+      this.titulo.setTitle(`${v.nombre} · ${v.ciudad}`);
+    } catch (e) {
+      if (noExiste(e)) this.inexistente.set(true);
+      else this.error.set(mensajeDeError(e));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  protected urlFoto(fotoId: string): string {
+    return this.api.urlFoto(this.direccion(), fotoId);
+  }
+
+  protected contrato(tipo: TipoContrato): string {
+    return CONTRATOS[tipo];
+  }
+}

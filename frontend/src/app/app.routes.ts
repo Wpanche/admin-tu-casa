@@ -270,6 +270,13 @@ export const routes: Routes = [
             title: 'Mantenimientos y contratos · tuCasa',
           },
           {
+            path: 'pagina-publica',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/vitrina/vitrina').then((m) => m.PaginaVitrina),
+            title: 'Página pública · tuCasa',
+          },
+          {
             path: 'egresos',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },

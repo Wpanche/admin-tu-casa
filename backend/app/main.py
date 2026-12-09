@@ -49,6 +49,7 @@ from app.api.v1 import (
     transparencia,
     trasteos,
     visitas,
+    vitrina,
 )
 from app.api.v1 import (
     fraude as fraude_api,
@@ -806,6 +807,8 @@ def _construir(app: FastAPI) -> FastAPI:
         domicilios.router,
         eventos.router,
         derechos_titular.router,
+        vitrina.router,
+        vitrina.publico,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

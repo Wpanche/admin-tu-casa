@@ -185,6 +185,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
+    ruta: '/pagina-publica',
+    grupo: 'Administración',
+    texto: 'Página pública',
+    icono: 'storefront',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+  },
+  {
     ruta: '/admin/cartera',
     grupo: 'Finanzas',
     texto: 'Cartera',

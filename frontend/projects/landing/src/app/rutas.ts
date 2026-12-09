@@ -1,0 +1,10 @@
+import type { Routes } from '@angular/router';
+
+export const RUTAS: Routes = [
+  { path: '', loadComponent: () => import('./landing').then((m) => m.Landing) },
+  {
+    path: 'c/:direccion',
+    loadComponent: () => import('./pagina-conjunto').then((m) => m.PaginaConjunto),
+  },
+  { path: '**', redirectTo: '' },
+];

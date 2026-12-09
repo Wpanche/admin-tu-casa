@@ -6844,6 +6844,161 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/vitrina': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consultar */
+    get: operations['consultar_api_v1_vitrina_get'];
+    /** Guardar */
+    put: operations['guardar_api_v1_vitrina_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/fotos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Agregar Foto */
+    post: operations['agregar_foto_api_v1_vitrina_fotos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/fotos/orden': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Ordenar Fotos */
+    put: operations['ordenar_fotos_api_v1_vitrina_fotos_orden_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/fotos/{foto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto */
+    get: operations['foto_api_v1_vitrina_fotos__foto_id__get'];
+    put?: never;
+    post?: never;
+    /** Quitar Foto */
+    delete: operations['quitar_foto_api_v1_vitrina_fotos__foto_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/vacantes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Crear Vacante */
+    post: operations['crear_vacante_api_v1_vitrina_vacantes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/vacantes/{vacante_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Vacante */
+    put: operations['actualizar_vacante_api_v1_vitrina_vacantes__vacante_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vitrina/vacantes/{vacante_id}/cierre': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cerrar Vacante */
+    post: operations['cerrar_vacante_api_v1_vitrina_vacantes__vacante_id__cierre_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Publica */
+    get: operations['publica_api_v1_publico_conjuntos__direccion_web__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/fotos/{foto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto Publica */
+    get: operations['foto_publica_api_v1_publico_conjuntos__direccion_web__fotos__foto_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7411,6 +7566,13 @@ export interface components {
     Body_adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post: {
       /** Acta */
       acta: string;
+    };
+    /** Body_agregar_foto_api_v1_vitrina_fotos_post */
+    Body_agregar_foto_api_v1_vitrina_fotos_post: {
+      /** Descripcion */
+      descripcion: string;
+      /** Foto */
+      foto: string;
     };
     /** Body_anotar_api_v1_porteria_minuta_post */
     Body_anotar_api_v1_porteria_minuta_post: {
@@ -10114,6 +10276,16 @@ export interface components {
      * @enum {string}
      */
     FormatoExtracto: 'BANCOLOMBIA' | 'DAVIVIENDA' | 'GENERICO_CSV' | 'RECAUDO_REFERENCIADO';
+    /** FotoSalida */
+    FotoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Descripcion */
+      descripcion: string;
+    };
     /**
      * FranjaOcupadaSalida
      * @description Franja del calendario de una zona, sin datos de quién reservó.
@@ -11184,6 +11356,11 @@ export interface components {
       fechaFin: string | null;
       /** Vefinanzas */
       veFinanzas: boolean;
+    };
+    /** OrdenFotosEntrada */
+    OrdenFotosEntrada: {
+      /** Ids */
+      ids: string[];
     };
     /**
      * OrganoDecisor
@@ -13543,6 +13720,16 @@ export interface components {
       | 'DIAS_PRUEBA'
       | 'DIAS_GRACIA';
     /**
+     * TipoContrato
+     * @enum {string}
+     */
+    TipoContrato:
+      | 'TERMINO_INDEFINIDO'
+      | 'TERMINO_FIJO'
+      | 'OBRA_LABOR'
+      | 'PRESTACION_SERVICIOS'
+      | 'MEDIO_TIEMPO';
+    /**
      * TipoCorrespondencia
      * @enum {string}
      */
@@ -13992,6 +14179,74 @@ export interface components {
       /** Documentoidentidad */
       documentoIdentidad: string | null;
     };
+    /** VacanteEntrada */
+    VacanteEntrada: {
+      /** Cargo */
+      cargo: string;
+      /** Descripcion */
+      descripcion: string;
+      tipoContrato: components['schemas']['TipoContrato'];
+      /** Salario */
+      salario?: number | null;
+      /** Comopostular */
+      comoPostular: string;
+      /**
+       * Cierra
+       * Format: date
+       */
+      cierra: string;
+    };
+    /** VacantePublicaSalida */
+    VacantePublicaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Cargo */
+      cargo: string;
+      /** Descripcion */
+      descripcion: string;
+      tipoContrato: components['schemas']['TipoContrato'];
+      /** Salario */
+      salario: number | null;
+      /** Comopostular */
+      comoPostular: string;
+      /**
+       * Cierra
+       * Format: date
+       */
+      cierra: string;
+    };
+    /** VacanteSalida */
+    VacanteSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Cargo */
+      cargo: string;
+      /** Descripcion */
+      descripcion: string;
+      tipoContrato: components['schemas']['TipoContrato'];
+      /** Salario */
+      salario: number | null;
+      /** Comopostular */
+      comoPostular: string;
+      /**
+       * Cierra
+       * Format: date
+       */
+      cierra: string;
+      /** Cerradaen */
+      cerradaEn: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+    };
     /** ValidationError */
     ValidationError: {
       /** Location */
@@ -14302,6 +14557,80 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** VitrinaEntrada */
+    VitrinaEntrada: {
+      /** Direccionweb */
+      direccionWeb: string;
+      /** Publicada */
+      publicada: boolean;
+      /** Descripcion */
+      descripcion: string;
+      /** Servicios */
+      servicios: string[];
+      /** Mostrardireccion */
+      mostrarDireccion: boolean;
+      /** Correocontacto */
+      correoContacto?: string | null;
+      /** Telefonocontacto */
+      telefonoContacto?: string | null;
+    };
+    /**
+     * VitrinaPublicaSalida
+     * @description Lo que ve el público: sin ids internos del conjunto ni quién editó la página.
+     */
+    VitrinaPublicaSalida: {
+      /** Nombre */
+      nombre: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Direccion */
+      direccion: string | null;
+      /** Descripcion */
+      descripcion: string;
+      /** Servicios */
+      servicios: string[];
+      /** Correocontacto */
+      correoContacto: string | null;
+      /** Telefonocontacto */
+      telefonoContacto: string | null;
+      /** Fotos */
+      fotos: components['schemas']['FotoSalida'][];
+      /** Vacantes */
+      vacantes: components['schemas']['VacantePublicaSalida'][];
+    };
+    /** VitrinaSalida */
+    VitrinaSalida: {
+      /** Nombreconjunto */
+      nombreConjunto: string;
+      /** Direccionconjunto */
+      direccionConjunto: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Direccionweb */
+      direccionWeb: string;
+      /** Publicada */
+      publicada: boolean;
+      /** Guardada */
+      guardada: boolean;
+      /** Descripcion */
+      descripcion: string;
+      /** Servicios */
+      servicios: string[];
+      /** Mostrardireccion */
+      mostrarDireccion: boolean;
+      /** Correocontacto */
+      correoContacto: string | null;
+      /** Telefonocontacto */
+      telefonoContacto: string | null;
+      /** Actualizadaen */
+      actualizadaEn: string | null;
+      /** Fotos */
+      fotos: components['schemas']['FotoSalida'][];
+      /** Vacantes */
+      vacantes: components['schemas']['VacanteSalida'][];
+      /** Puedeeditar */
+      puedeEditar: boolean;
     };
     /** VotacionEntrada */
     VotacionEntrada: {
@@ -29555,6 +29884,376 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DetalleSolicitudTitularSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consultar_api_v1_vitrina_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  guardar_api_v1_vitrina_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VitrinaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agregar_foto_api_v1_vitrina_fotos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_agregar_foto_api_v1_vitrina_fotos_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ordenar_fotos_api_v1_vitrina_fotos_orden_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrdenFotosEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_api_v1_vitrina_fotos__foto_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_foto_api_v1_vitrina_fotos__foto_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_vacante_api_v1_vitrina_vacantes_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VacanteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_vacante_api_v1_vitrina_vacantes__vacante_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vacante_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VacanteEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cerrar_vacante_api_v1_vitrina_vacantes__vacante_id__cierre_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vacante_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  publica_api_v1_publico_conjuntos__direccion_web__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_publica_api_v1_publico_conjuntos__direccion_web__fotos__foto_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       /** @description Validation Error */

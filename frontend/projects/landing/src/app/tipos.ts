@@ -6,3 +6,6 @@ type Esquema<K extends keyof components['schemas']> = components['schemas'][K];
 export type TarifaPublica = Esquema<'TarifaPublicaSalida'>;
 export type PlanPublico = Esquema<'PlanPublicoSalida'>;
 export type Cotizacion = Esquema<'CotizacionSalida'>;
+export type VitrinaPublica = Esquema<'VitrinaPublicaSalida'>;
+export type VacantePublica = Esquema<'VacantePublicaSalida'>;
+export type TipoContrato = VacantePublica['tipoContrato'];

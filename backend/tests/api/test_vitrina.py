@@ -1,0 +1,287 @@
+"""Vitrina pública del conjunto (README, 6.30): la administración arma la ficha, las fotos y las
+vacantes; el público solo ve lo publicado, sin datos internos ni vacantes cerradas."""
+
+from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID
+
+import httpx
+
+from app.domain.enums import Rol, TipoResidente
+from app.domain.vitrina import MAX_FOTOS
+from tests.api.test_comercio import _PNG
+from tests.api.test_transparencia import _hoy
+from tests.conftest import Escenario, Persona
+
+_DESCRIPCION = (
+    "Conjunto de 120 apartamentos con zonas verdes, piscina y portería las 24 horas del día."
+)
+
+
+@dataclass
+class Conjunto:
+    id: UUID
+    admin: Persona
+    consejero: Persona
+    residente: Persona
+    otro_admin: Persona
+    otro_conjunto: UUID
+
+    def de(self, persona: Persona) -> dict[str, str]:
+        return persona.encabezados(self.id)
+
+
+def _conjunto(escenario: Escenario) -> Conjunto:
+    sa = escenario.persona(super_admin=True, mfa=True)
+    politica = escenario.politica(sa)
+    escenario.acepta(sa, politica)
+    conjunto = escenario.conjunto(sa)
+    otro = escenario.conjunto(sa)
+
+    def persona(mfa: bool = False) -> Persona:
+        return escenario.con_consentimiento(escenario.persona(mfa=mfa), politica)
+
+    admin, consejero, residente, otro_admin = persona(True), persona(True), persona(), persona(True)
+    escenario.membresia(admin, conjunto, Rol.ADMIN)
+    escenario.consejero(consejero, conjunto, sa)
+    escenario.membresia(
+        residente,
+        conjunto,
+        Rol.RESIDENT,
+        escenario.unidad(conjunto, "101"),
+        TipoResidente.PROPIETARIO,
+    )
+    escenario.membresia(otro_admin, otro, Rol.ADMIN)
+    escenario.en_operacion(conjunto)
+    escenario.en_operacion(otro)
+    return Conjunto(conjunto, admin, consejero, residente, otro_admin, otro)
+
+
+def _ficha(**cambios: object) -> dict[str, object]:
+    return {
+        "direccionWeb": "los-pinos",
+        "publicada": True,
+        "descripcion": _DESCRIPCION,
+        "servicios": ["Piscina", " piscina ", "Portería 24 horas", ""],
+        "mostrarDireccion": True,
+        "correoContacto": "administracion@lospinos.co",
+        "telefonoContacto": "6015550000",
+        **cambios,
+    }
+
+
+async def test_sin_publicar_el_publico_no_ve_nada(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    borrador = await cliente.get("/api/v1/vitrina", headers=c.de(c.admin))
+    assert borrador.status_code == 200, borrador.text
+    cuerpo = borrador.json()
+    # Aún no se guarda: dirección sugerida con el nombre y contacto del conjunto.
+    assert cuerpo["guardada"] is False
+    assert cuerpo["publicada"] is False
+    assert cuerpo["direccionWeb"].startswith("conjunto-")
+    assert cuerpo["puedeEditar"] is True
+
+    r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(publicada=False))
+    assert r.status_code == 200, r.text
+    assert (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).status_code == 404
+    assert (await cliente.get("/api/v1/publico/conjuntos/no-existe")).status_code == 404
+
+
+async def test_la_administracion_publica_y_el_publico_ve_solo_lo_publico(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha())
+    assert r.status_code == 200, r.text
+    assert r.json()["servicios"] == ["Piscina", "Portería 24 horas"]
+
+    foto = await cliente.post(
+        "/api/v1/vitrina/fotos",
+        headers=c.de(c.admin),
+        data={"descripcion": "Piscina"},
+        files={"foto": ("piscina.png", _PNG, "image/png")},
+    )
+    assert foto.status_code == 201, foto.text
+    foto_id = foto.json()["fotos"][0]["id"]
+
+    hoy = _hoy()
+    vacante = {
+        "cargo": "Jardinero",
+        "descripcion": "Mantenimiento de zonas verdes, poda y riego de jardines.",
+        "tipoContrato": "TERMINO_FIJO",
+        "salario": 1_600_000,
+        "comoPostular": "Hoja de vida a administracion@lospinos.co",
+        "cierra": str(hoy + timedelta(days=15)),
+    }
+    r = await cliente.post("/api/v1/vitrina/vacantes", headers=c.de(c.admin), json=vacante)
+    assert r.status_code == 201, r.text
+    r = await cliente.post(
+        "/api/v1/vitrina/vacantes",
+        headers=c.de(c.admin),
+        json={**vacante, "cargo": "Vigilante"},
+    )
+    cerrar = next(v["id"] for v in r.json()["vacantes"] if v["cargo"] == "Vigilante")
+    r = await cliente.post(f"/api/v1/vitrina/vacantes/{cerrar}/cierre", headers=c.de(c.admin))
+    assert r.status_code == 200, r.text
+
+    publica = await cliente.get("/api/v1/publico/conjuntos/LOS-PINOS")
+    assert publica.status_code == 200, publica.text
+    p = publica.json()
+    assert p["descripcion"] == _DESCRIPCION
+    assert p["direccion"] == "Dirección"
+    assert [v["cargo"] for v in p["vacantes"]] == ["Jardinero"]
+    # Nada interno: ni ids del conjunto, ni NIT, ni quién la editó.
+    assert not {"id", "conjuntoId", "nit", "actualizadaEn", "puedeEditar"} & set(p)
+
+    imagen = await cliente.get(f"/api/v1/publico/conjuntos/los-pinos/fotos/{foto_id}")
+    assert imagen.status_code == 200
+    assert imagen.headers["content-type"] == "image/png"
+    assert "public" in imagen.headers["cache-control"]
+
+    # Sin mostrar la dirección física, el público no la recibe.
+    await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(mostrarDireccion=False))
+    assert (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()["direccion"] is None
+
+    # Al retirarla desaparece, también sus fotos.
+    await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(publicada=False))
+    assert (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).status_code == 404
+    assert (
+        await cliente.get(f"/api/v1/publico/conjuntos/los-pinos/fotos/{foto_id}")
+    ).status_code == 404
+
+
+async def test_publicar_exige_descripcion_y_contacto(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    corta = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(descripcion="Muy corta")
+    )
+    assert corta.status_code == 422
+    assert corta.json()["codigo"] == "VITRINA_INCOMPLETA"
+    sin_contacto = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(correoContacto=" ", telefonoContacto=None),
+    )
+    assert sin_contacto.json()["codigo"] == "VITRINA_SIN_CONTACTO"
+    for invalida in ("-pinos", "Pi", "los pinos", "los_pinos", "pinos-"):
+        r = await cliente.put(
+            "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(direccionWeb=invalida)
+        )
+        assert r.status_code == 422, invalida
+
+
+async def test_la_direccion_web_es_unica(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+    c = _conjunto(escenario)
+    assert (
+        await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha())
+    ).status_code == 200
+    otro = await cliente.put(
+        "/api/v1/vitrina", headers=c.otro_admin.encabezados(c.otro_conjunto), json=_ficha()
+    )
+    assert otro.status_code == 409
+    assert otro.json()["codigo"] == "DIRECCION_WEB_OCUPADA"
+
+
+async def test_solo_la_administracion_edita_y_el_residente_no_entra(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    lectura = await cliente.get("/api/v1/vitrina", headers=c.de(c.consejero))
+    assert lectura.status_code == 200
+    assert lectura.json()["puedeEditar"] is False
+    assert (
+        await cliente.put("/api/v1/vitrina", headers=c.de(c.consejero), json=_ficha())
+    ).status_code == 403
+    assert (await cliente.get("/api/v1/vitrina", headers=c.de(c.residente))).status_code == 403
+
+
+async def test_fotos_con_cupo_orden_y_sin_cruce_de_conjuntos(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    ids: list[str] = []
+    for i in range(MAX_FOTOS):
+        r = await cliente.post(
+            "/api/v1/vitrina/fotos",
+            headers=c.de(c.admin),
+            data={"descripcion": f"Foto {i}"},
+            files={"foto": (f"f{i}.png", _PNG, "image/png")},
+        )
+        assert r.status_code == 201, r.text
+        ids = [f["id"] for f in r.json()["fotos"]]
+    extra = await cliente.post(
+        "/api/v1/vitrina/fotos",
+        headers=c.de(c.admin),
+        data={"descripcion": "Una más"},
+        files={"foto": ("extra.png", _PNG, "image/png")},
+    )
+    assert extra.status_code == 409
+    assert extra.json()["codigo"] == "DEMASIADAS_FOTOS"
+    pdf = await cliente.post(
+        "/api/v1/vitrina/fotos",
+        headers=c.de(c.admin),
+        data={"descripcion": "No es foto"},
+        files={"foto": ("doc.pdf", b"%PDF-1.4 x", "application/pdf")},
+    )
+    assert pdf.status_code in (409, 422)
+
+    invertido = list(reversed(ids))
+    r = await cliente.put(
+        "/api/v1/vitrina/fotos/orden", headers=c.de(c.admin), json={"ids": invertido}
+    )
+    assert [f["id"] for f in r.json()["fotos"]] == invertido
+    incompleto = await cliente.put(
+        "/api/v1/vitrina/fotos/orden", headers=c.de(c.admin), json={"ids": invertido[1:]}
+    )
+    assert incompleto.status_code == 422
+
+    # El admin de otro conjunto no ve ni borra fotos ajenas.
+    ajeno = c.otro_admin.encabezados(c.otro_conjunto)
+    assert (await cliente.get(f"/api/v1/vitrina/fotos/{ids[0]}", headers=ajeno)).status_code == 404
+    assert (
+        await cliente.delete(f"/api/v1/vitrina/fotos/{ids[0]}", headers=ajeno)
+    ).status_code == 404
+    vista_previa = await cliente.get(f"/api/v1/vitrina/fotos/{ids[0]}", headers=c.de(c.consejero))
+    assert vista_previa.status_code == 200
+    r = await cliente.delete(f"/api/v1/vitrina/fotos/{ids[0]}", headers=c.de(c.admin))
+    assert r.status_code == 200
+    assert len(r.json()["fotos"]) == MAX_FOTOS - 1
+
+
+async def test_vacantes_validan_fechas_y_no_se_editan_cerradas(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    hoy = _hoy()
+    base = {
+        "cargo": "Aseo",
+        "descripcion": "Aseo de zonas comunes y apoyo en jardinería.",
+        "tipoContrato": "MEDIO_TIEMPO",
+        "comoPostular": "Llamar al 6015550000",
+        "cierra": str(hoy - timedelta(days=1)),
+    }
+    pasada = await cliente.post("/api/v1/vitrina/vacantes", headers=c.de(c.admin), json=base)
+    assert pasada.status_code == 422
+    assert pasada.json()["codigo"] == "CIERRE_PASADO"
+    creada = await cliente.post(
+        "/api/v1/vitrina/vacantes",
+        headers=c.de(c.admin),
+        json={**base, "cierra": str(hoy)},
+    )
+    assert creada.status_code == 201, creada.text
+    vacante_id = creada.json()["vacantes"][0]["id"]
+    await cliente.post(f"/api/v1/vitrina/vacantes/{vacante_id}/cierre", headers=c.de(c.admin))
+    editar = await cliente.put(
+        f"/api/v1/vitrina/vacantes/{vacante_id}",
+        headers=c.de(c.admin),
+        json={**base, "cierra": str(hoy + timedelta(days=3))},
+    )
+    assert editar.status_code == 404
+    otra_vez = await cliente.post(
+        f"/api/v1/vitrina/vacantes/{vacante_id}/cierre", headers=c.de(c.admin)
+    )
+    assert otra_vez.status_code == 404

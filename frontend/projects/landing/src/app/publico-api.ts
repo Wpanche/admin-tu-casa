@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { Cotizacion, TarifaPublica } from './tipos';
+import type { Cotizacion, TarifaPublica, VitrinaPublica } from './tipos';
 
 /**
  * Datos públicos de la página de venta. La distribución de la landing reenvía /api/v1/publico/*
@@ -23,6 +23,23 @@ export class PublicoApi {
     const params = new HttpParams().set('viviendas', viviendas);
     return firstValueFrom(this.http.get<Cotizacion>(`${BASE}/tarifa/cotizacion`, { params }));
   }
+
+  /** Página pública de un conjunto; 404 si no existe o no está publicada. */
+  conjunto(direccionWeb: string): Promise<VitrinaPublica> {
+    return firstValueFrom(
+      this.http.get<VitrinaPublica>(`${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}`),
+    );
+  }
+
+  /** URL de una foto de la página pública (misma origen: la CSP solo admite imágenes propias). */
+  urlFoto(direccionWeb: string, fotoId: string): string {
+    return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/fotos/${encodeURIComponent(fotoId)}`;
+  }
+}
+
+/** Si el error es un 404 de la API. */
+export function noExiste(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 404;
 }
 
 /** Mensaje para la persona: el de la API si lo trae, o uno general. */

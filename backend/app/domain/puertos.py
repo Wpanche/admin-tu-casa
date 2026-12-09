@@ -173,6 +173,7 @@ from app.domain.puertos_transparencia import (
     RepositorioHallazgos,
     RepositorioInformes,
 )
+from app.domain.puertos_vitrina import RepositorioVitrina
 from app.domain.retencion import RetencionConjunto, RetencionPlataforma
 
 
@@ -2377,6 +2378,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def derechos_titular(self) -> RepositorioDerechosTitular: ...
+
+    @property
+    def vitrina(self) -> RepositorioVitrina: ...
 
 
 class Transacciones(Protocol):

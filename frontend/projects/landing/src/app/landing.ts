@@ -28,7 +28,7 @@ const ESPERA_COTIZACION_MS = 350;
  * aún no hay tarifa publicada, la página no muestra precios.
  */
 @Component({
-  selector: 'tc-landing',
+  selector: 'tc-pagina-venta',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
