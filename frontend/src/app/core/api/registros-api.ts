@@ -115,6 +115,13 @@ export class RegistrosApi {
     );
   }
 
+  /** Inscribe o retira el vehículo del sorteo de parqueaderos (README 6.33). */
+  solicitarParqueadero(id: string, solicita: boolean): Promise<Vehiculo> {
+    return firstValueFrom(
+      this.http.put<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/solicitud-parqueadero`, { solicita }),
+    );
+  }
+
   retirarVehiculo(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${this.base}/vehiculos/${encodeURIComponent(id)}`));
   }

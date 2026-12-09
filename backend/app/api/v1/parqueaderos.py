@@ -25,6 +25,7 @@ from app.api.schemas.parqueaderos import (
     CompromisoSorteoSalida,
     EnlacePagoSalida,
     ExoneracionEntrada,
+    InscritoSorteoSalida,
     LlaveBreBEntrada,
     LlaveConjuntoSalida,
     MapaSalida,
@@ -456,11 +457,19 @@ async def publicar_compromiso_sorteo(
         deps.notificaciones,
         contexto,
         entrada.celda_ids,
-        entrada.unidad_ids,
         entrada.vigencia_hasta,
         deps.hoy(),
     )
     return CompromisoSorteoSalida.desde(compromiso)
+
+
+@router.get("/parqueaderos/sorteos/inscritos", response_model=list[InscritoSorteoSalida])
+async def inscritos_sorteo(uow: Uow, deps: Deps, contexto: SoloAdmin) -> list[InscritoSorteoSalida]:
+    """Vehículos inscritos al sorteo: los que entran y los que quedan fuera, con su motivo."""
+    return [
+        InscritoSorteoSalida.desde(i)
+        for i in await parqueaderos.inscritos(uow, contexto, deps.hoy())
+    ]
 
 
 @router.get("/parqueaderos/sorteos/compromisos", response_model=list[CompromisoSorteoSalida])

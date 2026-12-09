@@ -28,6 +28,7 @@ import type {
   SorteoEntrada,
   TipoVehiculo,
   TurnoCaja,
+  InscritoSorteo,
 } from './tipos';
 
 export interface Periodo {
@@ -196,6 +197,11 @@ export class ParqueaderosApi {
 
   liberarCelda(parqueaderoId: string): Promise<void> {
     return this.eliminar(`/parqueaderos/celdas/${parqueaderoId}/asignacion`);
+  }
+
+  /** Vehículos inscritos al sorteo: los que entran y los que quedan fuera, con su motivo. */
+  inscritosSorteo(): Promise<InscritoSorteo[]> {
+    return this.get('/parqueaderos/sorteos/inscritos');
   }
 
   /** Publica el compromiso previo (hash) del sorteo; la lista ya no cambia sin anularlo. */

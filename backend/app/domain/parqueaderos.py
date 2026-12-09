@@ -72,6 +72,19 @@ class ConfiguracionParqueaderos:
     # Reserva de celdas de visitantes por días a externos (README, 6.31).
     valor_dia_externo: int = 0
     max_dias_externo: int = 3
+    # Sorteo por vehículo (README, 6.33): cuántos vehículos de cada tipo puede inscribir una
+    # unidad y si quedan fuera las unidades con saldo vencido.
+    cupo_sorteo_carro: int = 1
+    cupo_sorteo_moto: int = 1
+    cupo_sorteo_bicicleta: int = 1
+    excluir_morosos_sorteo: bool = False
+
+    def cupo_sorteo(self, tipo: TipoVehiculo) -> int:
+        return {
+            TipoVehiculo.CARRO: self.cupo_sorteo_carro,
+            TipoVehiculo.MOTO: self.cupo_sorteo_moto,
+            TipoVehiculo.BICICLETA: self.cupo_sorteo_bicicleta,
+        }[tipo]
 
     @property
     def habilitado(self) -> bool:
@@ -280,6 +293,23 @@ class Sorteo:
     anulado_en: datetime | None = None
     anulado_por_id: UUID | None = None
     motivo_anulacion: str | None = None
+    # Sorteo por vehículo: los participantes y el resultado son vehículos; aquí su unidad y su
+    # tipo, y el tipo de cada celda, tal como entraron al algoritmo. None en los de vivienda.
+    vehiculos: tuple["VehiculoSorteo", ...] | None = None
+    tipos_celdas: tuple[TipoVehiculo, ...] | None = None
+
+    @property
+    def por_vehiculo(self) -> bool:
+        return self.vehiculos is not None
+
+
+@dataclass(frozen=True, slots=True)
+class VehiculoSorteo:
+    """Vehículo que entra al sorteo, con la unidad que lo inscribió y su tipo."""
+
+    vehiculo_id: UUID
+    unidad_id: UUID
+    tipo: TipoVehiculo
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +323,9 @@ class NuevoCompromisoSorteo:
     participantes: tuple[UUID, ...]
     celdas: tuple[UUID, ...]
     lista_canonica: str
+    algoritmo: str
+    vehiculos: tuple[VehiculoSorteo, ...]
+    tipos_celdas: tuple[TipoVehiculo, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,6 +349,13 @@ class CompromisoSorteo:
     anulado_en: datetime | None
     anulado_por_id: UUID | None
     motivo_anulacion: str | None
+    algoritmo: str = "python-random-mt19937-shuffle-v1"
+    vehiculos: tuple[VehiculoSorteo, ...] | None = None
+    tipos_celdas: tuple[TipoVehiculo, ...] | None = None
+
+    @property
+    def por_vehiculo(self) -> bool:
+        return self.vehiculos is not None
 
     @property
     def semilla_revelada(self) -> str | None:
@@ -626,6 +666,38 @@ def sortear(
     generador = random.Random(semilla)  # noqa: S311 (el azar debe ser reproducible, no secreto)
     generador.shuffle(ordenados)
     return list(zip(ordenados, celdas, strict=False))
+
+
+ALGORITMO_SORTEO_VEHICULOS = "python-random-mt19937-shuffle-por-tipo-v1"
+
+
+def sortear_por_tipo(
+    semilla: str,
+    vehiculos: Sequence[VehiculoSorteo],
+    celdas: Sequence[UUID],
+    tipos_celdas: Sequence[TipoVehiculo],
+) -> list[tuple[UUID, UUID]]:
+    """Asigna cada celda a un vehículo de su mismo tipo, al azar y de forma reproducible.
+
+    Los vehículos se ordenan por su identificador y se barajan con un generador sembrado; las
+    celdas llegan ordenadas por código. Cada celda, en ese orden, se queda con el primer vehículo
+    de la baraja de su mismo tipo que aún no tiene celda. Si sobran vehículos de un tipo, los
+    últimos de la baraja quedan sin celda; si sobran celdas, quedan libres.
+    """
+    if len(celdas) != len(tipos_celdas):
+        raise ValueError("Cada celda necesita su tipo de vehículo")
+    tipos = {v.vehiculo_id: v.tipo for v in vehiculos}
+    baraja = sorted(tipos, key=str)
+    generador = random.Random(semilla)  # noqa: S311 (el azar debe ser reproducible, no secreto)
+    generador.shuffle(baraja)
+    resultado: list[tuple[UUID, UUID]] = []
+    for celda, tipo in zip(celdas, tipos_celdas, strict=True):
+        for posicion, vehiculo in enumerate(baraja):
+            if tipos[vehiculo] == tipo:
+                resultado.append((vehiculo, celda))
+                del baraja[posicion]
+                break
+    return resultado
 
 
 def fin_previsto_visitante(

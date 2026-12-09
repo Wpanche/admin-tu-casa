@@ -200,7 +200,8 @@ class RepositorioDocumentosPostgres(RepositorioBase):
 
 
 _COLUMNAS_VEHICULO = (
-    "id, conjunto_id, unidad_id, placa, tipo, marca_color, estado, motivo_rechazo, revisado_en"
+    "id, conjunto_id, unidad_id, placa, tipo, marca_color, estado, motivo_rechazo, revisado_en, "
+    "solicita_parqueadero"
 )
 
 
@@ -215,6 +216,7 @@ def _vehiculo(fila: Fila) -> Vehiculo:
         estado=EstadoVehiculo(fila["estado"]),
         motivo_rechazo=fila["motivo_rechazo"],
         revisado_en=fila["revisado_en"],
+        solicita_parqueadero=fila["solicita_parqueadero"],
     )
 
 
@@ -286,13 +288,37 @@ class RepositorioVehiculosPostgres(RepositorioBase):
     ) -> Vehiculo:
         fila = await self._uno_obligatorio(
             f"""
-            UPDATE vehiculos SET placa = %s, tipo = %s, marca_color = %s
+            UPDATE vehiculos SET placa = %s, tipo = %s, marca_color = %s,
+                   -- Con otro tipo cuenta en otro cupo: la unidad lo vuelve a inscribir.
+                   solicita_parqueadero = solicita_parqueadero AND tipo = %s
              WHERE conjunto_id = %s AND id = %s AND activo
             RETURNING {_COLUMNAS_VEHICULO}
             """,
-            (placa, str(tipo), marca_color, conjunto_id, vehiculo_id),
+            (placa, str(tipo), marca_color, str(tipo), conjunto_id, vehiculo_id),
         )
         return _vehiculo(fila)
+
+    async def solicitar_parqueadero(
+        self, conjunto_id: UUID, vehiculo_id: UUID, solicita: bool
+    ) -> Vehiculo:
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE vehiculos SET solicita_parqueadero = %s
+             WHERE conjunto_id = %s AND id = %s AND activo
+            RETURNING {_COLUMNAS_VEHICULO}
+            """,
+            (solicita, conjunto_id, vehiculo_id),
+        )
+        return _vehiculo(fila)
+
+    async def solicitantes(self, conjunto_id: UUID) -> Sequence[Vehiculo]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_VEHICULO} FROM vehiculos "
+            "WHERE conjunto_id = %s AND activo AND solicita_parqueadero "
+            "ORDER BY unidad_id, tipo, creado_en, id",
+            (conjunto_id,),
+        )
+        return [_vehiculo(fila) for fila in filas]
 
     async def desactivar(self, conjunto_id: UUID, vehiculo_id: UUID) -> None:
         await self._ejecutar(

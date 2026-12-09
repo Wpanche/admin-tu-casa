@@ -74,6 +74,16 @@ class EstadoVehiculo(StrEnum):
     RECHAZADO = "RECHAZADO"
 
 
+class MotivoFueraSorteo(StrEnum):
+    """Por qué un vehículo inscrito no entra al sorteo de parqueaderos (README, 6.33)."""
+
+    SUPERA_CUPO = "SUPERA_CUPO"
+    POR_REVISAR = "POR_REVISAR"
+    RECHAZADO = "RECHAZADO"
+    DOCUMENTOS_INCOMPLETOS = "DOCUMENTOS_INCOMPLETOS"
+    SALDO_VENCIDO = "SALDO_VENCIDO"
+
+
 class SeccionConfiguracion(StrEnum):
     GENERAL = "GENERAL"
     COEFICIENTES = "COEFICIENTES"

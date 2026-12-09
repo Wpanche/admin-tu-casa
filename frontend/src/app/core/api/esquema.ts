@@ -1005,6 +1005,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/vehiculos/{vehiculo_id}/solicitud-parqueadero': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Solicitar Parqueadero
+     * @description Inscribe o retira el vehículo del sorteo de parqueaderos, dentro del cupo por tipo.
+     */
+    put: operations['solicitar_parqueadero_api_v1_vehiculos__vehiculo_id__solicitud_parqueadero_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/unidades/{unidad_id}/vehiculos': {
     parameters: {
       query?: never;
@@ -2297,6 +2317,26 @@ export interface paths {
      *     anula el compromiso y se publica otro (409 COMPROMISO_VIGENTE mientras haya uno).
      */
     post: operations['publicar_compromiso_sorteo_api_v1_parqueaderos_sorteos_compromisos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/parqueaderos/sorteos/inscritos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Inscritos Sorteo
+     * @description Vehículos inscritos al sorteo: los que entran y los que quedan fuera, con su motivo.
+     */
+    get: operations['inscritos_sorteo_api_v1_parqueaderos_sorteos_inscritos_get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -9546,6 +9586,8 @@ export interface components {
       participantes: string[];
       /** Celdas */
       celdas: string[];
+      /** Porvehiculo */
+      porVehiculo: boolean;
       estado: components['schemas']['EstadoCompromisoSorteo'];
       /** Semilla */
       semilla: string | null;
@@ -11787,6 +11829,30 @@ export interface components {
        */
       inscritaEn: string;
     };
+    /**
+     * InscritoSorteoSalida
+     * @description Vehículo inscrito al sorteo: entra (motivo nulo) o queda fuera por el motivo dado.
+     */
+    InscritoSorteoSalida: {
+      /**
+       * Vehiculoid
+       * Format: uuid
+       */
+      vehiculoId: string;
+      /** Placa */
+      placa: string;
+      tipo: components['schemas']['TipoVehiculo'];
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      motivo: components['schemas']['MotivoFueraSorteo'] | null;
+      /** Detalle */
+      detalle: string | null;
+    };
     /** InteresMesSalida */
     InteresMesSalida: {
       /** Periodo */
@@ -12532,6 +12598,13 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /**
+     * MotivoFueraSorteo
+     * @description Por qué un vehículo inscrito no entra al sorteo de parqueaderos (README, 6.33).
+     * @enum {string}
+     */
+    MotivoFueraSorteo:
+      'SUPERA_CUPO' | 'POR_REVISAR' | 'RECHAZADO' | 'DOCUMENTOS_INCOMPLETOS' | 'SALDO_VENCIDO';
     /** MotivoReservaExternaEntrada */
     MotivoReservaExternaEntrada: {
       /** Motivo */
@@ -13145,6 +13218,8 @@ export interface components {
       unidadId: string;
       /** Unidadetiqueta */
       unidadEtiqueta: string;
+      /** Vehiculoid */
+      vehiculoId?: string | null;
       /**
        * Parqueaderoid
        * Format: uuid
@@ -15035,6 +15110,11 @@ export interface components {
       /** Autorizadatos */
       autorizaDatos: boolean;
     };
+    /** SolicitudParqueaderoEntrada */
+    SolicitudParqueaderoEntrada: {
+      /** Solicita */
+      solicita: boolean;
+    };
     /** SolicitudSalida */
     SolicitudSalida: {
       /**
@@ -15125,12 +15205,13 @@ export interface components {
       /** Supresionaplicadaen */
       supresionAplicadaEn: string | null;
     };
-    /** SorteoEntrada */
+    /**
+     * SorteoEntrada
+     * @description La administración elige las celdas; los vehículos los pone el sistema (README, 6.33).
+     */
     SorteoEntrada: {
       /** Celdaids */
       celdaIds: string[];
-      /** Unidadids */
-      unidadIds: string[];
       /**
        * Vigenciahasta
        * Format: date
@@ -15162,6 +15243,11 @@ export interface components {
       participantes: string[];
       /** Celdas */
       celdas: string[];
+      /**
+       * Porvehiculo
+       * @default false
+       */
+      porVehiculo: boolean;
       /** Resultado */
       resultado: components['schemas']['ParejaSorteoSalida'][];
       /** Reproducido */
@@ -16207,6 +16293,8 @@ export interface components {
       motivoRechazo: string | null;
       /** Revisadoen */
       revisadoEn: string | null;
+      /** Solicitaparqueadero */
+      solicitaParqueadero: boolean;
     };
     /** VencimientoSalida */
     VencimientoSalida: {
@@ -18904,6 +18992,43 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['RechazoVehiculoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_parqueadero_api_v1_vehiculos__vehiculo_id__solicitud_parqueadero_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SolicitudParqueaderoEntrada'];
       };
     };
     responses: {
@@ -22000,6 +22125,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CompromisoSorteoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  inscritos_sorteo_api_v1_parqueaderos_sorteos_inscritos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InscritoSorteoSalida'][];
         };
       };
       /** @description Validation Error */

@@ -19,6 +19,7 @@ from tests.api.test_parqueaderos import (
     _conjunto,
     _estacionar,
     _mapa,
+    inscribir_vehiculo,
     sortear_con_compromiso,
 )
 from tests.conftest import Escenario
@@ -527,9 +528,10 @@ async def test_sorteo_no_se_repite_sin_anulacion(
     lista comprometida no cambia sin anular el compromiso (y la anulación revela la semilla)."""
     c = await _conjunto(cliente, escenario)
     admin = c.admin.encabezados(c.id)
+    await inscribir_vehiculo(cliente, admin, c.unidad, "REP101")
+    await inscribir_vehiculo(cliente, admin, c.unidad_vecino, "REP102")
     cuerpo = {
         "celdaIds": [str(c.celdas["C-01"]), str(c.celdas["C-02"])],
-        "unidadIds": [str(c.unidad), str(c.unidad_vecino)],
         "vigenciaHasta": (datetime.now(UTC) + timedelta(days=365)).date().isoformat(),
     }
     compromisos = "/api/v1/parqueaderos/sorteos/compromisos"
@@ -537,7 +539,7 @@ async def test_sorteo_no_se_repite_sin_anulacion(
     assert publicado.status_code == 201, publicado.text
     compromiso = publicado.json()
     # Cambiar la lista con un compromiso publicado: 409 hasta anularlo.
-    otra_lista = {**cuerpo, "unidadIds": [str(c.unidad)]}
+    otra_lista = {**cuerpo, "celdaIds": [str(c.celdas["C-01"])]}
     cambio = await cliente.post(compromisos, headers=admin, json=otra_lista)
     assert (cambio.status_code, cambio.json()["codigo"]) == (409, "COMPROMISO_VIGENTE")
 
@@ -581,9 +583,9 @@ async def test_compromiso_anulado_revela_la_semilla_y_no_se_modifica(
     c = await _conjunto(cliente, escenario)
     admin = c.admin.encabezados(c.id)
     compromisos = "/api/v1/parqueaderos/sorteos/compromisos"
+    await inscribir_vehiculo(cliente, admin, c.unidad, "ANU101")
     otra_lista = {
         "celdaIds": [str(c.celdas["C-01"])],
-        "unidadIds": [str(c.unidad)],
         "vigenciaHasta": (datetime.now(UTC) + timedelta(days=365)).date().isoformat(),
     }
     # Nuevo compromiso; se anula antes de sortear: revela su semilla y no se ejecuta.

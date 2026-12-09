@@ -777,11 +777,11 @@ El estado se calcula a partir de la ocupación abierta, las asignaciones, los pr
 
 #### Sorteo de parqueaderos comunales
 
-- El ADMIN define las celdas, la vigencia del sorteo y quién participa. Excluir a las unidades en mora es opcional, según lo que diga el reglamento.
+- El ADMIN define las celdas y la vigencia del sorteo. Desde la sección 6.33 participan **vehículos**, no viviendas: los que cada unidad inscribe, dentro del cupo por tipo, y el sistema arma la lista con reglas fijas (ver 6.33). Excluir a las unidades en mora es una regla automática que activa o desactiva el consejo.
 - El sistema asigna al azar con una semilla registrada, guarda participantes y resultado en `SorteoParqueaderos` y en `AuditLog`, y notifica a cada vivienda su celda. Con la semilla, cualquiera puede repetir el sorteo y verificar que el resultado es el mismo.
 - **Un sorteo no se repite hasta obtener el resultado deseado.** Una celda con una asignación vigente de un sorteo no entra en otro: para volver a sortearla, el ADMIN **anula** el sorteo vigente con un motivo obligatorio. La anulación queda en el sorteo (`anulado_en`, `anulado_por_id`, `motivo_anulacion`) y en `AuditLog` (`ANULAR_SORTEO_PARQUEADEROS`), termina las asignaciones que siguen vigentes (no si la celda está ocupada) y avisa a las viviendas afectadas. El sorteo anulado sigue publicado y verificable.
 - **Doble clic:** las celdas se bloquean siempre en el mismo orden; si llegan dos sorteos iguales a la vez, el segundo espera al primero y lo rechaza la regla anterior (`SORTEO_VIGENTE`). No hace falta una llave de idempotencia.
-- **Compromiso previo (commit-reveal):** el sorteo va en dos pasos. Primero el ADMIN **publica el compromiso**: el sistema genera una semilla secreta con `secrets` y publica `SHA-256(semilla + "\n" + lista canónica)`; la lista canónica son las líneas `vivienda:<id>` ordenadas y luego `celda:<id>` en el orden del algoritmo. Las viviendas reciben el hash por notificación. Después el ADMIN **realiza el sorteo** con esa misma semilla, que queda revelada: cualquiera recalcula el hash y repite el sorteo (la pantalla muestra «Verificado» si coinciden). Solo hay un compromiso publicado por conjunto (`409 COMPROMISO_VIGENTE`) y su lista no cambia (un disparador en `compromisos_sorteo_parqueaderos` lo impide); para cambiarla se **anula** con motivo, lo que también revela la semilla, queda en `AuditLog` y permite publicar otro. Los compromisos anulados siguen publicados.
+- **Compromiso previo (commit-reveal):** el sorteo va en dos pasos. Primero el ADMIN **publica el compromiso**: el sistema genera una semilla secreta con `secrets` y publica `SHA-256(semilla + "\n" + lista canónica)`; la lista canónica son las líneas `vivienda:<id>` ordenadas y luego `celda:<id>` en el orden del algoritmo (en el sorteo por vehículo, `vehiculo:<id>:<unidad>:<tipo>` y `celda:<id>:<tipo>`, sección 6.33). Las viviendas reciben el hash por notificación. Después el ADMIN **realiza el sorteo** con esa misma semilla, que queda revelada: cualquiera recalcula el hash y repite el sorteo (la pantalla muestra «Verificado» si coinciden). Solo hay un compromiso publicado por conjunto (`409 COMPROMISO_VIGENTE`) y su lista no cambia (un disparador en `compromisos_sorteo_parqueaderos` lo impide); para cambiarla se **anula** con motivo, lo que también revela la semilla, queda en `AuditLog` y permite publicar otro. Los compromisos anulados siguen publicados.
 
 #### Privacidad
 
@@ -1298,6 +1298,15 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Avisos:** quienes tienen membresía en la unidad reciben un aviso al aprobarse o rechazarse el vehículo, con enlace al detalle de la unidad.
 - **Pantallas:** en el detalle de la unidad cada vehículo muestra su estado y el botón «Documentos». En «Vehículos y mascotas», ADMIN filtra por estado y revisa desde la tabla. Portería ve la placa y el estado, pero no los documentos.
 - **Auditoría:** creación, cambio y retiro de documentos pedidos, y aprobación y rechazo de cada vehículo.
+
+### 6.33 Sorteo de parqueaderos por vehículo
+
+- **Cupos por tipo:** en Configuración → Parqueaderos, la administración propone cuántos vehículos de cada tipo inscribe cada unidad (`cupo_sorteo_carro`, `cupo_sorteo_moto`, `cupo_sorteo_bicicleta`, de 0 a 10; 1 por defecto). Con 0 ese tipo no participa. En operación el cambio lo aprueba el consejo, como cualquier parámetro.
+- **Morosos:** `excluir_morosos_sorteo` (apagado por defecto) es una regla automática que activa o desactiva el consejo: si está activa, quedan fuera los vehículos de unidades con cuotas vencidas sin pagar. No hay excepciones manuales.
+- **Inscripción:** quien vive en la unidad (o ADMIN) activa «En el sorteo» en cada vehículo que pide celda (`PUT /vehiculos/{id}/solicitud-parqueadero`). Se rechaza si el conjunto no tiene parqueaderos (`422 SIN_PARQUEADEROS`) o si el tipo no participa o la unidad ya llenó su cupo (`422 CUPO_SORTEO`). Cambiar el tipo del vehículo lo saca del sorteo. Inscribir y retirar quedan en `AuditLog`.
+- **Lista automática:** el ADMIN solo elige las celdas comunales y la vigencia. El sistema arma los participantes (`GET /parqueaderos/sorteos/inscritos`) y muestra a cada inscrito con «Entra» o el motivo por el que queda fuera, en este orden: supera el cupo (si el cupo bajó después de inscribir, quedan fuera los vehículos registrados más recientemente), documentos por revisar, vehículo rechazado, documentos incompletos o vencidos (con los nombres que faltan) y saldo vencido. Solo cuentan los vehículos del tipo de las celdas elegidas. Sin participantes no se publica (`422 SIN_PARTICIPANTES`).
+- **Algoritmo:** `python-random-mt19937-shuffle-por-tipo-v1`. Se ordenan los vehículos por id, se barajan con `random.Random(semilla)` y cada celda, en el orden de la lista, toma el primer vehículo barajado de su mismo tipo que siga libre. Un vehículo obtiene a lo sumo una celda. El compromiso guarda el algoritmo, los vehículos con su unidad y tipo, y el tipo de cada celda, así la verificación repite el sorteo con los mismos datos. Los sorteos anteriores por vivienda siguen verificables con su algoritmo.
+- **Resultado:** la asignación queda a nombre de la unidad y del vehículo. Cada unidad recibe un aviso con la placa y la celda de cada vehículo que obtuvo celda. En la publicación del sorteo se ve «Torre · Tipo» y la celda, no la placa.
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -1479,6 +1488,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [x] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
 - [x] Gestión de vehículos y mascotas por unidad, con carné de vacunas, póliza de razas potencialmente peligrosas y recordatorios de vencimiento.
 - [x] Documentos de vehículos por tipo definidos por la administración, carga por quien vive en la unidad y aprobación o rechazo con motivo (sección 6.32).
+- [x] Sorteo de parqueaderos por vehículo con cupo por tipo, lista automática con el motivo de cada exclusión y regla de morosos que activa el consejo (sección 6.33).
 - [x] Rol REVISOR_FISCAL registrado por el SUPER_ADMIN con acta.
 - [x] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 

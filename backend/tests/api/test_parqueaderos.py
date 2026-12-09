@@ -746,6 +746,32 @@ async def test_mi_parqueadero_voy_llegando_y_prestamo(
     assert cancelado.status_code == 204
 
 
+async def inscribir_vehiculo(
+    cliente: httpx.AsyncClient,
+    encabezados: dict[str, str],
+    unidad: UUID,
+    placa: str,
+    tipo: str = "CARRO",
+) -> str:
+    """Registra, aprueba e inscribe al sorteo un vehículo de la unidad (sin documentos pedidos)."""
+    creado = await cliente.post(
+        f"/api/v1/unidades/{unidad}/vehiculos",
+        headers=encabezados,
+        json={"placa": placa, "tipo": tipo},
+    )
+    assert creado.status_code == 201, creado.text
+    vehiculo = str(creado.json()["id"])
+    aprobado = await cliente.post(f"/api/v1/vehiculos/{vehiculo}/aprobacion", headers=encabezados)
+    assert aprobado.status_code == 200, aprobado.text
+    inscrito = await cliente.put(
+        f"/api/v1/vehiculos/{vehiculo}/solicitud-parqueadero",
+        headers=encabezados,
+        json={"solicita": True},
+    )
+    assert inscrito.status_code == 200, inscrito.text
+    return vehiculo
+
+
 async def sortear_con_compromiso(
     cliente: httpx.AsyncClient, encabezados: dict[str, str], cuerpo: dict[str, Any]
 ) -> httpx.Response:
@@ -765,11 +791,11 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     admin = c.admin.encabezados(c.id)
     residente = c.residente.encabezados(c.id)
     vigencia = (datetime.now(UTC) + timedelta(days=365)).date().isoformat()
-    cuerpo = {
-        "celdaIds": [str(c.celdas["C-01"])],
-        "unidadIds": [str(c.unidad), str(c.unidad_vecino)],
-        "vigenciaHasta": vigencia,
+    vehiculos = {
+        await inscribir_vehiculo(cliente, admin, c.unidad, "SRT101"): c.unidad,
+        await inscribir_vehiculo(cliente, admin, c.unidad_vecino, "SRT102"): c.unidad_vecino,
     }
+    cuerpo = {"celdaIds": [str(c.celdas["C-01"])], "vigenciaHasta": vigencia}
     publicado = await cliente.post(
         "/api/v1/parqueaderos/sorteos/compromisos", headers=admin, json=cuerpo
     )
@@ -780,10 +806,10 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     assert compromiso["semilla"] is None
     assert compromiso["hashCoincide"] is None
     assert len(compromiso["hash"]) == 64
-    viviendas = sorted([str(c.unidad), str(c.unidad_vecino)])
+    assert compromiso["porVehiculo"] is True
     assert compromiso["listaCanonica"].split("\n") == [
-        *(f"vivienda:{u}" for u in viviendas),
-        f"celda:{c.celdas['C-01']}",
+        *(f"vehiculo:{v}:{vehiculos[v]}:CARRO" for v in sorted(vehiculos)),
+        f"celda:{c.celdas['C-01']}:CARRO",
     ]
     vistos = await cliente.get("/api/v1/parqueaderos/sorteos/compromisos", headers=residente)
     assert [x["hash"] for x in vistos.json()] == [compromiso["hash"]]
@@ -803,6 +829,9 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     assert datos["reproducido"] is True
     assert len(datos["resultado"]) == 1
     assert datos["resultado"][0]["parqueaderoCodigo"] == "C-01"
+    ganador = datos["resultado"][0]["vehiculoId"]
+    assert datos["resultado"][0]["unidadId"] == str(vehiculos[ganador])
+    assert datos["resultado"][0]["unidadEtiqueta"].endswith("· Carro")
     assert len(datos["semilla"]) == 64
     # La semilla revelada es la del compromiso: el hash publicado se recalcula con ella.
     assert datos["hashCoincide"] is True
@@ -820,6 +849,7 @@ async def test_sorteo_reproducible(cliente: httpx.AsyncClient, escenario: Escena
     asignaciones = await cliente.get("/api/v1/parqueaderos/asignaciones", headers=admin)
     origenes = {a["origen"] for a in asignaciones.json()["asignaciones"]}
     assert origenes == {"SORTEO"}
+    assert [a["vehiculoId"] for a in asignaciones.json()["asignaciones"]] == [ganador]
     # El consejo consulta las asignaciones en solo lectura; el guarda no.
     consejero = escenario.persona()
     escenario.acepta(

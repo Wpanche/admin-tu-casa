@@ -17,6 +17,8 @@ import hmac
 from collections.abc import Iterable, Sequence
 from uuid import UUID
 
+from app.domain.enums import TipoVehiculo
+
 ALGORITMO_COMPROMISO = "sha256(semilla + LF + lista canónica)"
 
 
@@ -36,4 +38,17 @@ def lista_parqueaderos(participantes: Sequence[UUID], celdas: Sequence[UUID]) ->
     """Viviendas ordenadas por identificador y luego las celdas en el orden del algoritmo."""
     return unir(
         [f"vivienda:{u}" for u in sorted(participantes, key=str)] + [f"celda:{c}" for c in celdas]
+    )
+
+
+def lista_parqueaderos_vehiculos(
+    vehiculos: Iterable[tuple[UUID, UUID, TipoVehiculo]],
+    celdas: Sequence[UUID],
+    tipos_celdas: Sequence[TipoVehiculo],
+) -> str:
+    """Vehículos ordenados por identificador (con su unidad y su tipo) y luego las celdas, con
+    su tipo, en el orden del algoritmo."""
+    return unir(
+        [f"vehiculo:{v}:{u}:{t}" for v, u, t in sorted(vehiculos, key=lambda x: str(x[0]))]
+        + [f"celda:{c}:{t}" for c, t in zip(celdas, tipos_celdas, strict=True)]
     )

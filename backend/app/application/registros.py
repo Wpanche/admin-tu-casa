@@ -211,6 +211,57 @@ async def retirar_vehiculo(
     )
 
 
+# -- inscripción al sorteo de parqueaderos ------------------------------------------------
+
+_NOMBRE_PLURAL = {
+    TipoVehiculo.CARRO: ("carro", "carros"),
+    TipoVehiculo.MOTO: ("moto", "motos"),
+    TipoVehiculo.BICICLETA: ("bicicleta", "bicicletas"),
+}
+
+
+async def solicitar_parqueadero(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID, solicita: bool
+) -> Vehiculo:
+    """Inscribe o retira el vehículo del sorteo de parqueaderos (README, 6.33). La unidad no
+    inscribe más vehículos de un tipo que el cupo fijado por la administración y el consejo."""
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
+    _exigir_habitante(contexto, vehiculo.unidad_id)
+    if vehiculo.solicita_parqueadero == solicita:
+        return vehiculo
+    if solicita:
+        configuracion = await uow.configuracion_parqueaderos.obtener(contexto.conjunto_id)
+        if not configuracion.habilitado:
+            raise DatosInvalidos("SIN_PARQUEADEROS", "El conjunto no tiene parqueaderos")
+        cupo = configuracion.cupo_sorteo(vehiculo.tipo)
+        singular, plural = _NOMBRE_PLURAL[vehiculo.tipo]
+        if cupo == 0:
+            raise DatosInvalidos("CUPO_SORTEO", f"El sorteo no incluye parqueaderos para {plural}")
+        inscritos = [
+            v
+            for v in await uow.vehiculos.listar(contexto.conjunto_id, unidad_id=vehiculo.unidad_id)
+            if v.solicita_parqueadero and v.tipo == vehiculo.tipo
+        ]
+        if len(inscritos) >= cupo:
+            raise DatosInvalidos(
+                "CUPO_SORTEO",
+                f"Cada unidad inscribe hasta {cupo} {singular if cupo == 1 else plural} "
+                "al sorteo: retira primero otro para inscribir este",
+            )
+    actualizado = await uow.vehiculos.solicitar_parqueadero(
+        contexto.conjunto_id, vehiculo.id, solicita
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "INSCRIBIR_VEHICULO_SORTEO" if solicita else "RETIRAR_VEHICULO_SORTEO",
+        "vehiculo",
+        vehiculo.id,
+        **_datos_vehiculo(vehiculo),
+    )
+    return actualizado
+
+
 # -- documentos y revisión de vehículos ---------------------------------------------------
 
 # Archivos por vehículo: alcanza para frente y reverso de cada documento y alguna renovación.
