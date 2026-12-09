@@ -292,6 +292,8 @@ async def agregar_foto(
         )
     if await uow.anuncios.contar_fotos(anuncio.id) >= MAX_FOTOS_ANUNCIO:
         raise Conflicto("DEMASIADAS_FOTOS", f"Un anuncio admite máximo {MAX_FOTOS_ANUNCIO} fotos")
+    # Antes de guardar en el almacén: si no puede volver a revisión, no queda un archivo suelto.
+    await _a_revision(uow, notificaciones, contexto, anuncio, ahora)
     nombre, contenido = archivo
     guardado = await guardar_archivo(
         uow,
@@ -305,7 +307,6 @@ async def agregar_foto(
         max_bytes,
         limpiador,
     )
-    await _a_revision(uow, notificaciones, contexto, anuncio, ahora)
     await uow.anuncios.agregar_foto(contexto.conjunto_id, anuncio.id, guardado.id, texto, ahora)
     return await _vista(uow, await _anuncio(uow, contexto, anuncio.id))
 
