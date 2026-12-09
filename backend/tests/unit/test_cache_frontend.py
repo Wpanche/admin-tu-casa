@@ -78,3 +78,9 @@ def test_la_pagina_de_venta_se_publica_con_su_version_y_su_config() -> None:
 def test_fuera_de_produccion_el_portal_se_actualiza_solo() -> None:
     script = (RAIZ / "infra" / "escribir-config.sh").read_text(encoding="utf-8")
     assert '"actualizacionAutomatica": ambiente != "prod"' in script
+
+
+def test_el_portal_enlaza_la_pagina_publica_si_existe_el_stack_landing() -> None:
+    script = (RAIZ / "infra" / "escribir-config.sh").read_text(encoding="utf-8")
+    assert "salida landing UrlLanding us-east-1 2>/dev/null || true" in script
+    assert '"paginaPublicaUrl": landing if landing.startswith("https://") else None' in script

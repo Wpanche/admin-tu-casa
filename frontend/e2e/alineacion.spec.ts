@@ -708,6 +708,43 @@ test.describe('Alineación de filas con campos', () => {
       expect(desborde).toBeLessThanOrEqual(0);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`página pública del conjunto: ficha, fotos y empleos a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/vitrina', () => ({
+        nombreConjunto: 'Conjunto de pruebas E2E',
+        direccionConjunto: 'Calle 1 # 2-3',
+        ciudad: 'Bogotá',
+        direccionWeb: 'conjunto-de-pruebas-e2e',
+        publicada: false,
+        guardada: true,
+        descripcion: '',
+        servicios: [],
+        mostrarDireccion: true,
+        correoContacto: null,
+        telefonoContacto: null,
+        actualizadaEn: null,
+        fotos: [],
+        vacantes: [],
+        puedeEditar: true,
+      }));
+      await e.iniciar('/pagina-publica');
+      await page.getByLabel('Dirección web').waitFor();
+      expect(await desalineados(page), 'ficha').toEqual([]);
+      await page.getByRole('tab', { name: 'Fotos' }).click();
+      await page.getByLabel('Descripción de la foto').waitFor();
+      expect(await desalineados(page), 'fotos').toEqual([]);
+      await page.getByRole('tab', { name: 'Empleos' }).click();
+      await page.getByLabel('Cargo').waitFor();
+      expect(await desalineados(page), 'empleos').toEqual([]);
+      const desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+    });
+  }
 });
 
 const HASH = 'a'.repeat(64);

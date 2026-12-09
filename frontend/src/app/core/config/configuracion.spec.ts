@@ -33,4 +33,15 @@ describe('validarConfiguracion', () => {
       validarConfiguracion({ ...valida, actualizacionAutomatica: true }).actualizacionAutomatica,
     ).toBe(true);
   });
+
+  it('la URL de la página pública es opcional y sin barra final', () => {
+    expect(validarConfiguracion(valida).paginaPublicaUrl).toBeNull();
+    expect(
+      validarConfiguracion({ ...valida, paginaPublicaUrl: 'no es url' }).paginaPublicaUrl,
+    ).toBeNull();
+    expect(
+      validarConfiguracion({ ...valida, paginaPublicaUrl: 'https://tucasa.com.co/' })
+        .paginaPublicaUrl,
+    ).toBe('https://tucasa.com.co');
+  });
 });

@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test';
+import type { Vacante, Vitrina } from '../src/app/core/api/tipos';
+import { Escenario, errorApi, fechaEn, perfil } from './soporte/escenario';
+
+/** Borrador que entrega la API cuando el conjunto aún no guarda su página. */
+function borrador(puedeEditar: boolean): Vitrina {
+  return {
+    nombreConjunto: 'Conjunto de pruebas E2E',
+    direccionConjunto: 'Calle 1 # 2-3',
+    ciudad: 'Bogotá',
+    direccionWeb: 'conjunto-de-pruebas-e2e',
+    publicada: false,
+    guardada: false,
+    descripcion: '',
+    servicios: [],
+    mostrarDireccion: true,
+    correoContacto: 'administracion@pruebas.example.com',
+    telefonoContacto: null,
+    actualizadaEn: null,
+    fotos: [],
+    vacantes: [],
+    puedeEditar,
+  };
+}
+
+const VACANTE: Vacante = {
+  id: '00000000-0000-4000-8000-000000000a01',
+  cargo: 'Auxiliar de mantenimiento',
+  descripcion: 'Mantenimiento de zonas comunes. Experiencia de un año.',
+  tipoContrato: 'TERMINO_FIJO',
+  salario: 1_800_000,
+  comoPostular: 'Hoja de vida al correo de la administración',
+  cierra: fechaEn(20),
+  cerradaEn: null,
+  creadaEn: '2026-12-01T10:00:00-05:00',
+};
+
+const DESCRIPCION =
+  'Conjunto con zonas verdes, piscina y portería todo el día, cerca de colegios y del transporte.';
+
+test.describe('Página pública del conjunto', () => {
+  test('la administración completa la ficha y la publica', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/vitrina', () => borrador(true)).en('PUT', '/vitrina', (r) => ({
+      ...borrador(true),
+      ...(r.postDataJSON() as object),
+      guardada: true,
+    }));
+    await e.iniciar('/pagina-publica');
+
+    await expect(page.getByRole('heading', { name: 'Página pública del conjunto' })).toBeVisible();
+    await expect(page.getByText('Aún no la has creado')).toBeVisible();
+    await expect(page.getByLabel('Dirección web')).toHaveValue('conjunto-de-pruebas-e2e');
+
+    // Para publicar, la descripción debe decir algo del conjunto.
+    await page.getByRole('switch', { name: 'Publicar la página' }).click();
+    await page.getByLabel('Descripción', { exact: true }).fill('Muy corta');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    expect(e.enviadas('PUT', '/vitrina')).toHaveLength(0);
+
+    await page.getByLabel('Descripción', { exact: true }).fill(DESCRIPCION);
+    await page
+      .getByLabel('Servicios y zonas comunes (uno por línea)')
+      .fill('Piscina\n\n Gimnasio \nPortería 24 horas');
+    await page.getByLabel('Teléfono de contacto').fill('6015550000');
+    await page.getByRole('checkbox', { name: /Mostrar la dirección/ }).uncheck();
+    await page.getByRole('button', { name: 'Guardar' }).click();
+
+    await expect(page.getByText('Página publicada.')).toBeVisible();
+    await expect(page.getByText('Publicada en /c/conjunto-de-pruebas-e2e')).toBeVisible();
+    expect(e.enviadas('PUT', '/vitrina')[0].cuerpo).toEqual({
+      direccionWeb: 'conjunto-de-pruebas-e2e',
+      publicada: true,
+      descripcion: DESCRIPCION,
+      servicios: ['Piscina', 'Gimnasio', 'Portería 24 horas'],
+      mostrarDireccion: false,
+      correoContacto: 'administracion@pruebas.example.com',
+      telefonoContacto: '6015550000',
+    });
+  });
+
+  test('una dirección web ocupada se informa sin perder lo escrito', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/vitrina', () => borrador(true)).en('PUT', '/vitrina', () =>
+      errorApi(409, 'DIRECCION_WEB_OCUPADA', 'Otro conjunto ya usa esa dirección web'),
+    );
+    await e.iniciar('/pagina-publica');
+    await page.getByLabel('Dirección web').fill('los-pinos');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Otro conjunto ya usa esa dirección web')).toBeVisible();
+    await expect(page.getByLabel('Dirección web')).toHaveValue('los-pinos');
+  });
+
+  test('el consejo la consulta sin poder cambiarla', async ({ page }) => {
+    const e = new Escenario(page, perfil('Consejera', ['CONSEJO']));
+    e.en('GET', '/vitrina', () => ({
+      ...borrador(false),
+      guardada: true,
+      publicada: true,
+      descripcion: DESCRIPCION,
+      vacantes: [VACANTE],
+    }));
+    await e.iniciar('/pagina-publica');
+    await expect(page.getByLabel('Dirección web')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Empleos' }).click();
+    const tabla = page.getByRole('region', { name: 'Vacantes' });
+    await expect(tabla.getByText('Auxiliar de mantenimiento')).toBeVisible();
+    await expect(tabla.getByText('Abierta')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publicar vacante' })).toHaveCount(0);
+    await expect(tabla.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  });
+
+  test('la administración publica una vacante y la cierra', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let vacantes: Vacante[] = [];
+    const vitrina = (): Vitrina => ({ ...borrador(true), guardada: true, vacantes });
+    e.en('GET', '/vitrina', vitrina)
+      .en('POST', '/vitrina/vacantes', (r) => {
+        vacantes = [{ ...VACANTE, ...(r.postDataJSON() as object) }];
+        return vitrina();
+      })
+      .en('POST', `/vitrina/vacantes/${VACANTE.id}/cierre`, () => {
+        vacantes = [{ ...vacantes[0], cerradaEn: '2026-12-09T10:00:00-05:00' }];
+        return vitrina();
+      });
+    await e.iniciar('/pagina-publica');
+    await page.getByRole('tab', { name: 'Empleos' }).click();
+
+    await page.getByLabel('Cargo').fill(VACANTE.cargo);
+    await page.getByRole('combobox', { name: 'Tipo de contrato' }).click();
+    await page.getByRole('option', { name: 'Término fijo' }).click();
+    await page.getByLabel('Salario mensual (opcional)').fill('1800000');
+    await page.getByLabel('Recibe hojas de vida hasta').fill(VACANTE.cierra);
+    await page.getByLabel('Descripción y requisitos').fill(VACANTE.descripcion);
+    await page.getByLabel('Cómo postularse').fill(VACANTE.comoPostular);
+    await page.getByRole('button', { name: 'Publicar vacante' }).click();
+
+    const tabla = page.getByRole('region', { name: 'Vacantes' });
+    await expect(tabla.getByText('Abierta')).toBeVisible();
+    expect(e.enviadas('POST', '/vitrina/vacantes')[0].cuerpo).toEqual({
+      cargo: VACANTE.cargo,
+      descripcion: VACANTE.descripcion,
+      tipoContrato: 'TERMINO_FIJO',
+      salario: 1_800_000,
+      comoPostular: VACANTE.comoPostular,
+      cierra: VACANTE.cierra,
+    });
+
+    await tabla.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(tabla.getByText('Cerrada')).toBeVisible();
+    await expect(tabla.getByRole('button', { name: 'Editar' })).toHaveCount(0);
+  });
+
+  test('el residente no ve la opción en el menú', async ({ page }) => {
+    const e = new Escenario(page, perfil('Residente', ['RESIDENT']));
+    await e.iniciar('/');
+    await expect(page.getByRole('link', { name: 'Página pública' })).toHaveCount(0);
+  });
+});

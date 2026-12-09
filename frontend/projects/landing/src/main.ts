@@ -7,17 +7,24 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
+import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { CONFIGURACION_LANDING, cargarConfiguracion } from './app/configuracion';
-import { Landing } from './app/landing';
+import { Raiz } from './app/raiz';
+import { RUTAS } from './app/rutas';
 
 async function iniciar(): Promise<void> {
   registerLocaleData(localeEsCo);
   const config = await cargarConfiguracion();
-  await bootstrapApplication(Landing, {
+  await bootstrapApplication(Raiz, {
     providers: [
       provideBrowserGlobalErrorListeners(),
       provideZonelessChangeDetection(),
       provideHttpClient(),
+      provideRouter(
+        RUTAS,
+        withComponentInputBinding(),
+        withInMemoryScrolling({ anchorScrolling: 'enabled' }),
+      ),
       { provide: LOCALE_ID, useValue: 'es-CO' },
       { provide: CONFIGURACION_LANDING, useValue: config },
     ],

@@ -19,9 +19,10 @@ python3 - "$SALIDA" "$AMBIENTE" \
   "$(salida edge UrlApi us-east-1)" \
   "$REGION" \
   "$(salida identity UserPoolId "$REGION")" \
-  "$(salida identity ClienteWebId "$REGION")" <<'PY'
+  "$(salida identity ClienteWebId "$REGION")" \
+  "$(salida landing UrlLanding us-east-1 2>/dev/null || true)" <<'PY'
 import json, sys
-salida, ambiente, api, region, pool, cliente = sys.argv[1:]
+salida, ambiente, api, region, pool, cliente, landing = sys.argv[1:]
 for nombre, valor in {"UrlApi": api, "UserPoolId": pool, "ClienteWebId": cliente}.items():
     if not valor or valor == "None":
         sys.exit(f"La salida {nombre} no existe")
@@ -30,6 +31,8 @@ config = {
     "cognito": {"region": region, "userPoolId": pool, "clientId": cliente},
     # Fuera de producción la versión nueva del portal se aplica sola, sin esperar al usuario.
     "actualizacionAutomatica": ambiente != "prod",
+    # Página pública (stack landing, opcional): el portal enlaza la página de cada conjunto.
+    "paginaPublicaUrl": landing if landing.startswith("https://") else None,
 }
 with open(salida, "w", encoding="utf-8") as archivo:
     json.dump(config, archivo, indent=2)

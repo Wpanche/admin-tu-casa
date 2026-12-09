@@ -1227,6 +1227,18 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Sin integración:** el residente marca «Espero un domicilio» con la app o el comercio opcionales y una franja horaria; sirve con cualquier app. El guarda registra el nombre y el documento al llegar, y solo desde que empieza la franja.
 - Los datos del domiciliario se anonimizan igual que los de los visitantes (`meses_retencion_visitantes`).
 
+### 6.28 Página pública del conjunto
+
+- Cada conjunto puede tener una página pública en el dominio principal de tuCasa: `https://<dominio>/c/<dirección-web>`. La sirve la misma aplicación de la página de venta, sin iniciar sesión.
+- **Quién la edita:** solo el ADMIN. El consejo, los auditores y el revisor fiscal la consultan en el portal (`/pagina-publica`, grupo Administración).
+- **Dirección web:** minúsculas sin tildes, números y guiones (3 a 60 caracteres), única entre todos los conjuntos (`409 DIRECCION_WEB_OCUPADA`). La primera vez se sugiere a partir del nombre del conjunto.
+- **Ficha:** descripción, servicios y zonas comunes (máximo 30), correo y teléfono de contacto, y si se muestra la dirección del conjunto (con enlace al mapa). Para publicar se exige una descripción de al menos 40 caracteres y un medio de contacto.
+- **Fotos:** hasta 12, JPEG o PNG, con descripción obligatoria (texto alternativo) y orden elegido por la administración. Se limpian de metadatos al subirlas, como las demás imágenes.
+- **Empleos:** vacantes con cargo, tipo de contrato, salario opcional, fecha límite para recibir hojas de vida y cómo postularse. Una vacante cerrada no se edita; la página solo muestra las abiertas y vigentes. La plataforma no recibe hojas de vida: el aviso dice a dónde enviarlas.
+- **Qué se ve fuera:** solo lo publicado. Si la página está retirada, el conjunto inactivo o la suscripción cancelada, la dirección responde 404 sin decir por qué. Nunca se publican datos de residentes.
+- **Auditoría:** publicar o retirar la página y publicar o cerrar una vacante quedan en la bitácora.
+- Las demás secciones planeadas para esta página (registro de proveedores y licitaciones, unidades en arriendo o venta, y reservas para externos) llegan en fases siguientes.
+
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -1345,6 +1357,8 @@ frontend/
 | `/solicitudes-titular/**` | ADMIN | Solicitudes de los titulares ante el conjunto, con alerta de vencimiento |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
+| `/pagina-publica` | ADMIN (edita); CONSEJO, AUDITOR y REVISOR_FISCAL (consultan) | Página pública del conjunto: ficha, fotos y empleos |
+| `/c/:direccion` (página de venta) | Público | Página pública de un conjunto |
 | `/verificar/:codigo` | Público | Verificación de un paz y salvo o certificado de deuda (sin montos) |
 | `/revisoria/**` | REVISOR_FISCAL | Lo mismo que `/auditoria/**`, más exportaciones contables |
 | `/porteria/**` | GUARD | Inicio rápido, llamada al residente, parqueaderos en tiempo real, correspondencia, trasteos del día, minuta |
@@ -2027,6 +2041,18 @@ Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num
 - **Pruebas:**
   - API: `backend/tests/api/test_comercio.py` (apagada no hay tiendas, tarjeta ni clics y las estadísticas no cambian; al encenderla vuelven a aparecer).
   - E2E: `frontend/e2e/comercio.spec.ts` (la administración apaga la publicidad y el cambio va al consejo).
+
+### Fase 21 — Página pública del conjunto (ficha, fotos y empleos)
+
+- [x] Ficha, fotos y vacantes editables por la administración y publicadas en `/c/<dirección-web>` (sección 6.28).
+- **Migración `0038_vitrina.sql`:** `vitrinas` (una por conjunto, dirección web única), `vitrina_fotos` (referencia a `archivos` del mismo conjunto) y `vacantes`, con las validaciones en la base además de en el dominio.
+- **API:**
+  - Portal: `GET/PUT /vitrina`, `POST /vitrina/fotos`, `PUT /vitrina/fotos/orden`, `GET/DELETE /vitrina/fotos/{id}`, `POST /vitrina/vacantes`, `PUT /vitrina/vacantes/{id}` y `POST /vitrina/vacantes/{id}/cierre`.
+  - Pública: `GET /publico/conjuntos/{direccion}` y `GET /publico/conjuntos/{direccion}/fotos/{id}`. Las fotos salen del mismo origen porque la página de venta solo admite imágenes propias (`img-src 'self'`).
+- **Infraestructura:** `escribir-config.sh` toma `UrlLanding` del stack `landing` y escribe `paginaPublicaUrl` en la configuración del portal para mostrar el enlace completo.
+- **Pruebas:**
+  - API: `backend/tests/api/test_vitrina.py` (borrador y 404 sin publicar, publicación y vista pública sin campos internos, requisitos para publicar, dirección única, roles, límite y orden de fotos, aislamiento entre conjuntos y vacantes).
+  - E2E: `frontend/e2e/vitrina.spec.ts` (publicar, dirección ocupada, consejo en lectura, vacante publicada y cerrada, el residente no la ve), `frontend/e2e/landing/conjunto.spec.ts` (página publicada, sin dirección, inexistente y alineación a 1280 y 375 px) y las tres pestañas en `alineacion.spec.ts`.
 
 ---
 

@@ -114,6 +114,7 @@ from app.infrastructure.repositories.registros import (
 from app.infrastructure.repositories.retencion import RepositorioRetencionPostgres
 from app.infrastructure.repositories.secretos import RepositorioReferenciasSecretosPostgres
 from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
+from app.infrastructure.repositories.vitrina import RepositorioVitrinaPostgres
 
 _COLUMNAS_USUARIO = (
     "id, cognito_sub, email::text AS email, nombre_completo, telefono, documento_identidad, activo"
@@ -984,6 +985,7 @@ class UnidadDeTrabajoPostgres:
         self.avisos_push = RepositorioAvisosPushPostgres(conexion)
         self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
+        self.vitrina = RepositorioVitrinaPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()
 

@@ -1,0 +1,145 @@
+import { expect, type Page, test } from '@playwright/test';
+import type { VitrinaPublica } from '../../projects/landing/src/app/tipos';
+import { PUERTO_LANDING } from '../../playwright.config';
+
+/**
+ * Página pública de un conjunto («/c/<dirección>»). La API se responde dentro de la prueba con
+ * lo que la administración habría publicado desde el portal.
+ */
+test.use({ baseURL: `http://localhost:${PUERTO_LANDING}` });
+
+const DIRECCION = 'conjunto-de-prueba';
+
+const VITRINA: VitrinaPublica = {
+  nombre: 'Conjunto registrado en la prueba',
+  ciudad: 'Ciudad registrada',
+  direccion: 'Calle registrada # 1-23',
+  descripcion:
+    'Descripción registrada en la prueba: zonas verdes, portería todo el día y parqueaderos.',
+  servicios: ['Piscina', 'Gimnasio', 'Salón comunal con cocina'],
+  correoContacto: 'administracion@pruebas.example.com',
+  telefonoContacto: '6015550000',
+  fotos: [
+    { id: 'f1', descripcion: 'Fachada principal' },
+    { id: 'f2', descripcion: 'Zona de juegos' },
+    { id: 'f3', descripcion: 'Piscina' },
+  ],
+  vacantes: [
+    {
+      id: 'v1',
+      cargo: 'Auxiliar de mantenimiento',
+      descripcion: 'Mantenimiento de zonas comunes. Experiencia de un año.',
+      tipoContrato: 'TERMINO_FIJO',
+      salario: 1_800_000,
+      comoPostular: 'Envía tu hoja de vida al correo de la administración.',
+      cierra: '2099-12-31',
+    },
+    {
+      id: 'v2',
+      cargo: 'Portero',
+      descripcion: 'Turnos rotativos. Curso de vigilancia vigente.',
+      tipoContrato: 'TERMINO_INDEFINIDO',
+      salario: null,
+      comoPostular: 'Entrega la hoja de vida en la portería.',
+      cierra: '2099-12-31',
+    },
+  ],
+};
+
+/** PNG de 1×1 para responder las fotos. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+  'base64',
+);
+
+async function abrir(page: Page, vitrina: VitrinaPublica | null): Promise<void> {
+  await page.route('**/config.json', (r) =>
+    r.fulfill({ json: { portalUrl: 'https://portal.pruebas.example.com' } }),
+  );
+  await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}`, (r) =>
+    vitrina
+      ? r.fulfill({ json: vitrina })
+      : r.fulfill({
+          status: 404,
+          json: { codigo: 'VITRINA_NO_ENCONTRADA', mensaje: 'No existe' },
+        }),
+  );
+  await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/fotos/*`, (r) =>
+    r.fulfill({ body: PNG, contentType: 'image/png' }),
+  );
+  await page.goto(`/c/${DIRECCION}`);
+}
+
+test('muestra lo que el conjunto publicó', async ({ page }) => {
+  await abrir(page, VITRINA);
+  await expect(page.getByRole('heading', { level: 1, name: VITRINA.nombre })).toBeVisible();
+  await expect(page).toHaveTitle(`${VITRINA.nombre} · ${VITRINA.ciudad}`);
+  await expect(page.getByText(VITRINA.direccion!)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveAttribute(
+    'href',
+    /google\.com\/maps/,
+  );
+  await expect(page.getByRole('img', { name: 'Fachada principal' })).toBeVisible();
+  for (const s of VITRINA.servicios) {
+    await expect(page.getByRole('listitem').filter({ hasText: s }).first()).toBeVisible();
+  }
+  const empleos = page.getByRole('region', { name: 'Trabaja con nosotros' });
+  await expect(empleos.getByRole('heading', { name: 'Auxiliar de mantenimiento' })).toBeVisible();
+  await expect(empleos.getByText('$1.800.000')).toBeVisible();
+  await expect(empleos.getByText('Término indefinido')).toBeVisible();
+  await expect(page.getByRole('link', { name: VITRINA.correoContacto! })).toHaveAttribute(
+    'href',
+    `mailto:${VITRINA.correoContacto}`,
+  );
+});
+
+test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
+  await abrir(page, { ...VITRINA, direccion: null, vacantes: [], fotos: [] });
+  await expect(page.getByText(VITRINA.ciudad)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Trabaja con nosotros' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Empleos' })).toHaveCount(0);
+});
+
+test('una dirección que no existe lo dice sin más detalle', async ({ page }) => {
+  await abrir(page, null);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Esta página no está disponible' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Conoce tuCasa' })).toBeVisible();
+});
+
+for (const ancho of [1280, 375]) {
+  test(`la página del conjunto queda alineada y sin desborde a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 });
+    await abrir(page, VITRINA);
+    await expect(page.getByRole('heading', { name: 'Trabaja con nosotros' })).toBeVisible();
+    const problemas = await page.evaluate(() => {
+      const fallas: string[] = [];
+      if (document.documentElement.scrollWidth > window.innerWidth) {
+        fallas.push('desborde horizontal');
+      }
+      // Los títulos de todas las secciones empiezan en el mismo borde.
+      const izquierdas = Array.from(
+        document.querySelectorAll('.tc-pc-titulo, .tc-pc-subtitulo'),
+      ).map((h) => Math.round(h.getBoundingClientRect().left));
+      if (new Set(izquierdas).size > 1)
+        fallas.push(`títulos desalineados: ${izquierdas.join(', ')}`);
+      // Las fotos y las vacantes de una misma fila miden lo mismo.
+      for (const selector of ['.tc-pc-fotos > li', '.tc-pc-vacantes > li']) {
+        const filas = new Map<number, number[]>();
+        for (const t of Array.from(document.querySelectorAll(selector))) {
+          const caja = t.getBoundingClientRect();
+          const fila = Math.round(caja.top);
+          filas.set(fila, [...(filas.get(fila) ?? []), caja.height]);
+        }
+        for (const altos of filas.values()) {
+          if (Math.max(...altos) - Math.min(...altos) > 1)
+            fallas.push(`${selector} de distinta altura`);
+        }
+      }
+      return fallas;
+    });
+    expect(problemas).toEqual([]);
+  });
+}
