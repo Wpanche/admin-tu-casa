@@ -1,7 +1,9 @@
 name: Desplegar
 
-# Despliega la aplicación (no la infraestructura) en el ambiente `dev` con cada cambio en
-# main que pase la CI y después de cada ejecución exitosa del flujo «Infraestructura».
+# Despliega la aplicación (no la infraestructura) en el ambiente `dev` solo cuando se fusiona
+# un pull request en main y su CI pasa. Un push directo a main o la CI de un pull request
+# abierto no despliegan. También corre después de cada ejecución exitosa del flujo
+# «Infraestructura» (publica el frontend sobre la infraestructura nueva) y a mano.
 #
 # Configuración del environment `dev` en GitHub (Settings → Environments):
 #   variables: AWS_ROLE_ARN (salida RolDespliegue del stack ci), AWS_REGION
@@ -15,6 +17,7 @@ on:
 permissions:
   contents: read
   id-token: write
+  pull-requests: read
 
 concurrency:
   group: desplegar-dev
@@ -24,19 +27,42 @@ jobs:
   # Mientras el environment `dev` no tenga AWS_ROLE_ARN y AWS_REGION (la infraestructura aún no
   # está desplegada), el despliegue se omite con un aviso en lugar de fallar en cada cambio.
   configuracion:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.name == 'Infraestructura' ||
+        github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     environment: dev
     outputs:
       lista: ${{ steps.revisar.outputs.lista }}
     steps:
+      - name: Revisar que el cambio venga de un pull request fusionado
+        id: fusion
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'CI'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          fusionados=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | length')
+          if [ "$fusionados" -gt 0 ]; then
+            echo "fusion=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fusion=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Despliegue omitido::El commit $SHA no viene de un pull request fusionado en main; solo se despliega al fusionar."
+          fi
+
       - name: Revisar las variables del environment dev
         id: revisar
         env:
           ROL: ${{ vars.AWS_ROLE_ARN }}
           REGION: ${{ vars.AWS_REGION }}
+          FUSION: ${{ steps.fusion.outputs.fusion || 'true' }}
         run: |
-          if [ -n "$ROL" ] && [ -n "$REGION" ]; then
+          if [ "$FUSION" != "true" ]; then
+            echo "lista=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$ROL" ] && [ -n "$REGION" ]; then
             echo "lista=true" >> "$GITHUB_OUTPUT"
           else
             echo "lista=false" >> "$GITHUB_OUTPUT"

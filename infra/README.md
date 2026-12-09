@@ -180,6 +180,11 @@ demanda: Actions → Infraestructura → *Run workflow*. Con `todo` corre `despl
 stack, solo ese; en el caso de `compute`, la imagen del commit ya debe estar en ECR. Al terminar
 con éxito, el flujo **Desplegar** publica el backend y el frontend.
 
+El flujo **Desplegar** corre en tres casos: cuando se fusiona un pull request en `main` y su CI
+pasa, después de cada ejecución exitosa de **Infraestructura**, y a mano (*Run workflow*). Un push
+directo a `main` (sin pull request) o la CI de un pull request abierto no despliegan: el flujo
+consulta qué pull request fusionado trae el commit y, si no hay ninguno, lo omite con un aviso.
+
 Seguridad:
 
 - GitHub asume `tucasa-<amb>-github-infraestructura` por OIDC, sin llaves guardadas. Ese rol solo
