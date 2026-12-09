@@ -135,7 +135,7 @@ async def test_solo_el_propietario_publica_y_queda_pendiente(
 
 async def test_validaciones(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
     c = await _conjunto(cliente, escenario)
-    casos = {
+    casos: dict[str, dict[str, object]] = {
         "SIN_CONTACTO": {"telefono": None, "correo": None},
         "CORREO_INVALIDO": {"correo": "no-es-correo"},
         "TELEFONO_INVALIDO": {"telefono": "12"},

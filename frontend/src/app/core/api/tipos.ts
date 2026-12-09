@@ -418,3 +418,12 @@ export type LicitacionEntrada = Esquema<'LicitacionEntrada'>;
 export type EstadoLicitacion = Esquema<'EstadoLicitacion'>;
 export type PropuestaLicitacion = Esquema<'PropuestaSalida'>;
 export type PortalPropuesta = Esquema<'PortalPropuestaSalida'>;
+
+// Unidades en arriendo y en venta.
+export type Anuncio = Esquema<'AnuncioSalida'>;
+export type MisAnuncios = Esquema<'MisAnunciosSalida'>;
+export type UnidadPropia = Esquema<'UnidadPropiaSalida'>;
+export type AnuncioDatos = Esquema<'AnuncioDatosEntrada'>;
+export type NuevoAnuncio = Esquema<'NuevoAnuncioEntrada'>;
+export type TipoAnuncio = Esquema<'TipoAnuncio'>;
+export type EstadoAnuncio = Esquema<'EstadoAnuncio'>;

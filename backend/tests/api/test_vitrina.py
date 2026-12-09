@@ -1,4 +1,4 @@
-"""Vitrina pública del conjunto (README, 6.30): la administración arma la ficha, las fotos y las
+"""Vitrina pública del conjunto (README, 6.28): la administración arma la ficha, las fotos y las
 vacantes; el público solo ve lo publicado, sin datos internos ni vacantes cerradas."""
 
 from dataclasses import dataclass

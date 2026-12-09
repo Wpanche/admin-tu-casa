@@ -12,3 +12,4 @@ export type TipoContrato = VacantePublica['tipoContrato'];
 export type LicitacionPublica = Esquema<'LicitacionPublicaSalida'>;
 export type EstadoLicitacionPublica = LicitacionPublica['estado'];
 export type RegistroRecibido = Esquema<'RegistroRecibidoSalida'>;
+export type AnuncioPublico = Esquema<'AnuncioPublicoSalida'>;

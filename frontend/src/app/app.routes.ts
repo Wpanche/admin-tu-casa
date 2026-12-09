@@ -296,6 +296,13 @@ export const routes: Routes = [
             title: 'Egreso · tuCasa',
           },
           {
+            path: 'mis-anuncios',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/anuncios/mis-anuncios').then((m) => m.MisAnuncios),
+            title: 'Arrendar o vender · tuCasa',
+          },
+          {
             path: 'licitaciones',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },

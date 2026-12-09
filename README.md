@@ -1238,7 +1238,8 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Qué se ve fuera:** solo lo publicado. Si la página está retirada, el conjunto inactivo o la suscripción cancelada, la dirección responde 404 sin decir por qué. Nunca se publican datos de residentes.
 - **Auditoría:** publicar o retirar la página y publicar o cerrar una vacante quedan en la bitácora.
 - **Proveedores y licitaciones:** la página ofrece el registro de proveedores y muestra las licitaciones marcadas como públicas (sección 6.29).
-- Las demás secciones planeadas para esta página (unidades en arriendo o venta, y reservas para externos) llegan en fases siguientes.
+- **Arriendos y ventas:** la página muestra los anuncios de los propietarios aprobados por la administración (sección 6.30).
+- La sección planeada de reservas para externos llega en una fase siguiente.
 
 ### 6.29 Registro de proveedores y licitaciones
 
@@ -1252,6 +1253,15 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Configuración (sección Egresos, con aprobación del consejo):** `egresos.licitacion_min_propuestas` (1 a 10; por defecto 3) y `egresos.umbral_licitacion` (por defecto igual al umbral de unanimidad del conjunto).
 - **Página pública:** muestra las licitaciones públicas abiertas o en evaluación y el resultado de las adjudicadas (proveedor, valor y número de propuestas) o desiertas (motivo). Nunca muestra los valores de las demás propuestas.
 - **Auditoría:** registro, aprobación y rechazo de proveedores; creación, apertura, ampliación, invitación, propuesta recibida (sin el valor), adjudicación, justificación, votos y término de la licitación.
+
+### 6.30 Unidades en arriendo y en venta
+
+- **Quién publica:** solo el propietario activo de la unidad, desde «Arrendar o vender» (`/mis-anuncios`, grupo Mi hogar). Arrendatarios y familiares no ven la opción. Cada unidad tiene como máximo un anuncio vigente (por revisar o publicado) de arriendo y otro de venta (`409 ANUNCIO_VIGENTE`).
+- **Datos:** título, descripción, precio (canon mensual o precio de venta), área, habitaciones, baños y parqueaderos opcionales, nombre de contacto y al menos un teléfono o correo. Hasta 8 fotos JPEG o PNG con descripción; se limpian de metadatos al subirlas.
+- **Revisión:** todo anuncio nuevo queda por revisar y la administración recibe un aviso. ADMIN lo aprueba (queda publicado 90 días) o lo rechaza con un motivo que le llega al propietario. Cualquier cambio del propietario (datos o fotos) lo devuelve a revisión y lo saca de la página hasta que se apruebe de nuevo. CONSEJO, AUDITOR y REVISOR_FISCAL lo consultan en la pestaña «Arriendos y ventas» de la página pública del portal.
+- **Vigencia:** el propietario renueva un anuncio publicado por otros 90 días. Lo retira cuando quiera; la administración también lo puede retirar, con un motivo que se le avisa al propietario. Un anuncio retirado no se edita.
+- **Qué se ve fuera:** solo los aprobados y sin vencer, mientras quien lo publicó siga siendo propietario activo de la unidad. Se muestran el tipo de unidad, los datos del anuncio, las fotos y el contacto que escribió el propietario; nunca la torre, el número de la unidad ni el nombre de quien lo publicó.
+- **Auditoría:** creación, edición, aprobación, rechazo, renovación y retiro del anuncio.
 
 ---
 
@@ -1371,7 +1381,8 @@ frontend/
 | `/solicitudes-titular/**` | ADMIN | Solicitudes de los titulares ante el conjunto, con alerta de vencimiento |
 | `/` | Autenticado | Redirección según el rol en el conjunto activo |
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
-| `/pagina-publica` | ADMIN (edita); CONSEJO, AUDITOR y REVISOR_FISCAL (consultan) | Página pública del conjunto: ficha, fotos y empleos |
+| `/pagina-publica` | ADMIN (edita); CONSEJO, AUDITOR y REVISOR_FISCAL (consultan) | Página pública del conjunto: ficha, fotos, empleos y revisión de arriendos y ventas |
+| `/mis-anuncios` | RESIDENT propietario | Anuncios de arriendo y venta de sus unidades |
 | `/c/:direccion` (página de venta) | Público | Página pública de un conjunto |
 | `/c/:direccion/proveedores` (página de venta) | Público | Registro de proveedores del conjunto |
 | `/licitaciones/**` | ADMIN (gestiona); CONSEJO (vota la justificación); AUDITOR y REVISOR_FISCAL (consultan) | Licitaciones y registros de proveedores |
@@ -2082,6 +2093,17 @@ Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num
 - **Pruebas:**
   - API: `backend/tests/api/test_licitaciones.py` (registro y revisión, cupo de pendientes, licitación sellada adjudicada y publicada, justificación votada por el consejo desde el umbral, bajo el umbral sin justificar y desierta, reglas de la licitación, y configuración con aprobación del consejo).
   - E2E: `frontend/e2e/licitaciones.spec.ts` (crear y abrir, invitar con propuestas selladas, motivo y justificación, adjudicación directa, voto del consejo, registros, auditoría en lectura, residente sin menú y la página del proveedor), `frontend/e2e/landing/registro-proveedor.spec.ts` (registro, error de la API y alineación a 1280 y 375 px), las licitaciones en `landing/conjunto.spec.ts` y el listado, detalle y propuesta en `alineacion.spec.ts`.
+
+### Fase 23 — Unidades en arriendo y en venta
+
+- [x] El propietario anuncia su unidad, la administración la aprueba o la rechaza con motivo y la página pública muestra los anuncios vigentes sin la unidad exacta (sección 6.30).
+- **Migración `0040_anuncios.sql`:** `anuncios_unidad` (un vigente por unidad y tipo, con índice único parcial) y `anuncio_fotos`.
+- **API:**
+  - Portal: `GET /anuncios/mios`, `POST /anuncios`, `PUT /anuncios/{id}`, `POST /anuncios/{id}/fotos`, `GET/DELETE /anuncios/{id}/fotos/{fotoId}`, `POST /anuncios/{id}/renovacion` y `/retiro`; para la revisión, `GET /anuncios` y `POST /anuncios/{id}/aprobacion` y `/rechazo`.
+  - Pública: `GET /publico/conjuntos/{direccion}` agrega `anuncios`, y `GET /publico/conjuntos/{direccion}/anuncios/{id}/fotos/{fotoId}` sirve las fotos de los anuncios publicados.
+- **Pruebas:**
+  - API: `backend/tests/api/test_anuncios.py` (solo el propietario publica y queda por revisar, validaciones, revisión con publicación, renovación y vencimiento, rechazo y corrección, retiro por el autor y por la administración, deja de verse si el autor deja de ser propietario, y cupo de fotos).
+  - E2E: `frontend/e2e/anuncios.spec.ts` (publicar, corregir y retirar, quien no es propietario no ve la opción, aprobar y rechazar, y consejo en lectura), los anuncios en `landing/conjunto.spec.ts` y el propietario y la revisión en `alineacion.spec.ts`.
 
 ---
 

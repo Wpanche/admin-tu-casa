@@ -15,6 +15,7 @@ import { CONFIGURACION } from '../../core/config/configuracion';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { RevisionAnuncios } from '../anuncios/revision-anuncios';
 import { FotosVitrina } from './fotos-vitrina';
 import { Vacantes } from './vacantes';
 
@@ -41,6 +42,7 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
     VALIDACION,
     FotosVitrina,
     Vacantes,
+    RevisionAnuncios,
   ],
   template: `
     <h1 class="text-2xl">Página pública del conjunto</h1>
@@ -132,6 +134,11 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
         </mat-tab>
         <mat-tab label="Empleos">
           <tc-vacantes [vitrina]="v" (cambio)="vitrina.set($event)" />
+        </mat-tab>
+        <mat-tab label="Arriendos y ventas">
+          <ng-template matTabContent>
+            <tc-revision-anuncios [esAdmin]="v.puedeEditar" />
+          </ng-template>
         </mat-tab>
       </mat-tab-group>
     }

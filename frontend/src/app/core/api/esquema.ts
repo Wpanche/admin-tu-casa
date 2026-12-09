@@ -7274,6 +7274,178 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/anuncios/mios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Mios */
+    get: operations['mios_api_v1_anuncios_mios_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar */
+    get: operations['listar_api_v1_anuncios_get'];
+    put?: never;
+    /** Crear */
+    post: operations['crear_api_v1_anuncios_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar */
+    put: operations['actualizar_api_v1_anuncios__anuncio_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/fotos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Agregar Foto */
+    post: operations['agregar_foto_api_v1_anuncios__anuncio_id__fotos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/fotos/{foto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto */
+    get: operations['foto_api_v1_anuncios__anuncio_id__fotos__foto_id__get'];
+    put?: never;
+    post?: never;
+    /** Quitar Foto */
+    delete: operations['quitar_foto_api_v1_anuncios__anuncio_id__fotos__foto_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/renovacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Renovar */
+    post: operations['renovar_api_v1_anuncios__anuncio_id__renovacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/retiro': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retirar */
+    post: operations['retirar_api_v1_anuncios__anuncio_id__retiro_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/aprobacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar */
+    post: operations['aprobar_api_v1_anuncios__anuncio_id__aprobacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/anuncios/{anuncio_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar */
+    post: operations['rechazar_api_v1_anuncios__anuncio_id__rechazo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/anuncios/{anuncio_id}/fotos/{foto_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Foto Publica */
+    get: operations['foto_publica_api_v1_publico_conjuntos__direccion_web__anuncios__anuncio_id__fotos__foto_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7528,6 +7700,126 @@ export interface components {
     AnulacionSorteoEntrada: {
       /** Motivo */
       motivo: string;
+    };
+    /** AnuncioDatosEntrada */
+    AnuncioDatosEntrada: {
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Precio */
+      precio: number;
+      /** Aream2 */
+      areaM2?: number | null;
+      /** Habitaciones */
+      habitaciones?: number | null;
+      /** Banos */
+      banos?: number | null;
+      /** Parqueaderos */
+      parqueaderos?: number | null;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Telefono */
+      telefono?: string | null;
+      /** Correo */
+      correo?: string | null;
+    };
+    /**
+     * AnuncioPublicoSalida
+     * @description Lo que ve el público: sin la unidad exacta ni quién lo publicó.
+     */
+    AnuncioPublicoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipo: components['schemas']['TipoAnuncio'];
+      tipoUnidad: components['schemas']['TipoUnidad'];
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Precio */
+      precio: number;
+      /** Aream2 */
+      areaM2: number | null;
+      /** Habitaciones */
+      habitaciones: number | null;
+      /** Banos */
+      banos: number | null;
+      /** Parqueaderos */
+      parqueaderos: number | null;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Telefono */
+      telefono: string | null;
+      /** Correo */
+      correo: string | null;
+      /** Fotos */
+      fotos: components['schemas']['FotoAnuncioSalida'][];
+    };
+    /** AnuncioSalida */
+    AnuncioSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipo: components['schemas']['TipoAnuncio'];
+      tipoUnidad: components['schemas']['TipoUnidad'];
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Precio */
+      precio: number;
+      /** Aream2 */
+      areaM2: number | null;
+      /** Habitaciones */
+      habitaciones: number | null;
+      /** Banos */
+      banos: number | null;
+      /** Parqueaderos */
+      parqueaderos: number | null;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Telefono */
+      telefono: string | null;
+      /** Correo */
+      correo: string | null;
+      /** Fotos */
+      fotos: components['schemas']['FotoAnuncioSalida'][];
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      /** Unidadetiqueta */
+      unidadEtiqueta: string;
+      /** Publicadopornombre */
+      publicadoPorNombre: string;
+      estado: components['schemas']['EstadoAnuncio'];
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /** Motivoretiro */
+      motivoRetiro: string | null;
+      /** Revisadoen */
+      revisadoEn: string | null;
+      /** Venceen */
+      venceEn: string | null;
+      /** Retiradoen */
+      retiradoEn: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
+      /**
+       * Actualizadoen
+       * Format: date-time
+       */
+      actualizadoEn: string;
     };
     /** AplicacionSalida */
     AplicacionSalida: {
@@ -7861,6 +8153,13 @@ export interface components {
     Body_adjuntar_acta_api_v1_asambleas__asamblea_id__acta_post: {
       /** Acta */
       acta: string;
+    };
+    /** Body_agregar_foto_api_v1_anuncios__anuncio_id__fotos_post */
+    Body_agregar_foto_api_v1_anuncios__anuncio_id__fotos_post: {
+      /** Descripcion */
+      descripcion: string;
+      /** Foto */
+      foto: string;
     };
     /** Body_agregar_foto_api_v1_vitrina_fotos_post */
     Body_agregar_foto_api_v1_vitrina_fotos_post: {
@@ -10018,6 +10317,11 @@ export interface components {
       clicsContacto: number;
     };
     /**
+     * EstadoAnuncio
+     * @enum {string}
+     */
+    EstadoAnuncio: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'RETIRADO';
+    /**
      * EstadoAppDomicilios
      * @enum {string}
      */
@@ -10650,6 +10954,16 @@ export interface components {
      * @enum {string}
      */
     FormatoExtracto: 'BANCOLOMBIA' | 'DAVIVIENDA' | 'GENERICO_CSV' | 'RECAUDO_REFERENCIADO';
+    /** FotoAnuncioSalida */
+    FotoAnuncioSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Descripcion */
+      descripcion: string;
+    };
     /** FotoSalida */
     FotoSalida: {
       /**
@@ -11623,6 +11937,13 @@ export interface components {
        */
       creadoEn: string;
     };
+    /** MisAnunciosSalida */
+    MisAnunciosSalida: {
+      /** Anuncios */
+      anuncios: components['schemas']['AnuncioSalida'][];
+      /** Unidades */
+      unidades: components['schemas']['UnidadPropiaSalida'][];
+    };
     /** MisDatosSalida */
     MisDatosSalida: {
       /** Ambitos */
@@ -11792,6 +12113,35 @@ export interface components {
       creadaEn: string;
       /** Validadaen */
       validadaEn: string | null;
+    };
+    /** NuevoAnuncioEntrada */
+    NuevoAnuncioEntrada: {
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Precio */
+      precio: number;
+      /** Aream2 */
+      areaM2?: number | null;
+      /** Habitaciones */
+      habitaciones?: number | null;
+      /** Banos */
+      banos?: number | null;
+      /** Parqueaderos */
+      parqueaderos?: number | null;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Telefono */
+      telefono?: string | null;
+      /** Correo */
+      correo?: string | null;
+      /**
+       * Unidadid
+       * Format: uuid
+       */
+      unidadId: string;
+      tipo: components['schemas']['TipoAnuncio'];
     };
     /** OcupacionSalida */
     OcupacionSalida: {
@@ -13056,6 +13406,11 @@ export interface components {
        */
       parqueaderoId: string;
     };
+    /** RechazoAnuncioEntrada */
+    RechazoAnuncioEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** RechazoEntrada */
     RechazoEntrada: {
       /** Observacion */
@@ -13603,6 +13958,11 @@ export interface components {
       diasAvisosPush: number;
       /** Actualizadoen */
       actualizadoEn: string | null;
+    };
+    /** RetiroAnuncioEntrada */
+    RetiroAnuncioEntrada: {
+      /** Motivo */
+      motivo?: string | null;
     };
     /**
      * RetiroAsistencia
@@ -14385,6 +14745,11 @@ export interface components {
       | 'EGRESO_NO_RATIFICADO'
       | 'PRESUPUESTO_EXCEDIDO';
     /**
+     * TipoAnuncio
+     * @enum {string}
+     */
+    TipoAnuncio: 'ARRIENDO' | 'VENTA';
+    /**
      * TipoAsamblea
      * @enum {string}
      */
@@ -14799,6 +15164,19 @@ export interface components {
     };
     /** UnidadPorteriaSalida */
     UnidadPorteriaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Torrebloque */
+      torreBloque: string;
+      /** Numero */
+      numero: string;
+      tipo: components['schemas']['TipoUnidad'];
+    };
+    /** UnidadPropiaSalida */
+    UnidadPropiaSalida: {
       /**
        * Id
        * Format: uuid
@@ -15287,6 +15665,8 @@ export interface components {
       vacantes: components['schemas']['VacantePublicaSalida'][];
       /** Licitaciones */
       licitaciones: components['schemas']['LicitacionPublicaSalida'][];
+      /** Anuncios */
+      anuncios: components['schemas']['AnuncioPublicoSalida'][];
     };
     /** VitrinaSalida */
     VitrinaSalida: {
@@ -31623,6 +32003,418 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PortalPropuestaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  mios_api_v1_anuncios_mios_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MisAnunciosSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_api_v1_anuncios_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_api_v1_anuncios_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NuevoAnuncioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_api_v1_anuncios__anuncio_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnuncioDatosEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agregar_foto_api_v1_anuncios__anuncio_id__fotos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_agregar_foto_api_v1_anuncios__anuncio_id__fotos_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_api_v1_anuncios__anuncio_id__fotos__foto_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_foto_api_v1_anuncios__anuncio_id__fotos__foto_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  renovar_api_v1_anuncios__anuncio_id__renovacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_api_v1_anuncios__anuncio_id__retiro_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetiroAnuncioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_api_v1_anuncios__anuncio_id__aprobacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_api_v1_anuncios__anuncio_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        anuncio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RechazoAnuncioEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnuncioSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  foto_publica_api_v1_publico_conjuntos__direccion_web__anuncios__anuncio_id__fotos__foto_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+        anuncio_id: string;
+        foto_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       /** @description Validation Error */
