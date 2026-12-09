@@ -40,6 +40,9 @@ class DatosZona:
     activa: bool = True
     # Una zona esencial nunca se restringe: ni por mora ni por sanción (Art. 59 num. 3).
     esencial: bool = False
+    # Alquiler a personas que no viven en el conjunto (README, 6.31) y su valor por franja.
+    externos: bool = False
+    valor_externos: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +230,8 @@ class ConfiguracionZonas:
     max_reservas_activas: int
     # Política de devolución al cancelar una reserva pagada, ordenada por horas mínimas.
     tramos_devolucion: tuple[TramoDevolucion, ...] = field(default_factory=tuple)
+    # Horas que tiene un externo para pagar una reserva aprobada (zonas y celdas).
+    horas_pago_externo: int = 24
 
 
 # -- comunicados ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ from app.api.schemas.comunidad import (
     ZonaComunSalida,
 )
 from app.api.schemas.registros import DescargaSalida
-from app.application import comunicados, pqrs, reservas
+from app.application import comunicados, pqrs, reservas, reservas_externas
 from app.domain.comunidad import DatosComunicado, NuevaReserva
 from app.domain.enums import (
     CategoriaComunicado,
@@ -54,9 +54,9 @@ async def zonas(uow: Uow, contexto: Contexto) -> list[ZonaComunSalida]:
 
 @router.get("/zonas-comunes/{zona_id}/ocupacion", response_model=list[FranjaOcupadaSalida])
 async def ocupacion(
-    zona_id: UUID, uow: Uow, contexto: Contexto, desde: date, hasta: date
+    zona_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, desde: date, hasta: date
 ) -> list[FranjaOcupadaSalida]:
-    return [
+    franjas = [
         FranjaOcupadaSalida(
             fecha=r.fecha,
             hora_inicio=r.hora_inicio,
@@ -66,6 +66,20 @@ async def ocupacion(
         )
         for r in await reservas.ocupacion(uow, contexto, zona_id, desde, hasta)
     ]
+    # Las franjas que tomaron externos (6.31) también ocupan la zona.
+    franjas.extend(
+        FranjaOcupadaSalida(
+            fecha=f.fecha,
+            hora_inicio=f.hora_inicio,
+            hora_fin=f.hora_fin,
+            estado=f.estado,
+            propia=False,
+        )
+        for f in await reservas_externas.franjas_de_zona(
+            uow, contexto.conjunto_id, zona_id, desde, hasta, deps.ahora_local()
+        )
+    )
+    return sorted(franjas, key=lambda f: (f.fecha, f.hora_inicio))
 
 
 @router.post("/reservas", response_model=ReservaSalida, status_code=201)

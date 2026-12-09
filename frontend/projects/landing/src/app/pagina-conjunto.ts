@@ -19,6 +19,7 @@ import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
 import type {
   AnuncioPublico,
   EstadoLicitacionPublica,
+  OfertaExterna,
   TipoContrato,
   VitrinaPublica,
 } from './tipos';
@@ -70,6 +71,9 @@ const CONTRATOS: Record<TipoContrato, string> = {
         </span>
         @if (vitrina(); as v) {
           <nav class="flex flex-wrap justify-end" aria-label="Secciones">
+            @if (ofreceReservas()) {
+              <a mat-button [routerLink]="['/c', direccion(), 'reservas']">Reservas</a>
+            }
             @if (v.anuncios.length) {
               <a mat-button href="#arriendos">Arriendos y ventas</a>
             }
@@ -163,6 +167,35 @@ const CONTRATOS: Record<TipoContrato, string> = {
               </ul>
             </div>
           </section>
+        }
+
+        @if (oferta(); as o) {
+          @if (o.zonas.length || o.celdas.length) {
+            <section class="tc-pc-seccion" aria-labelledby="titulo-reservas">
+              <div class="tc-pc-ancho tc-pc-llamado">
+                <div>
+                  <h2 id="titulo-reservas" class="tc-pc-subtitulo mb-2">
+                    Reserva nuestros espacios
+                  </h2>
+                  <p class="tc-pc-texto">
+                    Aunque no vivas aquí, puedes pedir
+                    {{ nombresOferta(o.zonas.length, o.celdas.length) }}. La administración revisa
+                    la solicitud y pagas en línea para confirmarla.
+                  </p>
+                  @if (o.zonas.length) {
+                    <ul class="tc-pc-ofrecidos">
+                      @for (z of o.zonas; track z.id) {
+                        <li>{{ z.nombre }} · {{ z.valor ? pesos(z.valor) : 'sin costo' }}</li>
+                      }
+                    </ul>
+                  }
+                </div>
+                <a mat-flat-button [routerLink]="['/c', direccion(), 'reservas']">
+                  Ver disponibilidad y reservar
+                </a>
+              </div>
+            </section>
+          }
         }
 
         @if (v.anuncios.length) {
@@ -599,6 +632,11 @@ const CONTRATOS: Record<TipoContrato, string> = {
       background: var(--mat-sys-tertiary-container);
       color: var(--mat-sys-on-tertiary-container);
     }
+    .tc-pc-ofrecidos {
+      margin: 0.5rem 0 0;
+      padding-inline-start: 1.25rem;
+      font-variant-numeric: tabular-nums;
+    }
     .tc-pc-llamado {
       display: flex;
       flex-wrap: wrap;
@@ -628,6 +666,12 @@ export class PaginaConjunto implements OnInit {
   protected readonly cargando = signal(true);
   protected readonly inexistente = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Zonas y celdas que se alquilan a externos (sin oferta, la sección no aparece). */
+  protected readonly oferta = signal<OfertaExterna | null>(null);
+  protected readonly ofreceReservas = computed(() => {
+    const o = this.oferta();
+    return o !== null && (o.zonas.length > 0 || o.celdas.length > 0);
+  });
 
   protected readonly enlaceMapa = computed(() => {
     const v = this.vitrina();
@@ -641,12 +685,29 @@ export class PaginaConjunto implements OnInit {
       const v = await this.api.conjunto(this.direccion());
       this.vitrina.set(v);
       this.titulo.setTitle(`${v.nombre} · ${v.ciudad}`);
+      void this.cargarOferta();
     } catch (e) {
       if (noExiste(e)) this.inexistente.set(true);
       else this.error.set(mensajeDeError(e));
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  private async cargarOferta(): Promise<void> {
+    try {
+      this.oferta.set(await this.api.ofertaExterna(this.direccion()));
+    } catch {
+      // Sin la oferta la página sigue completa: solo no muestra la sección de reservas.
+      this.oferta.set(null);
+    }
+  }
+
+  protected nombresOferta(zonas: number, celdas: number): string {
+    const partes: string[] = [];
+    if (zonas) partes.push(zonas === 1 ? 'nuestra zona común' : 'nuestras zonas comunes');
+    if (celdas) partes.push('un parqueadero por días');
+    return partes.join(' o ');
   }
 
   protected urlFoto(fotoId: string): string {

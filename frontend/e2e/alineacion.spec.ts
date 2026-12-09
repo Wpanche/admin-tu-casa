@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { PUERTO_LANDING } from '../playwright.config';
 import type {
   CompromisoAuditoria,
   CompromisoSorteo,
@@ -1159,4 +1160,164 @@ test.describe('Alineación de los primeros pasos', () => {
       expect(await pasosDesalineados(page)).toEqual([]);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`reservas de externos: panel, página del externo y solicitud a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const fecha = fechaEn(3);
+      const ahora = new Date().toISOString();
+      const pago = {
+        id: '00000000-0000-4000-8000-00000000e101',
+        metodo: 'LLAVE_BRE_B' as const,
+        monto: 200_000,
+        estado: 'EN_REVISION' as const,
+        referenciaTransferencia: 'M12345',
+        motivoRechazo: null,
+        creadoEn: ahora,
+      };
+      const franja = {
+        id: '00000000-0000-4000-8000-00000000e001',
+        recurso: 'ZONA' as const,
+        recursoId: '00000000-0000-4000-8000-00000000e201',
+        recursoNombre: 'Salón social',
+        fecha,
+        horaInicio: '10:00:00',
+        horaFin: '14:00:00',
+        dias: null,
+        desde: `${fecha}T10:00:00-05:00`,
+        hasta: `${fecha}T14:00:00-05:00`,
+        asistentes: 20,
+        tipoVehiculo: null,
+        placa: null,
+        valor: 200_000,
+        estado: 'PAGO_EN_REVISION' as const,
+        pagarAntes: ahora,
+        motivo: null,
+        creadaEn: ahora,
+        pagos: [pago],
+      };
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/reservas-externas/hoy', () => [
+        { ...reservaAdmin(franja), estado: 'CONFIRMADA' },
+      ])
+        .en('GET', '/reservas-externas', () => [
+          reservaAdmin(franja),
+          {
+            ...reservaAdmin(franja),
+            id: '00000000-0000-4000-8000-00000000e002',
+            estado: 'SOLICITADA',
+            pagos: [],
+          },
+        ])
+        .en('GET', '/publico/reservas-externas/token-de-la-reserva-externa-e2e-0123456789', () => ({
+          ...franja,
+          estado: 'APROBADA',
+          pagos: [],
+          conjuntoNombre: 'Conjunto Los Pinos',
+          nombre: 'Laura Gómez',
+          correo: 'laura@correo.example.com',
+          wompi: true,
+          llaveBreb: {
+            llave: '3001234567',
+            tipo: 'CELULAR',
+            banco: 'Banco registrado en la prueba',
+            titular: 'Conjunto Los Pinos',
+            nitTitular: null,
+          },
+          puedePagar: true,
+          puedeCancelar: true,
+        }));
+      await e.iniciar('/reservas-externas');
+      await page.getByRole('button', { name: 'Recibida' }).waitFor();
+      expect(await desalineados(page), 'panel de reservas de externos').toEqual([]);
+      let desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+
+      await page.goto('/reserva-externa/token-de-la-reserva-externa-e2e-0123456789');
+      await page.getByLabel('Referencia de la transferencia').waitFor();
+      expect(await desalineados(page), 'página del externo').toEqual([]);
+      desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+
+      // Formulario de solicitud en la página pública del conjunto (otra aplicación).
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      const base = '**/api/v1/publico/conjuntos/conjunto-de-prueba';
+      await page.route('**/config.json', (r) =>
+        r.fulfill({ json: { portalUrl: 'https://portal.pruebas.example.com' } }),
+      );
+      await page.route(base, (r) =>
+        r.fulfill({
+          json: {
+            nombre: 'Conjunto Los Pinos',
+            ciudad: 'Medellín',
+            direccion: null,
+            descripcion: 'Descripción registrada en la prueba para la página pública.',
+            servicios: [],
+            correoContacto: null,
+            telefonoContacto: null,
+            fotos: [],
+            vacantes: [],
+            licitaciones: [],
+            anuncios: [],
+          },
+        }),
+      );
+      await page.route(`${base}/reservas-externas`, (r) =>
+        r.fulfill({
+          json: {
+            zonas: [
+              {
+                id: franja.recursoId,
+                nombre: 'Salón social',
+                descripcion: null,
+                capacidad: 40,
+                valor: 200_000,
+                horarioApertura: '08:00:00',
+                horarioCierre: '22:00:00',
+                maxHoras: 4,
+                anticipacionDias: 30,
+              },
+            ],
+            celdas: [],
+            valorDiaCelda: 0,
+            maxDiasCelda: 3,
+            wompi: true,
+            breb: true,
+          },
+        }),
+      );
+      await page.route(/\/reservas-externas\/ocupacion\?/, (r) => r.fulfill({ json: [] }));
+      await page.goto(`http://localhost:${PUERTO_LANDING}/c/conjunto-de-prueba/reservas`);
+      await page.getByRole('combobox', { name: 'Espacio' }).click();
+      await page.getByRole('option', { name: /Salón social/ }).click();
+      await page.getByLabel('Personas').waitFor();
+      expect(await desalineados(page), 'solicitud de reserva').toEqual([]);
+      desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+    });
+  }
 });
+
+/** Reserva de un externo como la ve la administración: la franja con los datos de quien pidió. */
+function reservaAdmin<T extends object>(franja: T): T & Record<string, unknown> {
+  return {
+    ...franja,
+    nombre: 'Laura Gómez',
+    tipoDocumento: 'CC',
+    documento: '1020304050',
+    correo: 'laura@correo.example.com',
+    telefono: '3109876543',
+    observaciones: 'Cumpleaños',
+    resueltaEn: null,
+    pagadaEn: null,
+    canceladaPor: null,
+  };
+}

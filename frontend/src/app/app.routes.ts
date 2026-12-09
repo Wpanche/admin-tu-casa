@@ -43,6 +43,12 @@ export const routes: Routes = [
     title: 'Radicar facturas · tuCasa',
   },
   {
+    path: 'reserva-externa/:token',
+    loadComponent: () =>
+      import('./features/reservas-externas/reserva-externa').then((m) => m.ReservaExternaPagina),
+    title: 'Tu reserva · tuCasa',
+  },
+  {
     path: 'licitacion/:token',
     loadComponent: () => import('./features/licitaciones/proponer').then((m) => m.Proponer),
     title: 'Propuesta de licitación · tuCasa',
@@ -294,6 +300,14 @@ export const routes: Routes = [
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
             loadComponent: () => import('./features/egresos/egreso-detalle').then((m) => m.EgresoDetalle),
             title: 'Egreso · tuCasa',
+          },
+          {
+            path: 'reservas-externas',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'GUARD'] },
+            loadComponent: () =>
+              import('./features/reservas-externas/reservas-externas').then((m) => m.ReservasExternas),
+            title: 'Reservas de externos · tuCasa',
           },
           {
             path: 'mis-anuncios',

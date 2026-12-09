@@ -57,7 +57,9 @@ type Regla =
   | 'modo_inicio_cobro'
   | 'unidad_cobro'
   | 'minutos_fraccion'
-  | 'metodos_permitidos';
+  | 'metodos_permitidos'
+  | 'valor_dia_externo'
+  | 'max_dias_externo';
 
 const REGLAS: readonly Regla[] = [
   'modalidad',
@@ -69,6 +71,8 @@ const REGLAS: readonly Regla[] = [
   'unidad_cobro',
   'minutos_fraccion',
   'metodos_permitidos',
+  'valor_dia_externo',
+  'max_dias_externo',
 ];
 
 const MODALIDADES: readonly { valor: ModalidadParqueadero; texto: string }[] = [
@@ -140,6 +144,7 @@ function aCelda(valor: unknown): ValorCelda | null {
     tipoVehiculo: v['tipoVehiculo'] as TipoVehiculo,
     categoria: v['categoria'] as CategoriaParqueadero,
     unidadPrivadaId: typeof v['unidadPrivadaId'] === 'string' ? v['unidadPrivadaId'] : null,
+    reservableExternos: v['reservableExternos'] === true,
     activo: v['activo'] !== false,
   };
 }
@@ -226,6 +231,25 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
         <mat-checkbox class="mt-2" formControlName="permite_prestamo">{{
           etiqueta('permite_prestamo')
         }}</mat-checkbox>
+
+        <h2 class="mt-4 text-lg">Reserva de celdas por externos</h2>
+        <p class="m-0 text-sm">
+          Las celdas de visitantes marcadas «Se ofrece a externos» aparecen en la página pública:
+          quien no vive aquí las pide por días, la administración aprueba y la persona paga en
+          línea.
+        </p>
+        <mat-form-field class="mt-2">
+          <mat-label>{{ etiqueta('valor_dia_externo') }}</mat-label>
+          <input matInput type="number" min="0" formControlName="valor_dia_externo" />
+          <mat-hint>En pesos; 0 si no se cobra.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
+        <mat-form-field class="mt-2">
+          <mat-label>{{ etiqueta('max_dias_externo') }}</mat-label>
+          <input matInput type="number" min="1" max="30" formControlName="max_dias_externo" />
+          <mat-hint>Entre 1 y 30 días seguidos.</mat-hint>
+          <mat-error tcErrorCampo></mat-error>
+        </mat-form-field>
 
         <h2 class="mt-4 text-lg">Cobro a visitantes</h2>
         <mat-checkbox formControlName="cobro_activo">{{ etiqueta('cobro_activo') }}</mat-checkbox>
@@ -357,7 +381,12 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     <td>{{ f.valor.codigo }}</td>
                     <td>{{ f.valor.zona }}</td>
                     <td>{{ nombresVehiculo[f.valor.tipoVehiculo] }}</td>
-                    <td>{{ nombresCategoria[f.valor.categoria] }}</td>
+                    <td>
+                      {{ nombresCategoria[f.valor.categoria] }}
+                      @if (f.valor.reservableExternos) {
+                        <span class="tc-pastilla">Externos</span>
+                      }
+                    </td>
                     <td>{{ etiquetaDe(f.valor.unidadPrivadaId) }}</td>
                     <td>
                       @if (f.pendiente) {
@@ -490,6 +519,11 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
+            @if (editor.controls.categoria.value === 'VISITANTE') {
+              <mat-checkbox formControlName="reservableExternos">
+                Se ofrece a externos por días en la página pública
+              </mat-checkbox>
+            }
             @for (e of erroresEditor(); track e) {
               <p class="tc-error m-0" role="alert">{{ e }}</p>
             }
@@ -646,6 +680,8 @@ export class SeccionParqueaderos {
     unidad_cobro: this.fb.control<UnidadCobro>('HORA_O_FRACCION'),
     minutos_fraccion: this.fb.control<number | null>(null, [Validators.min(1), Validators.max(60)]),
     metodos_permitidos: this.fb.control<MetodoCobroParqueadero[]>([]),
+    valor_dia_externo: [0, [Validators.required, Validators.min(0)]],
+    max_dias_externo: [3, [Validators.required, Validators.min(1), Validators.max(30)]],
   });
   protected readonly tarifas = this.fb.group({
     CARRO: this.grupoTarifa(),
@@ -658,6 +694,7 @@ export class SeccionParqueaderos {
     tipoVehiculo: this.fb.control<TipoVehiculo>('CARRO'),
     categoria: this.fb.control<CategoriaParqueadero>('VISITANTE'),
     unidadPrivadaId: this.fb.control<string | null>(null),
+    reservableExternos: [false],
   });
 
   private readonly modalidad = toSignal(this.reglas.controls.modalidad.valueChanges, {
@@ -837,6 +874,8 @@ export class SeccionParqueaderos {
         return Array.isArray(valor) ? valor.map(String) : [];
       case 'horas_max_visitante':
       case 'minutos_vigencia_aviso_llegada':
+      case 'valor_dia_externo':
+      case 'max_dias_externo':
         return numero(valor) ?? 0;
       default:
         return String(valor);
@@ -851,7 +890,9 @@ export class SeccionParqueaderos {
     if (
       regla === 'minutos_fraccion' ||
       regla === 'horas_max_visitante' ||
-      regla === 'minutos_vigencia_aviso_llegada'
+      regla === 'minutos_vigencia_aviso_llegada' ||
+      regla === 'valor_dia_externo' ||
+      regla === 'max_dias_externo'
     ) {
       return numero(valor);
     }
@@ -880,7 +921,14 @@ export class SeccionParqueaderos {
     this.editando.set(fila.id);
     this.erroresEditor.set([]);
     const { codigo, zona, tipoVehiculo, categoria, unidadPrivadaId } = fila.valor;
-    this.editor.setValue({ codigo, zona, tipoVehiculo, categoria, unidadPrivadaId });
+    this.editor.setValue({
+      codigo,
+      zona,
+      tipoVehiculo,
+      categoria,
+      unidadPrivadaId,
+      reservableExternos: fila.valor.reservableExternos ?? false,
+    });
   }
 
   protected cancelarEdicion(): void {
@@ -895,6 +943,8 @@ export class SeccionParqueaderos {
       ...valores,
       codigo: normalizarCodigo(valores.codigo),
       zona: valores.zona.trim(),
+      // Solo una celda de visitantes se ofrece a externos.
+      reservableExternos: valores.categoria === 'VISITANTE' && valores.reservableExternos,
     };
     const id = this.editando();
     const errores = validarCelda(datos, this.contextoCeldas(id));
@@ -902,7 +952,7 @@ export class SeccionParqueaderos {
     if (errores.length > 0) return;
     if (id === null) {
       this.borrador.update((b) => ({ ...b, nuevas: [...b.nuevas, datos] }));
-      this.editor.patchValue({ codigo: '', unidadPrivadaId: null });
+      this.editor.patchValue({ codigo: '', unidadPrivadaId: null, reservableExternos: false });
       return;
     }
     const activo = this.filas().find((f) => f.id === id)?.valor.activo ?? true;
@@ -1005,6 +1055,7 @@ export class SeccionParqueaderos {
           categoria: c.categoria,
           unidadPrivadaId: c.unidadPrivadaId,
           activo: c.activo,
+          reservableExternos: c.reservableExternos ?? false,
         },
       });
     }
@@ -1016,6 +1067,7 @@ export class SeccionParqueaderos {
           tipoVehiculo: n.tipoVehiculo,
           categoria: n.categoria,
           unidadPrivadaId: n.unidadPrivadaId,
+          reservableExternos: n.reservableExternos ?? false,
         },
       });
     }

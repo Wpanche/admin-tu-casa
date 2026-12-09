@@ -56,9 +56,10 @@ from app.api.v1 import (
 from app.api.v1 import (
     fraude as fraude_api,
 )
+from app.api.v1 import reservas_externas as reservas_externas_api
 from app.application import domicilios as domicilios_casos
 from app.application import facturacion_electronica as facturacion
-from app.application import fraude
+from app.application import fraude, reservas_externas
 from app.application.alertas import revisar_controles
 from app.application.asambleas import depurar_poderes, recordar_asambleas
 from app.application.auditores import gestionar_turnos
@@ -622,6 +623,17 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
             ahora,
         ),
         "placasParqueaderoAnonimizadas": lambda uow: anonimizar_cobros(uow, ahora),
+        # Reservas de externos (6.31): pagos de Wompi sin confirmar y plazos vencidos.
+        "pagosReservasExternasConciliados": lambda uow: reservas_externas.conciliar_pagos_wompi(
+            uow,
+            _pasarela(dependencias),
+            dependencias.avisos,
+            dependencias.notificaciones,
+            dependencias.ahora_local(),
+        ),
+        "reservasExternasVencidas": lambda uow: reservas_externas.vencer(
+            uow, dependencias.avisos, dependencias.ahora_local()
+        ),
         # Antes de facturar: las multas que quedan en firme entran en la cuenta del periodo.
         "reservasVencidas": lambda uow: vencer_reservas_pendientes(
             uow, diferidos["reservasVencidas"], dependencias.ahora_local()
@@ -815,6 +827,8 @@ def _construir(app: FastAPI) -> FastAPI:
         licitaciones.publico,
         anuncios.router,
         anuncios.publico,
+        reservas_externas_api.router,
+        reservas_externas_api.publico,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

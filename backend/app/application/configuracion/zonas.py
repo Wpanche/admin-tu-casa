@@ -5,19 +5,23 @@ Parámetros:
                                         la aprobación antes de vencerse (por defecto 48)
     zonas.max_reservas_activas          reservas activas (1 a 50) que una unidad puede tener en
                                         una misma zona (por defecto 2)
+    zonas.horas_pago_externo            horas (1 a 168) que tiene un externo para pagar una
+                                        reserva aprobada de una zona o una celda (por defecto 24)
     zonas.tramos_devolucion             política de devolución al cancelar una reserva pagada:
                                         [{horasMinimas, porcentaje}] (por defecto, un tramo
                                         desde 0 horas con el 100 %, la devolución completa)
     zonas.zona.<id>             {nombre, descripcion, capacidad, valorAlquiler,
                                  requiereAprobacion, bloquearSiEnMora, horarioApertura,
                                  horarioCierre, maxHoras, anticipacionDias, activa,
-                                 esencial}
+                                 esencial, alquilerExternos, valorExternos}
     zonas.zona.nueva.<clave>    los mismos campos (la zona nace activa)
 
 Una zona con valor de alquiler o que requiere aprobación deja las reservas pendientes hasta
 que la administración las confirma. Bloquear por mora es opcional por zona (Art. 30 Ley 675
 no permite restringir servicios esenciales: las zonas comunes de recreo no lo son). Una zona
 marcada como esencial no se bloquea por mora ni se restringe por una sanción de convivencia.
+Con ``alquilerExternos`` la zona se ofrece en la página pública a quien no vive en el conjunto,
+por ``valorExternos`` la franja (0: sin cobro); una zona esencial no se alquila a externos.
 """
 
 import re
@@ -60,12 +64,21 @@ _HORA = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 _REGLAS: dict[str, tuple[str, int, int]] = {
     "horas_vencimiento_pendiente": ("Horas para confirmar una reserva pendiente", 1, 720),
     "max_reservas_activas": ("Reservas activas por unidad en una misma zona", 1, 50),
+    "horas_pago_externo": ("Horas para que un externo pague una reserva aprobada", 1, 168),
 }
 
 
 def _regla(configuracion: ConfiguracionZonas, campo: str) -> int:
     valor: int = getattr(configuracion, campo)
     return valor
+
+
+def _con_regla(configuracion: ConfiguracionZonas, campo: str, valor: int) -> ConfiguracionZonas:
+    if campo == "horas_vencimiento_pendiente":
+        return replace(configuracion, horas_vencimiento_pendiente=valor)
+    if campo == "max_reservas_activas":
+        return replace(configuracion, max_reservas_activas=valor)
+    return replace(configuracion, horas_pago_externo=valor)
 
 
 _CAMPOS = frozenset(
@@ -82,6 +95,8 @@ _CAMPOS = frozenset(
         "anticipacionDias",
         "activa",
         "esencial",
+        "alquilerExternos",
+        "valorExternos",
     }
 )
 
@@ -137,6 +152,8 @@ def zona_json(datos: DatosZona) -> dict[str, object]:
         "anticipacionDias": datos.anticipacion_dias,
         "activa": datos.activa,
         "esencial": datos.esencial,
+        "alquilerExternos": datos.externos,
+        "valorExternos": datos.valor_externos,
     }
 
 
@@ -154,6 +171,11 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
     bloquear = booleano(f"{parametro}.bloquearSiEnMora", campos.get("bloquearSiEnMora"))
     if esencial and bloquear:
         raise invalido(f"{parametro}.bloquearSiEnMora", "una zona esencial no se bloquea por mora")
+    externos = booleano(f"{parametro}.alquilerExternos", campos.get("alquilerExternos", False))
+    if esencial and externos:
+        raise invalido(
+            f"{parametro}.alquilerExternos", "una zona esencial no se alquila a externos"
+        )
     return DatosZona(
         nombre=texto(f"{parametro}.nombre", campos.get("nombre"), obligatorio=True, maximo=100)
         or "",
@@ -174,6 +196,8 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
         ),
         activa=booleano(f"{parametro}.activa", campos.get("activa", True)),
         esencial=esencial,
+        externos=externos,
+        valor_externos=entero(f"{parametro}.valorExternos", campos.get("valorExternos", 0), 0),
     )
 
 
@@ -262,12 +286,7 @@ class SeccionZonasComunes:
                 continue
             if campo in _REGLAS:
                 reglas = True
-                valor = int(str(cambio.nuevo))
-                configuracion = (
-                    replace(configuracion, horas_vencimiento_pendiente=valor)
-                    if campo == "horas_vencimiento_pendiente"
-                    else replace(configuracion, max_reservas_activas=valor)
-                )
+                configuracion = _con_regla(configuracion, campo, int(str(cambio.nuevo)))
                 continue
             datos = zona_de(cambio.parametro, cambio.nuevo)
             if cambio.parametro.startswith(_ZONA_NUEVA):

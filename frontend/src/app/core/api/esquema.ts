@@ -7446,6 +7446,231 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/reservas-externas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Panel */
+    get: operations['panel_api_v1_reservas_externas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas-externas/hoy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Del Dia */
+    get: operations['del_dia_api_v1_reservas_externas_hoy_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas-externas/{reserva_id}/aprobacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar */
+    post: operations['aprobar_api_v1_reservas_externas__reserva_id__aprobacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas-externas/{reserva_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar */
+    post: operations['rechazar_api_v1_reservas_externas__reserva_id__rechazo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas-externas/{reserva_id}/cancelacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_reservas_externas__reserva_id__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas-externas/pagos/{pago_id}/revision': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revisar Transferencia */
+    post: operations['revisar_transferencia_api_v1_reservas_externas_pagos__pago_id__revision_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/reservas-externas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Oferta */
+    get: operations['oferta_api_v1_publico_conjuntos__direccion_web__reservas_externas_get'];
+    put?: never;
+    /** Solicitar */
+    post: operations['solicitar_api_v1_publico_conjuntos__direccion_web__reservas_externas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/reservas-externas/ocupacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ocupacion */
+    get: operations['ocupacion_api_v1_publico_conjuntos__direccion_web__reservas_externas_ocupacion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/reservas-externas/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consultar */
+    get: operations['consultar_api_v1_publico_reservas_externas__token__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/reservas-externas/{token}/wompi': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pagar Con Wompi */
+    post: operations['pagar_con_wompi_api_v1_publico_reservas_externas__token__wompi_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/reservas-externas/{token}/verificacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Verificar Pago
+     * @description Al volver del checkout: consulta en Wompi si el pago ya se aprobó.
+     */
+    post: operations['verificar_pago_api_v1_publico_reservas_externas__token__verificacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/reservas-externas/{token}/transferencia': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reportar Transferencia */
+    post: operations['reportar_transferencia_api_v1_publico_reservas_externas__token__transferencia_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/reservas-externas/{token}/cancelacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar Por Externo */
+    post: operations['cancelar_por_externo_api_v1_publico_reservas_externas__token__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8728,6 +8953,11 @@ export interface components {
      * @enum {string}
      */
     CanalPagoCuota: 'WOMPI' | 'LLAVE_BRE_B' | 'COMPROBANTE' | 'EFECTIVO' | 'RECAUDO_BANCARIO';
+    /**
+     * CanceladaPor
+     * @enum {string}
+     */
+    CanceladaPor: 'EXTERNO' | 'ADMINISTRACION';
     /** CandidatoCompromisoSalida */
     CandidatoCompromisoSalida: {
       /**
@@ -8828,6 +9058,19 @@ export interface components {
      * @enum {string}
      */
     CausaPagoDuplicado: 'COBRO_SALDADO' | 'VALOR_DISTINTO';
+    /** CeldaExternaSalida */
+    CeldaExternaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Codigo */
+      codigo: string;
+      /** Zona */
+      zona: string;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+    };
     /** CeldaMapaSalida */
     CeldaMapaSalida: {
       celda: components['schemas']['CeldaSalida'];
@@ -10170,6 +10413,16 @@ export interface components {
        */
       expira: string;
     };
+    /** EnlacePagoExternoSalida */
+    EnlacePagoExternoSalida: {
+      /** Url */
+      url: string;
+      /**
+       * Expira
+       * Format: date-time
+       */
+      expira: string;
+    };
     /** EnlacePagoSalida */
     EnlacePagoSalida: {
       pago: components['schemas']['PagoSalida'];
@@ -10523,6 +10776,11 @@ export interface components {
      */
     EstadoPagoDuplicado: 'ABIERTO' | 'CERRADO';
     /**
+     * EstadoPagoExterno
+     * @enum {string}
+     */
+    EstadoPagoExterno: 'PENDIENTE' | 'EN_REVISION' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
+    /**
      * EstadoParaProveedor
      * @description Lo que ve el proveedor: no conoce el flujo interno del consejo.
      * @enum {string}
@@ -10568,6 +10826,18 @@ export interface components {
      * @enum {string}
      */
     EstadoReserva: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
+    /**
+     * EstadoReservaExterna
+     * @enum {string}
+     */
+    EstadoReservaExterna:
+      | 'SOLICITADA'
+      | 'APROBADA'
+      | 'PAGO_EN_REVISION'
+      | 'CONFIRMADA'
+      | 'RECHAZADA'
+      | 'VENCIDA'
+      | 'CANCELADA';
     /**
      * EstadoRevisionIA
      * @enum {string}
@@ -10973,6 +11243,19 @@ export interface components {
       id: string;
       /** Descripcion */
       descripcion: string;
+    };
+    /** FranjaOcupadaExternaSalida */
+    FranjaOcupadaExternaSalida: {
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
     };
     /**
      * FranjaOcupadaSalida
@@ -11576,6 +11859,18 @@ export interface components {
       /** Referenciatransferencia */
       referenciaTransferencia: string;
     };
+    /** LlaveBreBSalida */
+    LlaveBreBSalida: {
+      /** Llave */
+      llave: string;
+      tipo: components['schemas']['TipoLlaveBreB'] | null;
+      /** Banco */
+      banco: string | null;
+      /** Titular */
+      titular: string | null;
+      /** Nittitular */
+      nitTitular: string | null;
+    };
     /**
      * LlaveConjuntoSalida
      * @description Datos para que el visitante transfiera a la llave Bre-B del conjunto.
@@ -11777,6 +12072,11 @@ export interface components {
       | 'CONSIGNACION'
       | 'EFECTIVO'
       | 'OTRO';
+    /**
+     * MetodoPagoExterno
+     * @enum {string}
+     */
+    MetodoPagoExterno: 'WOMPI' | 'LLAVE_BRE_B';
     /**
      * MetodoPagoSuscripcion
      * @enum {string}
@@ -12005,6 +12305,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** MotivoReservaExternaEntrada */
+    MotivoReservaExternaEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** MotivoSuscripcionEntrada */
     MotivoSuscripcionEntrada: {
       /** Motivo */
@@ -12225,6 +12530,21 @@ export interface components {
       /** Vefinanzas */
       veFinanzas: boolean;
     };
+    /** OfertaExternaSalida */
+    OfertaExternaSalida: {
+      /** Zonas */
+      zonas: components['schemas']['ZonaExternaSalida'][];
+      /** Celdas */
+      celdas: components['schemas']['CeldaExternaSalida'][];
+      /** Valordiacelda */
+      valorDiaCelda: number;
+      /** Maxdiascelda */
+      maxDiasCelda: number;
+      /** Wompi */
+      wompi: boolean;
+      /** Breb */
+      breb: boolean;
+    };
     /** OrdenFotosEntrada */
     OrdenFotosEntrada: {
       /** Ids */
@@ -12259,7 +12579,8 @@ export interface components {
      * OrigenFactura
      * @enum {string}
      */
-    OrigenFactura: 'COBRO_PARQUEADERO' | 'RESERVA_ZONA' | 'OTRO_INGRESO_GRAVADO';
+    OrigenFactura:
+      'COBRO_PARQUEADERO' | 'RESERVA_ZONA' | 'RESERVA_EXTERNA' | 'OTRO_INGRESO_GRAVADO';
     /**
      * OrigenMapeo
      * @enum {string}
@@ -12407,6 +12728,27 @@ export interface components {
        * Format: date
        */
       fechaPago: string;
+    };
+    /** PagoExternoSalida */
+    PagoExternoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      metodo: components['schemas']['MetodoPagoExterno'];
+      /** Monto */
+      monto: number;
+      estado: components['schemas']['EstadoPagoExterno'];
+      /** Referenciatransferencia */
+      referenciaTransferencia: string | null;
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /**
+       * Creadoen
+       * Format: date-time
+       */
+      creadoEn: string;
     };
     /**
      * PagoLlaveParqueaderoSalida
@@ -13426,6 +13768,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /**
+     * RecursoExterno
+     * @enum {string}
+     */
+    RecursoExterno: 'ZONA' | 'PARQUEADERO';
     /** ReenvioFacturaEntrada */
     ReenvioFacturaEntrada: {
       adquiriente: components['schemas']['AdquirienteEntrada'];
@@ -13620,6 +13967,153 @@ export interface components {
       observaciones?: string | null;
       /** Aceptoreglamento */
       aceptoReglamento: boolean;
+    };
+    /**
+     * ReservaExternaPublicaSalida
+     * @description Lo que ve el externo con su enlace.
+     */
+    ReservaExternaPublicaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      recurso: components['schemas']['RecursoExterno'];
+      /**
+       * Recursoid
+       * Format: uuid
+       */
+      recursoId: string;
+      /** Recursonombre */
+      recursoNombre: string;
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Horainicio */
+      horaInicio: string | null;
+      /** Horafin */
+      horaFin: string | null;
+      /** Dias */
+      dias: number | null;
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+      /** Asistentes */
+      asistentes: number | null;
+      tipoVehiculo: components['schemas']['TipoVehiculo'] | null;
+      /** Placa */
+      placa: string | null;
+      /** Valor */
+      valor: number;
+      estado: components['schemas']['EstadoReservaExterna'];
+      /** Pagarantes */
+      pagarAntes: string | null;
+      /** Motivo */
+      motivo: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /** Nombre */
+      nombre: string;
+      /** Correo */
+      correo: string;
+      /** Pagos */
+      pagos: components['schemas']['PagoExternoSalida'][];
+      /** Wompi */
+      wompi: boolean;
+      llaveBreb: components['schemas']['LlaveBreBSalida'] | null;
+      /** Puedepagar */
+      puedePagar: boolean;
+      /** Puedecancelar */
+      puedeCancelar: boolean;
+    };
+    /**
+     * ReservaExternaSalida
+     * @description Lo que ve la administración (y portería): con los datos de quien reservó.
+     */
+    ReservaExternaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      recurso: components['schemas']['RecursoExterno'];
+      /**
+       * Recursoid
+       * Format: uuid
+       */
+      recursoId: string;
+      /** Recursonombre */
+      recursoNombre: string;
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Horainicio */
+      horaInicio: string | null;
+      /** Horafin */
+      horaFin: string | null;
+      /** Dias */
+      dias: number | null;
+      /**
+       * Desde
+       * Format: date-time
+       */
+      desde: string;
+      /**
+       * Hasta
+       * Format: date-time
+       */
+      hasta: string;
+      /** Asistentes */
+      asistentes: number | null;
+      tipoVehiculo: components['schemas']['TipoVehiculo'] | null;
+      /** Placa */
+      placa: string | null;
+      /** Valor */
+      valor: number;
+      estado: components['schemas']['EstadoReservaExterna'];
+      /** Pagarantes */
+      pagarAntes: string | null;
+      /** Motivo */
+      motivo: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Nombre */
+      nombre: string | null;
+      tipoDocumento: components['schemas']['TipoDocumentoAdquiriente'] | null;
+      /** Documento */
+      documento: string | null;
+      /** Correo */
+      correo: string | null;
+      /** Telefono */
+      telefono: string | null;
+      /** Observaciones */
+      observaciones: string | null;
+      /** Resueltaen */
+      resueltaEn: string | null;
+      /** Pagadaen */
+      pagadaEn: string | null;
+      canceladaPor: components['schemas']['CanceladaPor'] | null;
+      /** Pagos */
+      pagos: components['schemas']['PagoExternoSalida'][];
     };
     /**
      * ReservaPorteriaSalida
@@ -14052,6 +14546,13 @@ export interface components {
        */
       hasta: string;
     };
+    /** RevisionTransferenciaExternaEntrada */
+    RevisionTransferenciaExternaEntrada: {
+      /** Aprobado */
+      aprobado: boolean;
+      /** Motivo */
+      motivo?: string | null;
+    };
     /** RevisorEntrada */
     RevisorEntrada: {
       /**
@@ -14213,6 +14714,54 @@ export interface components {
        */
       unidadId: string;
       tipo: components['schemas']['TipoCertificado'];
+    };
+    /**
+     * SolicitudExternaCreadaSalida
+     * @description El token es el enlace del externo (también le llega por correo).
+     */
+    SolicitudExternaCreadaSalida: {
+      /** Token */
+      token: string;
+      estado: components['schemas']['EstadoReservaExterna'];
+    };
+    /** SolicitudExternaEntrada */
+    SolicitudExternaEntrada: {
+      recurso: components['schemas']['RecursoExterno'];
+      /**
+       * Recursoid
+       * Format: uuid
+       */
+      recursoId: string;
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Horainicio */
+      horaInicio?: string | null;
+      /** Horafin */
+      horaFin?: string | null;
+      /** Asistentes */
+      asistentes?: number | null;
+      /** Dias */
+      dias?: number | null;
+      /** Placa */
+      placa?: string | null;
+      /** Nombre */
+      nombre: string;
+      tipoDocumento: components['schemas']['TipoDocumentoAdquiriente'];
+      /** Documento */
+      documento: string;
+      /** Correo */
+      correo: string;
+      /** Telefono */
+      telefono: string;
+      /** Observaciones */
+      observaciones?: string | null;
+      /** Aceptareglamento */
+      aceptaReglamento: boolean;
+      /** Autorizadatos */
+      autorizaDatos: boolean;
     };
     /** SolicitudSalida */
     SolicitudSalida: {
@@ -14836,6 +15385,11 @@ export interface components {
      */
     TipoInforme: 'MENSUAL' | 'ANUAL_ASAMBLEA';
     /**
+     * TipoLlaveBreB
+     * @enum {string}
+     */
+    TipoLlaveBreB: 'NIT' | 'CELULAR' | 'CORREO' | 'ALFANUMERICA';
+    /**
      * TipoMovimientoFondo
      * @enum {string}
      */
@@ -14951,6 +15505,11 @@ export interface components {
       viviendasHasta?: number | null;
       /** Valorporvivienda */
       valorPorVivienda: number;
+    };
+    /** TransferenciaExternaEntrada */
+    TransferenciaExternaEntrada: {
+      /** Referencia */
+      referencia: string;
     };
     /** TrasteoEntrada */
     TrasteoEntrada: {
@@ -15915,6 +16474,36 @@ export interface components {
       activa: boolean;
       /** Esencial */
       esencial: boolean;
+    };
+    /** ZonaExternaSalida */
+    ZonaExternaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Descripcion */
+      descripcion: string | null;
+      /** Capacidad */
+      capacidad: number;
+      /** Valor */
+      valor: number;
+      /**
+       * Horarioapertura
+       * Format: time
+       */
+      horarioApertura: string;
+      /**
+       * Horariocierre
+       * Format: time
+       */
+      horarioCierre: string;
+      /** Maxhoras */
+      maxHoras: number;
+      /** Anticipaciondias */
+      anticipacionDias: number;
     };
     /** CancelacionEntrada */
     app__api__schemas__asambleas__CancelacionEntrada: {
@@ -32415,6 +33004,473 @@ export interface operations {
         };
         content: {
           'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  panel_api_v1_reservas_externas_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  del_dia_api_v1_reservas_externas_hoy_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_api_v1_reservas_externas__reserva_id__aprobacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_api_v1_reservas_externas__reserva_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoReservaExternaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_reservas_externas__reserva_id__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MotivoReservaExternaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revisar_transferencia_api_v1_reservas_externas_pagos__pago_id__revision_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RevisionTransferenciaExternaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oferta_api_v1_publico_conjuntos__direccion_web__reservas_externas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OfertaExternaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  solicitar_api_v1_publico_conjuntos__direccion_web__reservas_externas_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SolicitudExternaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SolicitudExternaCreadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ocupacion_api_v1_publico_conjuntos__direccion_web__reservas_externas_ocupacion_get: {
+    parameters: {
+      query: {
+        recurso: components['schemas']['RecursoExterno'];
+        recursoId: string;
+        desde: string;
+        hasta: string;
+      };
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FranjaOcupadaExternaSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consultar_api_v1_publico_reservas_externas__token__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pagar_con_wompi_api_v1_publico_reservas_externas__token__wompi_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EnlacePagoExternoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  verificar_pago_api_v1_publico_reservas_externas__token__verificacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportar_transferencia_api_v1_publico_reservas_externas__token__transferencia_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferenciaExternaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_por_externo_api_v1_publico_reservas_externas__token__cancelacion_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaExternaPublicaSalida'];
         };
       };
       /** @description Validation Error */

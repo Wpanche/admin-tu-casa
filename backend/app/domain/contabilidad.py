@@ -21,6 +21,9 @@ from app.domain.transparencia import MapeoContable
 _DIGITOS_CONSECUTIVO = 4
 MAXIMO_ASIENTOS_POR_COMPROBANTE = 10**_DIGITOS_CONSECUTIVO - 1
 
+# Clave del reembolso de una celda reservada por un externo (su ingreso es de parqueadero).
+CLAVE_REEMBOLSO_PARQUEADERO = "PARQUEADERO"
+
 _COMPROBANTE_DE: dict[TipoHechoContable, TipoComprobante] = {
     TipoHechoContable.CAUSACION: TipoComprobante.CAUSACION,
     TipoHechoContable.INTERES: TipoComprobante.CAUSACION,
@@ -311,7 +314,15 @@ def _contabilizar(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) 
         case TipoHechoContable.RESERVA_ZONA:
             _ingreso_directo(cuentas, borrador, hecho, CuentaBase.INGRESO_ZONAS)
         case TipoHechoContable.REEMBOLSO_RESERVA:
-            _devolucion_ingreso(cuentas, borrador, hecho, CuentaBase.INGRESO_ZONAS)
+            # La reserva de una celda por un externo devuelve ingreso de parqueadero.
+            _devolucion_ingreso(
+                cuentas,
+                borrador,
+                hecho,
+                CuentaBase.INGRESO_PARQUEADERO
+                if hecho.clave == CLAVE_REEMBOLSO_PARQUEADERO
+                else CuentaBase.INGRESO_ZONAS,
+            )
         case TipoHechoContable.EGRESO:
             _egreso(cuentas, borrador, hecho)
 

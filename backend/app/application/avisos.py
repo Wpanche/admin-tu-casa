@@ -27,6 +27,7 @@ from app.domain.puertos import (
     UnidadDeTrabajo,
     VencimientoMascota,
 )
+from app.domain.reservas_externas import TIPO_CORREO as TIPO_CORREO_RESERVA_EXTERNA
 
 _log = logging.getLogger(__name__)
 
@@ -443,6 +444,33 @@ class Avisos:
             )
             asunto = f"Tu registro como proveedor de {conjunto.nombre}"
         await self._encolar(uow, conjunto.id, "REGISTRO_PROVEEDOR", [correo], asunto, cuerpo)
+
+    async def reserva_externa(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        correo: str,
+        nombre: str,
+        asunto: str,
+        mensaje: str,
+        token: str | None = None,
+    ) -> None:
+        """Correo a quien reservó sin vivir en el conjunto (README, 6.31). El enlace solo va
+        en el primer correo: el sistema guarda su hash, no el enlace."""
+        cuerpo = f"Hola, {nombre}.\n\n{mensaje}"
+        if token is not None:
+            cuerpo += (
+                "\n\nConsulta, paga o cancela tu reserva aquí:\n\n"
+                f"{self.enlace_de_reserva_externa(token)}\n\n"
+                "Guarda este correo y no compartas el enlace: quien lo tenga puede pagar o "
+                "cancelar la reserva."
+            )
+        else:
+            cuerpo += "\n\nPara consultarla usa el enlace del primer correo que te enviamos."
+        await self._encolar(uow, conjunto.id, TIPO_CORREO_RESERVA_EXTERNA, [correo], asunto, cuerpo)
+
+    def enlace_de_reserva_externa(self, token: str) -> str:
+        return f"{self._url}/reserva-externa/{token}"
 
 
 async def despachar_correos(

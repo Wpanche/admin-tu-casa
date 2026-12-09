@@ -113,6 +113,9 @@ from app.infrastructure.repositories.registros import (
     RepositorioMascotasPostgres,
     RepositorioVehiculosPostgres,
 )
+from app.infrastructure.repositories.reservas_externas import (
+    RepositorioReservasExternasPostgres,
+)
 from app.infrastructure.repositories.retencion import RepositorioRetencionPostgres
 from app.infrastructure.repositories.secretos import RepositorioReferenciasSecretosPostgres
 from app.infrastructure.repositories.suscripciones import RepositorioSuscripcionesPostgres
@@ -990,6 +993,7 @@ class UnidadDeTrabajoPostgres:
         self.vitrina = RepositorioVitrinaPostgres(conexion)
         self.licitaciones = RepositorioLicitacionesPostgres(conexion)
         self.anuncios = RepositorioAnunciosPostgres(conexion)
+        self.reservas_externas = RepositorioReservasExternasPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()
 

@@ -28,6 +28,7 @@ from app.domain.enums import (
 )
 from app.domain.parqueaderos import (
     ALGORITMO_SORTEO,
+    MAX_HORAS_VISITANTE,
     Asignacion,
     AvisoLlegada,
     CompromisoSorteo,
@@ -56,6 +57,7 @@ from app.domain.puertos import (
     UsoCelda,
     UsoPorHora,
 )
+from app.domain.reservas_externas import RecursoExterno
 from app.domain.sorteos import coincide, huella, lista_parqueaderos
 
 ROLES_PORTERIA = frozenset({Rol.GUARD, Rol.ADMIN})
@@ -143,7 +145,24 @@ async def _situacion(uow: UnidadDeTrabajo, celda: Parqueadero, ahora: datetime) 
         ocupacion=await uow.ocupaciones.abierta_de_celda(conjunto_id, celda.id),
         prestamo=await uow.ocupaciones.prestamo_activo(conjunto_id, celda.id),
         aviso=await uow.ocupaciones.aviso_vigente(conjunto_id, celda.id, ahora),
+        reservas_externas=(await _reservas_externas(uow, conjunto_id, ahora)).get(celda.id, ()),
     )
+
+
+async def _reservas_externas(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, ahora: datetime
+) -> dict[UUID, tuple[tuple[datetime, datetime], ...]]:
+    """Franjas de las reservas de externos por celda, hasta el máximo de horas que puede
+    quedarse un visitante (lo que alcanza a recortar su permanencia)."""
+    franjas: dict[UUID, list[tuple[datetime, datetime]]] = {}
+    for reserva in await uow.reservas_externas.vivas_en(
+        conjunto_id, ahora, ahora + timedelta(hours=MAX_HORAS_VISITANTE)
+    ):
+        if reserva.franja.recurso == RecursoExterno.PARQUEADERO:
+            franjas.setdefault(reserva.franja.recurso_id, []).append(
+                (reserva.franja.desde, reserva.franja.hasta)
+            )
+    return {celda: tuple(lista) for celda, lista in franjas.items()}
 
 
 async def situaciones(
@@ -158,6 +177,7 @@ async def situaciones(
     avisos = {
         a.parqueadero_id: a for a in await uow.ocupaciones.avisos_vigentes(conjunto_id, ahora)
     }
+    reservas = await _reservas_externas(uow, conjunto_id, ahora)
     return [
         SituacionCelda(
             celda=celda,
@@ -165,6 +185,7 @@ async def situaciones(
             ocupacion=ocupaciones.get(celda.id),
             prestamo=prestamos.get(celda.id),
             aviso=avisos.get(celda.id),
+            reservas_externas=reservas.get(celda.id, ()),
         )
         for celda in await uow.parqueaderos.listar(conjunto_id)
     ]
@@ -329,6 +350,7 @@ async def asignar_visitante(
                 configuracion.horas_max_visitante,
                 fin_autorizacion,
                 prestamo.hasta if prestamo is not None and prestamo.vigente(ahora) else None,
+                situacion.proxima_reserva_externa(ahora),
             ),
             registrada_por_id=contexto.usuario.id,
         )
@@ -443,6 +465,7 @@ async def reasignar_visitante(
             configuracion.horas_max_visitante,
             fin_autorizacion,
             prestamo.hasta if prestamo is not None and prestamo.vigente(ahora) else None,
+            situacion.proxima_reserva_externa(ahora),
         ),
     )
     await uow.auditoria.registrar(

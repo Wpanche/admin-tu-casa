@@ -1,7 +1,17 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { Cotizacion, RegistroRecibido, TarifaPublica, VitrinaPublica } from './tipos';
+import type {
+  Cotizacion,
+  FranjaOcupadaExterna,
+  OfertaExterna,
+  RecursoExterno,
+  RegistroRecibido,
+  SolicitudExterna,
+  SolicitudExternaCreada,
+  TarifaPublica,
+  VitrinaPublica,
+} from './tipos';
 
 /** Lo que un proveedor envía para registrarse con el conjunto. */
 export interface RegistroProveedor {
@@ -61,6 +71,40 @@ export class PublicoApi {
         `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/proveedores`,
         cuerpo,
       ),
+    );
+  }
+
+  private reservas(direccionWeb: string, sufijo = ''): string {
+    return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/reservas-externas${sufijo}`;
+  }
+
+  /** Zonas y celdas que el conjunto alquila a externos (vacía si no tiene cómo cobrar). */
+  ofertaExterna(direccionWeb: string): Promise<OfertaExterna> {
+    return firstValueFrom(this.http.get<OfertaExterna>(this.reservas(direccionWeb)));
+  }
+
+  /** Franjas ya tomadas de una zona o celda, sin datos de nadie. */
+  ocupacionExterna(
+    direccionWeb: string,
+    recurso: RecursoExterno,
+    recursoId: string,
+    desde: string,
+    hasta: string,
+  ): Promise<FranjaOcupadaExterna[]> {
+    const params = new HttpParams()
+      .set('recurso', recurso)
+      .set('recursoId', recursoId)
+      .set('desde', desde)
+      .set('hasta', hasta);
+    return firstValueFrom(
+      this.http.get<FranjaOcupadaExterna[]>(this.reservas(direccionWeb, '/ocupacion'), { params }),
+    );
+  }
+
+  /** Solicitud de reserva: la administración la revisa y la persona paga con el enlace. */
+  solicitarReserva(direccionWeb: string, datos: SolicitudExterna): Promise<SolicitudExternaCreada> {
+    return firstValueFrom(
+      this.http.post<SolicitudExternaCreada>(this.reservas(direccionWeb), datos),
     );
   }
 

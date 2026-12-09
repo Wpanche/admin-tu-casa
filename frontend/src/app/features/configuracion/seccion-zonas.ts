@@ -45,6 +45,11 @@ const REGLAS = {
     max: 720,
   },
   max_reservas_activas: { etiqueta: 'Reservas activas por unidad en una zona', min: 1, max: 50 },
+  horas_pago_externo: {
+    etiqueta: 'Horas para que un externo pague una reserva aprobada',
+    min: 1,
+    max: 168,
+  },
 } as const;
 type Regla = keyof typeof REGLAS;
 const LISTA_REGLAS = Object.keys(REGLAS) as Regla[];
@@ -62,6 +67,8 @@ interface ZonaJson {
   anticipacionDias: number;
   activa: boolean;
   esencial: boolean;
+  alquilerExternos: boolean;
+  valorExternos: number;
 }
 
 function esZona(valor: unknown): valor is ZonaJson {
@@ -94,7 +101,9 @@ function esZona(valor: unknown): valor is ZonaJson {
         Una zona con valor de alquiler o que requiere aprobación deja la reserva pendiente hasta que
         la administración la confirma. Bloquear por mora impide reservar a las unidades con saldo
         vencido. Una zona esencial no se bloquea por mora ni se restringe por una sanción de
-        convivencia (Ley 675, art. 59, num. 3).
+        convivencia (Ley 675, art. 59, num. 3). Una zona que se alquila a externos aparece en la
+        página pública del conjunto: quien no vive aquí la pide, la administración la aprueba y la
+        persona paga en línea con Wompi o con la llave Bre-B.
       </p>
       <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
         @for (regla of reglas; track regla) {
@@ -209,6 +218,14 @@ function esZona(valor: unknown): valor is ZonaJson {
                 <input matInput type="number" formControlName="valorAlquiler" min="0" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
+              @if (grupo.controls.alquilerExternos.value) {
+                <mat-form-field>
+                  <mat-label>Valor para externos</mat-label>
+                  <input matInput type="number" formControlName="valorExternos" min="0" />
+                  <mat-hint>Por franja; 0 si no se cobra</mat-hint>
+                  <mat-error tcErrorCampo></mat-error>
+                </mat-form-field>
+              }
             </div>
             <div class="flex flex-wrap items-center gap-x-4">
               <mat-checkbox formControlName="requiereAprobacion">Requiere aprobación</mat-checkbox>
@@ -216,6 +233,7 @@ function esZona(valor: unknown): valor is ZonaJson {
                 >Bloquear si la unidad está en mora</mat-checkbox
               >
               <mat-checkbox formControlName="esencial">Zona esencial</mat-checkbox>
+              <mat-checkbox formControlName="alquilerExternos">Se alquila a externos</mat-checkbox>
               @if (grupo.controls.id.value) {
                 <mat-checkbox formControlName="activa">Activa</mat-checkbox>
               } @else if (!soloLectura()) {
@@ -271,6 +289,7 @@ export class SeccionZonas {
       [Validators.required, Validators.min(1), Validators.max(720)],
     ],
     max_reservas_activas: [2, [Validators.required, Validators.min(1), Validators.max(50)]],
+    horas_pago_externo: [24, [Validators.required, Validators.min(1), Validators.max(168)]],
     tramos: this.fb.array<ReturnType<SeccionZonas['tramo']>>([]),
     zonas: this.fb.array<ReturnType<SeccionZonas['grupo']>>([]),
   });
@@ -354,18 +373,25 @@ export class SeccionZonas {
       ],
       activa: [z.activa],
       esencial: [z.esencial ?? false],
+      alquilerExternos: [z.alquilerExternos ?? false],
+      valorExternos: [z.valorExternos ?? 0, [Validators.required, Validators.min(0)]],
     });
   }
 
-  /** Una zona esencial nunca se restringe: ni por mora ni por una sanción de convivencia. */
+  /**
+   * Una zona esencial nunca se restringe (ni por mora ni por una sanción de convivencia) y no se
+   * alquila a externos.
+   */
   private atarEsencial(grupo: ReturnType<SeccionZonas['grupo']>): void {
-    const { esencial, bloquearSiEnMora } = grupo.controls;
+    const { esencial, bloquearSiEnMora, alquilerExternos } = grupo.controls;
     const aplicar = (marcada: boolean): void => {
-      if (marcada) {
-        bloquearSiEnMora.setValue(false);
-        bloquearSiEnMora.disable({ emitEvent: false });
-      } else if (esencial.enabled) {
-        bloquearSiEnMora.enable({ emitEvent: false });
+      for (const control of [bloquearSiEnMora, alquilerExternos]) {
+        if (marcada) {
+          control.setValue(false);
+          control.disable({ emitEvent: false });
+        } else if (esencial.enabled) {
+          control.enable({ emitEvent: false });
+        }
       }
     };
     aplicar(esencial.value);
@@ -411,6 +437,8 @@ export class SeccionZonas {
       anticipacionDias: 1,
       activa: true,
       esencial: false,
+      alquilerExternos: false,
+      valorExternos: 0,
     });
     this.atarEsencial(grupo);
     this.zonas.push(grupo);
@@ -449,6 +477,7 @@ export class SeccionZonas {
         valorAlquiler: Number(v.valorAlquiler),
         maxHoras: Number(v.maxHoras),
         anticipacionDias: Number(v.anticipacionDias),
+        valorExternos: Number(v.valorExternos),
       };
       if (id) {
         if (JSON.stringify(valor) !== JSON.stringify(anteriores.get(`${ZONA}${id}`))) {

@@ -45,7 +45,7 @@ from app.api.schemas.parqueaderos import (
     VehiculoResidenteEntrada,
     VoyLlegandoEntrada,
 )
-from app.application import cobros, pagos_cuota, parqueaderos
+from app.application import cobros, pagos_cuota, parqueaderos, reservas_externas
 from app.application import pagos_duplicados as pagos_duplicados_app
 from app.application.cobros import Pasarela, SalidaParqueadero
 from app.core.errores import Conflicto, DatosInvalidos
@@ -623,6 +623,7 @@ async def webhook_wompi(
         [
             cobros.receptor_parqueadero(deps.reloj, deps.notificaciones),
             pagos_cuota.receptor_cuotas(deps.reloj, deps.hoy),
+            reservas_externas.receptor(deps.reloj, deps.avisos, deps.notificaciones),
         ],
     )
     return {"resultado": resultado.motivo}

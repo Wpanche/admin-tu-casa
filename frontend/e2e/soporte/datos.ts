@@ -225,6 +225,12 @@ export function configuracionConvivencia(): Configuracion {
             pendiente: false,
           },
           {
+            parametro: 'zonas.horas_pago_externo',
+            etiqueta: 'Horas para que un externo pague una reserva aprobada',
+            valor: 24,
+            pendiente: false,
+          },
+          {
             parametro: 'zonas.tramos_devolucion',
             etiqueta: 'Devolución al cancelar una reserva pagada',
             valor: [{ horasMinimas: 0, porcentaje: 100 }],
@@ -246,6 +252,8 @@ export function configuracionConvivencia(): Configuracion {
               anticipacionDias: 7,
               activa: true,
               esencial: false,
+              alquilerExternos: true,
+              valorExternos: 50_000,
             },
             pendiente: false,
           },

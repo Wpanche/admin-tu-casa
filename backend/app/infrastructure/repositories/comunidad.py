@@ -31,6 +31,7 @@ from app.domain.enums import (
     MedioPagoEgreso,
     TipoPqrs,
 )
+from app.domain.reservas_externas import ESTADOS_VIVOS
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, Filtros, RepositorioBase
 
 _ESTADOS_ACTIVOS = [str(EstadoReserva.PENDIENTE_PAGO), str(EstadoReserva.CONFIRMADA)]
@@ -55,7 +56,7 @@ class RepositorioConConsecutivos(RepositorioBase):
 _CAMPOS_ZONA = """
     id, conjunto_id, nombre, descripcion, capacidad, valor_alquiler, requiere_aprobacion,
     bloquear_si_en_mora, horario_apertura, horario_cierre, max_horas, anticipacion_dias, activa,
-    esencial
+    esencial, externos, valor_externos
 """
 
 
@@ -76,6 +77,8 @@ def _zona(f: Fila) -> ZonaComun:
             anticipacion_dias=f["anticipacion_dias"],
             activa=f["activa"],
             esencial=f["esencial"],
+            externos=f["externos"],
+            valor_externos=int(f["valor_externos"]),
         ),
     )
 
@@ -94,6 +97,8 @@ def _valores_zona(d: DatosZona) -> tuple[object, ...]:
         d.anticipacion_dias,
         d.activa,
         d.esencial,
+        d.externos,
+        d.valor_externos,
     )
 
 
@@ -122,8 +127,8 @@ class RepositorioZonasPostgres(RepositorioBase):
             f"""
             INSERT INTO zonas_comunes (conjunto_id, nombre, descripcion, capacidad, valor_alquiler,
                 requiere_aprobacion, bloquear_si_en_mora, horario_apertura, horario_cierre,
-                max_horas, anticipacion_dias, activa, esencial)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                max_horas, anticipacion_dias, activa, esencial, externos, valor_externos)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING {_CAMPOS_ZONA}
             """,
             (conjunto_id, *_valores_zona(datos)),
@@ -132,8 +137,8 @@ class RepositorioZonasPostgres(RepositorioBase):
 
     async def configuracion(self, conjunto_id: UUID) -> ConfiguracionZonas:
         fila = await self._uno_obligatorio(
-            "SELECT conjunto_id, horas_vencimiento_pendiente, max_reservas_activas "
-            "FROM configuracion_zonas WHERE conjunto_id = %s",
+            "SELECT conjunto_id, horas_vencimiento_pendiente, max_reservas_activas, "
+            "horas_pago_externo FROM configuracion_zonas WHERE conjunto_id = %s",
             (conjunto_id,),
         )
         tramos = await self._todos(
@@ -145,6 +150,7 @@ class RepositorioZonasPostgres(RepositorioBase):
             conjunto_id=fila["conjunto_id"],
             horas_vencimiento_pendiente=fila["horas_vencimiento_pendiente"],
             max_reservas_activas=fila["max_reservas_activas"],
+            horas_pago_externo=fila["horas_pago_externo"],
             tramos_devolucion=tuple(
                 TramoDevolucion(t["horas_minimas"], t["porcentaje"]) for t in tramos
             ),
@@ -154,10 +160,11 @@ class RepositorioZonasPostgres(RepositorioBase):
         conjunto_id = configuracion.conjunto_id
         await self._ejecutar(
             "UPDATE configuracion_zonas SET horas_vencimiento_pendiente = %s, "
-            "max_reservas_activas = %s WHERE conjunto_id = %s",
+            "max_reservas_activas = %s, horas_pago_externo = %s WHERE conjunto_id = %s",
             (
                 configuracion.horas_vencimiento_pendiente,
                 configuracion.max_reservas_activas,
+                configuracion.horas_pago_externo,
                 conjunto_id,
             ),
         )
@@ -178,7 +185,8 @@ class RepositorioZonasPostgres(RepositorioBase):
             UPDATE zonas_comunes SET nombre = %s, descripcion = %s, capacidad = %s,
                    valor_alquiler = %s, requiere_aprobacion = %s, bloquear_si_en_mora = %s,
                    horario_apertura = %s, horario_cierre = %s, max_horas = %s,
-                   anticipacion_dias = %s, activa = %s, esencial = %s
+                   anticipacion_dias = %s, activa = %s, esencial = %s, externos = %s,
+                   valor_externos = %s
              WHERE conjunto_id = %s AND id = %s
             """,
             (*_valores_zona(datos), conjunto_id, zona_id),
@@ -284,13 +292,31 @@ class RepositorioReservasPostgres(RepositorioBase):
         return reserva
 
     async def cruces(self, nueva: NuevaReserva) -> int:
+        # También cuentan las reservas vivas de externos (README, 6.31), guardadas como
+        # instantes: la sesión usa la zona horaria del conjunto para ``fecha + hora``.
         fila = await self._uno_obligatorio(
             """
-            SELECT count(*) AS total FROM reservas_zona
-             WHERE zona_comun_id = %s AND fecha_reserva = %s AND estado = ANY(%s)
-               AND hora_inicio < %s AND hora_fin > %s
+            SELECT (SELECT count(*) FROM reservas_zona
+                     WHERE zona_comun_id = %s AND fecha_reserva = %s AND estado = ANY(%s)
+                       AND hora_inicio < %s AND hora_fin > %s)
+                 + (SELECT count(*) FROM reservas_externas
+                     WHERE zona_comun_id = %s AND estado = ANY(%s)
+                       AND desde < (%s::date + %s::time)::timestamptz
+                       AND hasta > (%s::date + %s::time)::timestamptz) AS total
             """,
-            (nueva.zona_id, nueva.fecha, _ESTADOS_ACTIVOS, nueva.hora_fin, nueva.hora_inicio),
+            (
+                nueva.zona_id,
+                nueva.fecha,
+                _ESTADOS_ACTIVOS,
+                nueva.hora_fin,
+                nueva.hora_inicio,
+                nueva.zona_id,
+                [str(e) for e in ESTADOS_VIVOS],
+                nueva.fecha,
+                nueva.hora_fin,
+                nueva.fecha,
+                nueva.hora_inicio,
+            ),
         )
         return int(fila["total"])
 

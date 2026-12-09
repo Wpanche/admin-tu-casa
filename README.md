@@ -1263,6 +1263,22 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Qué se ve fuera:** solo los aprobados y sin vencer, mientras quien lo publicó siga siendo propietario activo de la unidad. Se muestran el tipo de unidad, los datos del anuncio, las fotos y el contacto que escribió el propietario; nunca la torre, el número de la unidad ni el nombre de quien lo publicó.
 - **Auditoría:** creación, edición, aprobación, rechazo, renovación y retiro del anuncio.
 
+
+### 6.31 Reservas de zonas comunes y parqueaderos para externos
+
+- **Qué se ofrece:** las zonas comunes marcadas «Se alquila a externos» (con su valor para externos; las zonas esenciales no se pueden ofrecer) y las celdas de visitantes marcadas como reservables por externos, que se piden por días con un valor por día. La oferta solo aparece si la página del conjunto está publicada y el conjunto recibe pagos por Wompi o Bre-B (`404 SIN_RESERVAS_EXTERNAS` si no).
+- **Configuración:** `zonas.horas_pago_externo` (1 a 168; por defecto 24) en la sección Zonas, y `parqueaderos.valor_dia_externo` y `parqueaderos.max_dias_externo` en Parqueaderos.
+- **Solicitud:** desde `/c/<dirección-web>/reservas` el externo elige el espacio, la fecha y la franja (o los días y la placa, para una celda), ve la ocupación y el valor, escribe sus datos y acepta la política de datos y las reglas del conjunto. Recibe por correo un enlace propio (`/reserva-externa/:token`).
+  - Una franja no se cruza con reservas de residentes ni de otros externos (`409 FRANJA_OCUPADA`); una celda se pide con hasta 90 días de anticipación.
+  - Cada correo tiene como máximo 3 solicitudes abiertas y cada conjunto 50 (`429 DEMASIADAS_SOLICITUDES`).
+- **Aprobación y pago:** ADMIN aprueba o rechaza con motivo desde «Reservas de externos» (`/reservas-externas`, grupo Operación). Una reserva sin costo queda confirmada al aprobarla; si tiene valor, queda pendiente de pago por las horas configuradas.
+  - El externo paga con Wompi desde su enlace o reporta una transferencia Bre-B con su referencia, que ADMIN marca como recibida o no encontrada.
+  - Al confirmarse el pago, la reserva queda confirmada y el ingreso entra en la contabilidad como ingreso sin factura (origen «Reserva de externo»).
+  - Una tarea programada concilia los pagos de Wompi sin confirmar y vence las reservas sin pagar. Si el banco confirma tarde el pago de una reserva vencida y la franja sigue libre, la reserva se recupera; si no, la administración recibe un aviso para devolver el dinero.
+- **Cancelación:** el externo puede cancelar su reserva antes de que empiece; ADMIN también, con motivo que se le avisa por correo.
+- **Portería:** ADMIN y GUARD ven las reservas confirmadas del día. Una celda reservada aparece como RESERVADA en el mapa, y un visitante que entra antes de una reserva de externo en esa celda tiene salida prevista hasta la medianoche.
+- **Datos personales:** los datos del externo se anonimizan con los de los visitantes, cumplido el plazo de retención.
+- **Auditoría:** aprobación, rechazo y cancelación por la administración, y revisión de cada transferencia.
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -2105,6 +2121,18 @@ Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num
   - API: `backend/tests/api/test_anuncios.py` (solo el propietario publica y queda por revisar, validaciones, revisión con publicación, renovación y vencimiento, rechazo y corrección, retiro por el autor y por la administración, deja de verse si el autor deja de ser propietario, y cupo de fotos).
   - E2E: `frontend/e2e/anuncios.spec.ts` (publicar, corregir y retirar, quien no es propietario no ve la opción, aprobar y rechazar, y consejo en lectura), los anuncios en `landing/conjunto.spec.ts` y el propietario y la revisión en `alineacion.spec.ts`.
 
+
+### Fase 24 — Reservas para externos
+
+- [x] Personas externas reservan zonas comunes y celdas de visitantes desde la página pública, la administración aprueba y el externo paga con Wompi o Bre-B (sección 6.31).
+- **Migración `0041_reservas_externas.sql`:** `reservas_externas` (enlace guardado como hash) y `pagos_reserva_externa`, más `externos` y `valor_externos` en las zonas, `reservable_externos` en las celdas, `valor_dia_externo` y `max_dias_externo` en `configuracion_parqueaderos` y `horas_pago_externo` en la configuración de zonas.
+- **API:**
+  - Portal: `GET /reservas-externas`, `GET /reservas-externas/hoy`, `POST /reservas-externas/{id}/aprobacion`, `/rechazo` y `/cancelacion`, y `POST /reservas-externas/pagos/{pagoId}/revision`.
+  - Pública: `GET/POST /publico/conjuntos/{direccion}/reservas-externas`, `GET /publico/conjuntos/{direccion}/reservas-externas/ocupacion`, `GET /publico/reservas-externas/{token}` y `POST /publico/reservas-externas/{token}/wompi`, `/verificacion`, `/transferencia` y `/cancelacion`.
+- **Tareas:** `pagosReservasExternasConciliados` y `reservasExternasVencidas`.
+- **Pruebas:**
+  - API: `backend/tests/api/test_reservas_externas.py` (oferta solo con página publicada y medio de pago, zona aprobada, pagada con Wompi y cancelada, celda con Bre-B y portería, visitante que sale antes de la reserva, cruces, límites y validaciones, cancelación del externo, vencimiento y pago tardío, y rechazo y anonimización).
+  - E2E: `frontend/e2e/reservas-externas.spec.ts` (aprobar, rechazar y revisar transferencias, portería solo del día, transferencia del externo, pago con Wompi y cancelación, y enlace inválido), `frontend/e2e/landing/reserva-externa.spec.ts` (solicitud de zona y de celda, y sin oferta), la zona esencial en `restriccion-zonas.spec.ts` y el panel, la página del externo y la solicitud en `alineacion.spec.ts`.
 ---
 
 ## 9. Criterios de aceptación (Definition of Done)
