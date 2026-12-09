@@ -155,7 +155,7 @@ test.describe('Convivencia', () => {
     await remision.getByLabel('Motivo de la remisión').fill('Todo el consejo está impedido');
     await remision.getByLabel('Multa (opcional)').fill('100000');
     await remision.getByLabel('Texto de la decisión').fill('La asamblea impone la multa.');
-    await remision.getByLabel('Acta de la asamblea (PDF o imagen)').setInputFiles({
+    await remision.getByLabel('Acta de la asamblea').setInputFiles({
       name: 'acta.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4 acta'),

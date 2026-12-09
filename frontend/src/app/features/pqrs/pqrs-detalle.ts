@@ -16,11 +16,12 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Detalle de una PQRS: hilo de mensajes, respuesta oficial de la administración y cierre. */
 @Component({
   selector: 'tc-pqrs-detalle',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -102,14 +103,12 @@ import { VALIDACION } from '../../shared/validacion';
                 >Respuesta oficial (marca la PQRS como resuelta)</mat-checkbox
               >
             }
-            <label class="text-sm">
-              Adjunto (opcional)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirAdjunto($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              class="basis-full"
+              etiqueta="Adjunto (opcional)"
+              accept="application/pdf,image/jpeg,image/png"
+              [(archivo)]="adjunto"
+            />
             <span class="flex-1"></span>
             <button mat-flat-button type="submit" [disabled]="ocupado()">
               Enviar
@@ -145,7 +144,7 @@ export class PqrsDetalle {
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
-  private adjunto: File | null = null;
+  protected adjunto: File | null = null;
 
   protected readonly puedeEscribir = computed(() => {
     const d = this.detalle();
@@ -175,10 +174,6 @@ export class PqrsDetalle {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirAdjunto(evento: Event): void {
-    this.adjunto = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected async responder(): Promise<void> {

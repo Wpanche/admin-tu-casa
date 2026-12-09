@@ -29,6 +29,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 type ActuacionConTexto = 'descargos' | 'pruebas' | 'recurso';
 
@@ -45,6 +46,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
 @Component({
   selector: 'tc-expediente',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -245,14 +247,12 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
-            <label class="text-sm">
-              Soporte (PDF o imagen, opcional)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirAdjunto($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              class="basis-full"
+              etiqueta="Soporte (opcional)"
+              accept="application/pdf,image/jpeg,image/png"
+              [(archivo)]="archivo"
+            />
             <span class="flex-1"></span>
             <button mat-button type="button" (click)="modo.set(null)">Cancelar</button>
             <button mat-flat-button type="submit" [disabled]="ocupado()">Enviar</button>
@@ -304,14 +304,13 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
-            <label class="text-sm">
-              Acta de la asamblea (PDF o imagen)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirActa($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              class="basis-full"
+              etiqueta="Acta de la asamblea"
+              accept="application/pdf,image/jpeg,image/png"
+              [obligatorio]="true"
+              [(archivo)]="actaRemision"
+            />
             <span class="flex-1"></span>
             <button mat-button type="button" (click)="remitiendo.set(false)">Cancelar</button>
             <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar decisión</button>
@@ -501,10 +500,6 @@ export class Expediente {
     return sancionar ? 'Sancionar' : 'Absolver';
   }
 
-  protected elegirAdjunto(evento: Event): void {
-    this.archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
-  }
-
   protected async citar(): Promise<void> {
     const texto = await pedirTexto(this.dialogo, {
       titulo: 'Citar a descargos',
@@ -537,10 +532,6 @@ export class Expediente {
     });
     if (texto === null) return;
     await this.ejecutar(() => this.api.reabrirVotacion(this.procesoId(), texto));
-  }
-
-  protected elegirActa(evento: Event): void {
-    this.actaRemision = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected async remitir(): Promise<void> {

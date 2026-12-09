@@ -16,6 +16,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * PQRS: el residente radica peticiones, quejas, reclamos o sugerencias con evidencia opcional;
@@ -23,7 +24,7 @@ import { VALIDACION } from '../../shared/validacion';
  */
 @Component({
   selector: 'tc-pqrs',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -109,14 +110,12 @@ import { VALIDACION } from '../../shared/validacion';
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
-            <label class="text-sm">
-              Evidencia (PDF o imagen, opcional)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirEvidencia($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              class="basis-full"
+              etiqueta="Evidencia (opcional)"
+              accept="application/pdf,image/jpeg,image/png"
+              [(archivo)]="evidencia"
+            />
             <span class="flex-1"></span>
             <button mat-flat-button type="submit" [disabled]="ocupado()">
               Radicar
@@ -200,7 +199,7 @@ export class PqrsListado {
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
-  private evidencia: File | null = null;
+  protected evidencia: File | null = null;
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     unidadId: ['', Validators.required],
@@ -240,10 +239,6 @@ export class PqrsListado {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirEvidencia(evento: Event): void {
-    this.evidencia = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected async radicar(): Promise<void> {

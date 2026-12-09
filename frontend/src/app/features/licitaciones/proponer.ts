@@ -12,6 +12,7 @@ import type { PortalPropuesta } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Página del proveedor invitado a una licitación (enlace que le llega por correo). Envía su
@@ -20,6 +21,7 @@ import { formatearPesos } from '../cartera/formato-cartera';
 @Component({
   selector: 'tc-proponer',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -107,10 +109,12 @@ import { formatearPesos } from '../cartera/formato-cartera';
                   ></textarea>
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
-                <label class="text-sm">
-                  Propuesta detallada (PDF)
-                  <input type="file" accept="application/pdf" (change)="elegirDocumento($event)" />
-                </label>
+                <tc-campo-archivo
+                  etiqueta="Propuesta detallada (PDF)"
+                  accept="application/pdf"
+                  [obligatorio]="true"
+                  [(archivo)]="documento"
+                />
                 <div class="flex justify-end">
                   <button mat-flat-button type="submit" [disabled]="ocupado() || !documento()">
                     {{ p.propuesta ? 'Reemplazar propuesta' : 'Enviar propuesta' }}
@@ -172,10 +176,6 @@ export class Proponer {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirDocumento(evento: Event): void {
-    this.documento.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async enviar(): Promise<void> {

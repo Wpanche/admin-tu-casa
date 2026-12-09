@@ -1,5 +1,12 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  type AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  type ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -8,37 +15,129 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
-import { VALIDACION } from '../../shared/validacion';
+import { correoConDominio, VALIDACION } from '../../shared/validacion';
 
-const CAMPOS = ['nombre', 'nit', 'direccion', 'ciudad', 'telefono', 'email_administracion'] as const;
-type Campo = (typeof CAMPOS)[number];
+type Campo = 'nombre' | 'nit' | 'direccion' | 'ciudad' | 'telefono' | 'email_administracion';
+
+/** Cómo se presenta cada dato; la etiqueta y el valor vienen del servidor. */
+interface DetalleCampo {
+  tipo: 'text' | 'tel' | 'email';
+  autocompletar: string;
+  teclado?: 'numeric' | 'tel' | 'email';
+  ayuda?: string;
+  /** Ocupa toda la fila. */
+  ancho?: boolean;
+}
+
+const DETALLE: Record<Campo, DetalleCampo> = {
+  nombre: { tipo: 'text', autocompletar: 'organization', ancho: true },
+  nit: {
+    tipo: 'text',
+    autocompletar: 'off',
+    teclado: 'numeric',
+    ayuda: 'Sin puntos; el dígito de verificación va tras un guion.',
+  },
+  direccion: { tipo: 'text', autocompletar: 'street-address', ancho: true },
+  ciudad: { tipo: 'text', autocompletar: 'address-level2' },
+  telefono: {
+    tipo: 'tel',
+    autocompletar: 'tel',
+    teclado: 'tel',
+    ayuda: 'Fijo o celular; puede llevar + y el indicativo.',
+  },
+  email_administracion: { tipo: 'email', autocompletar: 'email', teclado: 'email' },
+};
+
+const GRUPOS: readonly { titulo: string; campos: readonly Campo[] }[] = [
+  { titulo: 'Identificación', campos: ['nombre', 'nit'] },
+  { titulo: 'Ubicación', campos: ['direccion', 'ciudad'] },
+  { titulo: 'Contacto de la administración', campos: ['telefono', 'email_administracion'] },
+];
+
+/** Mismo formato que valida el servidor, con un mensaje que dice cómo corregirlo. */
+function formato(patron: RegExp, mensaje: string): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const valor = String(control.value ?? '').trim();
+    return !valor || patron.test(valor) ? null : { formato: mensaje };
+  };
+}
 
 /** Datos generales del conjunto: nombre, NIT, dirección y contacto. */
 @Component({
   selector: 'tc-seccion-general',
   imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, VALIDACION],
   template: `
-    <form [formGroup]="formulario" (ngSubmit)="proponer()" class="flex max-w-xl flex-col gap-1 pt-4">
-      @for (campo of campos; track campo) {
-        <mat-form-field>
-          <mat-label>{{ etiqueta(campo) }}</mat-label>
-          <input matInput [formControlName]="campo" />
-          @if (pendientes().has(campo)) {
-            <mat-hint>Hay una solicitud pendiente para este dato.</mat-hint>
-          }
-        </mat-form-field>
+    <form [formGroup]="formulario" (ngSubmit)="proponer()" class="tc-general">
+      @for (grupo of grupos; track grupo.titulo) {
+        <fieldset class="tc-general-grupo">
+          <legend>{{ grupo.titulo }}</legend>
+          <div class="tc-general-campos">
+            @for (campo of grupo.campos; track campo) {
+              @let d = detalle[campo];
+              <mat-form-field [class.tc-general-ancho]="d.ancho">
+                <mat-label>{{ etiqueta(campo) }}</mat-label>
+                <input
+                  matInput
+                  [formControlName]="campo"
+                  [type]="d.tipo"
+                  [attr.autocomplete]="d.autocompletar"
+                  [attr.inputmode]="d.teclado ?? null"
+                />
+                @if (pendientes().has(campo)) {
+                  <mat-hint>Hay una solicitud pendiente para este dato.</mat-hint>
+                } @else if (d.ayuda) {
+                  <mat-hint>{{ d.ayuda }}</mat-hint>
+                }
+                <mat-error tcErrorCampo />
+              </mat-form-field>
+            }
+          </div>
+        </fieldset>
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (!soloLectura()) {
-      <div>
-        <button mat-flat-button type="submit" [disabled]="ocupado() || soloLectura()">
-          {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
-        </button>
-      </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button mat-flat-button type="submit" [disabled]="ocupado()">
+            {{ enOperacion() ? 'Enviar al consejo' : 'Guardar cambios' }}
+          </button>
+          <span class="tc-secundario text-sm">Al guardar se te pide el motivo del cambio.</span>
+        </div>
       }
     </form>
+  `,
+  styles: `
+    .tc-general {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      max-width: 48rem;
+      padding-top: 1rem;
+    }
+    .tc-general-grupo {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .tc-general-grupo legend {
+      margin-bottom: 0.5rem;
+      padding: 0;
+      font: var(--mat-sys-title-small);
+    }
+    .tc-general-campos {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.25rem 1rem;
+    }
+    .tc-general-ancho {
+      grid-column: 1 / -1;
+    }
+    @media (max-width: 599px) {
+      .tc-general-campos {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
   `,
 })
 export class SeccionGeneral {
@@ -49,16 +148,29 @@ export class SeccionGeneral {
   private readonly api = inject(ConfiguracionApi);
   private readonly dialogo = inject(MatDialog);
 
-  protected readonly campos = CAMPOS;
+  protected readonly grupos = GRUPOS;
+  protected readonly detalle = DETALLE;
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     nombre: ['', [Validators.required, Validators.maxLength(200)]],
-    nit: ['', [Validators.required, Validators.pattern(/^[0-9]{6,12}(-[0-9])?$/)]],
+    nit: [
+      '',
+      [
+        Validators.required,
+        formato(
+          /^[0-9]{6,12}(-[0-9])?$/,
+          'Escribe entre 6 y 12 números, sin puntos; el dígito de verificación va con guion.',
+        ),
+      ],
+    ],
     direccion: ['', [Validators.required, Validators.maxLength(200)]],
     ciudad: ['', [Validators.required, Validators.maxLength(200)]],
-    telefono: ['', [Validators.pattern(/^\+?[0-9 ]{7,20}$/)]],
-    email_administracion: ['', [Validators.email]],
+    telefono: [
+      '',
+      [formato(/^\+?[0-9 ]{7,20}$/, 'Escribe entre 7 y 20 números; puede empezar con +.')],
+    ],
+    email_administracion: ['', [correoConDominio]],
   });
 
   protected readonly enOperacion = computed(() => this.configuracion().etapa === 'EN_OPERACION');

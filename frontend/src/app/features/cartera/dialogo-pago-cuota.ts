@@ -23,6 +23,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_METODO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;
@@ -53,6 +54,7 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
 @Component({
   selector: 'tc-dialogo-pago-cuota',
   imports: [
+    CampoArchivo,
     ReactiveFormsModule,
     MatDialogModule,
     MatButtonModule,
@@ -137,14 +139,12 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </form>
-        <label class="flex flex-col gap-1">
-          <span>{{ canal() === 'COMPROBANTE' ? 'Comprobante' : 'Soporte (opcional)' }}</span>
-          <input
-            type="file"
-            accept="application/pdf,image/png,image/jpeg"
-            (change)="elegirArchivo($event)"
-          />
-        </label>
+        <tc-campo-archivo
+          [etiqueta]="canal() === 'COMPROBANTE' ? 'Comprobante' : 'Soporte (opcional)'"
+          accept="application/pdf,image/png,image/jpeg"
+          [obligatorio]="canal() === 'COMPROBANTE'"
+          [(archivo)]="archivo"
+        />
       }
       @if (error()) {
         <p class="tc-error m-0" role="alert">{{ error() }}</p>
@@ -195,10 +195,6 @@ export class DialogoPagoCuota {
     if (canal === 'WOMPI') return this.datos.estado.saldoPendiente > 0;
     if (canal === null || this.formulario.invalid) return false;
     return canal !== 'COMPROBANTE' || this.archivo() !== null;
-  }
-
-  protected elegirArchivo(evento: Event): void {
-    this.archivo.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async enviar(): Promise<void> {

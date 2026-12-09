@@ -7,6 +7,7 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { Importacion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const ACCION: Record<string, string> = {
   CREAR: 'Nueva',
@@ -18,16 +19,18 @@ const ACCION: Record<string, string> = {
 /** Carga de unidades por CSV: vista previa fila a fila y confirmación. */
 @Component({
   selector: 'tc-importacion-csv',
-  imports: [MatButtonModule, MatProgressBarModule],
+  imports: [CampoArchivo, MatButtonModule, MatProgressBarModule],
   template: `
     <p class="text-sm">
       Columnas: <code>torre</code>, <code>numero</code>, <code>tipo</code> (APARTAMENTO, CASA, LOCAL o PARQUEADERO) y
       <code>coeficiente</code>. Separador coma o punto y coma; se acepta coma decimal.
     </p>
-    <label class="inline-flex items-center gap-2">
-      <span class="sr-only">Archivo CSV</span>
-      <input type="file" accept=".csv,text/csv" (change)="elegir($event)" />
-    </label>
+    <tc-campo-archivo
+      etiqueta="Archivo CSV"
+      accept=".csv,text/csv"
+      [archivo]="archivo()"
+      (archivoChange)="elegir($event)"
+    />
     @if (ocupado()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
@@ -95,8 +98,7 @@ export class ImportacionCsv {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
 
-  protected async elegir(evento: Event): Promise<void> {
-    const archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
+  protected async elegir(archivo: File | null): Promise<void> {
     this.archivo.set(archivo);
     this.analisis.set(null);
     if (!archivo) return;

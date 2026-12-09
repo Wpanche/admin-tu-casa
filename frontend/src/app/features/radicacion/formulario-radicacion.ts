@@ -10,6 +10,7 @@ import type { DocumentoARadicar } from '../../core/api/radicacion-api';
 import type { Proveedor, TipoDocumentoProveedor } from '../../core/api/tipos';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Formulario para radicar una factura electrónica (XML o ZIP de la DIAN) o una cuenta de cobro
@@ -19,6 +20,7 @@ import { VALIDACION } from '../../shared/validacion';
 @Component({
   selector: 'tc-formulario-radicacion',
   imports: [
+    CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
     MatButtonToggleModule,
@@ -39,18 +41,20 @@ import { VALIDACION } from '../../shared/validacion';
           Sube el ZIP que llega en el correo de la factura (trae el XML y el PDF) o el XML. Los
           datos se leen del XML validado por la DIAN; no hay que digitarlos.
         </p>
-        <label class="tc-archivo">
-          <span>XML o ZIP de la factura</span>
-          <input
-            type="file"
-            accept=".zip,.xml,application/zip,application/xml,text/xml"
-            (change)="elegir($event, 'factura')"
-          />
-        </label>
-        <label class="tc-archivo">
-          <span>PDF de la factura (solo si el ZIP no lo trae o subiste el XML suelto)</span>
-          <input type="file" accept="application/pdf" (change)="elegir($event, 'documento')" />
-        </label>
+        <tc-campo-archivo
+          etiqueta="XML o ZIP de la factura"
+          accept=".zip,.xml,application/zip,application/xml,text/xml"
+          [obligatorio]="true"
+          [archivo]="archivos().factura"
+          (archivoChange)="elegir($event, 'factura')"
+        />
+        <tc-campo-archivo
+          etiqueta="PDF de la factura"
+          accept="application/pdf"
+          ayuda="Solo si el ZIP no lo trae o subiste el XML suelto."
+          [archivo]="archivos().documento"
+          (archivoChange)="elegir($event, 'documento')"
+        />
       } @else {
         <p class="tc-secundario m-0 text-sm">
           Para quien no está obligado a facturar. Sube la cuenta de cobro firmada y escribe sus
@@ -94,14 +98,13 @@ import { VALIDACION } from '../../shared/validacion';
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
-        <label class="tc-archivo">
-          <span>Cuenta de cobro firmada (PDF o foto)</span>
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            (change)="elegir($event, 'documento')"
-          />
-        </label>
+        <tc-campo-archivo
+          etiqueta="Cuenta de cobro firmada (PDF o foto)"
+          accept="application/pdf,image/jpeg,image/png"
+          [obligatorio]="true"
+          [archivo]="archivos().documento"
+          (archivoChange)="elegir($event, 'documento')"
+        />
       }
 
       @if (faltaArchivo()) {
@@ -111,14 +114,6 @@ import { VALIDACION } from '../../shared/validacion';
         <button mat-flat-button type="submit" [disabled]="ocupado()">Radicar</button>
       </div>
     </form>
-  `,
-  styles: `
-    .tc-archivo {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      font: var(--mat-sys-body-medium);
-    }
   `,
 })
 export class FormularioRadicacion {
@@ -178,8 +173,7 @@ export class FormularioRadicacion {
     this.faltaArchivo.set('');
   }
 
-  protected elegir(evento: Event, campo: 'factura' | 'documento'): void {
-    const archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
+  protected elegir(archivo: File | null, campo: 'factura' | 'documento'): void {
     this.archivos.update((actual) => ({ ...actual, [campo]: archivo }));
     this.faltaArchivo.set('');
   }

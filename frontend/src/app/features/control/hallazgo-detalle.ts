@@ -19,11 +19,12 @@ import {
   NOMBRE_SEVERIDAD,
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Un hallazgo con sus respuestas: la administración responde; el autor lo publica o lo cierra. */
 @Component({
   selector: 'tc-hallazgo-detalle',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -88,14 +89,12 @@ import { VALIDACION } from '../../shared/validacion';
             <textarea matInput formControlName="mensaje" rows="3" maxlength="5000"></textarea>
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <label class="text-sm">
-            Adjunto (opcional)
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              (change)="elegirAdjunto($event)"
-            />
-          </label>
+          <tc-campo-archivo
+            class="basis-full"
+            etiqueta="Adjunto (opcional)"
+            accept="application/pdf,image/jpeg,image/png"
+            [(archivo)]="archivo"
+          />
           <div>
             <button mat-flat-button type="submit" [disabled]="ocupado()">
               Responder
@@ -163,10 +162,6 @@ export class HallazgoDetalle {
     } finally {
       this.ocupado.set(false);
     }
-  }
-
-  protected elegirAdjunto(evento: Event): void {
-    this.archivo = (evento.target as HTMLInputElement).files?.[0] ?? null;
   }
 
   protected async responder(): Promise<void> {

@@ -6,6 +6,7 @@ import type {
   TiendaCercana,
 } from '../src/app/core/api/tipos';
 import { Escenario, UNIDAD_ID, perfil } from './soporte/escenario';
+import { abrirSeccion } from './soporte/configuracion';
 
 const CATEGORIA: CategoriaComercio = {
   id: '00000000-0000-4000-8000-000000001701',
@@ -289,7 +290,7 @@ test('el conjunto apaga la publicidad de tiendas cercanas con aprobación del co
       aprobadores: [],
     }));
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Comercio vecinal' }).click();
+  await abrirSeccion(page, 'Comercio vecinal');
   const publicidad = page.getByRole('checkbox', {
     name: 'Mostrar la publicidad de tiendas cercanas',
   });

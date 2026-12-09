@@ -4,12 +4,10 @@ import {
   computed,
   DestroyRef,
   effect,
-  ElementRef,
   inject,
   input,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -40,6 +38,7 @@ import {
 import { PanelAsistencia } from './panel-asistencia';
 import { PanelPoderes } from './panel-poderes';
 import { PanelVotaciones } from './panel-votaciones';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Una asamblea: convocatoria y orden del día, quórum en vivo, mis unidades (asistencia y
@@ -48,6 +47,7 @@ import { PanelVotaciones } from './panel-votaciones';
 @Component({
   selector: 'tc-asamblea-detalle',
   imports: [
+    CampoArchivo,
     DatePipe,
     RouterLink,
     MatButtonModule,
@@ -224,10 +224,13 @@ import { PanelVotaciones } from './panel-votaciones';
             }
             @case ('CERRADA') {
               @if (!a.tieneActa) {
-                <label class="tc-archivo-acta">
-                  <span>Adjuntar el acta firmada (PDF). Una vez adjunta no se reemplaza.</span>
-                  <input #acta type="file" accept="application/pdf" (change)="adjuntarActa()" />
-                </label>
+                <tc-campo-archivo
+                  etiqueta="Acta firmada"
+                  accept="application/pdf"
+                  ayuda="Se adjunta al elegirla y no se puede reemplazar."
+                  [(archivo)]="actaElegida"
+                  (archivoChange)="adjuntarActa($event)"
+                />
               }
             }
           }
@@ -311,13 +314,6 @@ import { PanelVotaciones } from './panel-votaciones';
       background: var(--mat-sys-on-surface);
     }
 
-    .tc-archivo-acta {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      font-size: 0.875rem;
-    }
-
     @media (prefers-reduced-motion: reduce) {
       .tc-barra-quorum > span {
         transition: none;
@@ -333,7 +329,7 @@ export class AsambleaDetalle {
   private readonly sesion = inject(SesionService);
   private readonly dialogo = inject(MatDialog);
   private readonly aviso = inject(MatSnackBar);
-  private readonly acta = viewChild<ElementRef<HTMLInputElement>>('acta');
+  protected readonly actaElegida = signal<File | null>(null);
 
   protected readonly tipos = NOMBRE_TIPO_ASAMBLEA;
   protected readonly estados = NOMBRE_ESTADO_ASAMBLEA;
@@ -454,12 +450,10 @@ export class AsambleaDetalle {
     return this.ejecutar(() => this.api.retirarme(this.asambleaId()), 'Retiro registrado');
   }
 
-  protected async adjuntarActa(): Promise<void> {
-    const entrada = this.acta()?.nativeElement;
-    const archivo = entrada?.files?.[0];
+  protected async adjuntarActa(archivo: File | null): Promise<void> {
     if (!archivo) return;
     await this.ejecutar(() => this.api.adjuntarActa(this.asambleaId(), archivo), 'Acta adjunta');
-    if (entrada) entrada.value = '';
+    this.actaElegida.set(null);
   }
 
   protected async verActa(): Promise<void> {

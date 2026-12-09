@@ -9,6 +9,7 @@ import { PorteriaApi } from '../../core/api/porteria-api';
 import type { Correspondencia, TipoCorrespondencia, UnidadPorteria } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_CORRESPONDENCIA } from '../../shared/etiquetas';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 export interface DatosDialogoCorrespondencia {
   readonly unidad: UnidadPorteria;
@@ -18,7 +19,7 @@ export interface DatosDialogoCorrespondencia {
 /** Recepción de correspondencia: el tipo ya viene elegido; remitente y foto son opcionales. */
 @Component({
   selector: 'tc-dialogo-correspondencia',
-  imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [CampoArchivo, FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule],
   template: `
     <h2 mat-dialog-title>{{ tipos[datos.tipo] }} para {{ datos.unidad.torreBloque }} {{ datos.unidad.numero }}</h2>
     <mat-dialog-content class="flex flex-col gap-2">
@@ -26,11 +27,7 @@ export interface DatosDialogoCorrespondencia {
         <mat-label>Remitente o empresa (opcional)</mat-label>
         <input matInput [(ngModel)]="remitente" maxlength="200" autocomplete="off" />
       </mat-form-field>
-      <label class="flex items-center gap-2">
-        <mat-icon>photo_camera</mat-icon>
-        <span>{{ foto()?.name ?? 'Foto (opcional)' }}</span>
-        <input type="file" accept="image/*" capture="environment" class="text-sm" (change)="elegirFoto($event)" />
-      </label>
+      <tc-campo-archivo etiqueta="Foto (opcional)" accept="image/*" capture="environment" [(archivo)]="foto" />
       <p class="m-0 text-sm">Se avisará a los residentes de la unidad.</p>
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -51,10 +48,6 @@ export class DialogoCorrespondencia {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected remitente = '';
-
-  protected elegirFoto(evento: Event): void {
-    this.foto.set((evento.target as HTMLInputElement).files?.[0] ?? null);
-  }
 
   protected async registrar(): Promise<void> {
     this.ocupado.set(true);

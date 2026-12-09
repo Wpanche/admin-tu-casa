@@ -7,6 +7,7 @@ import type {
 } from '../src/app/core/api/tipos';
 import { configuracionConvivencia } from './soporte/datos';
 import { Escenario, UNIDAD_ID, errorApi, perfil } from './soporte/escenario';
+import { abrirSeccion } from './soporte/configuracion';
 
 const ASAMBLEA_ID = '00000000-0000-4000-8000-000000000b01';
 const VOTACION_ID = '00000000-0000-4000-8000-000000000b02';
@@ -457,7 +458,7 @@ test.describe('Asambleas de copropietarios', () => {
       () => ({ id: '00000000-0000-4000-8000-000000000a01', estado: 'PENDIENTE' }),
     );
     await e.iniciar('/admin/configuracion');
-    await page.getByRole('tab', { name: 'Reglamento' }).click();
+    await abrirSeccion(page, 'Reglamento');
     const tolerancia = page.getByLabel(
       'Minutos de espera después de la hora convocada antes de declarar sin quórum',
     );

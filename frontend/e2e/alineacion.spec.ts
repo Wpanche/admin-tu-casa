@@ -15,6 +15,7 @@ import {
   ZONA,
 } from './soporte/datos';
 import { CONJUNTO_ID, Escenario, UNIDAD_ID, fechaEn, membresia, perfil } from './soporte/escenario';
+import { abrirSeccion } from './soporte/configuracion';
 
 /**
  * En cada fila (flex o grid) que tiene un campo de Material como hijo directo, los botones, casillas
@@ -468,6 +469,72 @@ test.describe('Alineación de filas con campos', () => {
       expect(await desalineados(page), 'apps de domicilios').toEqual([]);
     });
 
+    test(`configuración por secciones y campos de archivo a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
+      admin
+        .en('GET', '/configuracion', () => ({
+          ...configuracionConvivencia(),
+          secciones: [
+            {
+              seccion: 'GENERAL',
+              parametros: [
+                ['nombre', 'Nombre del conjunto', 'Conjunto de pruebas E2E'],
+                ['nit', 'NIT', '900000000'],
+                ['direccion', 'Dirección', 'Calle 1 # 2-3'],
+                ['ciudad', 'Ciudad', 'Bogotá'],
+                ['telefono', 'Teléfono', null],
+                ['email_administracion', 'Correo de la administración', null],
+              ].map(([campo, etiqueta, valor]) => ({
+                parametro: `general.${campo}`,
+                etiqueta,
+                valor,
+                pendiente: false,
+              })),
+            },
+          ],
+        }))
+        .en('GET', '/comunicados', () => []);
+      await admin.iniciar('/admin/configuracion');
+      await expect(page.getByLabel('NIT')).toHaveValue('900000000');
+      expect(await desalineados(page), 'datos generales').toEqual([]);
+      // Ninguna ayuda se monta sobre el campo o el grupo siguiente.
+      const cajas = await page
+        .locator('main tc-seccion-general .mat-mdc-form-field, main tc-seccion-general legend')
+        .evaluateAll((el) => el.map((c) => c.getBoundingClientRect()));
+      const enOrden = [...cajas].sort((a, b) => a.top - b.top || a.left - b.left);
+      for (let i = 1; i < enOrden.length; i++) {
+        const previo = enOrden[i - 1]!;
+        const actual = enOrden[i]!;
+        if (actual.top > previo.top + 1)
+          expect(actual.top).toBeGreaterThanOrEqual(previo.bottom - 1);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+
+      await abrirSeccion(page, 'Parqueaderos');
+      const csv = page.locator('tc-campo-archivo').filter({ hasText: 'Archivo CSV de celdas' });
+      await expect(csv).toContainText('Formato: CSV');
+      const panel = await page.locator('.tc-config-panel').boundingBox();
+      const campo = await csv.boundingBox();
+      expect(campo!.x + campo!.width).toBeLessThanOrEqual(panel!.x + panel!.width + 1);
+
+      await page.goto('/comunicados');
+      const adjunto = page.locator('tc-campo-archivo').filter({ hasText: 'Adjunto (opcional)' });
+      await expect(adjunto).toContainText('Formato: PDF, JPG o PNG');
+      await page.getByLabel('Adjunto (opcional)').setInputFiles({
+        name: 'aviso.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4'),
+      });
+      await expect(adjunto).toContainText('aviso.pdf');
+      expect(await desalineados(page), 'comunicado con adjunto').toEqual([]);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    });
+
     test(`retención de datos del conjunto y de la plataforma a ${ancho} px`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
       const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
@@ -488,7 +555,7 @@ test.describe('Alineación de filas con campos', () => {
         ],
       }));
       await admin.iniciar('/admin/configuracion');
-      await page.getByRole('tab', { name: 'Retención de datos' }).click();
+      await abrirSeccion(page, 'Retención de datos');
       await expect(page.getByLabel('Días para anonimizar emprendimientos cerrados')).toHaveValue(
         '90',
       );
@@ -522,15 +589,13 @@ test.describe('Alineación de filas con campos', () => {
       const admin = new Escenario(page, perfil('Admin', ['ADMIN']));
       admin.en('GET', '/configuracion', configuracionConvivencia);
       await admin.iniciar('/admin/configuracion');
-      await page.getByRole('tab', { name: 'Convivencia' }).click();
+      await abrirSeccion(page, 'Convivencia');
       await page.getByLabel('Restricción (días)').waitFor();
       expect(await desalineados(page), 'conductas sancionables').toEqual([]);
-      await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+      await abrirSeccion(page, 'Zonas comunes');
       await page.getByLabel('Zona esencial').waitFor();
       expect(await desalineados(page), 'zonas comunes').toEqual([]);
-      // A 375 px las pestañas se paginan: se abre de nuevo desde el principio.
-      await page.reload();
-      await page.getByRole('tab', { name: 'Reglamento' }).click();
+      await abrirSeccion(page, 'Reglamento');
       await page.getByLabel('Años de retención de los poderes escaneados').waitFor();
       expect(await desalineados(page), 'reglamento').toEqual([]);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -575,7 +640,7 @@ test.describe('Alineación de filas con campos', () => {
         .en('GET', '/reservas/devoluciones', () => [cancelada])
         .en('GET', `/convivencia/procesos/${proceso.proceso.id}`, () => proceso);
       await admin.iniciar('/admin/configuracion');
-      await page.getByRole('tab', { name: 'Zonas comunes' }).click();
+      await abrirSeccion(page, 'Zonas comunes');
       await page.getByRole('button', { name: 'Agregar tramo' }).click();
       await page.getByRole('button', { name: 'Quitar' }).first().waitFor();
       expect(await desalineados(page), 'tramos de devolución').toEqual([]);

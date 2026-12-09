@@ -869,7 +869,11 @@ Las tarifas tienen fecha de vigencia: cambiarlas no altera cobros ya calculados.
 
 ### 6.13 Ventana de configuración del conjunto y aprobación del consejo
 
-Todos los parámetros del conjunto y la gestión de usuarios están en **una sola ventana de configuración** (`/admin/configuracion`), organizada en pestañas. El consejo tiene la misma ventana en modo lectura, con las solicitudes por aprobar.
+Todos los parámetros del conjunto y la gestión de usuarios están en **una sola ventana de configuración** (`/admin/configuracion`), organizada por secciones. El consejo tiene la misma ventana en modo lectura, con las solicitudes por aprobar.
+
+- **Navegación:** un menú lateral agrupa las secciones por tema (El conjunto, Operación, Dinero, Datos y registro; el consejo ve además «Solicitudes»). En pantallas angostas el menú es una lista «Sección». La sección abierta va en la URL (`?seccion=general`, `?seccion=parqueaderos`…), así que el enlace se puede compartir y el botón Atrás vuelve a la anterior. Cada sección abre con su título y una frase de lo que se define allí, y el menú marca las que tienen cambios esperando al consejo. Las secciones ya abiertas siguen montadas al pasar a otra, para no perder lo que se estaba editando (`features/configuracion/secciones.ts`).
+- **Primeros pasos:** en configuración inicial, la lista muestra con una barra de avance solo los pasos que faltan, y los completos quedan en una línea. Se puede ocultar; la preferencia se guarda en ese navegador. «Ir a coeficientes» o «Ir a recaudo» abre la sección y pone el foco en su título.
+- **Datos generales:** campos agrupados (Identificación, Ubicación, Contacto de la administración) en dos columnas, con ayudas de formato y un mensaje de error que dice cómo corregir el NIT, el teléfono o el correo, con las mismas reglas del servidor.
 
 | Pestaña | Parámetros | ¿Requiere aprobación del consejo? |
 |---|---|---|
@@ -1364,7 +1368,7 @@ frontend/
 │   │       ├── admin/
 │   │       │   ├── dashboard/               # KPIs: % recaudo, morosos, PQRS abiertas, accesos hoy
 │   │       │   ├── unidades/                # Torres, unidades, coeficientes, residentes, CSV
-│   │       │   ├── configuracion/           # Ventana de configuración por pestañas, borradores, envío a aprobación, historial
+│   │       │   ├── configuracion/           # Ventana de configuración por secciones (menú lateral), borradores, envío a aprobación, historial
 │   │       │   ├── usuarios/                # Invitar, reenviar, restablecer contraseña/MFA, desactivar (también como pestaña de configuración)
 │   │       │   ├── cartera/                 # Generación masiva y conciliación
 │   │       │   ├── comunicados/
@@ -1836,6 +1840,7 @@ Migración `0036_retenciones_configurables.sql`. Los plazos de retención que er
   - La barra superior lleva un degradado leve del verde de la marca al cian.
   - Alineación: en cualquier fila con un campo de Material como hijo directo, botones, casillas, grupos de botones y textos se alinean con la caja del campo y toman su altura (`--mat-form-field-container-height`), en vez de centrarse contra el campo más su espacio de ayuda. `alineacion.spec.ts` mide el desfase en portería, PQRS, mantenimientos y el reporte de parqueaderos, a 1280 y 375 px.
   - E2E: `contraste.spec.ts` mide en el navegador 26 pares de colores del tema, en claro y en oscuro, y falla si alguno baja de 4,5:1 (texto) o 3:1 (bordes, barras e íconos).
+  - **Campos de archivo (`shared/campo-archivo.ts`, `<tc-campo-archivo>`):** todo adjunto del portal y de la página pública se ve como un campo y no como el botón nativo del navegador: un ícono del tipo de archivo (documento, imagen, cámara u hoja de cálculo), la etiqueta, los formatos aceptados en palabras («Formato: PDF, JPG o PNG», sacado del `accept`) y el botón «Elegir archivo». Acepta arrastrar y soltar, rechaza con un mensaje el archivo de otro formato y, ya elegido, muestra el nombre y el tamaño con «Cambiar» y «Quitar». El `input` nativo sigue debajo con la etiqueta como nombre accesible, así que el teclado y los lectores de pantalla lo usan como cualquier selector; en portería abre la cámara del celular (`capture`). Se usa con `[(archivo)]`; si la pantalla lo vacía (`null`) después de enviar, el selector también se vacía.
 - **Reporte de ocupación de parqueaderos (`grafico-uso-hora.ts`):**
   - El uso por hora se dibuja en Canvas, con los ajustes (alto, márgenes, ancho de barras, duración de la animación) al inicio del archivo.
   - El búfer usa `devicePixelRatio` para verse nítido, se redibuja con `ResizeObserver` y las barras crecen con `requestAnimationFrame` (sin animación con movimiento reducido).

@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import type { Trasteo } from '../../core/api/tipos';
 import { TrasteosApi } from '../../core/api/trasteos-api';
 import { mensajeDeError } from '../../shared/errores';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 export interface DatosDialogoTrasteo {
   readonly trasteo: Trasteo;
@@ -18,7 +19,7 @@ export interface DatosDialogoTrasteo {
 /** Portería: inicio del trasteo (verifica el personal) y cierre (novedades o daños, con foto). */
 @Component({
   selector: 'tc-dialogo-trasteo-porteria',
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [CampoArchivo, FormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule],
   template: `
     <h2 mat-dialog-title>{{ datos.accion === 'INICIO' ? 'Iniciar' : 'Terminar' }} trasteo · {{ datos.trasteo.unidadEtiqueta }}</h2>
     <mat-dialog-content class="flex flex-col gap-2">
@@ -41,11 +42,12 @@ export interface DatosDialogoTrasteo {
           <mat-label>Novedades o daños (opcional)</mat-label>
           <textarea matInput rows="3" maxlength="2000" [(ngModel)]="novedades"></textarea>
         </mat-form-field>
-        <label class="flex items-center gap-2">
-          <mat-icon>photo_camera</mat-icon>
-          <span>{{ foto()?.name ?? 'Foto de la novedad (opcional)' }}</span>
-          <input type="file" accept="image/*" capture="environment" class="text-sm" (change)="elegirFoto($event)" />
-        </label>
+        <tc-campo-archivo
+          etiqueta="Foto de la novedad (opcional)"
+          accept="image/*"
+          capture="environment"
+          [(archivo)]="foto"
+        />
       }
       <mat-form-field>
         <mat-label>Observaciones (opcional)</mat-label>
@@ -78,10 +80,6 @@ export class DialogoTrasteoPorteria {
   protected personalVerificado = false;
   protected observaciones = '';
   protected novedades = '';
-
-  protected elegirFoto(evento: Event): void {
-    this.foto.set((evento.target as HTMLInputElement).files?.[0] ?? null);
-  }
 
   protected async confirmar(): Promise<void> {
     const id = this.datos.trasteo.id;

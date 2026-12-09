@@ -29,6 +29,7 @@ import {
   NOMBRE_MEDIO_PAGO_EGRESO,
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
   'BORRADOR',
@@ -41,6 +42,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
 @Component({
   selector: 'tc-egreso-detalle',
   imports: [
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -244,14 +246,12 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             }
-            <label class="text-sm">
-              Comprobante de pago (PDF o imagen)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirComprobante($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              etiqueta="Comprobante de pago"
+              accept="application/pdf,image/jpeg,image/png"
+              [obligatorio]="true"
+              [(archivo)]="comprobante"
+            />
             <div>
               <button mat-flat-button type="submit" [disabled]="!comprobante() || ocupado()">
                 Registrar pago
@@ -410,10 +410,6 @@ export class EgresoDetalle {
     });
     if (motivo === null) return;
     await this.ejecutar(() => this.api.anularEgreso(this.egresoId(), motivo), 'Egreso anulado.');
-  }
-
-  protected elegirComprobante(evento: Event): void {
-    this.comprobante.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async pagar(): Promise<void> {

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Configuracion, RetencionPlataforma, Solicitud } from '../src/app/core/api/tipos';
 import { configuracionConvivencia } from './soporte/datos';
 import { Escenario, errorApi, perfil } from './soporte/escenario';
+import { abrirSeccion } from './soporte/configuracion';
 
 /** Plazos de retención: el del conjunto pasa por el consejo; los de la plataforma, por tuCasa. */
 
@@ -42,7 +43,7 @@ test('la administración propone los días de los emprendimientos cerrados', asy
   const e = new Escenario(page, perfil('Admin', ['ADMIN']));
   e.en('GET', '/configuracion', configuracion).en('POST', '/configuracion/cambios', solicitud);
   await e.iniciar('/admin/configuracion');
-  await page.getByRole('tab', { name: 'Retención de datos' }).click();
+  await abrirSeccion(page, 'Retención de datos');
   await expect(page.getByText(/se borran de forma definitiva/)).toBeVisible();
   const dias = page.getByLabel(ETIQUETA);
   await expect(dias).toHaveValue('90');

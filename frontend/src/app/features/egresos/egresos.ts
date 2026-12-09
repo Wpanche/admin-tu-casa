@@ -26,6 +26,7 @@ import {
   NOMBRE_MEDIO_PAGO_EGRESO,
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoArchivo } from '../../shared/campo-archivo';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;
@@ -33,7 +34,7 @@ import { VALIDACION } from '../../shared/validacion';
  */
 @Component({
   selector: 'tc-egresos',
-  imports: [
+  imports: [CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -107,14 +108,13 @@ import { VALIDACION } from '../../shared/validacion';
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <div class="flex flex-wrap items-center gap-3">
-            <label class="text-sm">
-              Soporte (factura o cuenta de cobro, PDF o imagen)
-              <input
-                type="file"
-                accept="application/pdf,image/jpeg,image/png"
-                (change)="elegirSoporte($event)"
-              />
-            </label>
+            <tc-campo-archivo
+              class="basis-full"
+              etiqueta="Soporte (factura o cuenta de cobro)"
+              accept="application/pdf,image/jpeg,image/png"
+              [obligatorio]="true"
+              [(archivo)]="soporte"
+            />
             <span class="flex-1"></span>
             <button
               mat-flat-button
@@ -243,10 +243,6 @@ export class Egresos {
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  protected elegirSoporte(evento: Event): void {
-    this.soporte.set((evento.target as HTMLInputElement).files?.[0] ?? null);
   }
 
   protected async registrar(): Promise<void> {
