@@ -18,6 +18,8 @@ import { aDiezmilesimas, CIEN_POR_CIENTO, formatearCoeficiente } from '../../sha
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { Vacio } from '../../shared/vacio';
+import { AyudaCoeficiente } from './ayuda-coeficiente';
 import { DialogoUnidad } from './dialogo-unidad';
 import { ImportacionUnidades } from './importacion-unidades';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -55,6 +57,8 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     MatSelectModule,
     ImportacionUnidades,
     MatTooltipModule,
+    Vacio,
+    AyudaCoeficiente,
   ],
   template: `
     <section class="pt-4" aria-labelledby="suma-titulo">
@@ -71,6 +75,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
           La suma debe ser exactamente 100 % para pasar a operación{{ enOperacion() ? ' y para enviar cambios al consejo' : '' }}.
         </p>
       }
+      <tc-ayuda-coeficiente />
     </section>
 
     @if (cargando()) {
@@ -80,99 +85,111 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
 
-    <div class="mt-4 overflow-x-auto">
-      <table class="tc-tabla w-full">
-        <thead>
-          <tr>
-            <th scope="col">Unidad</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Coeficiente (%)</th>
-            <th scope="col">Activa</th>
-            @if (!soloLectura()) {
-              <th scope="col"><span class="sr-only">Acciones</span></th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (u of unidades(); track u.id) {
-            <tr [class.tc-inactivo]="!activaDe(u)">
-              <td>{{ u.torreBloque }} {{ u.numero }}</td>
-              <td>{{ tipos[u.tipo] }}</td>
-              <td>
-                <input
-                  class="tc-celda"
-                  inputmode="decimal"
-                  [attr.aria-label]="'Coeficiente de ' + u.torreBloque + ' ' + u.numero"
-                  [disabled]="bloqueado(u.id, 'coeficiente')"
-                  [ngModel]="coeficienteDe(u)"
-                  (ngModelChange)="cambiarCoeficiente(u, $event)"
-                  [class.tc-invalido]="aDiezmilesimas(coeficienteDe(u)) === null"
-                  [attr.aria-invalid]="aDiezmilesimas(coeficienteDe(u)) === null"
-                />
-                @if (pendiente(u.id, 'coeficiente')) {
-                  <span class="text-sm">En aprobación</span>
-                }
-              </td>
-              <td>
-                <mat-checkbox
-                  [disabled]="bloqueado(u.id, 'activa')"
-                  [checked]="activaDe(u)"
-                  (change)="cambiarActiva(u, $event.checked)"
-                  [aria-label]="'Unidad ' + u.torreBloque + ' ' + u.numero + ' activa'"
-                />
-              </td>
+    @if (!cargando() && unidades().length === 0 && borrador().nuevas.length === 0) {
+      <tc-vacio icono="apartment">
+        Aún no hay unidades. Agrégalas una por una o cárgalas desde Excel.
+      </tc-vacio>
+    } @else {
+      <div class="mt-4 overflow-x-auto">
+        <table class="tc-tabla w-full">
+          <thead>
+            <tr>
+              <th scope="col">Unidad</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Coeficiente (%)</th>
+              <th scope="col">Activa</th>
               @if (!soloLectura()) {
-                <td>
-                  <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo" matTooltip="Editar torre, número o tipo">
-                    <mat-icon>edit</mat-icon>
-                  </button>
-                </td>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
               }
             </tr>
-          }
-          @for (n of borrador().nuevas; track $index) {
-            <tr>
-              <td>{{ n.torre }} {{ n.numero }} <span class="text-sm">(nueva)</span></td>
-              <td>{{ tipos[n.tipo] }}</td>
-              <td>{{ n.coeficiente }}</td>
-              <td>Sí</td>
-              <td>
-                <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador" matTooltip="Quitar del borrador">
-                  <mat-icon>close</mat-icon>
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (u of unidades(); track u.id) {
+              <tr [class.tc-inactivo]="!activaDe(u)">
+                <td>{{ u.torreBloque }} {{ u.numero }}</td>
+                <td>{{ tipos[u.tipo] }}</td>
+                <td>
+                  <input
+                    class="tc-celda"
+                    inputmode="decimal"
+                    [attr.aria-label]="'Coeficiente de ' + u.torreBloque + ' ' + u.numero"
+                    [disabled]="bloqueado(u.id, 'coeficiente')"
+                    [ngModel]="coeficienteDe(u)"
+                    (ngModelChange)="cambiarCoeficiente(u, $event)"
+                    [class.tc-invalido]="aDiezmilesimas(coeficienteDe(u)) === null"
+                    [attr.aria-invalid]="aDiezmilesimas(coeficienteDe(u)) === null"
+                  />
+                  @if (pendiente(u.id, 'coeficiente')) {
+                    <span class="text-sm">En aprobación</span>
+                  }
+                </td>
+                <td>
+                  <mat-checkbox
+                    [disabled]="bloqueado(u.id, 'activa')"
+                    [checked]="activaDe(u)"
+                    (change)="cambiarActiva(u, $event.checked)"
+                    [aria-label]="'Unidad ' + u.torreBloque + ' ' + u.numero + ' activa'"
+                  />
+                </td>
+                @if (!soloLectura()) {
+                  <td>
+                    <button mat-icon-button type="button" (click)="editar(u)" aria-label="Editar torre, número o tipo" matTooltip="Editar torre, número o tipo">
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                  </td>
+                }
+              </tr>
+            }
+            @for (n of borrador().nuevas; track $index) {
+              <tr>
+                <td>{{ n.torre }} {{ n.numero }} <span class="text-sm">(nueva)</span></td>
+                <td>{{ tipos[n.tipo] }}</td>
+                <td>{{ n.coeficiente }}</td>
+                <td>Sí</td>
+                <td>
+                  <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador" matTooltip="Quitar del borrador">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
 
     @if (!soloLectura()) {
-      <form class="mt-4 flex flex-wrap items-start gap-2" (ngSubmit)="agregarNueva()" aria-label="Agregar unidad">
-        <mat-form-field class="w-32">
-          <mat-label>Torre</mat-label>
-          <input matInput name="torre" [(ngModel)]="nueva.torre" maxlength="40" />
-        </mat-form-field>
-        <mat-form-field class="w-32">
-          <mat-label>Número</mat-label>
-          <input matInput name="numero" [(ngModel)]="nueva.numero" maxlength="40" required />
-        </mat-form-field>
-        <mat-form-field class="w-44">
-          <mat-label>Tipo</mat-label>
-          <mat-select name="tipo" [(ngModel)]="nueva.tipo">
-            @for (t of listaTipos; track t[0]) {
-              <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field class="w-36">
-          <mat-label>Coeficiente (%)</mat-label>
-          <input matInput name="coeficiente" inputmode="decimal" [(ngModel)]="nueva.coeficiente" required />
-        </mat-form-field>
-        <button mat-stroked-button type="submit" class="mt-2">Agregar al borrador</button>
+      <form class="mt-4 flex flex-col gap-1" (ngSubmit)="agregarNueva()" aria-label="Agregar unidad">
+        <h3 class="m-0 text-base">Agregar unidad</h3>
+        <div class="flex flex-wrap items-start gap-2">
+          <mat-form-field class="w-full sm:w-32">
+            <mat-label>Torre</mat-label>
+            <input matInput name="torre" [(ngModel)]="nueva.torre" maxlength="40" />
+          </mat-form-field>
+          <mat-form-field class="w-full sm:w-32">
+            <mat-label>Número</mat-label>
+            <input matInput name="numero" [(ngModel)]="nueva.numero" maxlength="40" required />
+          </mat-form-field>
+          <mat-form-field class="w-full sm:w-44">
+            <mat-label>Tipo</mat-label>
+            <mat-select name="tipo" [(ngModel)]="nueva.tipo">
+              @for (t of listaTipos; track t[0]) {
+                <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="w-full sm:w-44">
+            <mat-label>Coeficiente (%)</mat-label>
+            <input matInput name="coeficiente" inputmode="decimal" [(ngModel)]="nueva.coeficiente" required />
+            <mat-hint>Ej. 1,2500 · 4 decimales</mat-hint>
+          </mat-form-field>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button mat-stroked-button type="submit">Agregar al borrador</button>
+        </div>
       </form>
 
-      <div class="mt-2 flex flex-wrap gap-2">
+      <div class="mt-4 flex flex-wrap gap-2">
         <button mat-flat-button type="button" [disabled]="!hayCambios() || ocupado()" (click)="proponer()">
           {{ enOperacion() ? 'Enviar al consejo' : 'Aplicar cambios' }}
         </button>
