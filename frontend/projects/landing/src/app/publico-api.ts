@@ -1,0 +1,38 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import type { Cotizacion, TarifaPublica } from './tipos';
+
+/**
+ * Datos públicos de la página de venta. La distribución de la landing reenvía /api/v1/publico/*
+ * a la API, así que se piden al mismo origen: sin CORS y sin acceso a nada más de la API.
+ */
+const BASE = '/api/v1/publico';
+
+@Injectable({ providedIn: 'root' })
+export class PublicoApi {
+  private readonly http = inject(HttpClient);
+
+  /** Tarifa base vigente y contacto de tuCasa, tal como los registró el súper administrador. */
+  tarifa(): Promise<TarifaPublica> {
+    return firstValueFrom(this.http.get<TarifaPublica>(`${BASE}/tarifa`));
+  }
+
+  /** Valor mensual y anual para una cantidad de viviendas, con el cálculo de la factura. */
+  cotizar(viviendas: number): Promise<Cotizacion> {
+    const params = new HttpParams().set('viviendas', viviendas);
+    return firstValueFrom(this.http.get<Cotizacion>(`${BASE}/tarifa/cotizacion`, { params }));
+  }
+}
+
+/** Mensaje para la persona: el de la API si lo trae, o uno general. */
+export function mensajeDeError(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    const cuerpo: unknown = error.error;
+    if (typeof cuerpo === 'object' && cuerpo !== null && 'mensaje' in cuerpo) {
+      const mensaje = (cuerpo as { mensaje: unknown }).mensaje;
+      if (typeof mensaje === 'string' && mensaje) return mensaje;
+    }
+  }
+  return 'No pudimos cargar la información. Intenta de nuevo en unos minutos.';
+}

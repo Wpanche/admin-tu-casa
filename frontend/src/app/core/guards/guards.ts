@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { Router, type CanActivateFn, type CanMatchFn, type UrlTree } from '@angular/router';
+import { Router, type CanActivateFn, type UrlTree } from '@angular/router';
 import { ErrorApi, type Rol } from '../api/tipos';
 import { AutenticacionService } from '../auth/autenticacion.service';
 import { CLIENTE_IDENTIDAD } from '../auth/identidad';
@@ -30,10 +30,6 @@ export const invitadoGuard: CanActivateFn = async () => {
   const inicio = inject(Router).createUrlTree(['/']);
   return (await inject(AutenticacionService).haySesion()) ? inicio : true;
 };
-
-/** La página de venta ocupa la raíz solo para quien no ha iniciado sesión. */
-export const visitanteMatch: CanMatchFn = async () =>
-  !(await inject(AutenticacionService).haySesion());
 
 /** ADMIN y SUPER_ADMIN deben tener la verificación en dos pasos activa. */
 export const mfaGuard: CanActivateFn = async () => {

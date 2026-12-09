@@ -12,18 +12,18 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink } from '@angular/router';
-import { PublicoApi } from '../../core/api/publico-api';
-import type { Cotizacion, PlanPublico, TarifaPublica } from '../../core/api/tipos';
-import { mensajeDeError } from '../../shared/errores';
-import { pesos, porcentaje } from '../../shared/formato';
+import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
+import { pesos, porcentaje } from '../../../../src/app/shared/formato';
+import { CONFIGURACION_LANDING } from './configuracion';
 import { MODULOS } from './modulos';
+import { mensajeDeError, PublicoApi } from './publico-api';
+import type { Cotizacion, PlanPublico, TarifaPublica } from './tipos';
 
 /** Espera antes de cotizar mientras la persona escribe la cantidad de viviendas. */
 const ESPERA_COTIZACION_MS = 350;
 
 /**
- * Página de venta del portal. Los precios, el descuento anual, los días de prueba y el contacto
+ * Página de venta de tuCasa (app aparte del portal, para el dominio principal). Los precios, el descuento anual, los días de prueba y el contacto
  * salen de la tarifa vigente y de los datos de tuCasa que registra el súper administrador; si
  * aún no hay tarifa publicada, la página no muestra precios.
  */
@@ -37,7 +37,7 @@ const ESPERA_COTIZACION_MS = 350;
     MatIconModule,
     MatInputModule,
     MatProgressBarModule,
-    RouterLink,
+    MarcaVersion,
   ],
   template: `
     <a class="tc-saltar" href="#contenido-landing">Saltar al contenido</a>
@@ -49,7 +49,7 @@ const ESPERA_COTIZACION_MS = 350;
         <nav aria-label="Secciones" class="flex items-center gap-1">
           <a mat-button href="#modulos" class="tc-solo-ancho">Módulos</a>
           <a mat-button href="#planes" class="tc-solo-ancho">Planes</a>
-          <a mat-flat-button routerLink="/auth/login">Ingresar</a>
+          <a mat-flat-button [href]="portalUrl">Ingresar</a>
         </nav>
       </div>
     </header>
@@ -235,9 +235,10 @@ const ESPERA_COTIZACION_MS = 350;
             tuCasa
           }
         </span>
-        <a routerLink="/auth/login">Ingresar al portal</a>
+        <a [href]="portalUrl">Ingresar al portal</a>
       </div>
     </footer>
+    <tc-marca-version />
   `,
   styles: `
     :host {
@@ -391,6 +392,7 @@ const ESPERA_COTIZACION_MS = 350;
 })
 export class Landing implements OnInit {
   private readonly api = inject(PublicoApi);
+  protected readonly portalUrl = inject(CONFIGURACION_LANDING).portalUrl;
 
   protected readonly modulos = MODULOS;
   protected readonly pesos = pesos;

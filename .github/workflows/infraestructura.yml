@@ -18,7 +18,7 @@ on:
         description: Stack a desplegar (todo = de ci a la migración)
         type: choice
         default: todo
-        options: [todo, ci, network, data, identity, messaging, compute, edge]
+        options: [todo, ci, network, data, identity, messaging, compute, edge, landing]
 
 permissions:
   contents: read

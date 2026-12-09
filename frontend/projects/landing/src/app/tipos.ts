@@ -1,0 +1,8 @@
+import type { components } from '../../../../src/app/core/api/esquema';
+
+/** Tipos de la API pública, generados desde el OpenAPI del backend (los mismos del portal). */
+type Esquema<K extends keyof components['schemas']> = components['schemas'][K];
+
+export type TarifaPublica = Esquema<'TarifaPublicaSalida'>;
+export type PlanPublico = Esquema<'PlanPublicoSalida'>;
+export type Cotizacion = Esquema<'CotizacionSalida'>;

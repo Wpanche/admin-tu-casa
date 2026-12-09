@@ -131,10 +131,14 @@ Resources:
                   StringEquals: { iam:PassedToService: ecs-tasks.amazonaws.com }
               - Effect: Allow
                 Action: [s3:ListBucket]
-                Resource: !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}"
+                  - !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-landing-${AWS::AccountId}"
               - Effect: Allow
                 Action: [s3:PutObject, s3:DeleteObject]
-                Resource: !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}/*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-frontend-${AWS::AccountId}/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::tucasa-${Ambiente}-landing-${AWS::AccountId}/*"
               - Effect: Allow
                 Action: cloudfront:CreateInvalidation
                 Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*"

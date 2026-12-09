@@ -11,18 +11,24 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[3]
 FLUJO = RAIZ / ".github" / "workflows" / "desplegar.yml"
 PUBLICO = RAIZ / "frontend" / "public"
+PUBLICO_LANDING = RAIZ / "frontend" / "projects" / "landing" / "public"
 DEL_SERVICE_WORKER = ["ngsw.json", "ngsw-worker.js", "safety-worker.js", "worker-basic.min.js"]
 
 
 def _patrones_inmutables() -> list[str]:
     flujo = FLUJO.read_text(encoding="utf-8")
-    bloque = re.search(r"CON_HASH=\((.*?)\)", flujo, re.S)
-    assert bloque, "No se encontró la lista CON_HASH en desplegar.yml"
-    return re.findall(r'--include "([^"]+)"', bloque.group(1))
+    bloques = re.findall(r"CON_HASH=\((.*?)\)", flujo, re.S)
+    assert len(bloques) == 2, "desplegar.yml debe tener CON_HASH del portal y de la página de venta"
+    return [p for bloque in bloques for p in re.findall(r'--include "([^"]+)"', bloque)]
 
 
 def _sin_hash() -> list[str]:
-    publicos = [str(p.relative_to(PUBLICO)) for p in PUBLICO.rglob("*") if p.is_file()]
+    publicos = [
+        str(p.relative_to(raiz))
+        for raiz in (PUBLICO, PUBLICO_LANDING)
+        for p in raiz.rglob("*")
+        if p.is_file()
+    ]
     return publicos + DEL_SERVICE_WORKER + ["index.html", "config.json"]
 
 
@@ -53,6 +59,20 @@ def test_el_build_lleva_la_version_del_despliegue() -> None:
 def test_cloudfront_se_invalida_completo_en_cada_despliegue() -> None:
     flujo = FLUJO.read_text(encoding="utf-8")
     assert re.search(r'create-invalidation[^\n]*\\\n\s*--paths "/\*"', flujo)
+    assert re.search(
+        r'create-invalidation --distribution-id "\$DISTRIBUCION_LANDING" --paths "/\*"', flujo
+    )
+
+
+def test_la_pagina_de_venta_se_publica_con_su_version_y_su_config() -> None:
+    flujo = FLUJO.read_text(encoding="utf-8")
+    assert 'npm run build:landing -- --define "VERSION_PORTAL=' in flujo
+    assert "escribir-config-landing.sh" in flujo
+    assert (
+        'aws s3 cp "$SALIDA/config.json" "$BUCKET/config.json" --cache-control "no-store"' in flujo
+    )
+    script = (RAIZ / "infra" / "escribir-config-landing.sh").read_text(encoding="utf-8")
+    assert '"portalUrl": portal' in script
 
 
 def test_fuera_de_produccion_el_portal_se_actualiza_solo() -> None:

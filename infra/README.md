@@ -11,6 +11,7 @@ y los stacks comparten valores mediante exportaciones, que son regionales).
 | `tucasa-<amb>-ci` | `ci.yaml` | Repositorio ECR, bucket de artefactos, roles de GitHub Actions por OIDC (aplicación e infraestructura) y rol de servicio de CloudFormation |
 | `tucasa-<amb>-compute` | `compute.yaml` | ECS Fargate, ALB HTTPS, WAF regional, tarea periódica programada con EventBridge Scheduler |
 | `tucasa-<amb>-edge` | `edge.yaml` | S3 + CloudFront del frontend, WAF global, registros DNS |
+| `tucasa-<amb>-landing` | `landing.yaml` | Página de venta (opcional): S3 + CloudFront propios para el dominio principal, WAF, registros DNS; reenvía `/api/v1/publico/*` a la API |
 
 ## Credenciales
 
@@ -66,6 +67,16 @@ GitHub Actions no se usa ningún perfil: el flujo asume el rol del stack `ci` po
    ETIQUETA_IMAGEN=<sha> infra/desplegar.sh dev compute
    infra/desplegar.sh dev edge
    ```
+
+   La página de venta es opcional y va después de `edge` (toma de él la URL de la API). No la
+   despliega `desplegar-todo.sh`: se crea a propósito con `infra/desplegar.sh dev landing` o con
+   el flujo «Infraestructura» y el stack `landing`. Desde entonces el flujo «Desplegar» la publica
+   en cada cambio; sin el stack, ese paso se omite con un aviso.
+
+   Para servirla en el dominio principal, completa en `parametros/<amb>.json` la sección
+   `landing`: `DominioLanding` (p. ej. `tucasa.com.co`), `DominioWww` (opcional), `ZonaDns` y
+   `CertificadoLanding` (ACM en us-east-1, que cubra ambos nombres), y vuelve a desplegar el
+   stack: crea los registros A y AAAA del dominio hacia la distribución.
 
 4. Ejecuta las migraciones y crea el primer SUPER_ADMIN con una tarea puntual de ECS
    (`python -m app.cli migrar` y `python -m app.cli crear-super-admin --email … --nombre …`).

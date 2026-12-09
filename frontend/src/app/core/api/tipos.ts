@@ -402,8 +402,3 @@ export type DetalleSolicitudTitular = Esquema<'DetalleSolicitudTitularSalida'>;
 export type RespuestaSolicitudTitular = Esquema<'RespuestaSolicitudEntrada'>;
 export type PrimerosPasos = Esquema<'PrimerosPasosSalida'>;
 export type Paso = Esquema<'PrimerPasoSalida'>;
-
-// -- página de venta (pública) --
-export type TarifaPublica = Esquema<'TarifaPublicaSalida'>;
-export type PlanPublico = Esquema<'PlanPublicoSalida'>;
-export type Cotizacion = Esquema<'CotizacionSalida'>;

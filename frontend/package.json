@@ -3,10 +3,12 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "build": "ng build",
+    "start": "ng serve frontend",
+    "start:landing": "ng serve landing --port 4322",
+    "build": "ng build frontend",
+    "build:landing": "ng build landing",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test --watch=false",
+    "test": "ng test frontend --watch=false",
     "lint": "ng lint",
     "e2e": "tsc -p e2e/tsconfig.json && playwright test",
     "api:generate": "cd ../backend && uv run python -m app.cli openapi --salida ../frontend/openapi.json && cd ../frontend && openapi-typescript openapi.json -o src/app/core/api/esquema.ts && prettier --write src/app/core/api/esquema.ts"

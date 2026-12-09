@@ -3,7 +3,6 @@ import {
   comercioGuard,
   consentimientoGuard,
   invitadoGuard,
-  visitanteMatch,
   mfaGuard,
   rolGuard,
   sesionGuard,
@@ -42,19 +41,6 @@ export const routes: Routes = [
     path: 'radicar/:token',
     loadComponent: () => import('./features/radicacion/radicar-proveedor').then((m) => m.RadicarProveedor),
     title: 'Radicar facturas · tuCasa',
-  },
-  // Página de venta: en la raíz para visitantes y en /planes para cualquiera.
-  {
-    path: '',
-    pathMatch: 'full',
-    canMatch: [visitanteMatch],
-    loadComponent: () => import('./features/landing/landing').then((m) => m.Landing),
-    title: 'tuCasa · Software para conjuntos residenciales',
-  },
-  {
-    path: 'planes',
-    loadComponent: () => import('./features/landing/landing').then((m) => m.Landing),
-    title: 'Planes · tuCasa',
   },
   {
     path: 'verificar/:codigo',
