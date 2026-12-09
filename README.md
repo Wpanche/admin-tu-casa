@@ -1289,6 +1289,15 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Datos personales:** los datos del externo se anonimizan con los de los visitantes, cumplido el plazo de retención, en cualquier estado de la reserva.
 - **Abuso:** el WAF de la página de venta y del portal admite como máximo 20 envíos cada 5 minutos por IP a los formularios públicos (`POST /api/v1/publico/*`).
 - **Auditoría:** aprobación, rechazo y cancelación por la administración, y revisión de cada transferencia.
+
+### 6.32 Vehículos con documentos y aprobación de la administración
+
+- **Qué se pide:** ADMIN define en «Vehículos y mascotas» la lista de documentos que se piden por tipo de vehículo (carro, moto o bicicleta), por ejemplo licencia de tránsito o SOAT. Cada documento puede pedir fecha de vencimiento. No se repite un nombre en el mismo tipo (`422 REQUISITO_REPETIDO`). Dejar de pedir un documento no cambia los vehículos ya aprobados.
+- **Quién sube:** quien vive en la unidad (o ADMIN) abre «Documentos» en el vehículo y sube uno o varios archivos (PDF o foto) por documento, hasta 20 por vehículo (`422 DEMASIADOS_DOCUMENTOS`). Un documento que vence exige la fecha (`422 VENCIMIENTO_REQUERIDO`) y no se acepta vencido (`422 DOCUMENTO_VENCIDO`). Los archivos van al bucket privado y se descargan con URL firmada.
+- **Estados:** todo vehículo nuevo queda «Por revisar». ADMIN lo aprueba solo cuando cada documento pedido tiene al menos un archivo vigente (`422 DOCUMENTOS_INCOMPLETOS`), o lo rechaza con un motivo que ve el residente. Cambiar la placa o el tipo, o subir o quitar un documento, devuelve un vehículo aprobado o rechazado a «Por revisar».
+- **Avisos:** quienes tienen membresía en la unidad reciben un aviso al aprobarse o rechazarse el vehículo, con enlace al detalle de la unidad.
+- **Pantallas:** en el detalle de la unidad cada vehículo muestra su estado y el botón «Documentos». En «Vehículos y mascotas», ADMIN filtra por estado y revisa desde la tabla. Portería ve la placa y el estado, pero no los documentos.
+- **Auditoría:** creación, cambio y retiro de documentos pedidos, y aprobación y rechazo de cada vehículo.
 ---
 
 ## 7. Arquitectura y estructura del proyecto
@@ -1469,6 +1478,7 @@ Cada fase cierra con el frontend compilando (`ng build`), el backend pasando `ru
 - [x] Tipos de residente: propietario residente y no residente, arrendatario con periodo de arriendo y familiar ligado a un hogar; permisos según el tipo.
 - [x] Gestión de ocupantes por el propietario (arrendatarios y familiares) y por el arrendatario (familiares), con aviso al ADMIN y cierre de acceso al terminar el arriendo.
 - [x] Gestión de vehículos y mascotas por unidad, con carné de vacunas, póliza de razas potencialmente peligrosas y recordatorios de vencimiento.
+- [x] Documentos de vehículos por tipo definidos por la administración, carga por quien vive en la unidad y aprobación o rechazo con motivo (sección 6.32).
 - [x] Rol REVISOR_FISCAL registrado por el SUPER_ADMIN con acta.
 - [x] Repositorio documental (`DocumentoPH`) con subida de PDFs y visibilidad para residentes.
 

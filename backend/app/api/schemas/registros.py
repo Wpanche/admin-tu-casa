@@ -12,12 +12,20 @@ from app.application.residencia import ResidenciaUnidad
 from app.domain.entidades import (
     Archivo,
     Documento,
+    DocumentoVehiculo,
     Mascota,
     MiembroConjunto,
     PeriodoResidencia,
+    RequisitoVehiculo,
     Vehiculo,
 )
-from app.domain.enums import CategoriaDocumento, OrigenResidencia, TipoResidente, TipoVehiculo
+from app.domain.enums import (
+    CategoriaDocumento,
+    EstadoVehiculo,
+    OrigenResidencia,
+    TipoResidente,
+    TipoVehiculo,
+)
 from app.domain.puertos import EstadoCuenta, VencimientoMascota
 
 Placa = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=10)]
@@ -196,12 +204,81 @@ class VehiculoSalida(Esquema):
     placa: str
     tipo: TipoVehiculo
     marca_color: str | None
+    estado: EstadoVehiculo
+    motivo_rechazo: str | None
+    revisado_en: datetime | None
 
     @classmethod
     def desde(cls, v: Vehiculo) -> "VehiculoSalida":
         return cls(
-            id=v.id, unidad_id=v.unidad_id, placa=v.placa, tipo=v.tipo, marca_color=v.marca_color
+            id=v.id,
+            unidad_id=v.unidad_id,
+            placa=v.placa,
+            tipo=v.tipo,
+            marca_color=v.marca_color,
+            estado=v.estado,
+            motivo_rechazo=v.motivo_rechazo,
+            revisado_en=v.revisado_en,
         )
+
+
+NombreRequisito = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=3, max_length=80)
+]
+DescripcionRequisito = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
+MotivoRechazoVehiculo = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)
+]
+
+
+class RequisitoVehiculoCambio(Esquema):
+    nombre: NombreRequisito
+    descripcion: DescripcionRequisito | None = None
+    pide_vencimiento: bool = False
+
+
+class RequisitoVehiculoEntrada(RequisitoVehiculoCambio):
+    tipo_vehiculo: TipoVehiculo
+
+
+class RequisitoVehiculoSalida(Esquema):
+    id: UUID
+    tipo_vehiculo: TipoVehiculo
+    nombre: str
+    descripcion: str | None
+    pide_vencimiento: bool
+
+    @classmethod
+    def desde(cls, r: RequisitoVehiculo) -> "RequisitoVehiculoSalida":
+        return cls(
+            id=r.id,
+            tipo_vehiculo=r.tipo_vehiculo,
+            nombre=r.nombre,
+            descripcion=r.descripcion,
+            pide_vencimiento=r.pide_vencimiento,
+        )
+
+
+class DocumentoVehiculoSalida(Esquema):
+    id: UUID
+    requisito_id: UUID
+    archivo: ArchivoSalida
+    vence_en: date | None
+
+    @classmethod
+    def desde(cls, d: DocumentoVehiculo) -> "DocumentoVehiculoSalida":
+        return cls(
+            id=d.id,
+            requisito_id=d.requisito_id,
+            archivo=ArchivoSalida.desde(d.archivo),
+            vence_en=d.vence_en,
+        )
+
+
+class RechazoVehiculoEntrada(Esquema):
+    motivo: MotivoRechazoVehiculo
 
 
 class MascotaEntrada(Esquema):

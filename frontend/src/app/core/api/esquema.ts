@@ -883,6 +883,128 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/vehiculos/requisitos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Requisitos Vehiculo */
+    get: operations['listar_requisitos_vehiculo_api_v1_vehiculos_requisitos_get'];
+    put?: never;
+    /** Crear Requisito Vehiculo */
+    post: operations['crear_requisito_vehiculo_api_v1_vehiculos_requisitos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/requisitos/{requisito_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Actualizar Requisito Vehiculo */
+    put: operations['actualizar_requisito_vehiculo_api_v1_vehiculos_requisitos__requisito_id__put'];
+    post?: never;
+    /** Retirar Requisito Vehiculo */
+    delete: operations['retirar_requisito_vehiculo_api_v1_vehiculos_requisitos__requisito_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}/documentos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar Documentos Vehiculo */
+    get: operations['listar_documentos_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_get'];
+    put?: never;
+    /** Subir Documento Vehiculo */
+    post: operations['subir_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}/documentos/{documento_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Quitar Documento Vehiculo */
+    delete: operations['quitar_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos__documento_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}/documentos/{documento_id}/descarga': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Descargar Documento Vehiculo */
+    get: operations['descargar_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos__documento_id__descarga_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}/aprobacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar Vehiculo */
+    post: operations['aprobar_vehiculo_api_v1_vehiculos__vehiculo_id__aprobacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vehiculos/{vehiculo_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar Vehiculo */
+    post: operations['rechazar_vehiculo_api_v1_vehiculos__vehiculo_id__rechazo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/unidades/{unidad_id}/vehiculos': {
     parameters: {
       query?: never;
@@ -8962,6 +9084,18 @@ export interface components {
        */
       visibleParaResidentes: boolean;
     };
+    /** Body_subir_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_post */
+    Body_subir_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_post: {
+      /**
+       * Requisitoid
+       * Format: uuid
+       */
+      requisitoId: string;
+      /** Archivo */
+      archivo: string;
+      /** Venceen */
+      venceEn?: string | null;
+    };
     /** Body_terminar_api_v1_trasteos__trasteo_id__fin_post */
     Body_terminar_api_v1_trasteos__trasteo_id__fin_post: {
       /** Observaciones */
@@ -10208,6 +10342,22 @@ export interface components {
       creadoEn: string;
       archivo: components['schemas']['ArchivoSalida'];
     };
+    /** DocumentoVehiculoSalida */
+    DocumentoVehiculoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Requisitoid
+       * Format: uuid
+       */
+      requisitoId: string;
+      archivo: components['schemas']['ArchivoSalida'];
+      /** Venceen */
+      venceEn: string | null;
+    };
     /** DomicilioSalida */
     DomicilioSalida: {
       /**
@@ -10963,6 +11113,12 @@ export interface components {
      */
     EstadoTurnoAuditoria:
       'ASIGNADO' | 'ACEPTADO' | 'DECLINADO' | 'CERRADO' | 'SIN_CIERRE' | 'REVOCADO';
+    /**
+     * EstadoVehiculo
+     * @description Revisión de la administración: solo los aprobados entran al sorteo de parqueaderos.
+     * @enum {string}
+     */
+    EstadoVehiculo: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
     /**
      * EstadoVisita
      * @enum {string}
@@ -13839,6 +13995,11 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** RechazoVehiculoEntrada */
+    RechazoVehiculoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /**
      * RecursoExterno
      * @enum {string}
@@ -14005,6 +14166,46 @@ export interface components {
      * @enum {string}
      */
     Representacion: 'PROPIETARIO' | 'APODERADO';
+    /** RequisitoVehiculoCambio */
+    RequisitoVehiculoCambio: {
+      /** Nombre */
+      nombre: string;
+      /** Descripcion */
+      descripcion?: string | null;
+      /**
+       * Pidevencimiento
+       * @default false
+       */
+      pideVencimiento: boolean;
+    };
+    /** RequisitoVehiculoEntrada */
+    RequisitoVehiculoEntrada: {
+      /** Nombre */
+      nombre: string;
+      /** Descripcion */
+      descripcion?: string | null;
+      /**
+       * Pidevencimiento
+       * @default false
+       */
+      pideVencimiento: boolean;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+    };
+    /** RequisitoVehiculoSalida */
+    RequisitoVehiculoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      tipoVehiculo: components['schemas']['TipoVehiculo'];
+      /** Nombre */
+      nombre: string;
+      /** Descripcion */
+      descripcion: string | null;
+      /** Pidevencimiento */
+      pideVencimiento: boolean;
+    };
     /** ReservaEntrada */
     ReservaEntrada: {
       /**
@@ -16001,6 +16202,11 @@ export interface components {
       tipo: components['schemas']['TipoVehiculo'];
       /** Marcacolor */
       marcaColor: string | null;
+      estado: components['schemas']['EstadoVehiculo'];
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /** Revisadoen */
+      revisadoEn: string | null;
     };
     /** VencimientoSalida */
     VencimientoSalida: {
@@ -18349,6 +18555,7 @@ export interface operations {
     parameters: {
       query?: {
         unidad_id?: string | null;
+        estado?: components['schemas']['EstadoVehiculo'] | null;
       };
       header: {
         'X-Conjunto-Id': string;
@@ -18365,6 +18572,348 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['VehiculoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_requisitos_vehiculo_api_v1_vehiculos_requisitos_get: {
+    parameters: {
+      query?: {
+        tipo?: components['schemas']['TipoVehiculo'] | null;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RequisitoVehiculoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_requisito_vehiculo_api_v1_vehiculos_requisitos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RequisitoVehiculoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RequisitoVehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_requisito_vehiculo_api_v1_vehiculos_requisitos__requisito_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        requisito_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RequisitoVehiculoCambio'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RequisitoVehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_requisito_vehiculo_api_v1_vehiculos_requisitos__requisito_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        requisito_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_documentos_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoVehiculoSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  subir_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_subir_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DocumentoVehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos__documento_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  descargar_documento_vehiculo_api_v1_vehiculos__vehiculo_id__documentos__documento_id__descarga_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_vehiculo_api_v1_vehiculos__vehiculo_id__aprobacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_vehiculo_api_v1_vehiculos__vehiculo_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        vehiculo_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RechazoVehiculoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VehiculoSalida'];
         };
       };
       /** @description Validation Error */

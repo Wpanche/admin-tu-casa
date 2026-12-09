@@ -4,20 +4,36 @@ Los registran los residentes de la unidad o la administración; los guardas cons
 vehículos. Los vehículos solo los registra y edita quien vive en la unidad (o la
 administración): el propietario que no reside no los gestiona. Las razas potencialmente
 peligrosas exigen póliza de responsabilidad civil. Cada alta, edición y retiro queda auditado.
+
+Documentos de vehículos (README, 6.32): la administración define qué documentos se piden por
+tipo de vehículo; quien vive en la unidad los sube y la administración aprueba el vehículo (o
+lo rechaza con motivo). Cambiar la placa, el tipo o los documentos de un vehículo ya revisado
+lo devuelve a revisión. Solo los aprobados participan en el sorteo de parqueaderos.
 """
 
 import re
 from collections.abc import Sequence
 from datetime import date, timedelta
+from functools import partial
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos
+from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, DatosInvalidos, NoEncontrado
-from app.domain.entidades import ContextoConjunto, DatosMascota, EventoAuditoria, Mascota, Vehiculo
-from app.domain.enums import Rol, TipoVehiculo
+from app.domain.entidades import (
+    ContextoConjunto,
+    DatosMascota,
+    DocumentoVehiculo,
+    EventoAuditoria,
+    Mascota,
+    RequisitoVehiculo,
+    Vehiculo,
+)
+from app.domain.enums import EstadoVehiculo, Rol, TipoVehiculo
 from app.domain.puertos import (
     AlmacenArchivos,
+    AvisoInmediato,
     LimpiadorImagenes,
     TipoVencimiento,
     UnidadDeTrabajo,
@@ -111,14 +127,17 @@ def normalizar_placa(placa: str) -> str:
 
 
 async def vehiculos(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID | None
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    unidad_id: UUID | None,
+    estado: EstadoVehiculo | None = None,
 ) -> Sequence[Vehiculo]:
     if contexto.tiene_rol(Rol.ADMIN, Rol.GUARD):
-        return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id)
+        return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id, estado)
     if unidad_id is None:
         raise DatosInvalidos("UNIDAD_REQUERIDA", "Indica la unidad")
     _exigir_edicion(contexto, unidad_id)
-    return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id)
+    return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id, estado)
 
 
 async def _vehiculo(
@@ -167,6 +186,9 @@ async def actualizar_vehiculo(
     vehiculo = await uow.vehiculos.actualizar(
         contexto.conjunto_id, vehiculo_id, normalizar_placa(placa), tipo, marca_color
     )
+    cambio_revisado = (vehiculo.placa, vehiculo.tipo) != (anterior.placa, anterior.tipo)
+    if cambio_revisado and vehiculo.estado != EstadoVehiculo.PENDIENTE:
+        vehiculo = await _a_revision(uow, contexto, vehiculo)
     await _auditar(
         uow,
         contexto,
@@ -187,6 +209,358 @@ async def retirar_vehiculo(
     await _auditar(
         uow, contexto, "RETIRAR_VEHICULO", "vehiculo", vehiculo.id, **_datos_vehiculo(vehiculo)
     )
+
+
+# -- documentos y revisión de vehículos ---------------------------------------------------
+
+# Archivos por vehículo: alcanza para frente y reverso de cada documento y alguna renovación.
+MAX_DOCUMENTOS_VEHICULO = 20
+
+
+def _datos_requisito(requisito: RequisitoVehiculo) -> dict[str, object]:
+    return {
+        "tipoVehiculo": str(requisito.tipo_vehiculo),
+        "nombre": requisito.nombre,
+        "descripcion": requisito.descripcion,
+        "pideVencimiento": requisito.pide_vencimiento,
+    }
+
+
+def _exigir_admin(contexto: ContextoConjunto) -> None:
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("SOLO_ADMINISTRACION", "Solo la administración puede hacer esto")
+
+
+async def requisitos_vehiculo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, tipo: TipoVehiculo | None = None
+) -> Sequence[RequisitoVehiculo]:
+    return await uow.requisitos_vehiculo.listar(contexto.conjunto_id, tipo)
+
+
+async def _requisito(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, requisito_id: UUID
+) -> RequisitoVehiculo:
+    requisito = await uow.requisitos_vehiculo.por_id(contexto.conjunto_id, requisito_id)
+    if requisito is None:
+        raise NoEncontrado("REQUISITO_NO_ENCONTRADO", "El documento requerido no existe")
+    return requisito
+
+
+async def _exigir_nombre_libre(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    tipo: TipoVehiculo,
+    nombre: str,
+    excepto: UUID | None = None,
+) -> None:
+    for otro in await uow.requisitos_vehiculo.listar(contexto.conjunto_id, tipo):
+        if otro.id != excepto and otro.nombre.strip().lower() == nombre.strip().lower():
+            raise DatosInvalidos(
+                "REQUISITO_REPETIDO", "Ya se pide un documento con ese nombre para ese tipo"
+            )
+
+
+async def crear_requisito_vehiculo(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    tipo: TipoVehiculo,
+    nombre: str,
+    descripcion: str | None,
+    pide_vencimiento: bool,
+) -> RequisitoVehiculo:
+    _exigir_admin(contexto)
+    await _exigir_nombre_libre(uow, contexto, tipo, nombre)
+    requisito = await uow.requisitos_vehiculo.crear(
+        contexto.conjunto_id,
+        tipo,
+        nombre.strip(),
+        descripcion,
+        pide_vencimiento,
+        contexto.usuario.id,
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "CREAR_REQUISITO_VEHICULO",
+        "requisito_vehiculo",
+        requisito.id,
+        **_datos_requisito(requisito),
+    )
+    return requisito
+
+
+async def actualizar_requisito_vehiculo(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    requisito_id: UUID,
+    nombre: str,
+    descripcion: str | None,
+    pide_vencimiento: bool,
+) -> RequisitoVehiculo:
+    _exigir_admin(contexto)
+    anterior = await _requisito(uow, contexto, requisito_id)
+    await _exigir_nombre_libre(uow, contexto, anterior.tipo_vehiculo, nombre, requisito_id)
+    requisito = await uow.requisitos_vehiculo.actualizar(
+        contexto.conjunto_id, requisito_id, nombre.strip(), descripcion, pide_vencimiento
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "ACTUALIZAR_REQUISITO_VEHICULO",
+        "requisito_vehiculo",
+        requisito.id,
+        anterior=_datos_requisito(anterior),
+        nuevo=_datos_requisito(requisito),
+    )
+    return requisito
+
+
+async def retirar_requisito_vehiculo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, requisito_id: UUID
+) -> None:
+    """Deja de pedirse a los vehículos que se revisen en adelante; los documentos ya subidos
+    se conservan y las aprobaciones ya dadas no cambian."""
+    _exigir_admin(contexto)
+    requisito = await _requisito(uow, contexto, requisito_id)
+    await uow.requisitos_vehiculo.desactivar(contexto.conjunto_id, requisito_id)
+    await _auditar(
+        uow,
+        contexto,
+        "RETIRAR_REQUISITO_VEHICULO",
+        "requisito_vehiculo",
+        requisito.id,
+        **_datos_requisito(requisito),
+    )
+
+
+async def documentos_vehiculo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID
+) -> Sequence[DocumentoVehiculo]:
+    await _vehiculo(uow, contexto, vehiculo_id)
+    return await uow.vehiculos.documentos(contexto.conjunto_id, vehiculo_id)
+
+
+async def _a_revision(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo: Vehiculo
+) -> Vehiculo:
+    """Un cambio en un vehículo ya revisado lo devuelve a revisión de la administración."""
+    actualizado = await uow.vehiculos.revisar(
+        contexto.conjunto_id, vehiculo.id, EstadoVehiculo.PENDIENTE, None, None
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "VEHICULO_A_REVISION",
+        "vehiculo",
+        vehiculo.id,
+        estadoAnterior=str(vehiculo.estado),
+    )
+    return actualizado
+
+
+async def subir_documento_vehiculo(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID,
+    requisito_id: UUID,
+    vence_en: date | None,
+    nombre_archivo: str,
+    contenido: bytes,
+    max_bytes: int,
+    hoy: date,
+) -> DocumentoVehiculo:
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
+    _exigir_habitante(contexto, vehiculo.unidad_id)
+    requisito = await _requisito(uow, contexto, requisito_id)
+    if requisito.tipo_vehiculo != vehiculo.tipo:
+        raise DatosInvalidos("REQUISITO_OTRO_TIPO", "Ese documento no se pide para este vehículo")
+    if requisito.pide_vencimiento:
+        if vence_en is None:
+            raise DatosInvalidos(
+                "VENCIMIENTO_REQUERIDO", f"Indica cuándo vence: {requisito.nombre}"
+            )
+        if vence_en < hoy:
+            raise DatosInvalidos("DOCUMENTO_VENCIDO", f"{requisito.nombre} ya está vencido")
+    else:
+        vence_en = None
+    existentes = await uow.vehiculos.documentos(contexto.conjunto_id, vehiculo_id)
+    if len(existentes) >= MAX_DOCUMENTOS_VEHICULO:
+        raise DatosInvalidos(
+            "DEMASIADOS_DOCUMENTOS",
+            f"Un vehículo admite hasta {MAX_DOCUMENTOS_VEHICULO} archivos; quita los que sobren",
+        )
+    archivo = await guardar_archivo(
+        uow,
+        almacen,
+        contexto.conjunto_id,
+        contexto.usuario.id,
+        "vehiculos",
+        nombre_archivo,
+        contenido,
+        PDF_O_IMAGEN,
+        max_bytes,
+        limpiador=limpiador,
+    )
+    documento = await uow.vehiculos.agregar_documento(
+        contexto.conjunto_id, vehiculo_id, requisito_id, archivo.id, vence_en, contexto.usuario.id
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "SUBIR_DOCUMENTO_VEHICULO",
+        "vehiculo",
+        vehiculo_id,
+        requisito=requisito.nombre,
+        archivo=archivo.nombre,
+        venceEn=_iso(vence_en),
+    )
+    if vehiculo.estado != EstadoVehiculo.PENDIENTE:
+        await _a_revision(uow, contexto, vehiculo)
+    return documento
+
+
+async def quitar_documento_vehiculo(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID,
+    documento_id: UUID,
+) -> None:
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
+    _exigir_habitante(contexto, vehiculo.unidad_id)
+    archivo_id = await uow.vehiculos.quitar_documento(
+        contexto.conjunto_id, vehiculo_id, documento_id
+    )
+    if archivo_id is None:
+        raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
+    for llave in await uow.archivos.eliminar(contexto.conjunto_id, [archivo_id]):
+        uow.al_confirmar(partial(almacen.eliminar, llave))
+    await _auditar(
+        uow,
+        contexto,
+        "QUITAR_DOCUMENTO_VEHICULO",
+        "vehiculo",
+        vehiculo_id,
+        documento=str(documento_id),
+    )
+    if vehiculo.estado != EstadoVehiculo.PENDIENTE:
+        await _a_revision(uow, contexto, vehiculo)
+
+
+async def url_documento_vehiculo(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID,
+    documento_id: UUID,
+) -> str:
+    for documento in await documentos_vehiculo(uow, contexto, vehiculo_id):
+        if documento.id == documento_id:
+            return await url_de(almacen, documento.archivo)
+    raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
+
+
+def faltantes(
+    requisitos: Sequence[RequisitoVehiculo],
+    documentos: Sequence[DocumentoVehiculo],
+    hoy: date,
+) -> list[str]:
+    """Los documentos requeridos sin un archivo vigente (los que vencen, con fecha >= hoy)."""
+    vigentes = {d.requisito_id for d in documentos if d.vence_en is None or d.vence_en >= hoy}
+    return [r.nombre for r in requisitos if r.id not in vigentes]
+
+
+async def _avisar_revision(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    vehiculo: Vehiculo,
+    titulo: str,
+    cuerpo: str,
+) -> None:
+    membresias = await uow.membresias.buscar(vehiculo.conjunto_id, unidad_id=vehiculo.unidad_id)
+    await notificaciones.notificar(
+        uow,
+        vehiculo.conjunto_id,
+        [m.usuario for m in membresias],
+        AvisoInmediato(
+            tipo="REVISION_VEHICULO",
+            titulo=titulo,
+            cuerpo=cuerpo,
+            ruta=f"/unidades/{vehiculo.unidad_id}",
+            etiqueta=f"vehiculo-{vehiculo.id}",
+        ),
+    )
+
+
+async def aprobar_vehiculo(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID,
+    hoy: date,
+) -> Vehiculo:
+    _exigir_admin(contexto)
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
+    if vehiculo.estado == EstadoVehiculo.APROBADO:
+        raise DatosInvalidos("VEHICULO_YA_APROBADO", "El vehículo ya está aprobado")
+    requisitos = await uow.requisitos_vehiculo.listar(contexto.conjunto_id, vehiculo.tipo)
+    documentos = await uow.vehiculos.documentos(contexto.conjunto_id, vehiculo_id)
+    pendientes = faltantes(requisitos, documentos, hoy)
+    if pendientes:
+        raise DatosInvalidos(
+            "DOCUMENTOS_INCOMPLETOS", "Faltan documentos vigentes: " + ", ".join(pendientes)
+        )
+    aprobado = await uow.vehiculos.revisar(
+        contexto.conjunto_id, vehiculo_id, EstadoVehiculo.APROBADO, None, contexto.usuario.id
+    )
+    await _auditar(uow, contexto, "APROBAR_VEHICULO", "vehiculo", vehiculo_id, placa=vehiculo.placa)
+    await _avisar_revision(
+        uow,
+        notificaciones,
+        aprobado,
+        "Vehículo aprobado",
+        f"La administración aprobó el vehículo {aprobado.placa}.",
+    )
+    return aprobado
+
+
+async def rechazar_vehiculo(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    vehiculo_id: UUID,
+    motivo: str,
+) -> Vehiculo:
+    _exigir_admin(contexto)
+    vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
+    if vehiculo.estado == EstadoVehiculo.RECHAZADO:
+        raise DatosInvalidos("VEHICULO_YA_RECHAZADO", "El vehículo ya está rechazado")
+    rechazado = await uow.vehiculos.revisar(
+        contexto.conjunto_id,
+        vehiculo_id,
+        EstadoVehiculo.RECHAZADO,
+        motivo.strip(),
+        contexto.usuario.id,
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "RECHAZAR_VEHICULO",
+        "vehiculo",
+        vehiculo_id,
+        placa=vehiculo.placa,
+        motivo=motivo.strip(),
+    )
+    await _avisar_revision(
+        uow,
+        notificaciones,
+        rechazado,
+        "Vehículo rechazado",
+        f"{rechazado.placa}: {motivo.strip()}",
+    )
+    return rechazado
 
 
 # -- mascotas ----------------------------------------------------------------------------

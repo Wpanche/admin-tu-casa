@@ -8,11 +8,13 @@ from app.domain.entidades import (
     Archivo,
     DatosMascota,
     Documento,
+    DocumentoVehiculo,
     Mascota,
     NuevoArchivo,
+    RequisitoVehiculo,
     Vehiculo,
 )
-from app.domain.enums import CategoriaDocumento, TipoVehiculo
+from app.domain.enums import CategoriaDocumento, EstadoVehiculo, TipoVehiculo
 from app.domain.puertos import TipoVencimiento, VencimientoMascota
 from app.infrastructure.repositories.base import Fila, RepositorioBase
 
@@ -197,7 +199,9 @@ class RepositorioDocumentosPostgres(RepositorioBase):
         return bool(fila["existe"])
 
 
-_COLUMNAS_VEHICULO = "id, conjunto_id, unidad_id, placa, tipo, marca_color"
+_COLUMNAS_VEHICULO = (
+    "id, conjunto_id, unidad_id, placa, tipo, marca_color, estado, motivo_rechazo, revisado_en"
+)
 
 
 def _vehiculo(fila: Fila) -> Vehiculo:
@@ -208,23 +212,32 @@ def _vehiculo(fila: Fila) -> Vehiculo:
         placa=fila["placa"],
         tipo=TipoVehiculo(fila["tipo"]),
         marca_color=fila["marca_color"],
+        estado=EstadoVehiculo(fila["estado"]),
+        motivo_rechazo=fila["motivo_rechazo"],
+        revisado_en=fila["revisado_en"],
     )
 
 
 class RepositorioVehiculosPostgres(RepositorioBase):
-    async def listar(self, conjunto_id: UUID, unidad_id: UUID | None = None) -> Sequence[Vehiculo]:
-        if unidad_id is None:
-            filas = await self._todos(
-                f"SELECT {_COLUMNAS_VEHICULO} FROM vehiculos "
-                "WHERE conjunto_id = %s AND activo ORDER BY placa",
-                (conjunto_id,),
-            )
-        else:
-            filas = await self._todos(
-                f"SELECT {_COLUMNAS_VEHICULO} FROM vehiculos "
-                "WHERE conjunto_id = %s AND unidad_id = %s AND activo ORDER BY placa",
-                (conjunto_id, unidad_id),
-            )
+    async def listar(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID | None = None,
+        estado: EstadoVehiculo | None = None,
+    ) -> Sequence[Vehiculo]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_VEHICULO} FROM vehiculos "
+            "WHERE conjunto_id = %s AND activo "
+            "AND (%s::uuid IS NULL OR unidad_id = %s) AND (%s::text IS NULL OR estado = %s) "
+            "ORDER BY placa",
+            (
+                conjunto_id,
+                unidad_id,
+                unidad_id,
+                None if estado is None else str(estado),
+                None if estado is None else str(estado),
+            ),
+        )
         return [_vehiculo(fila) for fila in filas]
 
     async def por_id(self, conjunto_id: UUID, vehiculo_id: UUID) -> Vehiculo | None:
@@ -294,6 +307,173 @@ class RepositorioVehiculosPostgres(RepositorioBase):
             "UPDATE vehiculos SET activo = false "
             "WHERE conjunto_id = %s AND unidad_id = %s AND registrado_por_id = %s AND activo",
             (conjunto_id, unidad_id, usuario_id),
+        )
+
+    async def revisar(
+        self,
+        conjunto_id: UUID,
+        vehiculo_id: UUID,
+        estado: EstadoVehiculo,
+        motivo_rechazo: str | None,
+        revisado_por_id: UUID | None,
+    ) -> Vehiculo:
+        pendiente = estado == EstadoVehiculo.PENDIENTE
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE vehiculos
+               SET estado = %s, motivo_rechazo = %s, revisado_por_id = %s,
+                   revisado_en = CASE WHEN %s THEN NULL ELSE now() END
+             WHERE conjunto_id = %s AND id = %s AND activo
+            RETURNING {_COLUMNAS_VEHICULO}
+            """,
+            (
+                str(estado),
+                motivo_rechazo,
+                None if pendiente else revisado_por_id,
+                pendiente,
+                conjunto_id,
+                vehiculo_id,
+            ),
+        )
+        return _vehiculo(fila)
+
+    async def documentos(self, conjunto_id: UUID, vehiculo_id: UUID) -> Sequence[DocumentoVehiculo]:
+        filas = await self._todos(
+            f"{_CONSULTA_DOCUMENTOS_VEHICULO} WHERE d.conjunto_id = %s AND d.vehiculo_id = %s "
+            "ORDER BY d.subido_en, d.id",
+            (conjunto_id, vehiculo_id),
+        )
+        return [_documento_vehiculo(f) for f in filas]
+
+    async def agregar_documento(
+        self,
+        conjunto_id: UUID,
+        vehiculo_id: UUID,
+        requisito_id: UUID,
+        archivo_id: UUID,
+        vence_en: date | None,
+        subido_por_id: UUID,
+    ) -> DocumentoVehiculo:
+        nuevo = await self._uno_obligatorio(
+            """
+            INSERT INTO documentos_vehiculo (conjunto_id, vehiculo_id, requisito_id, archivo_id,
+                                             vence_en, subido_por_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (conjunto_id, vehiculo_id, requisito_id, archivo_id, vence_en, subido_por_id),
+        )
+        fila = await self._uno_obligatorio(
+            f"{_CONSULTA_DOCUMENTOS_VEHICULO} WHERE d.id = %s", (nuevo["id"],)
+        )
+        return _documento_vehiculo(fila)
+
+    async def quitar_documento(
+        self, conjunto_id: UUID, vehiculo_id: UUID, documento_id: UUID
+    ) -> UUID | None:
+        fila = await self._uno(
+            "DELETE FROM documentos_vehiculo "
+            "WHERE conjunto_id = %s AND vehiculo_id = %s AND id = %s RETURNING archivo_id",
+            (conjunto_id, vehiculo_id, documento_id),
+        )
+        return fila["archivo_id"] if fila else None
+
+
+_CONSULTA_DOCUMENTOS_VEHICULO = f"""
+    SELECT d.id, d.vehiculo_id, d.requisito_id, d.vence_en, d.subido_en,
+           {_columnas_archivo("a", "a_")}
+      FROM documentos_vehiculo d
+      JOIN archivos a ON a.id = d.archivo_id AND a.conjunto_id = d.conjunto_id
+"""
+
+
+def _documento_vehiculo(fila: Fila) -> DocumentoVehiculo:
+    return DocumentoVehiculo(
+        id=fila["id"],
+        vehiculo_id=fila["vehiculo_id"],
+        requisito_id=fila["requisito_id"],
+        archivo=_archivo(fila, "a_"),
+        vence_en=fila["vence_en"],
+        subido_en=fila["subido_en"],
+    )
+
+
+_COLUMNAS_REQUISITO = "id, conjunto_id, tipo_vehiculo, nombre, descripcion, pide_vencimiento"
+
+
+def _requisito(fila: Fila) -> RequisitoVehiculo:
+    return RequisitoVehiculo(
+        id=fila["id"],
+        conjunto_id=fila["conjunto_id"],
+        tipo_vehiculo=TipoVehiculo(fila["tipo_vehiculo"]),
+        nombre=fila["nombre"],
+        descripcion=fila["descripcion"],
+        pide_vencimiento=fila["pide_vencimiento"],
+    )
+
+
+class RepositorioRequisitosVehiculoPostgres(RepositorioBase):
+    async def listar(
+        self, conjunto_id: UUID, tipo: TipoVehiculo | None = None
+    ) -> Sequence[RequisitoVehiculo]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_REQUISITO} FROM requisitos_vehiculo "
+            "WHERE conjunto_id = %s AND activo AND (%s::text IS NULL OR tipo_vehiculo = %s) "
+            "ORDER BY tipo_vehiculo, lower(nombre)",
+            (conjunto_id, None if tipo is None else str(tipo), None if tipo is None else str(tipo)),
+        )
+        return [_requisito(f) for f in filas]
+
+    async def por_id(self, conjunto_id: UUID, requisito_id: UUID) -> RequisitoVehiculo | None:
+        fila = await self._uno(
+            f"SELECT {_COLUMNAS_REQUISITO} FROM requisitos_vehiculo "
+            "WHERE conjunto_id = %s AND id = %s AND activo",
+            (conjunto_id, requisito_id),
+        )
+        return _requisito(fila) if fila else None
+
+    async def crear(
+        self,
+        conjunto_id: UUID,
+        tipo: TipoVehiculo,
+        nombre: str,
+        descripcion: str | None,
+        pide_vencimiento: bool,
+        creado_por_id: UUID,
+    ) -> RequisitoVehiculo:
+        fila = await self._uno_obligatorio(
+            f"""
+            INSERT INTO requisitos_vehiculo (conjunto_id, tipo_vehiculo, nombre, descripcion,
+                                             pide_vencimiento, creado_por_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING {_COLUMNAS_REQUISITO}
+            """,
+            (conjunto_id, str(tipo), nombre, descripcion, pide_vencimiento, creado_por_id),
+        )
+        return _requisito(fila)
+
+    async def actualizar(
+        self,
+        conjunto_id: UUID,
+        requisito_id: UUID,
+        nombre: str,
+        descripcion: str | None,
+        pide_vencimiento: bool,
+    ) -> RequisitoVehiculo:
+        fila = await self._uno_obligatorio(
+            f"""
+            UPDATE requisitos_vehiculo SET nombre = %s, descripcion = %s, pide_vencimiento = %s
+             WHERE conjunto_id = %s AND id = %s AND activo
+            RETURNING {_COLUMNAS_REQUISITO}
+            """,
+            (nombre, descripcion, pide_vencimiento, conjunto_id, requisito_id),
+        )
+        return _requisito(fila)
+
+    async def desactivar(self, conjunto_id: UUID, requisito_id: UUID) -> None:
+        await self._ejecutar(
+            "UPDATE requisitos_vehiculo SET activo = false WHERE conjunto_id = %s AND id = %s",
+            (conjunto_id, requisito_id),
         )
 
 
