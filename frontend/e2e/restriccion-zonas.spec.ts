@@ -67,12 +67,21 @@ test('una zona esencial no se bloquea por mora', async ({ page }) => {
   await page.getByLabel('Zona esencial').check();
   await expect(mora).not.toBeChecked();
   await expect(mora).toBeDisabled();
+  // Tampoco se alquila a externos.
+  const externos = page.getByLabel('Se alquila a externos');
+  await expect(externos).not.toBeChecked();
+  await expect(externos).toBeDisabled();
   await enviar(page);
   expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toMatchObject({
     cambios: [
       {
         parametro: `zonas.zona.${ZONA_ID}`,
-        valor: { nombre: 'Lavandería', esencial: true, bloquearSiEnMora: false },
+        valor: {
+          nombre: 'Lavandería',
+          esencial: true,
+          bloquearSiEnMora: false,
+          alquilerExternos: false,
+        },
       },
     ],
   });

@@ -10,5 +10,9 @@ export const RUTAS: Routes = [
     path: 'c/:direccion/proveedores',
     loadComponent: () => import('./registro-proveedor').then((m) => m.RegistroProveedorPagina),
   },
+  {
+    path: 'c/:direccion/reservas',
+    loadComponent: () => import('./reserva-externa').then((m) => m.ReservaExternaPagina),
+  },
   { path: '**', redirectTo: '' },
 ];

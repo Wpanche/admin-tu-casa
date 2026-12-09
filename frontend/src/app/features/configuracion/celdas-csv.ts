@@ -11,6 +11,8 @@ export interface DatosCelda {
   readonly tipoVehiculo: TipoVehiculo;
   readonly categoria: CategoriaParqueadero;
   readonly unidadPrivadaId: string | null;
+  /** Celda de visitantes que la página pública ofrece a externos (no se carga por CSV). */
+  readonly reservableExternos?: boolean;
 }
 
 /** Unidad de tipo PARQUEADERO que puede corresponder a una celda privada. */

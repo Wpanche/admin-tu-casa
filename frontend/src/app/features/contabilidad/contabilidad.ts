@@ -34,6 +34,7 @@ import { VALIDACION } from '../../shared/validacion';
 const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
   COBRO_PARQUEADERO: 'Parqueadero de visitantes',
   RESERVA_ZONA: 'Alquiler de zona común',
+  RESERVA_EXTERNA: 'Reserva de externo',
   OTRO_INGRESO_GRAVADO: 'Otro ingreso gravado',
 };
 

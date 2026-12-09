@@ -41,6 +41,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     icono: 'shield_person',
     roles: ['GUARD'],
   },
+  {
+    ruta: '/reservas-externas',
+    grupo: 'Operación',
+    texto: 'Reservas de externos',
+    icono: 'event_seat',
+    roles: ['ADMIN', 'GUARD'],
+  },
   { ruta: '/comunicados', grupo: 'Comunidad', texto: 'Comunicados', icono: 'campaign', roles: [] },
   {
     ruta: '/zonas-comunes',

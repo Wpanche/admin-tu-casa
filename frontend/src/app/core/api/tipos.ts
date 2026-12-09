@@ -427,3 +427,12 @@ export type AnuncioDatos = Esquema<'AnuncioDatosEntrada'>;
 export type NuevoAnuncio = Esquema<'NuevoAnuncioEntrada'>;
 export type TipoAnuncio = Esquema<'TipoAnuncio'>;
 export type EstadoAnuncio = Esquema<'EstadoAnuncio'>;
+
+// -- reservas de externos (README, 6.31) -------------------------------------------------
+export type ReservaExterna = Esquema<'ReservaExternaSalida'>;
+export type ReservaExternaPublica = Esquema<'ReservaExternaPublicaSalida'>;
+export type PagoExterno = Esquema<'PagoExternoSalida'>;
+export type EnlacePagoExterno = Esquema<'EnlacePagoExternoSalida'>;
+export type EstadoReservaExterna = Esquema<'EstadoReservaExterna'>;
+export type EstadoPagoExterno = Esquema<'EstadoPagoExterno'>;
+export type RecursoExterno = Esquema<'RecursoExterno'>;
