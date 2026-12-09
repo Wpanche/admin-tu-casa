@@ -206,6 +206,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
   },
   {
+    ruta: '/licitaciones',
+    grupo: 'Finanzas',
+    texto: 'Licitaciones',
+    icono: 'gavel',
+    roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+  },
+  {
     ruta: '/radicacion',
     grupo: 'Finanzas',
     texto: 'Facturas de proveedores',

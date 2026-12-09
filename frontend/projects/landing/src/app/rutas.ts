@@ -6,5 +6,9 @@ export const RUTAS: Routes = [
     path: 'c/:direccion',
     loadComponent: () => import('./pagina-conjunto').then((m) => m.PaginaConjunto),
   },
+  {
+    path: 'c/:direccion/proveedores',
+    loadComponent: () => import('./registro-proveedor').then((m) => m.RegistroProveedorPagina),
+  },
   { path: '**', redirectTo: '' },
 ];

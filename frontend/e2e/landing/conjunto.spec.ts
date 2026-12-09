@@ -44,6 +44,32 @@ const VITRINA: VitrinaPublica = {
       cierra: '2099-12-31',
     },
   ],
+  licitaciones: [
+    {
+      id: 'l1',
+      titulo: 'Pintura de fachadas',
+      descripcion: 'Pintura exterior de las cuatro torres con andamio certificado.',
+      categoria: 'Mantenimiento',
+      cierraEn: '2099-06-30T17:00:00-05:00',
+      estado: 'ABIERTA',
+      adjudicadaA: null,
+      valorAdjudicado: null,
+      propuestasRecibidas: null,
+      motivoDesierta: null,
+    },
+    {
+      id: 'l2',
+      titulo: 'Mantenimiento de ascensores',
+      descripcion: 'Mantenimiento preventivo mensual de los ocho ascensores.',
+      categoria: 'Ascensores',
+      cierraEn: '2026-11-01T17:00:00-05:00',
+      estado: 'ADJUDICADA',
+      adjudicadaA: 'Ascensores Andinos S.A.S.',
+      valorAdjudicado: 4_200_000,
+      propuestasRecibidas: 3,
+      motivoDesierta: null,
+    },
+  ],
 };
 
 /** PNG de 1×1 para responder las fotos. */
@@ -87,6 +113,14 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
   await expect(empleos.getByRole('heading', { name: 'Auxiliar de mantenimiento' })).toBeVisible();
   await expect(empleos.getByText('$1.800.000')).toBeVisible();
   await expect(empleos.getByText('Término indefinido')).toBeVisible();
+  const licitaciones = page.getByRole('region', { name: 'Licitaciones' });
+  await expect(licitaciones.getByText('Recibe propuestas', { exact: true })).toBeVisible();
+  await expect(licitaciones.getByText('Ascensores Andinos S.A.S.')).toBeVisible();
+  await expect(licitaciones.getByText('$4.200.000 · 3 propuestas')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Registrarme como proveedor' })).toHaveAttribute(
+    'href',
+    `/c/${DIRECCION}/proveedores`,
+  );
   await expect(page.getByRole('link', { name: VITRINA.correoContacto! })).toHaveAttribute(
     'href',
     `mailto:${VITRINA.correoContacto}`,
@@ -94,11 +128,13 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
 });
 
 test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
-  await abrir(page, { ...VITRINA, direccion: null, vacantes: [], fotos: [] });
+  await abrir(page, { ...VITRINA, direccion: null, vacantes: [], fotos: [], licitaciones: [] });
   await expect(page.getByText(VITRINA.ciudad)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Trabaja con nosotros' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Empleos' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Licitaciones' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Proveedores' })).toBeVisible();
 });
 
 test('una dirección que no existe lo dice sin más detalle', async ({ page }) => {

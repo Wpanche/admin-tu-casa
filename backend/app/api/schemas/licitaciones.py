@@ -69,7 +69,7 @@ class RegistroSalida(Esquema):
         )
 
 
-class MotivoEntrada(Esquema):
+class RechazoRegistroEntrada(Esquema):
     motivo: str = Field(max_length=2000)
 
 
@@ -113,7 +113,7 @@ class AdjudicacionEntrada(Esquema):
     justificacion: str | None = Field(default=None, max_length=2000)
 
 
-class VotoEntrada(Esquema):
+class VotoLicitacionEntrada(Esquema):
     decision: DecisionVoto
     comentario: str | None = Field(default=None, max_length=1000)
 
@@ -218,7 +218,7 @@ class PropuestaSalida(Esquema):
         )
 
 
-class VotoSalida(Esquema):
+class VotoLicitacionSalida(Esquema):
     consejero_id: UUID
     consejero_nombre: str
     decision: DecisionVoto
@@ -226,7 +226,7 @@ class VotoSalida(Esquema):
     fecha: datetime
 
     @classmethod
-    def desde(cls, v: VotoLicitacion) -> "VotoSalida":
+    def desde(cls, v: VotoLicitacion) -> "VotoLicitacionSalida":
         return cls(
             consejero_id=v.consejero_id,
             consejero_nombre=v.consejero_nombre,
@@ -251,7 +251,7 @@ class DetalleLicitacionSalida(Esquema):
     cerrada: bool
     min_propuestas: int
     umbral: int
-    votos: list[VotoSalida]
+    votos: list[VotoLicitacionSalida]
     escrutinio: EscrutinioSalida | None
     puede_editar: bool
     puede_votar: bool
@@ -266,7 +266,7 @@ class DetalleLicitacionSalida(Esquema):
             cerrada=d.cerrada,
             min_propuestas=d.min_propuestas,
             umbral=d.umbral,
-            votos=[VotoSalida.desde(v) for v in d.votos],
+            votos=[VotoLicitacionSalida.desde(v) for v in d.votos],
             escrutinio=(
                 EscrutinioSalida(
                     a_favor=d.escrutinio.a_favor,

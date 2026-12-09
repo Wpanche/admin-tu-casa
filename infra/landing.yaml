@@ -177,10 +177,35 @@ Resources:
           Priority: 0
           OverrideAction: { None: {} }
           Statement:
-            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet }
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+              # El limite de 8 KB del cuerpo bloquearia el RUT del registro de proveedores; lo
+              # reemplaza la regla cuerpo-grande, que solo exime ese formulario multipart.
+              RuleActionOverrides:
+                - { Name: SizeRestrictions_BODY, ActionToUse: { Count: {} } }
           VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: comunes }
-        - Name: limite-por-ip
+        - Name: cuerpo-grande
           Priority: 1
+          Action: { Block: {} }
+          Statement:
+            AndStatement:
+              Statements:
+                - SizeConstraintStatement:
+                    FieldToMatch: { Body: { OversizeHandling: MATCH } }
+                    ComparisonOperator: GT
+                    Size: 8192
+                    TextTransformations: [{ Priority: 0, Type: NONE }]
+                - NotStatement:
+                    Statement:
+                      ByteMatchStatement:
+                        FieldToMatch: { SingleHeader: { Name: content-type } }
+                        PositionalConstraint: STARTS_WITH
+                        SearchString: multipart/form-data
+                        TextTransformations: [{ Priority: 0, Type: LOWERCASE }]
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: cuerpo-grande }
+        - Name: limite-por-ip
+          Priority: 2
           Action: { Block: {} }
           Statement:
             RateBasedStatement: { Limit: 1000, AggregateKeyType: IP }
@@ -226,12 +251,13 @@ Resources:
           FunctionAssociations:
             - { EventType: viewer-request, FunctionARN: !GetAtt RutasPagina.FunctionMetadata.FunctionARN }
         CacheBehaviors:
-          # Solo la parte publica de la API (tarifa vigente y cotizacion), solo lectura y sin
-          # cache, para que un cambio de tarifa se vea de inmediato.
+          # Solo la parte publica de la API (tarifa, paginas de los conjuntos y registro de
+          # proveedores), sin cache para que un cambio se vea de inmediato. Admite POST por el
+          # registro; la API no expone bajo /publico nada que modifique datos con sesion.
           - PathPattern: /api/v1/publico/*
             TargetOriginId: api
             ViewerProtocolPolicy: https-only
-            AllowedMethods: [GET, HEAD]
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
             Compress: true
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AllViewerExceptHostHeader

@@ -9,3 +9,6 @@ export type Cotizacion = Esquema<'CotizacionSalida'>;
 export type VitrinaPublica = Esquema<'VitrinaPublicaSalida'>;
 export type VacantePublica = Esquema<'VacantePublicaSalida'>;
 export type TipoContrato = VacantePublica['tipoContrato'];
+export type LicitacionPublica = Esquema<'LicitacionPublicaSalida'>;
+export type EstadoLicitacionPublica = LicitacionPublica['estado'];
+export type RegistroRecibido = Esquema<'RegistroRecibidoSalida'>;

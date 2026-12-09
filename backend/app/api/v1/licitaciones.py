@@ -19,13 +19,13 @@ from app.api.schemas.licitaciones import (
     InvitacionEntrada,
     InvitacionSalida,
     LicitacionEntrada,
-    MotivoEntrada,
     PortalPropuestaSalida,
+    RechazoRegistroEntrada,
     RegistroRecibidoSalida,
     RegistroSalida,
     ResumenLicitacionSalida,
     TerminoEntrada,
-    VotoEntrada,
+    VotoLicitacionEntrada,
 )
 from app.api.schemas.registros import DescargaSalida
 from app.application import licitaciones
@@ -64,7 +64,7 @@ async def aprobar_registro(
 
 @router.post("/proveedores/registros/{registro_id}/rechazo", response_model=RegistroSalida)
 async def rechazar_registro(
-    registro_id: UUID, entrada: MotivoEntrada, uow: Uow, deps: Deps, contexto: Contexto
+    registro_id: UUID, entrada: RechazoRegistroEntrada, uow: Uow, deps: Deps, contexto: Contexto
 ) -> RegistroSalida:
     return RegistroSalida.desde(
         await licitaciones.rechazar_registro(
@@ -207,7 +207,7 @@ async def adjudicar(
 
 @router.post("/licitaciones/{licitacion_id}/votos", response_model=DetalleLicitacionSalida)
 async def votar(
-    licitacion_id: UUID, entrada: VotoEntrada, uow: Uow, deps: Deps, contexto: Contexto
+    licitacion_id: UUID, entrada: VotoLicitacionEntrada, uow: Uow, deps: Deps, contexto: Contexto
 ) -> DetalleLicitacionSalida:
     ahora = deps.reloj.ahora()
     await licitaciones.votar(

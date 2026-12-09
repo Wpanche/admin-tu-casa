@@ -24,6 +24,8 @@ const CAMPOS: readonly CampoEscalar[] = [
   { campo: 'tope_urgente', tipo: 'entero', min: 1, max: MAX_VALOR },
   { campo: 'dias_aviso_vencimiento', tipo: 'entero', min: 0, max: 30 },
   { campo: 'permite_urgentes', tipo: 'booleano' },
+  { campo: 'licitacion_min_propuestas', tipo: 'entero', min: 1, max: 10 },
+  { campo: 'umbral_licitacion', tipo: 'entero', min: 1, max: MAX_VALOR },
 ];
 
 interface CategoriaJson {
@@ -54,6 +56,8 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
       <p class="m-0 text-sm">
         Todo egreso lo aprueba el consejo antes de pagarse. Por encima del umbral (sumando lo pagado
         al mismo proveedor en los últimos 30 días) se exige la aprobación de todos los consejeros.
+        En las licitaciones, adjudicar con menos propuestas que el mínimo y por un valor desde el
+        umbral de licitación exige una justificación que vota el consejo.
       </p>
       <tc-seccion-escalares
         seccion="EGRESOS"
