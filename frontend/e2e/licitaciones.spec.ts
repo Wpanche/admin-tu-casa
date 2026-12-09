@@ -342,7 +342,7 @@ test.describe('Licitaciones', () => {
   });
 
   test('el residente no ve el menú de licitaciones', async ({ page }) => {
-    const e = new Escenario(page, perfil('Residente', ['RESIDENTE']));
+    const e = new Escenario(page, perfil('Residente', ['RESIDENT']));
     await e.iniciar('/inicio');
     await expect(page.getByRole('link', { name: 'Licitaciones' })).toHaveCount(0);
   });
