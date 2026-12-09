@@ -111,7 +111,7 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
             </p>
           }
         </div>
-        @if (!soloLectura() && c.etapa === 'CONFIGURACION_INICIAL' && pasos(); as p) {
+        @if (!soloLectura() && c.etapa === 'CONFIGURACION_INICIAL' && listaPasos(); as p) {
           <button mat-stroked-button type="button" (click)="verPasos(p.pasos)">
             <mat-icon aria-hidden="true">checklist</mat-icon>
             Primeros pasos · {{ conteoPasos(p.pasos) }}
@@ -433,7 +433,7 @@ export class Configuracion {
   /** Sección abierta (`?seccion=` en la URL), para volver a ella o compartir el enlace. */
   readonly seccion = input<string>();
   /** `?pasos=ver` (enlace del inicio) abre los primeros pasos al cargar. */
-  readonly abrirPasos = input<string>(undefined, { alias: 'pasos' });
+  readonly pasos = input<string>();
 
   private readonly api = inject(ConfiguracionApi);
   private readonly sesion = inject(SesionService);
@@ -446,7 +446,7 @@ export class Configuracion {
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
-  protected readonly pasos = signal<PrimerosPasos | null>(null);
+  protected readonly listaPasos = signal<PrimerosPasos | null>(null);
 
   protected readonly grupos = computed(() => gruposPara(this.soloLectura()));
   private readonly disponibles = computed(
@@ -508,8 +508,8 @@ export class Configuracion {
         configuracion.etapa === 'CONFIGURACION_INICIAL' && !this.soloLectura();
       // La lista es una ayuda: si no carga, la configuración sigue disponible.
       const pasos = enConfiguracion ? await this.api.primerosPasos().catch(() => null) : null;
-      this.pasos.set(pasos);
-      if (pasos && this.abrirPasos() === 'ver') {
+      this.listaPasos.set(pasos);
+      if (pasos && this.pasos() === 'ver') {
         await this.router.navigate([], {
           queryParams: { pasos: null },
           queryParamsHandling: 'merge',
