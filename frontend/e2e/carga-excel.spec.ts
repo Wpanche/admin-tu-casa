@@ -111,3 +111,40 @@ test('las celdas se cargan con la plantilla de Excel de la modalidad', async ({ 
   await expect(page.getByRole('cell', { name: /no admite celdas PRIVADO/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Agregar 2 celdas al borrador' })).toBeDisabled();
 });
+
+test('sin unidades se ve el estado vacío y el formulario de alta queda alineado', async ({
+  page,
+}) => {
+  const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+  e.en('GET', '/configuracion', () => configuracionConParqueaderos())
+    .en('GET', '/unidades', () => [])
+    .en('GET', '/torres', () => []);
+  await e.iniciar('/admin/configuracion?seccion=coeficientes');
+
+  await expect(page.locator('tc-vacio')).toContainText('Aún no hay unidades');
+  await expect(page.getByText('porcentaje de copropiedad de cada unidad')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Coeficiente (%)' })).toHaveCount(0);
+
+  const formulario = page.getByRole('form', { name: 'Agregar unidad' });
+  await expect(formulario.getByText('Ej. 1,2500')).toBeVisible();
+  const campos = formulario.locator('mat-form-field');
+  await expect(campos).toHaveCount(4);
+  const cajas = await campos.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.querySelector('.mat-mdc-text-field-wrapper')!.getBoundingClientRect();
+      return { x: r.left, y: r.top, alto: r.height };
+    }),
+  );
+  for (const c of cajas) {
+    expect(Math.abs(c.y - cajas[0].y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(c.alto - cajas[0].alto)).toBeLessThanOrEqual(1);
+  }
+  const boton = await formulario.getByRole('button', { name: 'Agregar al borrador' }).boundingBox();
+  expect(Math.abs(boton!.x - cajas[0].x)).toBeLessThanOrEqual(1);
+  expect(boton!.y).toBeGreaterThan(cajas[0].y + cajas[0].alto);
+
+  const aplicar = await page
+    .getByRole('button', { name: /Aplicar cambios|Enviar al consejo/ })
+    .boundingBox();
+  expect(Math.abs(aplicar!.x - cajas[0].x)).toBeLessThanOrEqual(1);
+});
