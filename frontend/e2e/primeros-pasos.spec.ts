@@ -126,7 +126,10 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
 
   await expect(page).toHaveURL(/\/admin\/configuracion$/);
   const lista = page.getByRole('region', { name: 'Primeros pasos' });
-  await expect(lista.getByText('2 de 6 pasos obligatorios completos')).toBeVisible();
+  // Plegada, el avance sigue a la vista junto al título.
+  await expect(
+    lista.getByRole('paragraph').filter({ hasText: '2 de 6 pasos obligatorios completos' }),
+  ).toBeVisible();
   await expect(
     lista.getByRole('heading', {
       name: /Registrar el propietario de cada unidad \(En curso \(1 de 2\)\)/,
@@ -151,7 +154,13 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
 
   // La lista se puede ocultar para dejar a la vista la sección; la preferencia se recuerda.
   await page.getByRole('button', { name: 'Ocultar pasos' }).click();
-  await expect(lista.getByText('2 de 6 pasos obligatorios completos')).toBeHidden();
+  await expect(
+    lista.getByRole('heading', { name: /Completar los coeficientes al 100/ }),
+  ).toBeHidden();
+  // Plegada, el avance sigue a la vista junto al título.
+  await expect(
+    lista.getByRole('paragraph').filter({ hasText: '2 de 6 pasos obligatorios completos' }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Ver pasos' })).toHaveAttribute(
     'aria-expanded',

@@ -13,6 +13,8 @@ export async function abrirSeccion(page: Page, nombre: string): Promise<void> {
   } else {
     await selector.click();
     await page.getByRole('option', { name: nombre, exact: true }).click();
+    // Que la lista termine de cerrarse, para que el siguiente clic la vuelva a abrir.
+    await page.getByRole('listbox').waitFor({ state: 'detached' });
   }
   await page.getByRole('heading', { level: 2, name: nombre, exact: true }).waitFor();
 }
