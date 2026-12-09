@@ -83,6 +83,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run build:landing
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
@@ -99,4 +100,5 @@ jobs:
         run: |
           bash -n infra/desplegar.sh
           bash -n infra/escribir-config.sh
+          bash -n infra/escribir-config-landing.sh
           bash -n infra/credenciales.sh

@@ -1,9 +1,10 @@
 """Suscripciones SaaS: la plataforma (SUPER_ADMIN) y la vista de la administración del conjunto."""
 
 import logging
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.deps import Contexto, Deps, SuperAdmin, Uow
 from app.api.schemas.registros import DescargaSalida
@@ -25,11 +26,14 @@ from app.api.schemas.suscripciones import (
     TarifaEntrada,
     TarifaSalida,
 )
-from app.application import documentos_pdf, suscripciones
+from app.api.schemas.tarifa_publica import CotizacionSalida, TarifaPublicaSalida
+from app.application import documentos_pdf, suscripciones, tarifa_publica
+from app.application.tarifa_publica import MAX_VIVIENDAS_COTIZACION
 from app.core.errores import NoEncontrado
 from app.domain.enums import TipoDocumentoGenerado
 
 router = APIRouter(tags=["suscripciones"])
+publico = APIRouter(tags=["publico"])
 _log = logging.getLogger("tucasa.suscripciones")
 
 # -- tarifa base y emisor (SUPER_ADMIN) --------------------------------------------------------
@@ -318,3 +322,20 @@ async def pdf_factura_conjunto(
         uow, contexto, TipoDocumentoGenerado.FACTURA_SUSCRIPCION, factura_id
     )
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
+
+
+# -- página de venta (pública) -----------------------------------------------------------------
+
+
+@publico.get("/publico/tarifa", response_model=TarifaPublicaSalida)
+async def tarifa_vigente(uow: Uow, deps: Deps) -> TarifaPublicaSalida:
+    """Tarifa base vigente y contacto de tuCasa, tal como los registró el SUPER_ADMIN."""
+    return TarifaPublicaSalida.desde(await tarifa_publica.tarifa_publica(uow, deps.hoy()))
+
+
+@publico.get("/publico/tarifa/cotizacion", response_model=CotizacionSalida)
+async def cotizar(
+    viviendas: Annotated[int, Query(ge=1, le=MAX_VIVIENDAS_COTIZACION)], uow: Uow, deps: Deps
+) -> CotizacionSalida:
+    """Valor mensual y anual para una cantidad de viviendas, con el cálculo de la factura."""
+    return CotizacionSalida.desde(await tarifa_publica.cotizar(uow, deps.hoy(), viviendas))

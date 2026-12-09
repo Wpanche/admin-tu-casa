@@ -3,7 +3,8 @@
 #
 #   infra/desplegar.sh <ambiente> <stack>
 #
-# Stacks, en orden: ci, network, data, identity, messaging, compute, edge.
+# Stacks, en orden: ci, network, data, identity, messaging, compute, edge y landing (la página
+# de venta, opcional; necesita edge porque reenvía /api/v1/publico/* a su URL de la API).
 # Los parámetros se leen de infra/parametros/<ambiente>.json (no versionado; ver
 # ambiente.example.json). El stack compute requiere ETIQUETA_IMAGEN con la etiqueta
 # de una imagen ya publicada en ECR. Las credenciales salen del perfil de AWS CLI del
@@ -11,7 +12,7 @@
 set -euo pipefail
 
 AMBIENTE="${1:?Indica el ambiente (dev | prod)}"
-STACK="${2:?Indica el stack (network | data | identity | ci | messaging | compute | edge)}"
+STACK="${2:?Indica el stack (network | data | identity | ci | messaging | compute | edge | landing)}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PARAMETROS="$DIR/parametros/$AMBIENTE.json"
 # shellcheck source=credenciales.sh
@@ -53,8 +54,14 @@ fi
 if [[ "$STACK" == "compute" ]]; then
   OVERRIDES+=("EtiquetaImagen=${ETIQUETA_IMAGEN:?Define ETIQUETA_IMAGEN}")
 fi
-if [[ "$STACK" == "edge" ]]; then
+if [[ "$STACK" == "edge" || "$STACK" == "landing" ]]; then
   REGION="us-east-1"
+fi
+if [[ "$STACK" == "landing" ]]; then
+  URL_API="$(aws cloudformation describe-stacks --region us-east-1 --stack-name "tucasa-$AMBIENTE-edge" \
+    --query "Stacks[0].Outputs[?OutputKey=='UrlApi'].OutputValue" --output text 2>/dev/null || true)"
+  [[ "$URL_API" == https://* ]] || { echo "Despliega primero el stack edge: landing usa su URL de la API" >&2; exit 1; }
+  OVERRIDES+=("UrlApi=$URL_API")
 fi
 
 # Un stack cuya creación falló queda en ROLLBACK_COMPLETE, sin recursos, y no se puede

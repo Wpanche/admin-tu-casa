@@ -1,0 +1,277 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: tuCasa - pagina de venta (S3 + CloudFront propios, para el dominio principal; reenvia /api/v1/publico/* a la API).
+# Debe desplegarse en us-east-1: CloudFront exige el WAF y el certificado en esa region.
+
+Metadata:
+  # CertificadoLanding vacio (sin dominio) no es un ARN, pero solo se usa con la condicion
+  # ConDominio y la regla DominioCompleto lo exige junto con el dominio.
+  cfn-lint: { config: { ignore_checks: [W1030] } }
+
+Parameters:
+  Ambiente:
+    Type: String
+    AllowedValues: [dev, prod]
+  UrlApi:
+    Type: String
+    AllowedPattern: '^https://[a-z0-9.-]+$'
+    Description: >-
+      URL de la API sin ruta (salida UrlApi del stack edge): el dominio de la API, o en dev sin
+      dominio el de la distribucion del portal, que ya reenvia /api/* al balanceador.
+  DominioLanding:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9.-]+$'
+    Description: >-
+      Dominio principal (p. ej. tucasa.com.co). Vacio: la pagina se sirve con el dominio
+      *.cloudfront.net de su distribucion.
+  DominioWww:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^[a-z0-9.-]+$'
+    Description: Alias opcional con www (p. ej. www.tucasa.com.co); el certificado debe cubrirlo.
+  ZonaDns:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^Z[A-Z0-9]+$'
+    Description: Id de la zona hospedada de Route 53 del dominio principal (vacio sin dominio).
+  CertificadoLanding:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$'
+    Description: Certificado ACM en us-east-1 del dominio principal (y del www, si se usa).
+  ConWaf:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: false omite el WAF de la distribucion (solo para dev con recursos minimos).
+
+Rules:
+  DominioCompleto:
+    RuleCondition: !Not [!Equals [!Ref DominioLanding, ""]]
+    Assertions:
+      - Assert: !And
+          - !Not [!Equals [!Ref ZonaDns, ""]]
+          - !Not [!Equals [!Ref CertificadoLanding, ""]]
+        AssertDescription: Con dominio hacen falta ZonaDns y CertificadoLanding.
+  WwwConDominio:
+    RuleCondition: !Not [!Equals [!Ref DominioWww, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref DominioLanding, ""]]
+        AssertDescription: El alias www requiere el dominio principal.
+  WafEnProduccion:
+    RuleCondition: !Equals [!Ref Ambiente, prod]
+    Assertions:
+      - Assert: !Equals [!Ref ConWaf, "true"]
+        AssertDescription: En prod CloudFront siempre lleva WAF.
+
+Conditions:
+  ConDominio: !Not [!Equals [!Ref DominioLanding, ""]]
+  ConWww: !Not [!Equals [!Ref DominioWww, ""]]
+  ConWafLanding: !Equals [!Ref ConWaf, "true"]
+
+Resources:
+  BucketLanding:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "tucasa-${Ambiente}-landing-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  ControlOrigen:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "tucasa-${Ambiente}-landing"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  PoliticaBucketLanding:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BucketLanding
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LecturaDesdeCloudFront
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${BucketLanding.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribucion}"
+
+  # La API se pide al mismo origen: connect-src 'self' basta y no hace falta CORS.
+  CabecerasSeguridad:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "tucasa-${Ambiente}-landing-seguridad"
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 63072000, IncludeSubdomains: true, Preload: true, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: "camera=(), microphone=(), geolocation=()", Override: true }
+
+  # config.json lo genera el despliegue: nunca en cache.
+  CacheSinAlmacenar:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "tucasa-${Ambiente}-landing-sin-cache"
+        DefaultTTL: 0
+        MaxTTL: 0
+        MinTTL: 0
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: false
+          EnableAcceptEncodingBrotli: false
+          CookiesConfig: { CookieBehavior: none }
+          HeadersConfig: { HeaderBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
+
+  # Las rutas sin extension se sirven con index.html (solo en el comportamiento del bucket, para
+  # no tapar las respuestas de la API).
+  RutasPagina:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}-landing-rutas"
+      AutoPublish: true
+      FunctionConfig: { Comment: Rutas de la pagina de venta a index.html, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (!/\.[A-Za-z0-9]+$/.test(request.uri)) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  WafLanding:
+    Type: AWS::WAFv2::WebACL
+    Condition: ConWafLanding
+    Properties:
+      Name: !Sub "tucasa-${Ambiente}-landing"
+      Scope: CLOUDFRONT
+      DefaultAction: { Allow: {} }
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub "tucasa-${Ambiente}-landing"
+      Rules:
+        - Name: reglas-comunes
+          Priority: 0
+          OverrideAction: { None: {} }
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: comunes }
+        - Name: limite-por-ip
+          Priority: 1
+          Action: { Block: {} }
+          Statement:
+            RateBasedStatement: { Limit: 1000, AggregateKeyType: IP }
+          VisibilityConfig: { SampledRequestsEnabled: true, CloudWatchMetricsEnabled: true, MetricName: limite-ip }
+
+  Distribucion:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "tuCasa ${Ambiente} - pagina de venta"
+        Aliases: !If
+          - ConDominio
+          - !If [ConWww, [!Ref DominioLanding, !Ref DominioWww], [!Ref DominioLanding]]
+          - !Ref AWS::NoValue
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_All
+        WebACLId: !If [ConWafLanding, !GetAtt WafLanding.Arn, !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - ConDominio
+          - AcmCertificateArn: !Ref CertificadoLanding
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: landing
+            DomainName: !GetAtt BucketLanding.RegionalDomainName
+            OriginAccessControlId: !GetAtt ControlOrigen.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !Select [2, !Split ["/", !Ref UrlApi]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 30
+        DefaultCacheBehavior:
+          TargetOriginId: landing
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # CachingOptimized (politica administrada por AWS)
+          ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+          FunctionAssociations:
+            - { EventType: viewer-request, FunctionARN: !GetAtt RutasPagina.FunctionMetadata.FunctionARN }
+        CacheBehaviors:
+          # Solo la parte publica de la API (tarifa vigente y cotizacion), solo lectura y sin
+          # cache, para que un cambio de tarifa se vea de inmediato.
+          - PathPattern: /api/v1/publico/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+          - PathPattern: /config.json
+            TargetOriginId: landing
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: !Ref CacheSinAlmacenar
+            ResponseHeadersPolicyId: !Ref CabecerasSeguridad
+
+  RegistroLanding:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: ConDominio
+    Properties:
+      HostedZoneId: !Ref ZonaDns
+      RecordSets:
+        - Name: !Ref DominioLanding
+          Type: A
+          AliasTarget: { DNSName: !GetAtt Distribucion.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }  # zona fija de CloudFront
+        - Name: !Ref DominioLanding
+          Type: AAAA
+          AliasTarget: { DNSName: !GetAtt Distribucion.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
+  RegistroWww:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: ConWww
+    Properties:
+      HostedZoneId: !Ref ZonaDns
+      RecordSets:
+        - Name: !Ref DominioWww
+          Type: A
+          AliasTarget: { DNSName: !GetAtt Distribucion.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+        - Name: !Ref DominioWww
+          Type: AAAA
+          AliasTarget: { DNSName: !GetAtt Distribucion.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
+Outputs:
+  BucketLanding:
+    Value: !Ref BucketLanding
+  Distribucion:
+    Value: !Ref Distribucion
+  UrlLanding:
+    Value: !If [ConDominio, !Sub "https://${DominioLanding}", !Sub "https://${Distribucion.DomainName}"]

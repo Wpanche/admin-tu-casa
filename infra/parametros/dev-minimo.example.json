@@ -61,5 +61,8 @@
   "edge": {
     "DominioCognito": "cognito-idp.us-east-1.amazonaws.com",
     "ConWaf": "false"
+  },
+  "landing": {
+    "ConWaf": "false"
   }
 }

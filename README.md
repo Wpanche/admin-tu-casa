@@ -712,6 +712,16 @@ Cada documento financiero se genera como **PDF**, se guarda como **evidencia** y
   - `CANCELADA`: sin acceso; los datos se conservan según la política de retención.
 - La factura de suscripción es un documento comercial; la factura electrónica ante la DIAN la emite tuCasa con su proveedor de facturación por fuera del sistema (fuera del alcance del MVP).
 
+#### Página de venta
+
+- Es una **aplicación aparte del portal** (`frontend/projects/landing`), con su propio bucket y su propia distribución de CloudFront (stack `landing`). Está pensada para el **dominio principal** (p. ej. `tucasa.com.co` y `www`); el portal sigue en su dominio. Mientras no hay dominio se sirve en `https://<id>.cloudfront.net`.
+- El botón «Ingresar» lleva al portal: su URL sale del `config.json` que escribe el despliegue (`portalUrl`, salida `UrlApp` del stack `edge`).
+- La distribución de la página reenvía solo `/api/v1/publico/*` a la API, sin cache: la página llama a la API en su mismo origen y no hace falta CORS.
+- **No tiene precios propios.** Lee la tarifa base vigente con `GET /publico/tarifa`: tramos, valor mínimo mensual, descuento por pago anual y días de prueba. Si aún no hay tarifa vigente, no muestra precios e invita a escribir.
+- La calculadora pide la cantidad de viviendas y consulta `GET /publico/tarifa/cotizacion?viviendas=N`, que usa el mismo cálculo de la factura (`liquidar`) sin condiciones negociadas. Muestra el valor mensual, el anual y el detalle por tramo.
+- El contacto (nombre, ciudad, correo y teléfono) sale de los **datos de facturación de tuCasa**. Los botones abren un correo con la cotización calculada.
+- Una tarifa con fecha futura se publica sola el día que entra en vigencia. Cambiar los precios de la página es registrar una nueva versión de la tarifa base en `/plataforma/tarifas`.
+
 ### 6.10 Parqueaderos
 
 #### Modalidades (configurables por conjunto)

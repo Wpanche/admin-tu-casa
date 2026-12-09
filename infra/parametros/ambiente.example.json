@@ -66,5 +66,12 @@
     "CertificadoApp": "<ARN del certificado ACM en us-east-1 del frontend>",
     "DominioCognito": "<cognito-idp.region.amazonaws.com>",
     "ConWaf": "<true en prod; false en dev con recursos minimos>"
+  },
+  "landing": {
+    "DominioLanding": "<dominio principal (p. ej. tucasa.com.co); vacio sin dominio>",
+    "DominioWww": "<www del dominio principal; opcional>",
+    "ZonaDns": "<Id de la zona hospedada de Route 53 del dominio principal>",
+    "CertificadoLanding": "<ARN del certificado ACM en us-east-1 del dominio principal (y del www)>",
+    "ConWaf": "<true en prod; false en dev con recursos minimos>"
   }
 }

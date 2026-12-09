@@ -800,6 +800,7 @@ def _construir(app: FastAPI) -> FastAPI:
         informes.router,
         contabilidad.router,
         suscripciones.router,
+        suscripciones.publico,
         fraude_api.router,
         comercio.router,
         domicilios.router,

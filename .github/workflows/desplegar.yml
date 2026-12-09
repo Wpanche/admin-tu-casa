@@ -81,6 +81,9 @@ jobs:
             echo "ippublica=$(salida network IpPublicaServicios "$AWS_REGION")"
             echo "bucket=$(salida edge BucketFrontend us-east-1)"
             echo "distribucion=$(salida edge Distribucion us-east-1)"
+            # La página de venta es opcional: sin su stack, el paso que la publica se omite.
+            echo "bucketlanding=$(salida landing BucketLanding us-east-1 2>/dev/null || true)"
+            echo "distribucionlanding=$(salida landing Distribucion us-east-1 2>/dev/null || true)"
           } >> "$GITHUB_OUTPUT"
 
       - uses: aws-actions/amazon-ecr-login@v2
@@ -192,3 +195,29 @@ jobs:
           aws s3 cp "$SALIDA/config.json" "$BUCKET/config.json" --cache-control "no-store"
           aws cloudfront create-invalidation --distribution-id "${{ steps.stacks.outputs.distribucion }}" \
             --paths "/*" >/dev/null
+
+      - name: Publicar la página de venta
+        working-directory: frontend
+        env:
+          BUCKET_LANDING: ${{ steps.stacks.outputs.bucketlanding }}
+          DISTRIBUCION_LANDING: ${{ steps.stacks.outputs.distribucionlanding }}
+        run: |
+          if [ -z "$BUCKET_LANDING" ] || [ "$BUCKET_LANDING" = "None" ]; then
+            echo "::notice title=Página de venta omitida::No existe el stack tucasa-$AMBIENTE-landing (se crea con el flujo «Infraestructura», stack landing)."
+            exit 0
+          fi
+          VERSION="${GITHUB_SHA::7} · $(date -u '+%Y-%m-%d %H:%M') UTC"
+          npm run build:landing -- --define "VERSION_PORTAL='$VERSION'"
+          SALIDA=dist/landing/browser
+          ../infra/escribir-config-landing.sh "$AMBIENTE" "$SALIDA/config.json"
+          BUCKET="s3://$BUCKET_LANDING"
+          CON_HASH=(--exclude "*" --include "main-*.js" --include "chunk-*.js" --include "polyfills-*.js"
+            --include "styles-*.css" --include "media/*")
+          aws s3 sync "$SALIDA" "$BUCKET" --delete "${CON_HASH[@]}" \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync "$SALIDA" "$BUCKET" --delete --exclude "main-*.js" --exclude "chunk-*.js" \
+            --exclude "polyfills-*.js" --exclude "styles-*.css" --exclude "media/*" \
+            --exclude index.html --exclude config.json --cache-control "no-cache"
+          aws s3 cp "$SALIDA/index.html" "$BUCKET/index.html" --cache-control "no-cache"
+          aws s3 cp "$SALIDA/config.json" "$BUCKET/config.json" --cache-control "no-store"
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUCION_LANDING" --paths "/*" >/dev/null
