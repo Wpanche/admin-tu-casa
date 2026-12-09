@@ -407,3 +407,14 @@ export type VitrinaEntrada = Esquema<'VitrinaEntrada'>;
 export type Vacante = Esquema<'VacanteSalida'>;
 export type VacanteEntrada = Esquema<'VacanteEntrada'>;
 export type TipoContrato = Esquema<'TipoContrato'>;
+
+// Licitaciones y registro público de proveedores.
+export type RegistroProveedor = Esquema<'RegistroSalida'>;
+export type EstadoRegistro = Esquema<'EstadoRegistro'>;
+export type Licitacion = Esquema<'LicitacionSalida'>;
+export type ResumenLicitacion = Esquema<'ResumenLicitacionSalida'>;
+export type DetalleLicitacion = Esquema<'DetalleLicitacionSalida'>;
+export type LicitacionEntrada = Esquema<'LicitacionEntrada'>;
+export type EstadoLicitacion = Esquema<'EstadoLicitacion'>;
+export type PropuestaLicitacion = Esquema<'PropuestaSalida'>;
+export type PortalPropuesta = Esquema<'PortalPropuestaSalida'>;

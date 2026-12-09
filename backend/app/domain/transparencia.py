@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Protocol
 from uuid import UUID
 
 from app.domain.entidades import ContextoConjunto
@@ -46,6 +47,10 @@ class ConfiguracionEgresos:
     tope_urgente: int
     # Días antes del vencimiento de un documento radicado en que se avisa (0 = no avisar).
     dias_aviso_vencimiento: int = 3
+    # Licitaciones: propuestas mínimas y valor desde el que, con menos, se justifica ante el
+    # consejo.
+    licitacion_min_propuestas: int = 3
+    umbral_licitacion: int = 5_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,8 +176,13 @@ class Escrutinio:
     habilitados: int
 
 
+class ConDecision(Protocol):
+    @property
+    def decision(self) -> DecisionVoto: ...
+
+
 def escrutar(
-    regla: ReglaAprobacion, votos: Sequence[VotoEgreso], habilitados: set[UUID]
+    regla: ReglaAprobacion, votos: Sequence[ConDecision], habilitados: set[UUID]
 ) -> Escrutinio:
     """Decide la ronda con los consejeros habilitados (convocados que siguen en el consejo
     más los que ya votaron). Con unanimidad, un solo rechazo rechaza."""

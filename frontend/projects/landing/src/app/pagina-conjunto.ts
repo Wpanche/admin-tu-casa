@@ -16,7 +16,14 @@ import { RouterLink } from '@angular/router';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { pesos } from '../../../../src/app/shared/formato';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
-import type { TipoContrato, VitrinaPublica } from './tipos';
+import type { EstadoLicitacionPublica, TipoContrato, VitrinaPublica } from './tipos';
+
+const ESTADOS_LICITACION: Record<EstadoLicitacionPublica, string> = {
+  ABIERTA: 'Recibe propuestas',
+  EN_EVALUACION: 'En evaluación',
+  ADJUDICADA: 'Adjudicada',
+  DESIERTA: 'Desierta',
+};
 
 const CONTRATOS: Record<TipoContrato, string> = {
   TERMINO_INDEFINIDO: 'Término indefinido',
@@ -49,8 +56,16 @@ const CONTRATOS: Record<TipoContrato, string> = {
           <mat-icon aria-hidden="true">apartment</mat-icon>
           {{ vitrina()?.nombre ?? 'Conjunto' }}
         </span>
-        @if (vitrina()?.vacantes?.length) {
-          <a mat-button href="#empleos">Empleos</a>
+        @if (vitrina(); as v) {
+          <nav class="flex flex-wrap justify-end" aria-label="Secciones">
+            @if (v.licitaciones.length) {
+              <a mat-button href="#licitaciones">Licitaciones</a>
+            }
+            @if (v.vacantes.length) {
+              <a mat-button href="#empleos">Empleos</a>
+            }
+            <a mat-button [routerLink]="['/c', direccion(), 'proveedores']">Proveedores</a>
+          </nav>
         }
       </div>
     </header>
@@ -169,6 +184,83 @@ const CONTRATOS: Record<TipoContrato, string> = {
             </div>
           </section>
         }
+
+        @if (v.licitaciones.length) {
+          <section
+            id="licitaciones"
+            class="tc-pc-seccion tc-pc-alterna"
+            aria-labelledby="titulo-licitaciones"
+          >
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-licitaciones" class="tc-pc-subtitulo">Licitaciones</h2>
+              <p class="tc-pc-texto mb-5">
+                El conjunto contrata por licitación: invita a proveedores registrados, las
+                propuestas llegan selladas hasta el cierre y aquí se publica el resultado.
+              </p>
+              <ul class="tc-pc-vacantes">
+                @for (l of v.licitaciones; track l.id) {
+                  <li class="tc-tarjeta">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <h3 class="m-0 min-w-0 flex-1">{{ l.titulo }}</h3>
+                      <span class="tc-pc-estado" [attr.data-estado]="l.estado">{{
+                        estadoLicitacion(l.estado)
+                      }}</span>
+                    </div>
+                    <dl class="tc-pc-datos">
+                      <div>
+                        <dt>Categoría</dt>
+                        <dd>{{ l.categoria }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ l.estado === 'ABIERTA' ? 'Recibe propuestas hasta' : 'Cerró' }}</dt>
+                        <dd>
+                          {{ l.cierraEn | date: 'longDate' }}, {{ l.cierraEn | date: 'shortTime' }}
+                        </dd>
+                      </div>
+                      @if (l.adjudicadaA) {
+                        <div>
+                          <dt>Adjudicada a</dt>
+                          <dd>{{ l.adjudicadaA }}</dd>
+                        </div>
+                      }
+                      @if (l.valorAdjudicado) {
+                        <div>
+                          <dt>Valor</dt>
+                          <dd>
+                            {{ pesos(l.valorAdjudicado) }}
+                            @if (l.propuestasRecibidas) {
+                              · {{ l.propuestasRecibidas }}
+                              {{ l.propuestasRecibidas === 1 ? 'propuesta' : 'propuestas' }}
+                            }
+                          </dd>
+                        </div>
+                      }
+                    </dl>
+                    <p class="tc-pc-texto">{{ l.descripcion }}</p>
+                    @if (l.motivoDesierta) {
+                      <p class="tc-pc-texto"><strong>Desierta:</strong> {{ l.motivoDesierta }}</p>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        <section class="tc-pc-seccion" aria-labelledby="titulo-proveedores">
+          <div class="tc-pc-ancho tc-pc-llamado">
+            <div>
+              <h2 id="titulo-proveedores" class="tc-pc-subtitulo mb-2">¿Eres proveedor?</h2>
+              <p class="tc-pc-texto">
+                Regístrate con tu RUT. Si la administración aprueba el registro, puede invitarte a
+                sus licitaciones.
+              </p>
+            </div>
+            <a mat-flat-button [routerLink]="['/c', direccion(), 'proveedores']">
+              Registrarme como proveedor
+            </a>
+          </div>
+        </section>
 
         @if (v.correoContacto || v.telefonoContacto) {
           <section class="tc-pc-seccion tc-pc-alterna" aria-labelledby="titulo-contacto">
@@ -346,6 +438,28 @@ const CONTRATOS: Record<TipoContrato, string> = {
         font-variant-numeric: tabular-nums;
       }
     }
+    .tc-pc-estado {
+      flex: none;
+      padding: 0.125rem 0.625rem;
+      border-radius: 999px;
+      font: var(--mat-sys-label-medium);
+      background: var(--mat-sys-surface-container-high);
+      &[data-estado='ABIERTA'] {
+        background: var(--mat-sys-primary-container);
+        color: var(--mat-sys-on-primary-container);
+      }
+      &[data-estado='ADJUDICADA'] {
+        background: var(--mat-sys-tertiary-container);
+        color: var(--mat-sys-on-tertiary-container);
+      }
+    }
+    .tc-pc-llamado {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 2rem;
+    }
     .tc-pc-pie {
       padding-block: 1.5rem 2.5rem;
       border-top: 1px solid var(--mat-sys-outline-variant);
@@ -391,6 +505,10 @@ export class PaginaConjunto implements OnInit {
 
   protected urlFoto(fotoId: string): string {
     return this.api.urlFoto(this.direccion(), fotoId);
+  }
+
+  protected estadoLicitacion(estado: EstadoLicitacionPublica): string {
+    return ESTADOS_LICITACION[estado];
   }
 
   protected contrato(tipo: TipoContrato): string {

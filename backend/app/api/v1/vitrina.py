@@ -1,4 +1,4 @@
-"""Vitrina pública del conjunto: edición en el portal y lectura sin sesión (README, 6.30)."""
+"""Vitrina pública del conjunto: edición en el portal y lectura sin sesión (README, 6.28)."""
 
 from typing import Annotated
 from uuid import UUID
@@ -14,7 +14,7 @@ from app.api.schemas.vitrina import (
     VitrinaPublicaSalida,
     VitrinaSalida,
 )
-from app.application import vitrina
+from app.application import licitaciones, vitrina
 
 router = APIRouter(tags=["vitrina"])
 publico = APIRouter(tags=["publico"])
@@ -125,7 +125,10 @@ async def cerrar_vacante(
 
 @publico.get("/publico/conjuntos/{direccion_web}", response_model=VitrinaPublicaSalida)
 async def publica(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> VitrinaPublicaSalida:
-    return VitrinaPublicaSalida.desde(await vitrina.publica(uow, direccion_web, deps.hoy()))
+    vista = await vitrina.publica(uow, direccion_web, deps.hoy())
+    return VitrinaPublicaSalida.desde(
+        vista, await licitaciones.publicas(uow, vista.conjunto.id, deps.reloj.ahora())
+    )
 
 
 @publico.get("/publico/conjuntos/{direccion_web}/fotos/{foto_id}")

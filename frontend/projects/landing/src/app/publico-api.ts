@@ -1,7 +1,20 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { Cotizacion, TarifaPublica, VitrinaPublica } from './tipos';
+import type { Cotizacion, RegistroRecibido, TarifaPublica, VitrinaPublica } from './tipos';
+
+/** Lo que un proveedor envía para registrarse con el conjunto. */
+export interface RegistroProveedor {
+  readonly nombre: string;
+  readonly nit: string;
+  readonly contactoNombre: string;
+  readonly correo: string;
+  readonly telefono: string;
+  readonly servicios: string;
+  readonly autoriza: boolean;
+  readonly rut: File;
+  readonly camara: File | null;
+}
 
 /**
  * Datos públicos de la página de venta. La distribución de la landing reenvía /api/v1/publico/*
@@ -31,6 +44,26 @@ export class PublicoApi {
     );
   }
 
+  /** Registro de un proveedor: la administración lo revisa antes de invitarlo a licitar. */
+  registrarProveedor(direccionWeb: string, datos: RegistroProveedor): Promise<RegistroRecibido> {
+    const cuerpo = new FormData();
+    cuerpo.append('nombre', datos.nombre.trim());
+    cuerpo.append('nit', datos.nit.trim());
+    cuerpo.append('contactoNombre', datos.contactoNombre.trim());
+    cuerpo.append('correo', datos.correo.trim());
+    cuerpo.append('telefono', datos.telefono.trim());
+    cuerpo.append('servicios', datos.servicios.trim());
+    cuerpo.append('autoriza', String(datos.autoriza));
+    cuerpo.append('rut', datos.rut, datos.rut.name);
+    if (datos.camara) cuerpo.append('camara', datos.camara, datos.camara.name);
+    return firstValueFrom(
+      this.http.post<RegistroRecibido>(
+        `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/proveedores`,
+        cuerpo,
+      ),
+    );
+  }
+
   /** URL de una foto de la página pública (misma origen: la CSP solo admite imágenes propias). */
   urlFoto(direccionWeb: string, fotoId: string): string {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/fotos/${encodeURIComponent(fotoId)}`;
@@ -51,5 +84,5 @@ export function mensajeDeError(error: unknown): string {
       if (typeof mensaje === 'string' && mensaje) return mensaje;
     }
   }
-  return 'No pudimos cargar la información. Intenta de nuevo en unos minutos.';
+  return 'No pudimos completar la solicitud. Intenta de nuevo en unos minutos.';
 }

@@ -1,4 +1,4 @@
-"""Vitrina pública del conjunto (README, 6.30).
+"""Vitrina pública del conjunto (README, 6.28).
 
 Es la página sin login que el conjunto publica en el dominio principal de tuCasa
 (``/c/<direccion_web>``): ficha con descripción, servicios y fotos, contacto y vacantes de

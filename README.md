@@ -1237,7 +1237,21 @@ El expediente completo queda visible para la unidad sancionada, el ADMIN y el co
 - **Empleos:** vacantes con cargo, tipo de contrato, salario opcional, fecha límite para recibir hojas de vida y cómo postularse. Una vacante cerrada no se edita; la página solo muestra las abiertas y vigentes. La plataforma no recibe hojas de vida: el aviso dice a dónde enviarlas.
 - **Qué se ve fuera:** solo lo publicado. Si la página está retirada, el conjunto inactivo o la suscripción cancelada, la dirección responde 404 sin decir por qué. Nunca se publican datos de residentes.
 - **Auditoría:** publicar o retirar la página y publicar o cerrar una vacante quedan en la bitácora.
-- Las demás secciones planeadas para esta página (registro de proveedores y licitaciones, unidades en arriendo o venta, y reservas para externos) llegan en fases siguientes.
+- **Proveedores y licitaciones:** la página ofrece el registro de proveedores y muestra las licitaciones marcadas como públicas (sección 6.29).
+- Las demás secciones planeadas para esta página (unidades en arriendo o venta, y reservas para externos) llegan en fases siguientes.
+
+### 6.29 Registro de proveedores y licitaciones
+
+- **Registro público:** desde `/c/<dirección-web>/proveedores` un proveedor envía razón social, NIT (se valida el dígito de verificación si lo trae), contacto, correo, teléfono, servicios, el RUT en PDF y, opcional, la cámara de comercio. Debe autorizar el tratamiento de los datos. Solo se acepta si la página del conjunto está publicada.
+  - Un NIT con un registro pendiente no se repite (`409 REGISTRO_PENDIENTE`) y un conjunto acepta como máximo 100 pendientes (`429 REGISTROS_SATURADOS`), para que nadie llene la bandeja.
+  - La administración recibe un aviso. ADMIN aprueba o rechaza con motivo; el proveedor recibe el resultado por correo. Al aprobar, el proveedor queda en el listado del conjunto (si ya existía con ese NIT, se actualiza y se reactiva). CONSEJO, AUDITOR y REVISOR_FISCAL consultan los registros y sus documentos.
+- **Licitación:** ADMIN la crea en borrador (título, qué se necesita, categoría de gasto, cierre entre 24 horas y 180 días, y si se muestra en la página pública), la abre e invita proveedores activos. Cada invitado recibe por correo un enlace propio (`/licitacion/:token`) para enviar su propuesta: valor, plazo, resumen y PDF. Puede reemplazarla hasta 20 veces antes del cierre.
+  - **Propuestas selladas:** antes del cierre nadie del conjunto ve valores ni documentos; solo cuántas llegaron. El plazo se puede ampliar mientras siga abierta, nunca después del cierre.
+  - **Adjudicación:** tras el cierre, ADMIN elige una propuesta. Si no es la de menor valor, explica por qué. Si llegaron menos propuestas que el mínimo y el valor elegido es igual o mayor al umbral de licitación, escribe una justificación que vota el consejo (sin el administrador que la creó ni el que adjudica), con la misma regla de los egresos: unanimidad por encima del umbral de unanimidad, mayoría en lo demás. Si el consejo la rechaza, la licitación vuelve a abierta (cerrada) para elegir otra o declararla desierta.
+  - **Término:** ADMIN puede cancelarla en borrador o abierta, o declararla desierta después del cierre, siempre con motivo.
+- **Configuración (sección Egresos, con aprobación del consejo):** `egresos.licitacion_min_propuestas` (1 a 10; por defecto 3) y `egresos.umbral_licitacion` (por defecto igual al umbral de unanimidad del conjunto).
+- **Página pública:** muestra las licitaciones públicas abiertas o en evaluación y el resultado de las adjudicadas (proveedor, valor y número de propuestas) o desiertas (motivo). Nunca muestra los valores de las demás propuestas.
+- **Auditoría:** registro, aprobación y rechazo de proveedores; creación, apertura, ampliación, invitación, propuesta recibida (sin el valor), adjudicación, justificación, votos y término de la licitación.
 
 ---
 
@@ -1359,6 +1373,9 @@ frontend/
 | `/admin/**` | ADMIN | Dashboard, unidades, usuarios, parqueaderos, cartera, certificados, trasteos, convivencia, mantenimientos y pólizas, contabilidad, comunicados, documentos, zonas comunes, PQRS |
 | `/pagina-publica` | ADMIN (edita); CONSEJO, AUDITOR y REVISOR_FISCAL (consultan) | Página pública del conjunto: ficha, fotos y empleos |
 | `/c/:direccion` (página de venta) | Público | Página pública de un conjunto |
+| `/c/:direccion/proveedores` (página de venta) | Público | Registro de proveedores del conjunto |
+| `/licitaciones/**` | ADMIN (gestiona); CONSEJO (vota la justificación); AUDITOR y REVISOR_FISCAL (consultan) | Licitaciones y registros de proveedores |
+| `/licitacion/:token` | Público (enlace de invitación) | Propuesta del proveedor invitado |
 | `/verificar/:codigo` | Público | Verificación de un paz y salvo o certificado de deuda (sin montos) |
 | `/revisoria/**` | REVISOR_FISCAL | Lo mismo que `/auditoria/**`, más exportaciones contables |
 | `/porteria/**` | GUARD | Inicio rápido, llamada al residente, parqueaderos en tiempo real, correspondencia, trasteos del día, minuta |
@@ -2053,6 +2070,18 @@ Complementa el proceso de sanciones de la Fase 6 con la sanción del Art. 59 num
 - **Pruebas:**
   - API: `backend/tests/api/test_vitrina.py` (borrador y 404 sin publicar, publicación y vista pública sin campos internos, requisitos para publicar, dirección única, roles, límite y orden de fotos, aislamiento entre conjuntos y vacantes).
   - E2E: `frontend/e2e/vitrina.spec.ts` (publicar, dirección ocupada, consejo en lectura, vacante publicada y cerrada, el residente no la ve), `frontend/e2e/landing/conjunto.spec.ts` (página publicada, sin dirección, inexistente y alineación a 1280 y 375 px) y las tres pestañas en `alineacion.spec.ts`.
+
+### Fase 22 — Registro de proveedores y licitaciones
+
+- [x] Registro público de proveedores con revisión de la administración, licitaciones con propuestas selladas, justificación votada por el consejo y resultados en la página pública (sección 6.29).
+- **Migración `0039_licitaciones.sql`:** `registros_proveedor`, `licitaciones`, `invitaciones_licitacion` (token guardado como hash), `propuestas_licitacion` (una por invitación) y `votos_licitacion` (por ronda), más `licitacion_min_propuestas` y `umbral_licitacion` en `configuracion_egresos`.
+- **API:**
+  - Portal: `GET /proveedores/registros`, `POST /proveedores/registros/{id}/aprobacion` y `/rechazo`, `GET /proveedores/registros/{id}/rut` y `/camara`; `GET/POST /licitaciones`, `GET/PUT /licitaciones/{id}`, `POST /licitaciones/{id}/apertura`, `/ampliacion`, `/invitaciones`, `/termino`, `/adjudicacion` y `/votos`, y `GET /licitaciones/{id}/propuestas/{pid}/documento` (`409 PROPUESTAS_SELLADAS` antes del cierre).
+  - Pública: `POST /publico/conjuntos/{direccion}/proveedores` y `GET/POST /publico/licitaciones/{token}`. `GET /publico/conjuntos/{direccion}` agrega `licitaciones`.
+- **Infraestructura:** la distribución de la página de venta reenvía todos los métodos de `/api/v1/publico/*` (el registro es un POST) y su WAF reemplaza el límite de 8 KB del cuerpo por una regla que solo exime el multipart, como la del portal.
+- **Pruebas:**
+  - API: `backend/tests/api/test_licitaciones.py` (registro y revisión, cupo de pendientes, licitación sellada adjudicada y publicada, justificación votada por el consejo desde el umbral, bajo el umbral sin justificar y desierta, reglas de la licitación, y configuración con aprobación del consejo).
+  - E2E: `frontend/e2e/licitaciones.spec.ts` (crear y abrir, invitar con propuestas selladas, motivo y justificación, adjudicación directa, voto del consejo, registros, auditoría en lectura, residente sin menú y la página del proveedor), `frontend/e2e/landing/registro-proveedor.spec.ts` (registro, error de la API y alineación a 1280 y 375 px), las licitaciones en `landing/conjunto.spec.ts` y el listado, detalle y propuesta en `alineacion.spec.ts`.
 
 ---
 

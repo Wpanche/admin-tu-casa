@@ -79,6 +79,7 @@ from app.infrastructure.repositories.domicilios import RepositorioDomiciliosPost
 from app.infrastructure.repositories.egresos import RepositorioEgresosPostgres
 from app.infrastructure.repositories.fraude import RepositorioFraudePostgres
 from app.infrastructure.repositories.informes import RepositorioInformesPostgres
+from app.infrastructure.repositories.licitaciones import RepositorioLicitacionesPostgres
 from app.infrastructure.repositories.mantenimiento import (
     RepositorioContratosPostgres,
     RepositorioMantenimientoPostgres,
@@ -986,6 +987,7 @@ class UnidadDeTrabajoPostgres:
         self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self.vitrina = RepositorioVitrinaPostgres(conexion)
+        self.licitaciones = RepositorioLicitacionesPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()
 

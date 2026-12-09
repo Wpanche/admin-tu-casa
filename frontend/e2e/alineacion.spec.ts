@@ -745,6 +745,77 @@ test.describe('Alineación de filas con campos', () => {
       expect(desborde).toBeLessThanOrEqual(0);
     });
   }
+
+  for (const ancho of [1280, 375]) {
+    test(`licitaciones: listado, detalle y propuesta del proveedor a ${ancho} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const id = '00000000-0000-4000-8000-00000000c001';
+      const licitacion = {
+        id,
+        titulo: 'Impermeabilización de cubiertas',
+        descripcion: 'Impermeabilizar las cubiertas de las torres 1 a 4 con manto asfáltico.',
+        categoriaId: 'c1',
+        categoriaNombre: 'Mantenimiento',
+        publica: true,
+        cierraEn: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+        estado: 'ABIERTA' as const,
+        abiertaEn: new Date().toISOString(),
+        propuestaId: null,
+        motivoEleccion: null,
+        justificacion: null,
+        propuestasRecibidas: null,
+        reglaAprobacion: null,
+        motivoCierre: null,
+        resueltaEn: null,
+        creadaEn: new Date().toISOString(),
+      };
+      const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+      e.en('GET', '/licitaciones', () => [{ ...licitacion, invitados: 2, recibidas: 1 }])
+        .en('GET', '/egresos/categorias', () => [
+          { id: 'c1', nombre: 'Mantenimiento', activa: true, presupuestos: {} },
+        ])
+        .en('GET', '/proveedores', () => [])
+        .en('GET', `/licitaciones/${id}`, () => ({
+          licitacion,
+          invitaciones: [],
+          recibidas: 1,
+          propuestas: [],
+          cerrada: false,
+          minPropuestas: 3,
+          umbral: 5_000_000,
+          votos: [],
+          escrutinio: null,
+          puedeEditar: true,
+          puedeVotar: false,
+        }))
+        .en('GET', '/publico/licitaciones/token-e2e', () => ({
+          conjunto: 'Conjunto de pruebas E2E',
+          ciudad: 'Bogotá',
+          proveedor: 'Proveedor E2E S.A.S.',
+          titulo: licitacion.titulo,
+          descripcion: licitacion.descripcion,
+          categoria: 'Mantenimiento',
+          cierraEn: licitacion.cierraEn,
+          abierta: true,
+          propuesta: null,
+        }));
+      await e.iniciar('/licitaciones');
+      await page.getByLabel('Título').waitFor();
+      expect(await desalineados(page), 'listado').toEqual([]);
+      await page.getByRole('link', { name: licitacion.titulo }).click();
+      await page.getByLabel('Correo del proveedor').waitFor();
+      expect(await desalineados(page), 'detalle').toEqual([]);
+      await page.goto('/licitacion/token-e2e');
+      await page.getByLabel('Valor total con impuestos').waitFor();
+      expect(await desalineados(page), 'propuesta').toEqual([]);
+      const desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+    });
+  }
 });
 
 const HASH = 'a'.repeat(64);

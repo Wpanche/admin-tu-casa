@@ -43,6 +43,11 @@ export const routes: Routes = [
     title: 'Radicar facturas · tuCasa',
   },
   {
+    path: 'licitacion/:token',
+    loadComponent: () => import('./features/licitaciones/proponer').then((m) => m.Proponer),
+    title: 'Propuesta de licitación · tuCasa',
+  },
+  {
     path: 'verificar/:codigo',
     loadComponent: () => import('./features/cartera/verificar-certificado').then((m) => m.VerificarCertificado),
     title: 'Verificar certificado · tuCasa',
@@ -289,6 +294,21 @@ export const routes: Routes = [
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
             loadComponent: () => import('./features/egresos/egreso-detalle').then((m) => m.EgresoDetalle),
             title: 'Egreso · tuCasa',
+          },
+          {
+            path: 'licitaciones',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () => import('./features/licitaciones/licitaciones').then((m) => m.Licitaciones),
+            title: 'Licitaciones · tuCasa',
+          },
+          {
+            path: 'licitaciones/:licitacionId',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            loadComponent: () =>
+              import('./features/licitaciones/licitacion-detalle').then((m) => m.LicitacionDetalle),
+            title: 'Licitación · tuCasa',
           },
           {
             path: 'radicacion',

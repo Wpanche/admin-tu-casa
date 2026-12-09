@@ -6999,6 +6999,281 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/proveedores/registros': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Registros */
+    get: operations['registros_api_v1_proveedores_registros_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/proveedores/registros/{registro_id}/aprobacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Aprobar Registro */
+    post: operations['aprobar_registro_api_v1_proveedores_registros__registro_id__aprobacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/proveedores/registros/{registro_id}/rechazo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rechazar Registro */
+    post: operations['rechazar_registro_api_v1_proveedores_registros__registro_id__rechazo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/proveedores/registros/{registro_id}/rut': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Rut */
+    get: operations['rut_api_v1_proveedores_registros__registro_id__rut_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/proveedores/registros/{registro_id}/camara': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Camara */
+    get: operations['camara_api_v1_proveedores_registros__registro_id__camara_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listar */
+    get: operations['listar_api_v1_licitaciones_get'];
+    put?: never;
+    /** Crear */
+    post: operations['crear_api_v1_licitaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Detalle */
+    get: operations['detalle_api_v1_licitaciones__licitacion_id__get'];
+    /** Actualizar */
+    put: operations['actualizar_api_v1_licitaciones__licitacion_id__put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/apertura': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Abrir */
+    post: operations['abrir_api_v1_licitaciones__licitacion_id__apertura_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/ampliacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Ampliar */
+    post: operations['ampliar_api_v1_licitaciones__licitacion_id__ampliacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/invitaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Invitar */
+    post: operations['invitar_api_v1_licitaciones__licitacion_id__invitaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/termino': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Terminar */
+    post: operations['terminar_api_v1_licitaciones__licitacion_id__termino_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/adjudicacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Adjudicar */
+    post: operations['adjudicar_api_v1_licitaciones__licitacion_id__adjudicacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/votos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Votar */
+    post: operations['votar_api_v1_licitaciones__licitacion_id__votos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/licitaciones/{licitacion_id}/propuestas/{propuesta_id}/documento': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Documento Propuesta */
+    get: operations['documento_propuesta_api_v1_licitaciones__licitacion_id__propuestas__propuesta_id__documento_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/proveedores': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Registrar Proveedor */
+    post: operations['registrar_proveedor_api_v1_publico_conjuntos__direccion_web__proveedores_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/licitaciones/{token}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Portal */
+    get: operations['portal_api_v1_publico_licitaciones__token__get'];
+    put?: never;
+    /** Enviar Propuesta */
+    post: operations['enviar_propuesta_api_v1_publico_licitaciones__token__post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7164,6 +7439,18 @@ export interface components {
        */
       fecha: string;
     };
+    /** AdjudicacionEntrada */
+    AdjudicacionEntrada: {
+      /**
+       * Propuestaid
+       * Format: uuid
+       */
+      propuestaId: string;
+      /** Motivo */
+      motivo?: string | null;
+      /** Justificacion */
+      justificacion?: string | null;
+    };
     /** AdquirienteEntrada */
     AdquirienteEntrada: {
       tipo: components['schemas']['TipoAdquiriente'];
@@ -7223,6 +7510,14 @@ export interface components {
       nombre: string;
       /** Vigente */
       vigente: boolean;
+    };
+    /** AmpliacionEntrada */
+    AmpliacionEntrada: {
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
     };
     /** AnulacionFacturaEntrada */
     AnulacionFacturaEntrada: {
@@ -7662,6 +7957,17 @@ export interface components {
       /** Adjunto */
       adjunto?: string | null;
     };
+    /** Body_enviar_propuesta_api_v1_publico_licitaciones__token__post */
+    Body_enviar_propuesta_api_v1_publico_licitaciones__token__post: {
+      /** Valor */
+      valor: number;
+      /** Plazodias */
+      plazoDias: number;
+      /** Descripcion */
+      descripcion: string;
+      /** Documento */
+      documento: string;
+    };
     /** Body_importar_extracto_api_v1_cartera_extractos_post */
     Body_importar_extracto_api_v1_cartera_extractos_post: {
       /** Archivo */
@@ -7993,6 +8299,27 @@ export interface components {
       documento: string;
       /** Apoderadocorreo */
       apoderadoCorreo?: string | null;
+    };
+    /** Body_registrar_proveedor_api_v1_publico_conjuntos__direccion_web__proveedores_post */
+    Body_registrar_proveedor_api_v1_publico_conjuntos__direccion_web__proveedores_post: {
+      /** Nombre */
+      nombre: string;
+      /** Nit */
+      nit: string;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Correo */
+      correo: string;
+      /** Telefono */
+      telefono: string;
+      /** Servicios */
+      servicios: string;
+      /** Autoriza */
+      autoriza: boolean;
+      /** Rut */
+      rut: string;
+      /** Camara */
+      camara?: string | null;
     };
     /** Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post */
     Body_remitir_a_asamblea_api_v1_convivencia_procesos__proceso_id__remision_asamblea_post: {
@@ -8906,6 +9233,14 @@ export interface components {
       mensual: components['schemas']['LiquidacionPublicaSalida'];
       anual: components['schemas']['LiquidacionPublicaSalida'];
     };
+    /** CreadaSalida */
+    CreadaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+    };
     /** CuentaCobroSalida */
     CuentaCobroSalida: {
       /**
@@ -9101,6 +9436,29 @@ export interface components {
       datos: {
         [key: string]: unknown;
       };
+    };
+    /** DetalleLicitacionSalida */
+    DetalleLicitacionSalida: {
+      licitacion: components['schemas']['LicitacionSalida'];
+      /** Invitaciones */
+      invitaciones: components['schemas']['InvitacionSalida'][];
+      /** Recibidas */
+      recibidas: number;
+      /** Propuestas */
+      propuestas: components['schemas']['PropuestaSalida'][];
+      /** Cerrada */
+      cerrada: boolean;
+      /** Minpropuestas */
+      minPropuestas: number;
+      /** Umbral */
+      umbral: number;
+      /** Votos */
+      votos: components['schemas']['VotoLicitacionSalida'][];
+      escrutinio: components['schemas']['EscrutinioSalida'] | null;
+      /** Puedeeditar */
+      puedeEditar: boolean;
+      /** Puedevotar */
+      puedeVotar: boolean;
     };
     /** DetallePqrsSalida */
     DetallePqrsSalida: {
@@ -9830,6 +10188,12 @@ export interface components {
       modelo: string | null;
     };
     /**
+     * EstadoLicitacion
+     * @enum {string}
+     */
+    EstadoLicitacion:
+      'BORRADOR' | 'ABIERTA' | 'EN_JUSTIFICACION' | 'ADJUDICADA' | 'DESIERTA' | 'CANCELADA';
+    /**
      * EstadoLlamada
      * @enum {string}
      */
@@ -9876,10 +10240,20 @@ export interface components {
      */
     EstadoPqrs: 'ABIERTO' | 'EN_PROCESO' | 'RESUELTO' | 'CERRADO';
     /**
+     * EstadoPublico
+     * @enum {string}
+     */
+    EstadoPublico: 'ABIERTA' | 'EN_EVALUACION' | 'ADJUDICADA' | 'DESIERTA';
+    /**
      * EstadoRadicado
      * @enum {string}
      */
     EstadoRadicado: 'RADICADO' | 'EN_EGRESO' | 'DEVUELTO';
+    /**
+     * EstadoRegistro
+     * @enum {string}
+     */
+    EstadoRegistro: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
     /**
      * EstadoReporte
      * @enum {string}
@@ -10616,6 +10990,16 @@ export interface components {
       /** Nombrecompleto */
       nombreCompleto: string;
     };
+    /** InvitacionEntrada */
+    InvitacionEntrada: {
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Correo */
+      correo: string;
+    };
     /** InvitacionGuardaEntrada */
     InvitacionGuardaEntrada: {
       /**
@@ -10648,6 +11032,30 @@ export interface components {
       /** Hogardeid */
       hogarDeId?: string | null;
     };
+    /** InvitacionSalida */
+    InvitacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Proveedornombre */
+      proveedorNombre: string;
+      /** Proveedornit */
+      proveedorNit: string;
+      /** Correo */
+      correo: string;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+    };
     /** ItemCuentaSalida */
     ItemCuentaSalida: {
       /**
@@ -10665,6 +11073,100 @@ export interface components {
       esMulta: boolean;
     };
     JsonValue: unknown;
+    /** LicitacionEntrada */
+    LicitacionEntrada: {
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Publica */
+      publica: boolean;
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
+    };
+    /** LicitacionPublicaSalida */
+    LicitacionPublicaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Categoria */
+      categoria: string;
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
+      estado: components['schemas']['EstadoPublico'];
+      /** Adjudicadaa */
+      adjudicadaA: string | null;
+      /** Valoradjudicado */
+      valorAdjudicado: number | null;
+      /** Propuestasrecibidas */
+      propuestasRecibidas: number | null;
+      /** Motivodesierta */
+      motivoDesierta: string | null;
+    };
+    /** LicitacionSalida */
+    LicitacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Publica */
+      publica: boolean;
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
+      estado: components['schemas']['EstadoLicitacion'];
+      /** Abiertaen */
+      abiertaEn: string | null;
+      /** Propuestaid */
+      propuestaId: string | null;
+      /** Motivoeleccion */
+      motivoEleccion: string | null;
+      /** Justificacion */
+      justificacion: string | null;
+      /** Propuestasrecibidas */
+      propuestasRecibidas: number | null;
+      reglaAprobacion: components['schemas']['ReglaAprobacion'] | null;
+      /** Motivocierre */
+      motivoCierre: string | null;
+      /** Resueltaen */
+      resueltaEn: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+    };
     /** LigarDebitoEntrada */
     LigarDebitoEntrada: {
       /**
@@ -11022,6 +11524,22 @@ export interface components {
       vehiculos: components['schemas']['VehiculoSalida'][];
       /** Ocupacionespropias */
       ocupacionesPropias: components['schemas']['OcupacionSalida'][];
+    };
+    /** MiPropuestaSalida */
+    MiPropuestaSalida: {
+      /** Valor */
+      valor: number;
+      /** Plazodias */
+      plazoDias: number;
+      /** Descripcion */
+      descripcion: string;
+      /** Versiones */
+      versiones: number;
+      /**
+       * Actualizadaen
+       * Format: date-time
+       */
+      actualizadaEn: string;
     };
     /** MiTurnoSalida */
     MiTurnoSalida: {
@@ -12098,6 +12616,29 @@ export interface components {
       /** Reemplazadaporid */
       reemplazadaPorId: string | null;
     };
+    /** PortalPropuestaSalida */
+    PortalPropuestaSalida: {
+      /** Conjunto */
+      conjunto: string;
+      /** Ciudad */
+      ciudad: string;
+      /** Proveedor */
+      proveedor: string;
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /** Categoria */
+      categoria: string;
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
+      /** Abierta */
+      abierta: boolean;
+      propuesta: components['schemas']['MiPropuestaSalida'] | null;
+    };
     /** PortalProveedorSalida */
     PortalProveedorSalida: {
       /** Conjunto */
@@ -12305,6 +12846,41 @@ export interface components {
       /** Cambios */
       cambios: components['schemas']['CambioEntrada'][];
     };
+    /** PropuestaSalida */
+    PropuestaSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Proveedorid
+       * Format: uuid
+       */
+      proveedorId: string;
+      /** Proveedornombre */
+      proveedorNombre: string;
+      /** Proveedornit */
+      proveedorNit: string;
+      /** Valor */
+      valor: number;
+      /** Plazodias */
+      plazoDias: number;
+      /** Descripcion */
+      descripcion: string;
+      /** Versiones */
+      versiones: number;
+      /**
+       * Enviadaen
+       * Format: date-time
+       */
+      enviadaEn: string;
+      /**
+       * Actualizadaen
+       * Format: date-time
+       */
+      actualizadaEn: string;
+    };
     /** ProrrogaSolicitudEntrada */
     ProrrogaSolicitudEntrada: {
       /** Motivo */
@@ -12490,9 +13066,59 @@ export interface components {
       /** Motivo */
       motivo: string;
     };
+    /** RechazoRegistroEntrada */
+    RechazoRegistroEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** ReenvioFacturaEntrada */
     ReenvioFacturaEntrada: {
       adquiriente: components['schemas']['AdquirienteEntrada'];
+    };
+    /**
+     * RegistroRecibidoSalida
+     * @description Lo que ve quien se registra: solo la confirmación.
+     */
+    RegistroRecibidoSalida: {
+      /**
+       * Recibidoen
+       * Format: date-time
+       */
+      recibidoEn: string;
+    };
+    /** RegistroSalida */
+    RegistroSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombre */
+      nombre: string;
+      /** Nit */
+      nit: string;
+      /** Contactonombre */
+      contactoNombre: string;
+      /** Correo */
+      correo: string;
+      /** Telefono */
+      telefono: string;
+      /** Servicios */
+      servicios: string;
+      /** Tienecamara */
+      tieneCamara: boolean;
+      /**
+       * Recibidoen
+       * Format: date-time
+       */
+      recibidoEn: string;
+      estado: components['schemas']['EstadoRegistro'];
+      /** Proveedorid */
+      proveedorId: string | null;
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /** Resueltoen */
+      resueltoEn: string | null;
     };
     /**
      * ReglaAprobacion
@@ -12873,6 +13499,57 @@ export interface components {
       totalFacturado: number;
       /** Sumacoeficientes */
       sumaCoeficientes: string;
+    };
+    /** ResumenLicitacionSalida */
+    ResumenLicitacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Titulo */
+      titulo: string;
+      /** Descripcion */
+      descripcion: string;
+      /**
+       * Categoriaid
+       * Format: uuid
+       */
+      categoriaId: string;
+      /** Categorianombre */
+      categoriaNombre: string;
+      /** Publica */
+      publica: boolean;
+      /**
+       * Cierraen
+       * Format: date-time
+       */
+      cierraEn: string;
+      estado: components['schemas']['EstadoLicitacion'];
+      /** Abiertaen */
+      abiertaEn: string | null;
+      /** Propuestaid */
+      propuestaId: string | null;
+      /** Motivoeleccion */
+      motivoEleccion: string | null;
+      /** Justificacion */
+      justificacion: string | null;
+      /** Propuestasrecibidas */
+      propuestasRecibidas: number | null;
+      reglaAprobacion: components['schemas']['ReglaAprobacion'] | null;
+      /** Motivocierre */
+      motivoCierre: string | null;
+      /** Resueltaen */
+      resueltaEn: string | null;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Invitados */
+      invitados: number;
+      /** Recibidas */
+      recibidas: number;
     };
     /** ResumenPqrsSalida */
     ResumenPqrsSalida: {
@@ -13534,6 +14211,16 @@ export interface components {
       registradaEn: string;
       /** Automatica */
       automatica: boolean;
+    };
+    /** TerminoEntrada */
+    TerminoEntrada: {
+      /**
+       * Estado
+       * @enum {string}
+       */
+      estado: 'DESIERTA' | 'CANCELADA';
+      /** Motivo */
+      motivo: string;
     };
     /** TextoEntrada */
     TextoEntrada: {
@@ -14598,6 +15285,8 @@ export interface components {
       fotos: components['schemas']['FotoSalida'][];
       /** Vacantes */
       vacantes: components['schemas']['VacantePublicaSalida'][];
+      /** Licitaciones */
+      licitaciones: components['schemas']['LicitacionPublicaSalida'][];
     };
     /** VitrinaSalida */
     VitrinaSalida: {
@@ -14695,6 +15384,30 @@ export interface components {
     };
     /** VotoEgresoSalida */
     VotoEgresoSalida: {
+      /**
+       * Consejeroid
+       * Format: uuid
+       */
+      consejeroId: string;
+      /** Consejeronombre */
+      consejeroNombre: string;
+      decision: components['schemas']['DecisionVoto'];
+      /** Comentario */
+      comentario: string | null;
+      /**
+       * Fecha
+       * Format: date-time
+       */
+      fecha: string;
+    };
+    /** VotoLicitacionEntrada */
+    VotoLicitacionEntrada: {
+      decision: components['schemas']['DecisionVoto'];
+      /** Comentario */
+      comentario?: string | null;
+    };
+    /** VotoLicitacionSalida */
+    VotoLicitacionSalida: {
       /**
        * Consejeroid
        * Format: uuid
@@ -30254,6 +30967,662 @@ export interface operations {
         };
         content: {
           'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registros_api_v1_proveedores_registros_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegistroSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  aprobar_registro_api_v1_proveedores_registros__registro_id__aprobacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        registro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegistroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rechazar_registro_api_v1_proveedores_registros__registro_id__rechazo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        registro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RechazoRegistroEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegistroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  rut_api_v1_proveedores_registros__registro_id__rut_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        registro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  camara_api_v1_proveedores_registros__registro_id__camara_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        registro_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_api_v1_licitaciones_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResumenLicitacionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  crear_api_v1_licitaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LicitacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreadaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  detalle_api_v1_licitaciones__licitacion_id__get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  actualizar_api_v1_licitaciones__licitacion_id__put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LicitacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  abrir_api_v1_licitaciones__licitacion_id__apertura_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  ampliar_api_v1_licitaciones__licitacion_id__ampliacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AmpliacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  invitar_api_v1_licitaciones__licitacion_id__invitaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvitacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  terminar_api_v1_licitaciones__licitacion_id__termino_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TerminoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  adjudicar_api_v1_licitaciones__licitacion_id__adjudicacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdjudicacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  votar_api_v1_licitaciones__licitacion_id__votos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VotoLicitacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetalleLicitacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  documento_propuesta_api_v1_licitaciones__licitacion_id__propuestas__propuesta_id__documento_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        licitacion_id: string;
+        propuesta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  registrar_proveedor_api_v1_publico_conjuntos__direccion_web__proveedores_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_registrar_proveedor_api_v1_publico_conjuntos__direccion_web__proveedores_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegistroRecibidoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  portal_api_v1_publico_licitaciones__token__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalPropuestaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  enviar_propuesta_api_v1_publico_licitaciones__token__post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        token: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_enviar_propuesta_api_v1_publico_licitaciones__token__post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalPropuestaSalida'];
         };
       };
       /** @description Validation Error */
