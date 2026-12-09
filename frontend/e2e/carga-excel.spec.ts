@@ -122,7 +122,11 @@ test('sin unidades se ve el estado vacío y el formulario de alta queda alineado
   await e.iniciar('/admin/configuracion?seccion=coeficientes');
 
   await expect(page.locator('tc-vacio')).toContainText('Aún no hay unidades');
-  await expect(page.getByText('porcentaje de copropiedad de cada unidad')).toBeVisible();
+  const ayuda = page.locator('tc-ayuda-coeficiente');
+  await expect(ayuda.getByText('Ley 675 de 2001')).toBeHidden();
+  await ayuda.getByText('¿Qué es el coeficiente').click();
+  await expect(ayuda.getByText('Ley 675 de 2001')).toBeVisible();
+  await expect(ayuda).toContainText('¿Y los parqueaderos privados?');
   await expect(page.getByRole('columnheader', { name: 'Coeficiente (%)' })).toHaveCount(0);
 
   const formulario = page.getByRole('form', { name: 'Agregar unidad' });

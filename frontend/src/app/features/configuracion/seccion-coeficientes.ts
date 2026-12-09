@@ -19,6 +19,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { Vacio } from '../../shared/vacio';
+import { AyudaCoeficiente } from './ayuda-coeficiente';
 import { DialogoUnidad } from './dialogo-unidad';
 import { ImportacionUnidades } from './importacion-unidades';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -57,14 +58,11 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     ImportacionUnidades,
     MatTooltipModule,
     Vacio,
+    AyudaCoeficiente,
   ],
   template: `
     <section class="pt-4" aria-labelledby="suma-titulo">
       <h2 id="suma-titulo" class="text-lg">Suma de coeficientes de las unidades activas</h2>
-      <p class="m-0 text-sm">
-        El coeficiente es el porcentaje de copropiedad de cada unidad, como lo fija el reglamento.
-        Con él se reparte la cuota de administración y se pesa el voto en las asambleas.
-      </p>
       <p class="text-2xl font-medium" [class.tc-error]="!sumaCompleta()">
         {{ sumaTexto() }} %
         @if (hayCambios()) {
@@ -77,6 +75,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
           La suma debe ser exactamente 100 % para pasar a operación{{ enOperacion() ? ' y para enviar cambios al consejo' : '' }}.
         </p>
       }
+      <tc-ayuda-coeficiente />
     </section>
 
     @if (cargando()) {
