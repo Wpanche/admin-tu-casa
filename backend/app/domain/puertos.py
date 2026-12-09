@@ -145,6 +145,7 @@ from app.domain.porteria import (
     SuscripcionPush,
     Trasteo,
 )
+from app.domain.puertos_anuncios import RepositorioAnuncios
 from app.domain.puertos_asambleas import RepositorioAsambleas
 from app.domain.puertos_comercio import RepositorioComercio
 from app.domain.puertos_comunidad import (
@@ -2385,6 +2386,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def licitaciones(self) -> RepositorioLicitaciones: ...
+
+    @property
+    def anuncios(self) -> RepositorioAnuncios: ...
 
 
 class Transacciones(Protocol):

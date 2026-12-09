@@ -39,6 +39,7 @@ from app.domain.enums import (
     TipoResidente,
     TipoUnidad,
 )
+from app.infrastructure.repositories.anuncios import RepositorioAnunciosPostgres
 from app.infrastructure.repositories.asambleas import RepositorioAsambleasPostgres
 from app.infrastructure.repositories.auditoria_ph import (
     RepositorioAccesosSensiblesPostgres,
@@ -988,6 +989,7 @@ class UnidadDeTrabajoPostgres:
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self.vitrina = RepositorioVitrinaPostgres(conexion)
         self.licitaciones = RepositorioLicitacionesPostgres(conexion)
+        self.anuncios = RepositorioAnunciosPostgres(conexion)
         self._conexion = conexion
         self._efectos = EfectosDiferidos()
 
