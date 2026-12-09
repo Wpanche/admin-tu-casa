@@ -36,6 +36,7 @@ from app.api.v1 import (
     eventos,
     gestion,
     informes,
+    licitaciones,
     llamadas,
     parqueaderos,
     plataforma,
@@ -809,6 +810,8 @@ def _construir(app: FastAPI) -> FastAPI:
         derechos_titular.router,
         vitrina.router,
         vitrina.publico,
+        licitaciones.router,
+        licitaciones.publico,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

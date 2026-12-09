@@ -8,6 +8,9 @@ Parámetros:
     egresos.tope_urgente                valor máximo de un pago urgente
     egresos.dias_aviso_vencimiento      días antes del vencimiento de un documento radicado
                                         en que se avisa a la administración (0 = no avisar)
+    egresos.licitacion_min_propuestas   propuestas que debe recibir una licitación
+    egresos.umbral_licitacion           valor desde el que adjudicar con menos propuestas que
+                                        el mínimo exige una justificación votada por el consejo
     egresos.categoria.<id>              {nombre, activa, presupuestos: {"<año>": valor}}
     egresos.categoria.nueva.<clave>     los mismos campos (la categoría nace activa)
 
@@ -16,7 +19,7 @@ administración.
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from uuid import UUID
 
@@ -49,6 +52,10 @@ _ESCALARES = {
     "tope_urgente": "Valor máximo de un pago urgente",
     "dias_aviso_vencimiento": (
         "Días antes del vencimiento de una factura radicada para avisar (0 = no avisar)"
+    ),
+    "licitacion_min_propuestas": "Propuestas mínimas de una licitación",
+    "umbral_licitacion": (
+        "Valor desde el que adjudicar con menos propuestas que el mínimo exige justificación"
     ),
 }
 
@@ -91,22 +98,29 @@ def _escalar_de(parametro: str, campo: str, valor: object) -> object:
         return entero(parametro, valor, 1, 30)
     if campo == "dias_aviso_vencimiento":
         return entero(parametro, valor, 0, 30)
+    if campo == "licitacion_min_propuestas":
+        return entero(parametro, valor, 1, 10)
     # Igual que los CHECK de la tabla: un umbral o tope de 0 no tiene sentido.
     return entero(parametro, valor, 1, _MAX_VALOR)
+
+
+_ENTEROS: dict[str, Callable[[ConfiguracionEgresos, int], ConfiguracionEgresos]] = {
+    "umbral_unanimidad": lambda c, n: replace(c, umbral_unanimidad=n),
+    "dias_recordatorio": lambda c, n: replace(c, dias_recordatorio=n),
+    "tope_urgente": lambda c, n: replace(c, tope_urgente=n),
+    "dias_aviso_vencimiento": lambda c, n: replace(c, dias_aviso_vencimiento=n),
+    "licitacion_min_propuestas": lambda c, n: replace(c, licitacion_min_propuestas=n),
+    "umbral_licitacion": lambda c, n: replace(c, umbral_licitacion=n),
+}
 
 
 def _con(configuracion: ConfiguracionEgresos, campo: str, valor: object) -> ConfiguracionEgresos:
     parametro = f"{_PREFIJO}{campo}"
     if campo == "permite_urgentes":
         return replace(configuracion, permite_urgentes=booleano(parametro, valor))
-    numero = int(str(_escalar_de(parametro, campo, valor)))
-    if campo == "dias_recordatorio":
-        return replace(configuracion, dias_recordatorio=numero)
-    if campo == "tope_urgente":
-        return replace(configuracion, tope_urgente=numero)
-    if campo == "dias_aviso_vencimiento":
-        return replace(configuracion, dias_aviso_vencimiento=numero)
-    return replace(configuracion, umbral_unanimidad=numero)
+    if campo not in _ENTEROS:
+        raise invalido(parametro, "parámetro desconocido")
+    return _ENTEROS[campo](configuracion, int(str(_escalar_de(parametro, campo, valor))))
 
 
 class SeccionEgresos:

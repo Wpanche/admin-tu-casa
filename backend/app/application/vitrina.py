@@ -1,4 +1,4 @@
-"""Vitrina pública del conjunto (README, 6.30): ficha, fotos y vacantes.
+"""Vitrina pública del conjunto (README, 6.28): ficha, fotos y vacantes.
 
 La administración (ADMIN) la edita y decide cuándo se publica; el consejo, el auditor y el
 revisor fiscal la ven en el portal. El público solo ve una vitrina publicada de un conjunto
@@ -328,6 +328,11 @@ async def _publicada(uow: UnidadDeTrabajo, direccion_web: str) -> tuple[Conjunto
     if await uow.suscripciones.estado_de(conjunto.id) == EstadoSuscripcion.CANCELADA:
         raise no_existe
     return conjunto, vitrina
+
+
+async def conjunto_publicado(uow: UnidadDeTrabajo, direccion_web: str) -> tuple[Conjunto, Vitrina]:
+    """El conjunto de una página pública vigente (404 si no lo está)."""
+    return await _publicada(uow, direccion_web)
 
 
 async def publica(uow: UnidadDeTrabajo, direccion_web: str, hoy: date) -> VitrinaPublica:

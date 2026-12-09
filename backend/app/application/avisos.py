@@ -389,6 +389,61 @@ class Avisos:
             cuerpo,
         )
 
+    async def invitacion_licitacion(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        proveedor: str,
+        correo: str,
+        token: str,
+        titulo: str,
+        cierre: str,
+    ) -> None:
+        cuerpo = (
+            f"Hola, {proveedor}.\n\n"
+            f"{conjunto.nombre} te invita a presentar una propuesta para: {titulo}.\n\n"
+            f"Revisa los detalles y envía tu propuesta aquí:\n\n{self.enlace_de_licitacion(token)}"
+            f"\n\nRecibimos propuestas hasta el {cierre}. Puedes reemplazar la tuya mientras "
+            "la licitación siga abierta. Nadie ve los valores antes del cierre.\n\n"
+            "No compartas este enlace: quien lo tenga puede enviar propuestas a tu nombre."
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "INVITACION_LICITACION",
+            [correo],
+            f"Invitación a cotizar: {titulo}",
+            cuerpo,
+        )
+
+    def enlace_de_licitacion(self, token: str) -> str:
+        return f"{self._url}/licitacion/{token}"
+
+    async def registro_proveedor_resuelto(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        proveedor: str,
+        correo: str,
+        aprobado: bool,
+        motivo: str | None,
+    ) -> None:
+        if aprobado:
+            cuerpo = (
+                f"Hola, {proveedor}.\n\n"
+                f"La administración de {conjunto.nombre} aprobó tu registro como proveedor. "
+                "Te escribiremos a este correo cuando te invitemos a cotizar."
+            )
+            asunto = f"Tu registro como proveedor de {conjunto.nombre} fue aprobado"
+        else:
+            cuerpo = (
+                f"Hola, {proveedor}.\n\n"
+                f"La administración de {conjunto.nombre} no aprobó tu registro como "
+                f"proveedor.\n\nMotivo: {motivo}"
+            )
+            asunto = f"Tu registro como proveedor de {conjunto.nombre}"
+        await self._encolar(uow, conjunto.id, "REGISTRO_PROVEEDOR", [correo], asunto, cuerpo)
+
 
 async def despachar_correos(
     transacciones: Transacciones,
