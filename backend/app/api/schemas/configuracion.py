@@ -201,6 +201,10 @@ class FilaImportacionSalida(Esquema):
     unidad_id: UUID | None
 
 
+class FilasHojaSalida(Esquema):
+    filas: list[list[str]]
+
+
 class ImportacionSalida(Esquema):
     valido: bool
     errores_generales: list[str]

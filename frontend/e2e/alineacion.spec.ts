@@ -514,8 +514,12 @@ test.describe('Alineación de filas con campos', () => {
       ).toBe(true);
 
       await abrirSeccion(page, 'Parqueaderos');
-      const csv = page.locator('tc-campo-archivo').filter({ hasText: 'Archivo CSV de celdas' });
-      await expect(csv).toContainText('Formato: CSV');
+      const csv = page.locator('tc-campo-archivo').filter({ hasText: 'Plantilla de celdas' });
+      await expect(csv).toContainText('Formato: Excel o CSV');
+      const pasosCarga = await page
+        .locator('tc-seccion-parqueaderos .tc-carga-pasos > li')
+        .evaluateAll((el) => el.map((c) => c.getBoundingClientRect().left));
+      expect(new Set(pasosCarga.map(Math.round)).size, 'pasos de la carga').toBe(1);
       const panel = await page.locator('.tc-config-panel').boundingBox();
       const campo = await csv.boundingBox();
       expect(campo!.x + campo!.width).toBeLessThanOrEqual(panel!.x + panel!.width + 1);
@@ -1221,8 +1225,15 @@ test.describe('Alineación de los primeros pasos', () => {
         ],
       }));
       await e.iniciar('/admin/configuracion');
-      await expect(page.getByRole('button', { name: 'Ir a coeficientes' })).toBeVisible();
+      // Los pasos van en un diálogo: la pantalla abre con los formularios a la vista.
+      await expect(page.getByRole('heading', { level: 2, name: 'Datos generales' })).toBeVisible();
+      await page.getByRole('button', { name: /^Primeros pasos · 2 de 6/ }).click();
+      const dialogo = page.getByRole('dialog', { name: 'Primeros pasos' });
+      await expect(dialogo.getByRole('button', { name: 'Ir a coeficientes' })).toBeVisible();
       expect(await pasosDesalineados(page)).toEqual([]);
+      const caja = await dialogo.boundingBox();
+      expect(caja!.x).toBeGreaterThanOrEqual(0);
+      expect(caja!.x + caja!.width).toBeLessThanOrEqual(ancho);
     });
   }
 

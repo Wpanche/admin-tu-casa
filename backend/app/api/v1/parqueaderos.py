@@ -5,9 +5,11 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 
+from app.api.archivos import leer_limitado
 from app.api.deps import Contexto, Deps, Uow, requiere_roles
+from app.api.schemas.configuracion import FilasHojaSalida
 from app.api.schemas.parqueaderos import (
     AnulacionSorteoEntrada,
     AsignacionesSalida,
@@ -48,11 +50,14 @@ from app.api.schemas.parqueaderos import (
 from app.application import cobros, pagos_cuota, parqueaderos, reservas_externas
 from app.application import pagos_duplicados as pagos_duplicados_app
 from app.application.cobros import Pasarela, SalidaParqueadero
+from app.application.configuracion.parqueaderos import plantilla_celdas
 from app.core.errores import Conflicto, DatosInvalidos
+from app.core.hojas import filas_de_hoja, tipo_xlsx
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import (
     EstadoPagoDuplicado,
     MetodoCobroParqueadero,
+    ModalidadParqueadero,
     OrigenAsignacion,
     Rol,
     TipoVehiculo,
@@ -400,6 +405,41 @@ async def asignar_celda(
 @router.delete("/parqueaderos/celdas/{parqueadero_id}/asignacion", status_code=204)
 async def liberar_celda(parqueadero_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin) -> None:
     await parqueaderos.liberar_celda(uow, deps.reloj, contexto, parqueadero_id)
+
+
+_MAX_FILAS_CELDAS = 5000
+
+
+@router.get(
+    "/parqueaderos/celdas/plantilla",
+    response_class=Response,
+    responses={200: {"content": {tipo_xlsx(): {}}}},
+)
+async def plantilla_de_celdas(
+    uow: Uow, contexto: SoloAdmin, modalidad: ModalidadParqueadero
+) -> Response:
+    """Plantilla de Excel para cargar celdas con la modalidad que se está configurando."""
+    unidades = await uow.unidades.listar(contexto.conjunto_id)
+    return Response(
+        content=plantilla_celdas(modalidad, unidades),
+        media_type=tipo_xlsx(),
+        headers={"Content-Disposition": 'attachment; filename="plantilla-celdas.xlsx"'},
+    )
+
+
+@router.post("/parqueaderos/celdas/lectura", response_model=FilasHojaSalida)
+async def leer_hoja_de_celdas(
+    deps: Deps, contexto: SoloAdmin, archivo: Annotated[UploadFile, File()]
+) -> FilasHojaSalida:
+    """Filas de texto de un Excel o CSV de celdas; la vista previa se valida en el portal
+    contra el borrador y el servidor vuelve a validar al proponer."""
+    del contexto  # solo exige el rol
+    filas = filas_de_hoja(await leer_limitado(archivo, deps.archivo_max_bytes))
+    if len(filas) > _MAX_FILAS_CELDAS + 1:
+        raise DatosInvalidos(
+            "ARCHIVO_MUY_LARGO", f"El archivo supera el máximo de {_MAX_FILAS_CELDAS} celdas"
+        )
+    return FilasHojaSalida(filas=filas)
 
 
 @router.post(

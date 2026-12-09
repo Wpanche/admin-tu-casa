@@ -1,5 +1,6 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -8,6 +9,7 @@ import type { Importacion, Solicitud } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { guardarArchivo } from '../../shared/descargas';
 
 const ACCION: Record<string, string> = {
   CREAR: 'Nueva',
@@ -16,21 +18,53 @@ const ACCION: Record<string, string> = {
   ERROR: 'Con errores',
 };
 
-/** Carga de unidades por CSV: vista previa fila a fila y confirmación. */
+/** Carga de unidades desde la plantilla de Excel: vista previa fila a fila y confirmación. */
 @Component({
-  selector: 'tc-importacion-csv',
-  imports: [CampoArchivo, MatButtonModule, MatProgressBarModule],
+  selector: 'tc-importacion-unidades',
+  imports: [CampoArchivo, MatButtonModule, MatIconModule, MatProgressBarModule],
+  styleUrl: './carga-plantilla.css',
   template: `
-    <p class="text-sm">
-      Columnas: <code>torre</code>, <code>numero</code>, <code>tipo</code> (APARTAMENTO, CASA, LOCAL o PARQUEADERO) y
-      <code>coeficiente</code>. Separador coma o punto y coma; se acepta coma decimal.
-    </p>
-    <tc-campo-archivo
-      etiqueta="Archivo CSV"
-      accept=".csv,text/csv"
-      [archivo]="archivo()"
-      (archivoChange)="elegir($event)"
-    />
+    <ol class="tc-carga-pasos">
+      <li>
+        <span class="tc-carga-numero" aria-hidden="true">1</span>
+        <div>
+          <p class="tc-carga-titulo">Descarga la plantilla de Excel</p>
+          <p class="tc-carga-detalle">Trae las unidades ya registradas y la lista de tipos.</p>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="descargando()"
+            (click)="descargarPlantilla()"
+          >
+            <mat-icon aria-hidden="true">download</mat-icon>
+            Descargar plantilla
+          </button>
+        </div>
+      </li>
+      <li>
+        <span class="tc-carga-numero" aria-hidden="true">2</span>
+        <div>
+          <p class="tc-carga-titulo">Llénala en Excel</p>
+          <p class="tc-carga-detalle">
+            Una fila por unidad: torre, número, tipo (de la lista) y coeficiente en porcentaje.
+            Las instrucciones vienen en la hoja «Instrucciones».
+          </p>
+        </div>
+      </li>
+      <li>
+        <span class="tc-carga-numero" aria-hidden="true">3</span>
+        <div class="min-w-0 flex-1">
+          <p class="tc-carga-titulo">Súbela y revisa la vista previa</p>
+          <tc-campo-archivo
+            etiqueta="Plantilla de unidades"
+            accept=".xlsx,.csv"
+            ayuda="Nada se aplica hasta que confirmes."
+            [archivo]="archivo()"
+            (archivoChange)="elegir($event)"
+          />
+        </div>
+      </li>
+    </ol>
     @if (ocupado()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
@@ -84,7 +118,7 @@ const ACCION: Record<string, string> = {
     }
   `,
 })
-export class ImportacionCsv {
+export class ImportacionUnidades {
   readonly enOperacion = input(false);
   readonly aplicada = output<Solicitud | null>();
 
@@ -97,6 +131,19 @@ export class ImportacionCsv {
   protected readonly analisis = signal<Importacion | null>(null);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
+  protected readonly descargando = signal(false);
+
+  protected async descargarPlantilla(): Promise<void> {
+    this.descargando.set(true);
+    this.error.set('');
+    try {
+      guardarArchivo(await this.api.plantillaImportacion(), 'plantilla-unidades.xlsx');
+    } catch (error) {
+      this.error.set(mensajeDeError(error));
+    } finally {
+      this.descargando.set(false);
+    }
+  }
 
   protected async elegir(archivo: File | null): Promise<void> {
     this.archivo.set(archivo);

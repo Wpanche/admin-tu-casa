@@ -4,7 +4,7 @@ import pytest
 
 from app.application.configuracion.secciones import OCULTO, cambios_para_auditoria
 from app.application.efectos import efectos_diferidos
-from app.application.importacion import AccionFila, analizar_csv
+from app.application.importacion import AccionFila, analizar_archivo
 from app.domain.entidades import Cambio
 from app.domain.enums import SeccionConfiguracion
 
@@ -80,7 +80,7 @@ def test_la_auditoria_de_cambios_enmascara_los_secretos() -> None:
 
 def test_la_importacion_rechaza_el_separador_en_torre_y_numero() -> None:
     contenido = b"torre,numero,tipo,coeficiente\nA|B,101,CASA,50\nA,1|02,CASA,50\n"
-    analisis = analizar_csv(contenido, [])
+    analisis = analizar_archivo(contenido, [])
     assert not analisis.valido
     assert [f.accion for f in analisis.filas] == [AccionFila.ERROR, AccionFila.ERROR]
     assert all("«|»" in " ".join(f.errores) for f in analisis.filas)

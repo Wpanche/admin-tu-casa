@@ -1,7 +1,9 @@
+import io
 from decimal import Decimal
 from uuid import UUID
 
 import httpx
+from openpyxl import load_workbook
 
 from app.domain.enums import Rol
 from tests.conftest import Escenario, Persona
@@ -98,3 +100,45 @@ async def test_importacion_rechaza_archivos_grandes(
         files={"archivo": ("censo.csv", b"x" * 300_000, "text/csv")},
     )
     assert respuesta.json()["codigo"] == "ARCHIVO_MUY_GRANDE"
+
+
+async def test_plantilla_de_unidades_y_carga_en_excel(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, conjunto = _base(escenario)
+    escenario.unidad(conjunto, "101", Decimal("40.0000"), torre="A")
+    encabezados = admin.encabezados(conjunto)
+
+    plantilla = await cliente.get("/api/v1/unidades/importacion/plantilla", headers=encabezados)
+    assert plantilla.status_code == 200, plantilla.text
+    assert plantilla.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert "plantilla-unidades.xlsx" in plantilla.headers["content-disposition"]
+
+    libro = load_workbook(io.BytesIO(plantilla.content))
+    hoja = libro["Datos"]
+    assert [c.value for c in hoja[2]] == ["A", "101", "APARTAMENTO", "40.0000"]
+    hoja.append(["A", "102", "CASA", "60"])
+    salida = io.BytesIO()
+    libro.save(salida)
+
+    previa = await cliente.post(
+        "/api/v1/unidades/importacion/vista-previa",
+        headers=encabezados,
+        files={"archivo": ("censo.xlsx", salida.getvalue(), plantilla.headers["content-type"])},
+    )
+    assert previa.status_code == 200, previa.text
+    assert previa.json()["valido"] is True
+    assert [f["accion"] for f in previa.json()["filas"]] == ["SIN_CAMBIOS", "CREAR"]
+    assert previa.json()["sumaProyectada"] == "100.0000"
+
+
+async def test_plantilla_de_unidades_solo_para_admin(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, conjunto = _base(escenario)
+    guarda = escenario.persona()
+    escenario.membresia(guarda, conjunto, Rol.GUARD)
+    respuesta = await cliente.get(
+        "/api/v1/unidades/importacion/plantilla", headers=guarda.encabezados(conjunto)
+    )
+    assert respuesta.status_code == 403

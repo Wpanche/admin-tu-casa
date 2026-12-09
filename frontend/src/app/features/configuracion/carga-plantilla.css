@@ -1,0 +1,46 @@
+/* Pasos de una carga con plantilla de Excel: descargar, llenar y subir. */
+.tc-carga-pasos {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.tc-carga-pasos > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--tc-radio-m);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.tc-carga-numero {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-carga-titulo {
+  margin: 2px 0 4px;
+  font-weight: 600;
+}
+
+.tc-carga-detalle {
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.tc-carga-pasos > li:last-child .tc-carga-titulo {
+  margin-bottom: 8px;
+}

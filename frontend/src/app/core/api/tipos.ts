@@ -41,6 +41,7 @@ export type TipoUnidad = Esquema<'TipoUnidad'>;
 export type UnidadEdicion = Esquema<'UnidadEdicionEntrada'>;
 export type Torre = Esquema<'TorreSalida'>;
 export type Importacion = Esquema<'ImportacionSalida'>;
+export type FilasHoja = Esquema<'FilasHojaSalida'>;
 export type ImportacionAplicada = Esquema<'ImportacionAplicadaSalida'>;
 export type TipoResidente = Esquema<'TipoResidente'>;
 export type Ocupante = Esquema<'OcupanteSalida'>;

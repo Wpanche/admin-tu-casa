@@ -1,9 +1,11 @@
 """Secciones PARQUEADEROS y RECAUDO del motor de configuración."""
 
+import io
 from typing import Any
 from uuid import UUID
 
 import httpx
+from openpyxl import load_workbook
 
 from app.domain.enums import Rol, TipoResidente
 from tests.conftest import Escenario, Persona
@@ -403,3 +405,53 @@ async def test_en_operacion_llave_breb_y_canales_esperan_al_consejo(
     assert despues["canales"] == ["COMPROBANTE"]
     # Sin el canal Bre-B, los residentes ya no ven la llave.
     assert despues["medios"] == (["COMPROBANTE"], None, None)
+
+
+async def test_plantilla_y_lectura_de_celdas_en_excel(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, admin, conjunto, _ = _base(escenario)
+    encabezados = admin.encabezados(conjunto)
+
+    plantilla = await cliente.get(
+        "/api/v1/parqueaderos/celdas/plantilla",
+        headers=encabezados,
+        params={"modalidad": "PRIVADO"},
+    )
+    assert plantilla.status_code == 200, plantilla.text
+    libro = load_workbook(io.BytesIO(plantilla.content))
+    assert [c.value for c in libro["Datos"][1]] == [
+        "codigo",
+        "zona",
+        "tipo_vehiculo",
+        "categoria",
+        "unidad_privada",
+    ]
+    listas = libro["Listas"]
+    # Solo las categorías que admite la modalidad PRIVADO.
+    assert [listas.cell(row=i, column=2).value for i in (1, 2, 3)] == [
+        "PRIVADO",
+        "VISITANTE",
+        "MOVILIDAD_REDUCIDA",
+    ]
+    libro["Datos"].append(["s1-001", "Sótano 1", "CARRO", "VISITANTE", None])
+    salida = io.BytesIO()
+    libro.save(salida)
+
+    lectura = await cliente.post(
+        "/api/v1/parqueaderos/celdas/lectura",
+        headers=encabezados,
+        files={"archivo": ("celdas.xlsx", salida.getvalue(), "application/octet-stream")},
+    )
+    assert lectura.status_code == 200, lectura.text
+    assert lectura.json()["filas"] == [
+        ["codigo", "zona", "tipo_vehiculo", "categoria", "unidad_privada"],
+        ["s1-001", "Sótano 1", "CARRO", "VISITANTE", ""],
+    ]
+
+    invalida = await cliente.get(
+        "/api/v1/parqueaderos/celdas/plantilla",
+        headers=encabezados,
+        params={"modalidad": "OTRA"},
+    )
+    assert invalida.status_code == 422

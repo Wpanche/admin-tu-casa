@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
 import type {
+  FilasHoja,
+  ModalidadParqueadero,
   CambioResidencia,
   Conjunto,
   EstadoCuenta,
@@ -54,6 +56,33 @@ export class ConjuntoApi {
     return firstValueFrom(
       this.http.post<{ unidades: number }>(`${this.base}/torres/renombrar`, { actual, nueva }),
     );
+  }
+
+  /** Plantilla de Excel con las unidades ya registradas, lista para completar. */
+  plantillaImportacion(): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`${this.base}/unidades/importacion/plantilla`, { responseType: 'blob' }),
+    );
+  }
+
+  /** Plantilla de Excel para cargar celdas con las categorías que admite la modalidad. */
+  plantillaCeldas(modalidad: ModalidadParqueadero): Promise<Blob> {
+    return firstValueFrom(
+      this.http.get(`${this.base}/parqueaderos/celdas/plantilla`, {
+        params: { modalidad },
+        responseType: 'blob',
+      }),
+    );
+  }
+
+  /** Filas de texto de un Excel o CSV de celdas, para la vista previa. */
+  async leerHojaCeldas(archivo: File): Promise<string[][]> {
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    const hoja = await firstValueFrom(
+      this.http.post<FilasHoja>(`${this.base}/parqueaderos/celdas/lectura`, datos),
+    );
+    return hoja.filas;
   }
 
   vistaPreviaImportacion(archivo: File): Promise<Importacion> {
