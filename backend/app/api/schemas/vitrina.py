@@ -5,8 +5,10 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.api.schemas.anuncios import AnuncioPublicoSalida
 from app.api.schemas.base import Esquema
 from app.api.schemas.licitaciones import LicitacionPublicaSalida
+from app.application.anuncios import AnuncioConFotos
 from app.application.licitaciones import LicitacionPublica
 from app.application.vitrina import VistaVitrina, VitrinaPublica
 from app.domain.vitrina import DatosVacante, FotoVitrina, TipoContrato, Vacante
@@ -139,10 +141,14 @@ class VitrinaPublicaSalida(Esquema):
     fotos: list[FotoSalida]
     vacantes: list[VacantePublicaSalida]
     licitaciones: list[LicitacionPublicaSalida]
+    anuncios: list[AnuncioPublicoSalida]
 
     @classmethod
     def desde(
-        cls, p: VitrinaPublica, licitaciones: list[LicitacionPublica]
+        cls,
+        p: VitrinaPublica,
+        licitaciones: list[LicitacionPublica],
+        anuncios: tuple[AnuncioConFotos, ...],
     ) -> "VitrinaPublicaSalida":
         return cls(
             nombre=p.conjunto.nombre,
@@ -155,4 +161,5 @@ class VitrinaPublicaSalida(Esquema):
             fotos=[FotoSalida.desde(f) for f in p.fotos],
             vacantes=[VacantePublicaSalida.desde(v) for v in p.vacantes],
             licitaciones=[LicitacionPublicaSalida.desde(lic) for lic in licitaciones],
+            anuncios=[AnuncioPublicoSalida.desde(a) for a in anuncios],
         )

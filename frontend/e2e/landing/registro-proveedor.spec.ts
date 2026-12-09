@@ -21,6 +21,7 @@ const VITRINA: VitrinaPublica = {
   fotos: [],
   vacantes: [],
   licitaciones: [],
+  anuncios: [],
 };
 
 /** Campos de texto del multipart enviado (los archivos se reportan por nombre). */

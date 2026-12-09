@@ -747,6 +747,85 @@ test.describe('Alineación de filas con campos', () => {
   }
 
   for (const ancho of [1280, 375]) {
+    test(`arriendos y ventas: propietario y revisión a ${ancho} px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const ahora = new Date().toISOString();
+      const anuncio = {
+        id: '00000000-0000-4000-8000-00000000a001',
+        tipo: 'ARRIENDO' as const,
+        tipoUnidad: 'APARTAMENTO' as const,
+        titulo: 'Apartamento con vista a la montaña',
+        descripcion: 'Tres habitaciones, dos baños, cocina abierta y balcón con buena luz.',
+        precio: 2_300_000,
+        areaM2: 78.5,
+        habitaciones: 3,
+        banos: 2,
+        parqueaderos: 1,
+        contactoNombre: 'Laura Gómez',
+        telefono: '3001234567',
+        correo: null,
+        fotos: [{ id: '00000000-0000-4000-8000-00000000af01', descripcion: 'Sala comedor' }],
+        unidadId: UNIDAD_ID,
+        unidadEtiqueta: 'Torre 1 101',
+        publicadoPorNombre: 'Laura Gómez',
+        estado: 'APROBADO' as const,
+        motivoRechazo: null,
+        motivoRetiro: null,
+        revisadoEn: ahora,
+        venceEn: ahora,
+        retiradoEn: null,
+        creadoEn: ahora,
+        actualizadoEn: ahora,
+      };
+      const e = new Escenario(page, perfil('Laura', ['RESIDENT', 'ADMIN']));
+      e.en('GET', '/anuncios/mios', () => ({
+        anuncios: [anuncio],
+        unidades: [{ id: UNIDAD_ID, torreBloque: 'Torre 1', numero: '101', tipo: 'APARTAMENTO' }],
+      }))
+        .en('GET', '/anuncios', () => [{ ...anuncio, estado: 'PENDIENTE' }])
+        .en('GET', '/vitrina', () => ({
+          nombreConjunto: 'Conjunto de pruebas E2E',
+          direccionConjunto: 'Calle 1 # 2-3',
+          ciudad: 'Bogotá',
+          direccionWeb: 'conjunto-de-pruebas-e2e',
+          publicada: true,
+          guardada: true,
+          descripcion: '',
+          servicios: [],
+          mostrarDireccion: true,
+          correoContacto: null,
+          telefonoContacto: null,
+          actualizadaEn: null,
+          fotos: [],
+          vacantes: [],
+          puedeEditar: true,
+        }));
+      await e.iniciar('/mis-anuncios');
+      await page.getByLabel('Descripción de la foto').waitFor();
+      expect(await desalineados(page), 'mis anuncios').toEqual([]);
+      await page.getByRole('button', { name: 'Nuevo anuncio' }).click();
+      await page.getByLabel('Canon mensual').waitFor();
+      expect(await desalineados(page), 'nuevo anuncio').toEqual([]);
+      await page.getByRole('button', { name: 'Editar' }).click();
+      await page.getByRole('button', { name: 'Guardar y enviar a revisión' }).waitFor();
+      expect(await desalineados(page), 'editar anuncio').toEqual([]);
+      let desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+
+      await page.goto('/pagina-publica');
+      await page.getByRole('tab', { name: 'Arriendos y ventas' }).click();
+      await page.getByRole('button', { name: 'Aprobar' }).waitFor();
+      expect(await desalineados(page), 'revisión de anuncios').toEqual([]);
+      desborde = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(desborde).toBeLessThanOrEqual(0);
+    });
+  }
+
+  for (const ancho of [1280, 375]) {
     test(`licitaciones: listado, detalle y propuesta del proveedor a ${ancho} px`, async ({
       page,
     }) => {

@@ -23,6 +23,8 @@ export interface EntradaMenu {
   readonly roles: readonly Rol[];
   /** Además de los roles, la ven los propietarios (no arrendatarios ni familiares). */
   readonly propietarios?: boolean;
+  /** Solo la ven los propietarios, sin importar los demás roles. */
+  readonly soloPropietarios?: boolean;
   /** Roles que no la ven aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
   readonly excluir?: readonly Rol[];
   /** Complemento que tuCasa enciende por conjunto: oculta mientras esté apagado. */
@@ -77,6 +79,14 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     icono: 'storefront',
     roles: ['RESIDENT'],
     complemento: 'tiendas',
+  },
+  {
+    ruta: '/mis-anuncios',
+    grupo: 'Mi hogar',
+    texto: 'Arrendar o vender',
+    icono: 'real_estate_agent',
+    roles: [],
+    soloPropietarios: true,
   },
   {
     ruta: '/convivencia',

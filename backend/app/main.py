@@ -22,6 +22,7 @@ from app.api.deps import (
     ParametrosPush,
 )
 from app.api.v1 import (
+    anuncios,
     asambleas,
     cartera,
     censo,
@@ -812,6 +813,8 @@ def _construir(app: FastAPI) -> FastAPI:
         vitrina.publico,
         licitaciones.router,
         licitaciones.publico,
+        anuncios.router,
+        anuncios.publico,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

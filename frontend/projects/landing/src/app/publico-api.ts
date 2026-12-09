@@ -68,6 +68,11 @@ export class PublicoApi {
   urlFoto(direccionWeb: string, fotoId: string): string {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/fotos/${encodeURIComponent(fotoId)}`;
   }
+
+  /** URL de una foto de un anuncio de arriendo o venta aprobado. */
+  urlFotoAnuncio(direccionWeb: string, anuncioId: string, fotoId: string): string {
+    return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/anuncios/${encodeURIComponent(anuncioId)}/fotos/${encodeURIComponent(fotoId)}`;
+  }
 }
 
 /** Si el error es un 404 de la API. */

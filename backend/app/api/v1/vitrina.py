@@ -14,7 +14,7 @@ from app.api.schemas.vitrina import (
     VitrinaPublicaSalida,
     VitrinaSalida,
 )
-from app.application import licitaciones, vitrina
+from app.application import anuncios, licitaciones, vitrina
 
 router = APIRouter(tags=["vitrina"])
 publico = APIRouter(tags=["publico"])
@@ -126,8 +126,11 @@ async def cerrar_vacante(
 @publico.get("/publico/conjuntos/{direccion_web}", response_model=VitrinaPublicaSalida)
 async def publica(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> VitrinaPublicaSalida:
     vista = await vitrina.publica(uow, direccion_web, deps.hoy())
+    ahora = deps.reloj.ahora()
     return VitrinaPublicaSalida.desde(
-        vista, await licitaciones.publicas(uow, vista.conjunto.id, deps.reloj.ahora())
+        vista,
+        await licitaciones.publicas(uow, vista.conjunto.id, ahora),
+        await anuncios.publicos(uow, vista.conjunto.id, ahora),
     )
 
 

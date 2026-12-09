@@ -70,6 +70,43 @@ const VITRINA: VitrinaPublica = {
       motivoDesierta: null,
     },
   ],
+  anuncios: [
+    {
+      id: 'a1',
+      tipo: 'ARRIENDO',
+      tipoUnidad: 'APARTAMENTO',
+      titulo: 'Apartamento con vista a la montaña',
+      descripcion: 'Tres habitaciones, cocina abierta y balcón con buena luz.',
+      precio: 2_300_000,
+      areaM2: 78.5,
+      habitaciones: 3,
+      banos: 2,
+      parqueaderos: 1,
+      contactoNombre: 'Contacto registrado',
+      telefono: '3001234567',
+      correo: null,
+      fotos: [
+        { id: 'af1', descripcion: 'Sala comedor' },
+        { id: 'af2', descripcion: 'Balcón' },
+      ],
+    },
+    {
+      id: 'a2',
+      tipo: 'VENTA',
+      tipoUnidad: 'CASA',
+      titulo: 'Casa esquinera con patio',
+      descripcion: 'Casa de dos pisos con patio y terraza.',
+      precio: 650_000_000,
+      areaM2: null,
+      habitaciones: 1,
+      banos: null,
+      parqueaderos: null,
+      contactoNombre: 'Otro contacto',
+      telefono: null,
+      correo: 'venta@pruebas.example.com',
+      fotos: [],
+    },
+  ],
 };
 
 /** PNG de 1×1 para responder las fotos. */
@@ -91,6 +128,9 @@ async function abrir(page: Page, vitrina: VitrinaPublica | null): Promise<void> 
         }),
   );
   await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/fotos/*`, (r) =>
+    r.fulfill({ body: PNG, contentType: 'image/png' }),
+  );
+  await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/anuncios/*/fotos/*`, (r) =>
     r.fulfill({ body: PNG, contentType: 'image/png' }),
   );
   await page.goto(`/c/${DIRECCION}`);
@@ -117,6 +157,29 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
   await expect(licitaciones.getByText('Recibe propuestas', { exact: true })).toBeVisible();
   await expect(licitaciones.getByText('Ascensores Andinos S.A.S.')).toBeVisible();
   await expect(licitaciones.getByText('$4.200.000 · 3 propuestas')).toBeVisible();
+  const anuncios = page.getByRole('region', { name: 'Arriendos y ventas' });
+  await expect(page.getByRole('link', { name: 'Arriendos y ventas' })).toHaveAttribute(
+    'href',
+    '#arriendos',
+  );
+  await expect(anuncios.getByRole('img', { name: 'Sala comedor' })).toHaveAttribute(
+    'src',
+    /\/anuncios\/a1\/fotos\/af1$/,
+  );
+  await expect(anuncios.getByText('$2.300.000 al mes')).toBeVisible();
+  await expect(
+    anuncios.getByText('Apartamento · 3 habitaciones · 2 baños · 1 parqueadero · 78,5 m²'),
+  ).toBeVisible();
+  await expect(anuncios.getByRole('link', { name: '3001234567' })).toHaveAttribute(
+    'href',
+    'tel:3001234567',
+  );
+  await expect(anuncios.getByText('$650.000.000', { exact: true })).toBeVisible();
+  await expect(anuncios.getByText('Casa · 1 habitación')).toBeVisible();
+  await expect(anuncios.getByRole('link', { name: 'Escribir' })).toHaveAttribute(
+    'href',
+    'mailto:venta@pruebas.example.com',
+  );
   await expect(page.getByRole('link', { name: 'Registrarme como proveedor' })).toHaveAttribute(
     'href',
     `/c/${DIRECCION}/proveedores`,
@@ -128,12 +191,20 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
 });
 
 test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
-  await abrir(page, { ...VITRINA, direccion: null, vacantes: [], fotos: [], licitaciones: [] });
+  await abrir(page, {
+    ...VITRINA,
+    direccion: null,
+    vacantes: [],
+    fotos: [],
+    licitaciones: [],
+    anuncios: [],
+  });
   await expect(page.getByText(VITRINA.ciudad)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Trabaja con nosotros' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Empleos' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Licitaciones' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Arriendos y ventas' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Proveedores' })).toBeVisible();
 });
 
@@ -162,7 +233,11 @@ for (const ancho of [1280, 375]) {
       if (new Set(izquierdas).size > 1)
         fallas.push(`títulos desalineados: ${izquierdas.join(', ')}`);
       // Las fotos y las vacantes de una misma fila miden lo mismo.
-      for (const selector of ['.tc-pc-fotos > li', '.tc-pc-vacantes > li']) {
+      for (const selector of [
+        '.tc-pc-fotos > li',
+        '.tc-pc-vacantes > li',
+        '.tc-pc-anuncios > li',
+      ]) {
         const filas = new Map<number, number[]>();
         for (const t of Array.from(document.querySelectorAll(selector))) {
           const caja = t.getBoundingClientRect();

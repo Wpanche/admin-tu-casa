@@ -16,13 +16,25 @@ import { RouterLink } from '@angular/router';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { pesos } from '../../../../src/app/shared/formato';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
-import type { EstadoLicitacionPublica, TipoContrato, VitrinaPublica } from './tipos';
+import type {
+  AnuncioPublico,
+  EstadoLicitacionPublica,
+  TipoContrato,
+  VitrinaPublica,
+} from './tipos';
 
 const ESTADOS_LICITACION: Record<EstadoLicitacionPublica, string> = {
   ABIERTA: 'Recibe propuestas',
   EN_EVALUACION: 'En evaluación',
   ADJUDICADA: 'Adjudicada',
   DESIERTA: 'Desierta',
+};
+
+const TIPOS_UNIDAD: Record<AnuncioPublico['tipoUnidad'], string> = {
+  APARTAMENTO: 'Apartamento',
+  CASA: 'Casa',
+  LOCAL: 'Local',
+  PARQUEADERO: 'Parqueadero',
 };
 
 const CONTRATOS: Record<TipoContrato, string> = {
@@ -58,6 +70,9 @@ const CONTRATOS: Record<TipoContrato, string> = {
         </span>
         @if (vitrina(); as v) {
           <nav class="flex flex-wrap justify-end" aria-label="Secciones">
+            @if (v.anuncios.length) {
+              <a mat-button href="#arriendos">Arriendos y ventas</a>
+            }
             @if (v.licitaciones.length) {
               <a mat-button href="#licitaciones">Licitaciones</a>
             }
@@ -143,6 +158,69 @@ const CONTRATOS: Record<TipoContrato, string> = {
                   <li>
                     <mat-icon aria-hidden="true">check_circle</mat-icon>
                     <span>{{ s }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.anuncios.length) {
+          <section id="arriendos" class="tc-pc-seccion" aria-labelledby="titulo-arriendos">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-arriendos" class="tc-pc-subtitulo">Arriendos y ventas</h2>
+              <p class="tc-pc-texto mb-5">
+                Unidades que sus propietarios ofrecen. La administración revisó cada anuncio; el
+                trato se hace directamente con el contacto publicado.
+              </p>
+              <ul class="tc-pc-anuncios">
+                @for (a of v.anuncios; track a.id) {
+                  <li class="tc-tarjeta">
+                    @if (a.fotos.length) {
+                      <ul class="tc-pc-galeria" [attr.aria-label]="'Fotos de ' + a.titulo">
+                        @for (f of a.fotos; track f.id) {
+                          <li>
+                            <img
+                              [src]="urlFotoAnuncio(a.id, f.id)"
+                              [alt]="f.descripcion"
+                              loading="lazy"
+                              decoding="async"
+                              width="400"
+                              height="300"
+                            />
+                          </li>
+                        }
+                      </ul>
+                    }
+                    <div class="tc-pc-anuncio-cuerpo">
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <h3 class="m-0 min-w-0 flex-1">{{ a.titulo }}</h3>
+                        <span class="tc-pc-estado" [attr.data-tipo]="a.tipo">{{
+                          a.tipo === 'ARRIENDO' ? 'Arriendo' : 'Venta'
+                        }}</span>
+                      </div>
+                      <p class="tc-pc-precio">
+                        {{ pesos(a.precio) }}
+                        @if (a.tipo === 'ARRIENDO') {
+                          <span>al mes</span>
+                        }
+                      </p>
+                      <p class="tc-pc-caracteristicas">{{ caracteristicas(a) }}</p>
+                      <p class="tc-pc-texto">{{ a.descripcion }}</p>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="tc-pc-contacto">{{ a.contactoNombre }}</span>
+                        @if (a.telefono; as telefono) {
+                          <a mat-stroked-button [href]="'tel:' + telefono">
+                            <mat-icon aria-hidden="true">call</mat-icon> {{ telefono }}
+                          </a>
+                        }
+                        @if (a.correo; as correo) {
+                          <a mat-stroked-button [href]="'mailto:' + correo">
+                            <mat-icon aria-hidden="true">mail</mat-icon> Escribir
+                          </a>
+                        }
+                      </div>
+                    </div>
                   </li>
                 }
               </ul>
@@ -453,6 +531,74 @@ const CONTRATOS: Record<TipoContrato, string> = {
         color: var(--mat-sys-on-tertiary-container);
       }
     }
+    .tc-pc-anuncios {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+      gap: 1rem;
+      > li {
+        display: grid;
+        align-content: start;
+        overflow: hidden;
+        padding: 0;
+      }
+      h3 {
+        font: var(--mat-sys-title-medium);
+        overflow-wrap: anywhere;
+      }
+    }
+    .tc-pc-galeria {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 100%;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+      li {
+        scroll-snap-align: start;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        background: var(--mat-sys-surface-container);
+      }
+    }
+    .tc-pc-anuncio-cuerpo {
+      display: grid;
+      gap: 0.75rem;
+      padding: 1.25rem;
+      min-width: 0;
+    }
+    .tc-pc-precio {
+      margin: 0;
+      font: var(--mat-sys-title-large);
+      font-variant-numeric: tabular-nums;
+      span {
+        font: var(--mat-sys-body-medium);
+        color: var(--mat-sys-on-surface-variant);
+      }
+    }
+    .tc-pc-caracteristicas,
+    .tc-pc-contacto {
+      margin: 0;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .tc-pc-estado[data-tipo='ARRIENDO'] {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+    .tc-pc-estado[data-tipo='VENTA'] {
+      background: var(--mat-sys-tertiary-container);
+      color: var(--mat-sys-on-tertiary-container);
+    }
     .tc-pc-llamado {
       display: flex;
       flex-wrap: wrap;
@@ -505,6 +651,24 @@ export class PaginaConjunto implements OnInit {
 
   protected urlFoto(fotoId: string): string {
     return this.api.urlFoto(this.direccion(), fotoId);
+  }
+
+  protected urlFotoAnuncio(anuncioId: string, fotoId: string): string {
+    return this.api.urlFotoAnuncio(this.direccion(), anuncioId, fotoId);
+  }
+
+  /** «Apartamento · 3 habitaciones · 2 baños · 78,5 m²»: solo lo que el anuncio trae. */
+  protected caracteristicas(a: AnuncioPublico): string {
+    const partes = [TIPOS_UNIDAD[a.tipoUnidad]];
+    if (a.habitaciones != null) {
+      partes.push(`${a.habitaciones} ${a.habitaciones === 1 ? 'habitación' : 'habitaciones'}`);
+    }
+    if (a.banos != null) partes.push(`${a.banos} ${a.banos === 1 ? 'baño' : 'baños'}`);
+    if (a.parqueaderos != null) {
+      partes.push(`${a.parqueaderos} ${a.parqueaderos === 1 ? 'parqueadero' : 'parqueaderos'}`);
+    }
+    if (a.areaM2 != null) partes.push(`${a.areaM2.toLocaleString('es-CO')} m²`);
+    return partes.join(' · ');
   }
 
   protected estadoLicitacion(estado: EstadoLicitacionPublica): string {

@@ -276,6 +276,7 @@ export class Shell {
       (e) =>
         (e.complemento === undefined || complementos[e.complemento]) &&
         !e.excluir?.some((r) => roles.has(r)) &&
+        (!e.soloPropietarios || propietario) &&
         (e.roles.length === 0 ||
           e.roles.some((r) => roles.has(r)) ||
           (e.propietarios && propietario)),
