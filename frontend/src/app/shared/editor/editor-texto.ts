@@ -338,7 +338,7 @@ export class EditorTexto implements ControlValueAccessor {
     const actual = (editor.getAttributes('link')['href'] as string | undefined) ?? '';
     const url = await pedirTexto(this.dialogo, {
       titulo: actual ? 'Editar enlace' : 'Insertar enlace',
-      etiqueta: 'Dirección (https://…)',
+      etiqueta: 'Dirección del enlace',
       descripcion: actual ? 'Deja el campo vacío para quitar el enlace.' : undefined,
       accion: 'Aplicar',
       obligatorio: false,
