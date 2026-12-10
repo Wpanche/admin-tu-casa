@@ -228,6 +228,37 @@ test.describe('Presupuesto y ejecución presupuestal', () => {
     await expect(unidad.getByRole('cell', { name: '+$505.000' })).toBeVisible();
   });
 
+  test('el asistente explica cómo se llena y lleva a cada paso', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', `/presupuestos/${ANIO}`, () => vista())
+      .en('GET', `/presupuestos/${ANIO}/ejecucion`, () => ejecucion(null))
+      .en('GET', `/presupuestos/${ANIO}/cuotas`, () => SIMULACION);
+    await e.iniciar('/presupuesto');
+
+    await page.getByRole('button', { name: '¿Cómo se llena?' }).click();
+    const dialogo = page.getByRole('dialog', { name: '¿Cómo se llena el presupuesto?' });
+    // Con los gastos ya cargados, arranca en el primer paso pendiente: la aprobación.
+    await expect(
+      dialogo.getByRole('heading', { name: '4. Aprobación de la asamblea' }),
+    ).toBeVisible();
+    await expect(dialogo.getByText('Paso 5 de 7')).toBeVisible();
+    await expect(dialogo.getByRole('button', { name: '1. Gastos del año · Hecho' })).toBeVisible();
+
+    await dialogo.getByRole('button', { name: 'Anterior' }).click();
+    await expect(dialogo.getByRole('heading', { name: '3. Revisa la cuota' })).toBeVisible();
+    await dialogo.getByRole('button', { name: 'Ver cuotas por unidad' }).click();
+    await expect(dialogo).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Cuotas por unidad' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await page.getByRole('button', { name: '¿Cómo se llena?' }).click();
+    await dialogo.getByRole('button', { name: '1. Gastos del año · Hecho' }).click();
+    await dialogo.getByRole('button', { name: 'Ir a Configuración › Egresos' }).click();
+    await expect(page).toHaveURL(/\/admin\/configuracion\?seccion=egresos/);
+  });
+
   test('el propietario ve la ejecución aprobada sin el borrador ni las cuotas', async ({
     page,
   }) => {
@@ -256,6 +287,7 @@ test.describe('Presupuesto y ejecución presupuestal', () => {
     await expect(page.getByRole('tab', { name: 'Borrador y aprobación' })).toHaveCount(0);
     expect(e.enviadas('GET', `/presupuestos/${ANIO}/cuotas`)).toHaveLength(0);
     await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '¿Cómo se llena?' })).toHaveCount(0);
   });
 });
 
