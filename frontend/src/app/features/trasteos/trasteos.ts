@@ -173,7 +173,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           </mat-form-field>
         }
       </div>
-      <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Trasteos" tabindex="0">
+      <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Trasteos" tabindex="0">
       <table class="tc-tabla w-full">
         <thead>
           <tr>

@@ -118,7 +118,7 @@ import { VALIDACION } from '../../shared/validacion';
         </mat-select>
       </mat-form-field>
     </div>
-    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Procesos" tabindex="0">
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Procesos" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

@@ -12,6 +12,7 @@ from PIL import Image
 
 from app.api.deps import Dependencias
 from app.domain.comercio import MAX_FOTOS_EMPRENDIMIENTO
+from app.domain.enums import Rol, TipoResidente
 from app.main import ejecutar_tareas_periodicas
 from tests.api.test_comercio import (
     _PNG,
@@ -94,6 +95,10 @@ async def test_emprendimientos_del_autor_que_sale_se_retiran(
 ) -> None:
     c, categoria = await _habilitada(cliente, escenario)
     autor, vecino = c.residentes["101"], c.residentes["102"]
+    # Un copropietario sigue en la 101: la unidad no se queda sin propietario.
+    escenario.membresia(
+        escenario.persona(), c.id, Rol.RESIDENT, c.unidades["101"], TipoResidente.PROPIETARIO
+    )
     del_conjunto = await _publicado(cliente, c, autor, categoria, unidadId=str(c.unidades["101"]))
     del_vecindario = await _publicado(cliente, c, autor, categoria, origen="VECINDARIO")
     pendiente = await _emprendimiento(cliente, c, autor, categoria, origen="VECINDARIO")

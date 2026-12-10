@@ -12,6 +12,7 @@ import type {
   ImportacionAplicada,
   InvitacionGuarda,
   InvitacionResidente,
+  TraspasoPropiedad,
   Miembro,
   Ocupante,
   ResidenciaUnidad,
@@ -114,6 +115,13 @@ export class ConjuntoApi {
         `${this.base}/unidades/${encodeURIComponent(unidadId)}/ocupantes`,
         entrada,
       ),
+    );
+  }
+
+  /** Venta de la unidad: entran los nuevos propietarios y salen los que venden, con su hogar. */
+  traspasarPropiedad(unidadId: string, entrada: TraspasoPropiedad): Promise<Ocupante[]> {
+    return firstValueFrom(
+      this.http.post<Ocupante[]>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/traspaso`, entrada),
     );
   }
 

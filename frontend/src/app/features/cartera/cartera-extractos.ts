@@ -129,7 +129,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
         @if (pendientes().length === 0) {
           <p>Todos los ingresos importados están conciliados.</p>
         } @else {
-          <div class="max-h-96 overflow-auto">
+          <div class="tc-tabla-contenedor max-h-96" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>

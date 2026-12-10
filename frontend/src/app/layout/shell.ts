@@ -25,6 +25,7 @@ import { SesionService } from '../core/sesion/sesion.service';
 import { ComercioService } from '../core/sesion/comercio.service';
 import { VigilanciaService } from '../core/sesion/vigilancia.service';
 import { type PreferenciaTema, PREFERENCIAS_TEMA, TemaService } from '../core/tema/tema.service';
+import { ajustarAlturaDeTablas } from '../shared/tabla/altura-tablas';
 import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
@@ -298,6 +299,13 @@ export class Shell {
   });
 
   constructor() {
+    // Un solo desplazamiento por pantalla: la tabla única llega al borde inferior de la ventana.
+    const destruccion = inject(DestroyRef);
+    afterNextRender(() => {
+      const principal = this.principal().nativeElement;
+      const desplazable = principal.closest<HTMLElement>('mat-sidenav-content');
+      if (desplazable) destruccion.onDestroy(ajustarAlturaDeTablas(desplazable, principal));
+    });
     // Tras cada navegación (no la primera) el foco pasa al título de la nueva página, para que
     // el lector de pantalla la anuncie y el teclado no tenga que recorrer el menú otra vez.
     this.router.events

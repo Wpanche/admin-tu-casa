@@ -267,7 +267,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 incluye todos los conceptos de las cuentas de cobro.
               </p>
               <div
-                class="tc-tabla-contenedor max-w-3xl"
+                class="tc-tabla-contenedor"
                 role="region"
                 aria-label="Cuotas por mes"
                 tabindex="0"
@@ -502,7 +502,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 />
               </mat-form-field>
               <div
-                class="tc-tabla-contenedor mt-2 max-w-4xl"
+                class="tc-tabla-contenedor mt-2"
                 role="region"
                 aria-label="Cuotas por unidad"
                 tabindex="0"

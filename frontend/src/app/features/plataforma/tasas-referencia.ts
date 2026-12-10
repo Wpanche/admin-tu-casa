@@ -82,7 +82,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
       @if (tasas().length === 0) {
         <p>Aún no hay tasas registradas. Sin una tasa vigente no se liquidan intereses de mora.</p>
       } @else {
-        <div class="overflow-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

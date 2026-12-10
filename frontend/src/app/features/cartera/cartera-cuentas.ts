@@ -63,7 +63,7 @@ import { Vacio } from '../../shared/vacio';
       @if (cuentas().length === 0 && !cargando()) {
         <tc-vacio icono="receipt_long">No hay cuentas de cobro con estos filtros.</tc-vacio>
       } @else {
-        <div class="max-h-[32rem] overflow-auto">
+        <div class="tc-tabla-contenedor max-h-[32rem]" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

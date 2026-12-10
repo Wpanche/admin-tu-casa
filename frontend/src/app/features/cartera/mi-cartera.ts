@@ -128,7 +128,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         @if (e.cuentas.length === 0) {
           <p>Aún no hay cuentas de cobro para tu unidad.</p>
         } @else {
-          <div class="overflow-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
@@ -183,7 +183,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         @if (pagos().length === 0) {
           <p>No has registrado pagos.</p>
         } @else {
-          <div class="overflow-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>

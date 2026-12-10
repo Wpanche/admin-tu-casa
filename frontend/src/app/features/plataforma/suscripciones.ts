@@ -95,7 +95,7 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
         Para crear una suscripción entra al conjunto desde
         <a routerLink="/plataforma/conjuntos">Conjuntos</a>.
       </p>
-      <div class="overflow-x-auto">
+      <div class="tc-tabla-contenedor" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>

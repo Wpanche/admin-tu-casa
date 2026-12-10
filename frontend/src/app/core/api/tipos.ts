@@ -46,6 +46,7 @@ export type ImportacionAplicada = Esquema<'ImportacionAplicadaSalida'>;
 export type TipoResidente = Esquema<'TipoResidente'>;
 export type Ocupante = Esquema<'OcupanteSalida'>;
 export type InvitacionResidente = Esquema<'InvitacionResidenteEntrada'>;
+export type TraspasoPropiedad = Esquema<'TraspasoPropiedadEntrada'>;
 export type ResidenciaUnidad = Esquema<'ResidenciaUnidadSalida'>;
 export type PeriodoResidencia = Esquema<'PeriodoResidenciaSalida'>;
 export type OrigenResidencia = Esquema<'OrigenResidencia'>;

@@ -32,7 +32,12 @@ const CORREO_CON_DOMINIO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  */
 export function correoConDominio(control: AbstractControl): ValidationErrors | null {
   const valor = String(control.value ?? '').trim();
-  return !valor || CORREO_CON_DOMINIO.test(valor) ? null : { email: true };
+  return !valor || esCorreoValido(valor) ? null : { email: true };
+}
+
+/** La misma regla de `correoConDominio`, para textos sueltos (celdas de una planilla). */
+export function esCorreoValido(valor: string): boolean {
+  return CORREO_CON_DOMINIO.test(valor.trim());
 }
 
 /**

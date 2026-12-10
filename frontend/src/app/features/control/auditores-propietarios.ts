@@ -179,7 +179,7 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
           </table>
           </div>
           <h2 class="mt-4 text-lg">Propietarios inscritos</h2>
-          <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Propietarios inscritos" tabindex="0">
+          <div class="tc-tabla-contenedor" role="region" aria-label="Propietarios inscritos" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

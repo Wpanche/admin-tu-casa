@@ -82,7 +82,7 @@ const ACCION: Record<string, string> = {
             <span class="tc-error">En operación debe quedar en 100 %.</span>
           }
         </p>
-        <div class="max-h-96 overflow-auto">
+        <div class="tc-tabla-contenedor max-h-96" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

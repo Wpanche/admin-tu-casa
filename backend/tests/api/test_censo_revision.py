@@ -242,6 +242,8 @@ async def test_consejero_que_deja_de_ser_propietario_sale_del_consejo(
     propietario, propiedad = _residente(
         escenario, conjunto, politica, unidad, TipoResidente.PROPIETARIO
     )
+    # Un copropietario sigue: la unidad no se queda sin propietario.
+    _residente(escenario, conjunto, politica, unidad, TipoResidente.PROPIETARIO)
     consejo_propietario = escenario.consejero(propietario, conjunto, sa)
     otro = _consejero(escenario, conjunto, politica, sa)
     escenario.en_operacion(conjunto)
@@ -290,6 +292,8 @@ async def test_al_retirar_un_consejero_una_solicitud_vencida_queda_vencida(
     propietario, propiedad = _residente(
         escenario, conjunto, politica, unidad, TipoResidente.PROPIETARIO
     )
+    # Un copropietario sigue: la unidad no se queda sin propietario.
+    _residente(escenario, conjunto, politica, unidad, TipoResidente.PROPIETARIO)
     escenario.consejero(propietario, conjunto, sa)
     otro = _consejero(escenario, conjunto, politica, sa)
     escenario.en_operacion(conjunto)

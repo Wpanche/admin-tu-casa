@@ -64,7 +64,7 @@ import { VALIDACION } from '../../shared/validacion';
         </form>
       </section>
     }
-    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Registrar un hallazgo" tabindex="0">
+    <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Registrar un hallazgo" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

@@ -200,7 +200,7 @@ import { aFechaLocal } from '../../shared/fechas';
         <p>Aún no se han realizado sorteos.</p>
       }
       @if (sorteos().length > 0) {
-        <div class="overflow-x-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <caption class="sr-only">
               Sorteos realizados
@@ -321,7 +321,7 @@ import { aFechaLocal } from '../../shared/fechas';
           } @else {
             <p class="m-0 text-sm">Sorteo anterior al compromiso previo: no tiene hash publicado.</p>
           }
-          <div class="overflow-x-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <caption class="sr-only">
                 Resultado del sorteo

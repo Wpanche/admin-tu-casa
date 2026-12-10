@@ -90,7 +90,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
         Aún no hay unidades. Agrégalas una por una o cárgalas desde Excel.
       </tc-vacio>
     } @else {
-      <div class="mt-4 overflow-x-auto">
+      <div class="tc-tabla-contenedor mt-4" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>

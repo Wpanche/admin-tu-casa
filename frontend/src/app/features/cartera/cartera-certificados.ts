@@ -39,7 +39,7 @@ const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
       @if (certificados().length === 0 && !cargando()) {
         <tc-vacio icono="workspace_premium">No hay certificados con este filtro.</tc-vacio>
       } @else {
-        <div class="overflow-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

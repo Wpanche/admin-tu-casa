@@ -141,7 +141,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             </mat-select>
           </mat-form-field>
         </div>
-        <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Solicitudes PQRS" tabindex="0">
+        <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Solicitudes PQRS" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>

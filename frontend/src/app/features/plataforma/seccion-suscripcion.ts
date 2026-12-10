@@ -193,7 +193,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
         }
 
         <h3 class="mt-4 text-base">Facturas</h3>
-        <div class="overflow-x-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>

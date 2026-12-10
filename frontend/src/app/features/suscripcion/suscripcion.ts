@@ -57,7 +57,7 @@ import { pesos } from '../../shared/formato';
         }
       }
 
-      <div class="overflow-x-auto">
+      <div class="tc-tabla-contenedor" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>

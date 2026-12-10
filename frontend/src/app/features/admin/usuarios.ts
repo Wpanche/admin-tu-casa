@@ -14,6 +14,7 @@ import { NOMBRE_ROL, NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { firstValueFrom } from 'rxjs';
 import { DialogoGuarda } from './dialogo-guarda';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
@@ -36,7 +37,7 @@ const ESTADO_CUENTA: Record<string, string> = {
 /** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
 @Component({
   selector: 'tc-usuarios',
-  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, Vacio],
+  imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, Vacio, TABLA_FILTRABLE],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Usuarios del conjunto</h1>
@@ -53,20 +54,21 @@ const ESTADO_CUENTA: Record<string, string> = {
       <tc-vacio icono="group">No hay usuarios registrados.</tc-vacio>
     }
     @if (miembros().length > 0) {
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por nombre, correo o unidad" />
       <div class="tc-tabla-contenedor" role="region" aria-label="Usuarios del conjunto" tabindex="0">
-      <table mat-table [dataSource]="miembros()">
+      <table mat-table [dataSource]="tabla.filas()">
         <ng-container matColumnDef="nombre">
-          <th mat-header-cell *matHeaderCellDef>Nombre</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="nombre" [tabla]="tabla">Nombre</th>
           <td mat-cell *matCellDef="let m">{{ m.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ m.email }}</span></td>
         </ng-container>
         <ng-container matColumnDef="rol">
-          <th mat-header-cell *matHeaderCellDef>Rol</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="rol" [tabla]="tabla">Rol</th>
           <td mat-cell *matCellDef="let m">{{ etiquetaRol(m) }}</td>
         </ng-container>
         <ng-container matColumnDef="estado">
-          <th mat-header-cell *matHeaderCellDef>Estado</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="estado" [tabla]="tabla">Estado</th>
           <td mat-cell *matCellDef="let m">
-            {{ m.activo ? (m.cuentaActiva ? 'Activo' : 'Cuenta deshabilitada') : 'Inactivo' }}
+            {{ estado(m) }}
             @if (m.correoSuprimido) {
               <br /><span class="text-sm tc-error" matTooltip="Su correo rebotó o marcó un mensaje como spam: no se le envían correos.">Correo suprimido</span>
             }
@@ -109,6 +111,15 @@ export class Usuarios {
 
   protected readonly columnas = ['nombre', 'rol', 'estado', 'acciones'];
   protected readonly miembros = signal<Miembro[]>([]);
+  protected readonly tabla = new FiltroTabla<Miembro>(
+    this.miembros,
+    [
+      { clave: 'nombre', titulo: 'Nombre', valor: (m) => m.nombreCompleto, filtro: 'texto' },
+      { clave: 'rol', titulo: 'Rol', valor: (m) => this.nombreRol(m) },
+      { clave: 'estado', titulo: 'Estado', valor: (m) => this.estado(m) },
+    ],
+    (m) => `${m.email} ${m.unidad ?? ''}`,
+  );
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
 
@@ -119,8 +130,17 @@ export class Usuarios {
   }
 
   protected etiquetaRol(miembro: Miembro): string {
-    const rol = miembro.tipoResidente ? NOMBRE_TIPO_RESIDENTE[miembro.tipoResidente] : NOMBRE_ROL[miembro.rol];
+    const rol = this.nombreRol(miembro);
     return miembro.unidad ? `${rol} · ${miembro.unidad}` : rol;
+  }
+
+  private nombreRol(miembro: Miembro): string {
+    return miembro.tipoResidente ? NOMBRE_TIPO_RESIDENTE[miembro.tipoResidente] : NOMBRE_ROL[miembro.rol];
+  }
+
+  protected estado(miembro: Miembro): string {
+    if (!miembro.activo) return 'Inactivo';
+    return miembro.cuentaActiva ? 'Activo' : 'Cuenta deshabilitada';
   }
 
   protected async invitarGuarda(): Promise<void> {

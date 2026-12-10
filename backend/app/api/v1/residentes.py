@@ -14,6 +14,7 @@ from app.api.schemas.registros import (
     InvitacionResidenteEntrada,
     OcupanteSalida,
     ResidenciaUnidadSalida,
+    TraspasoPropiedadEntrada,
     VeFinanzasEntrada,
 )
 from app.application import residencia, residentes
@@ -56,6 +57,38 @@ async def invitar_ocupante(
         deps.hoy(),
     )
     return OcupanteSalida.desde(miembro)
+
+
+@router.post("/unidades/{unidad_id}/traspaso", response_model=list[OcupanteSalida], status_code=201)
+async def traspasar_propiedad(
+    unidad_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: TraspasoPropiedadEntrada,
+) -> list[OcupanteSalida]:
+    """Registra la venta: entran los nuevos propietarios y salen los que venden, con su hogar."""
+    nuevos = await residentes.traspasar_propiedad(
+        uow,
+        deps.proveedor_identidad,
+        deps.motor,
+        deps.avisos,
+        contexto,
+        unidad_id,
+        entrada.salientes,
+        [
+            residentes.NuevoPropietario(
+                email=str(n.email),
+                nombre_completo=n.nombre_completo,
+                reside_en_unidad=n.reside_en_unidad,
+            )
+            for n in entrada.nuevos
+        ],
+        entrada.fecha,
+        deps.hoy(),
+        deps.reloj.ahora(),
+    )
+    return [OcupanteSalida.desde(m) for m in nuevos]
 
 
 @router.post("/ocupantes/{membresia_id}/terminar", status_code=204)

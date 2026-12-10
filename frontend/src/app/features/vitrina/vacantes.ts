@@ -91,7 +91,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
       </form>
     }
     <div
-      class="tc-tabla-contenedor mt-4 max-w-5xl"
+      class="tc-tabla-contenedor mt-4"
       role="region"
       aria-label="Vacantes"
       tabindex="0"
