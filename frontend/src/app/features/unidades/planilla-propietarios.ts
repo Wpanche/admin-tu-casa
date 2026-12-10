@@ -8,6 +8,7 @@ import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { Miembro, Unidad } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
 import {
   COLUMNAS_PLANILLA,
@@ -20,6 +21,13 @@ import {
   type FilaPlanilla,
 } from './planilla';
 
+/** Copia del registro sin esa clave. */
+function sinClave<V>(registro: Record<string, V>, clave: string): Record<string, V> {
+  const copia = { ...registro };
+  delete copia[clave];
+  return copia;
+}
+
 interface Resultado {
   readonly ok: boolean;
   readonly mensaje: string;
@@ -31,7 +39,7 @@ interface Resultado {
  */
 @Component({
   selector: 'tc-planilla-propietarios',
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatProgressBarModule, Vacio],
+  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatProgressBarModule, Vacio, TABLA_FILTRABLE],
   template: `
     <p class="tc-secundario max-w-3xl">
       Escribe el nombre y el correo del propietario en cada unidad, o copia las columnas
@@ -40,18 +48,17 @@ interface Resultado {
       recibe un correo con una contraseña temporal válida por 7 días.
     </p>
 
-    <div class="flex flex-wrap items-center gap-4 my-3">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar unidad o propietario">
       <mat-checkbox [checked]="soloSinPropietario()" (change)="soloSinPropietario.set($event.checked)">
         Solo unidades sin propietario ({{ sinPropietario() }})
       </mat-checkbox>
-      <span class="grow"></span>
       @if (conDatos() > 0) {
         <button mat-button type="button" (click)="descartar()" [disabled]="guardando()">Descartar</button>
       }
       <button mat-flat-button type="button" (click)="registrar()" [disabled]="!puedeRegistrar()">
         {{ textoBoton() }}
       </button>
-    </div>
+    </tc-barra-tabla>
 
     @if (cargando() || guardando()) {
       <mat-progress-bar
@@ -76,9 +83,9 @@ interface Resultado {
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Unidad</th>
-              <th scope="col">Tipo</th>
-              <th scope="col">Propietario registrado</th>
+              <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+              <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+              <th scope="col" tcColumna="propietario" [tabla]="tabla">Propietario registrado</th>
               <th scope="col">Nombre completo</th>
               <th scope="col">Correo electrónico</th>
               <th scope="col">Reside</th>
@@ -86,7 +93,7 @@ interface Resultado {
             </tr>
           </thead>
           <tbody>
-            @for (u of filas(); track u.id; let i = $index) {
+            @for (u of tabla.filas(); track u.id; let i = $index) {
               @let f = fila(u.id);
               @let problemas = problemasDe(u.id);
               <tr>
@@ -214,6 +221,20 @@ export class PlanillaPropietarios {
       ? this.activas().filter((u) => !this.propietariosPorUnidad().has(u.id) || this.resultados()[u.id])
       : this.activas(),
   );
+  protected readonly tabla = new FiltroTabla<Unidad>(
+    this.filas,
+    [
+      { clave: 'unidad', titulo: 'Unidad', valor: (u) => `${u.torreBloque} ${u.numero}`, filtro: 'texto' },
+      { clave: 'tipo', titulo: 'Tipo', valor: (u) => this.tipos[u.tipo] },
+      {
+        clave: 'propietario',
+        titulo: 'Propietario registrado',
+        valor: (u) => this.propietariosDe(u.id).map((p) => p.nombreCompleto).join(', '),
+        filtro: 'texto',
+      },
+    ],
+    (u) => this.propietariosDe(u.id).map((p) => p.email).join(' '),
+  );
   private readonly pendientes = computed(() =>
     this.filas().filter((u) => {
       const f = this.borrador()[u.id];
@@ -284,7 +305,7 @@ export class PlanillaPropietarios {
     const texto = evento.clipboardData?.getData('text/plain') ?? '';
     if (!esPegadoDeVariasCeldas(texto)) return;
     evento.preventDefault();
-    const filas = this.filas();
+    const filas = this.tabla.filas();
     const columnaInicio = COLUMNAS_PLANILLA.indexOf(columna);
     const bloque = filasPegadas(texto);
     const cambios: Record<string, FilaPlanilla> = {};
@@ -344,10 +365,7 @@ export class PlanillaPropietarios {
         });
         invitados++;
         this.propietarios.update((lista) => [...lista, { ...ocupante, unidadId: unidad.id }]);
-        this.borrador.update((b) => {
-          const { [unidad.id]: _, ...resto } = b;
-          return resto;
-        });
+        this.borrador.update((b) => sinClave(b, unidad.id));
         this.resultados.update((r) => ({ ...r, [unidad.id]: { ok: true, mensaje: 'Invitado' } }));
       } catch (error) {
         this.resultados.update((r) => ({ ...r, [unidad.id]: { ok: false, mensaje: mensajeDeError(error) } }));
@@ -363,9 +381,6 @@ export class PlanillaPropietarios {
 
   private limpiarResultado(unidadId: string): void {
     if (!this.resultados()[unidadId]) return;
-    this.resultados.update((r) => {
-      const { [unidadId]: _, ...resto } = r;
-      return resto;
-    });
+    this.resultados.update((r) => sinClave(r, unidadId));
   }
 }
