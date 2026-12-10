@@ -320,6 +320,27 @@ async def listar(
     )
 
 
+_DIAS_ALQUILERES = 366
+
+
+async def alquileres_de_mis_unidades(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date
+) -> list[Reserva]:
+    """Reservas con alquiler de las unidades del usuario (para «Mis pagos»): las del último año
+    y las próximas, con el historial que el usuario puede ver de cada unidad."""
+    if not contexto.unidad_ids:
+        return []
+    reservas = await uow.reservas.listar(
+        contexto.conjunto_id,
+        hoy - timedelta(days=_DIAS_ALQUILERES),
+        hoy + timedelta(days=_DIAS_ALQUILERES),
+        historial=contexto.historial_por_unidad,
+    )
+    return sorted(
+        (r for r in reservas if r.valor > 0), key=lambda r: (r.fecha, r.hora_inicio), reverse=True
+    )
+
+
 async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> Sequence[Reserva]:
     """Portería ve las reservas confirmadas de hoy para permitir el uso de la zona."""
     if not contexto.tiene_rol(Rol.GUARD, Rol.ADMIN):

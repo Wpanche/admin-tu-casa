@@ -59,6 +59,7 @@ from app.domain.puertos import (
     AvisoInmediato,
     CuentaWompi,
     EstadoTransaccion,
+    FiltroCobros,
     LineaRecaudo,
     PasarelaWompi,
     Reloj,
@@ -863,6 +864,23 @@ async def enlace_de_pago(
         expira,
     )
     return EnlacePago(pago=pago, url=url, expira=expira)
+
+
+async def cobros_de_mis_visitantes(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, desde: datetime, zona: ZoneInfo
+) -> list[Cobro]:
+    """Cobros de parqueadero de los visitantes de las unidades donde vive el usuario (para
+    «Mis pagos»). Como al liquidar, solo quien habita la unidad; el arrendatario no ve los
+    del ocupante anterior."""
+    cobros: list[Cobro] = []
+    for unidad_id in sorted(contexto.unidades_habitadas):
+        filtro = FiltroCobros(desde=desde, unidad_id=unidad_id)
+        cobros.extend(
+            c
+            for c in await uow.cobros.listar(contexto.conjunto_id, filtro)
+            if contexto.ve_historial(unidad_id, c.creado_en.astimezone(zona))
+        )
+    return sorted(cobros, key=lambda c: c.salida, reverse=True)
 
 
 def _exigir_anfitrion(contexto: ContextoConjunto, unidad_id: UUID) -> None:

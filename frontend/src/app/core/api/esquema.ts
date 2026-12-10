@@ -2211,6 +2211,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/parqueaderos/mio/cobros': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Cobros De Mis Visitantes
+     * @description Cobros de parqueadero de los visitantes de mis unidades en los últimos 12 meses.
+     */
+    get: operations['cobros_de_mis_visitantes_api_v1_parqueaderos_mio_cobros_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/parqueaderos/mio/{parqueadero_id}/prestamo': {
     parameters: {
       query?: never;
@@ -3397,6 +3417,26 @@ export interface paths {
      * @description Tramos de devolución al cancelar una reserva pagada (cualquier miembro del conjunto).
      */
     get: operations['politica_devolucion_api_v1_zonas_comunes_politica_devolucion_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/alquileres': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Alquileres De Mis Unidades
+     * @description Reservas con alquiler de las unidades del usuario, del último año y las próximas.
+     */
+    get: operations['alquileres_de_mis_unidades_api_v1_reservas_alquileres_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -22177,6 +22217,37 @@ export interface operations {
       };
     };
   };
+  cobros_de_mis_visitantes_api_v1_parqueaderos_mio_cobros_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CobroSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   prestar_api_v1_parqueaderos_mio__parqueadero_id__prestamo_post: {
     parameters: {
       query?: never;
@@ -24716,6 +24787,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TramoDevolucionSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  alquileres_de_mis_unidades_api_v1_reservas_alquileres_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'][];
         };
       };
       /** @description Validation Error */

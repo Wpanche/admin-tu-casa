@@ -68,6 +68,11 @@ export class ComunidadApi {
     );
   }
 
+  /** Reservas con alquiler de mis unidades (último año y próximas), para «Mis pagos». */
+  alquileres(): Promise<Reserva[]> {
+    return firstValueFrom(this.http.get<Reserva[]>(`${this.api}/reservas/alquileres`));
+  }
+
   reservasDelDia(): Promise<ReservaPorteria[]> {
     return firstValueFrom(this.http.get<ReservaPorteria[]>(`${this.api}/porteria/reservas`));
   }

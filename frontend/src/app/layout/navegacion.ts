@@ -138,6 +138,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['RESIDENT'],
   },
   {
+    ruta: '/mis-pagos',
+    grupo: 'Mi hogar',
+    texto: 'Mis pagos',
+    icono: 'receipt_long',
+    roles: ['RESIDENT'],
+  },
+  {
     ruta: '/cartera',
     grupo: 'Mi hogar',
     texto: 'Mi estado de cuenta',

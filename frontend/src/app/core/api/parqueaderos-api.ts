@@ -157,6 +157,11 @@ export class ParqueaderosApi {
     return this.get('/parqueaderos/mio');
   }
 
+  /** Cobros de parqueadero de los visitantes de mis unidades (últimos 12 meses). */
+  cobrosDeMisVisitantes(): Promise<Cobro[]> {
+    return this.get('/parqueaderos/mio/cobros');
+  }
+
   prestar(parqueaderoId: string, hasta: string): Promise<Prestamo> {
     return this.post(`/parqueaderos/mio/${parqueaderoId}/prestamo`, { hasta });
   }

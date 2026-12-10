@@ -1,7 +1,7 @@
 """Parqueaderos: mapa de portería, mi parqueadero, asignaciones, sorteos, cobros y caja."""
 
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -313,6 +313,16 @@ async def mi_parqueadero(uow: Uow, deps: Deps, contexto: Contexto) -> MiParquead
     recaudo = await uow.configuracion_recaudo.obtener(contexto.conjunto_id)
     wompi = MetodoCobroParqueadero.WOMPI in cobros.metodos_disponibles(mio.configuracion, recaudo)
     return MiParqueaderoSalida.desde(mio, deps.reloj.ahora(), wompi)
+
+
+@router.get("/parqueaderos/mio/cobros", response_model=list[CobroSalida])
+async def cobros_de_mis_visitantes(uow: Uow, deps: Deps, contexto: Contexto) -> list[CobroSalida]:
+    """Cobros de parqueadero de los visitantes de mis unidades en los últimos 12 meses."""
+    desde = deps.reloj.ahora() - timedelta(days=366)
+    return [
+        CobroSalida.desde(c)
+        for c in await cobros.cobros_de_mis_visitantes(uow, contexto, desde, deps.zona_horaria)
+    ]
 
 
 @router.post(
