@@ -500,6 +500,18 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
                 (usuario_id,),
             )
         )
+        datos["notificaciones_web"] = _registros(
+            await self._todos(
+                """
+                SELECT c.nombre AS conjunto, n.tipo, n.titulo, n.cuerpo, n.creada_en, n.leida_en
+                  FROM notificaciones n
+                  LEFT JOIN conjuntos c ON c.id = n.conjunto_id
+                 WHERE n.usuario_id = %s
+                 ORDER BY n.creada_en
+                """,
+                (usuario_id,),
+            )
+        )
         datos["dispositivos_notificaciones"] = _registros(
             await self._todos(
                 """
@@ -959,6 +971,9 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
             "AND estado <> 'ENVIANDO'",
             (c, u),
         )
+        notificaciones = await self._ejecutar(
+            "DELETE FROM notificaciones WHERE conjunto_id = %s AND usuario_id = %s", (c, u)
+        )
         return ResultadoAnonimizacion(
             emprendimientos=len(emprendimientos),
             anuncios=anuncios,
@@ -967,6 +982,7 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
             reservas=reservas,
             correos=correos,
             avisos_push=avisos,
+            notificaciones=notificaciones,
             archivos=tuple(archivos),
         )
 
@@ -987,6 +1003,11 @@ class RepositorioDerechosTitularPostgres(RepositorioBase):
              WHERE id = %s
             """,
             (nombre, email, usuario_id),
+        )
+        # Las de cada conjunto se borran al anonimizarlo; aquí, las de la plataforma.
+        await self._ejecutar(
+            "DELETE FROM notificaciones WHERE usuario_id = %s AND conjunto_id IS NULL",
+            (usuario_id,),
         )
 
     async def marcar_suprimido(

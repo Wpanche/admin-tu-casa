@@ -112,18 +112,22 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
         <button
           mat-stroked-button
           type="button"
-          [disabled]="ocupado()"
+          [disabled]="ocupado() || enTramite('PAZ_Y_SALVO')"
           (click)="solicitar('PAZ_Y_SALVO')"
         >
-          Solicitar paz y salvo
+          {{ enTramite('PAZ_Y_SALVO') ? 'Paz y salvo solicitado' : 'Solicitar paz y salvo' }}
         </button>
         <button
           mat-stroked-button
           type="button"
-          [disabled]="ocupado()"
+          [disabled]="ocupado() || enTramite('CERTIFICADO_DEUDA')"
           (click)="solicitar('CERTIFICADO_DEUDA')"
         >
-          Solicitar certificado de deuda
+          {{
+            enTramite('CERTIFICADO_DEUDA')
+              ? 'Certificado de deuda solicitado'
+              : 'Solicitar certificado de deuda'
+          }}
         </button>
       </div>
 
@@ -140,8 +144,12 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
                   <th scope="col" tcColumna="periodo" [tabla]="tablaCuentas">Periodo</th>
                   <th scope="col" tcColumna="numero" [tabla]="tablaCuentas">Número</th>
                   <th scope="col" tcColumna="vence" [tabla]="tablaCuentas">Vence</th>
-                  <th scope="col" class="tc-num" tcColumna="capital" [tabla]="tablaCuentas">Capital</th>
-                  <th scope="col" class="tc-num" tcColumna="intereses" [tabla]="tablaCuentas">Intereses</th>
+                  <th scope="col" class="tc-num" tcColumna="capital" [tabla]="tablaCuentas">
+                    Capital
+                  </th>
+                  <th scope="col" class="tc-num" tcColumna="intereses" [tabla]="tablaCuentas">
+                    Intereses
+                  </th>
                   <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tablaCuentas">Saldo</th>
                   <th scope="col" tcColumna="estado" [tabla]="tablaCuentas">Estado</th>
                   <th scope="col"><span class="sr-only">PDF</span></th>
@@ -169,7 +177,8 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
                       <button
                         mat-icon-button
                         type="button"
-                        [attr.aria-label]="'PDF de la cuenta ' + c.numero" [matTooltip]="'PDF de la cuenta ' + c.numero"
+                        [attr.aria-label]="'PDF de la cuenta ' + c.numero"
+                        [matTooltip]="'PDF de la cuenta ' + c.numero"
                         (click)="pdfCuenta(c.id)"
                       >
                         <mat-icon>picture_as_pdf</mat-icon>
@@ -284,7 +293,12 @@ export class MiCartera {
     { clave: 'numero', titulo: 'Número', valor: (c) => c.numero, filtro: 'texto' },
     { clave: 'vence', titulo: 'Vence', valor: (c) => c.fechaVencimiento, filtro: 'ninguno' },
     { clave: 'capital', titulo: 'Capital', valor: (c) => c.valorCapital, filtro: 'ninguno' },
-    { clave: 'intereses', titulo: 'Intereses', valor: (c) => c.valorInteresMora, filtro: 'ninguno' },
+    {
+      clave: 'intereses',
+      titulo: 'Intereses',
+      valor: (c) => c.valorInteresMora,
+      filtro: 'ninguno',
+    },
     { clave: 'saldo', titulo: 'Saldo', valor: (c) => c.saldoPendiente, filtro: 'ninguno' },
     { clave: 'estado', titulo: 'Estado', valor: (c) => NOMBRE_ESTADO_CUENTA[c.estado] },
   ]);
@@ -350,6 +364,11 @@ export class MiCartera {
       );
       await this.cargar(estado.unidadId);
     }
+  }
+
+  /** Ya hay una solicitud de este tipo esperando a la administración. */
+  protected enTramite(tipo: TipoCertificado): boolean {
+    return this.certificados().some((c) => c.tipo === tipo && c.estado === 'SOLICITADO');
   }
 
   protected async solicitar(tipo: TipoCertificado): Promise<void> {

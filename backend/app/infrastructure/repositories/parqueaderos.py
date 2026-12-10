@@ -1146,6 +1146,7 @@ def carga_evento(evento: EventoTiempoReal) -> str:
             "tipo": evento.tipo,
             "roles": sorted(evento.roles),
             "unidadIds": sorted(str(u) for u in evento.unidad_ids),
+            "usuarioIds": sorted(str(u) for u in evento.usuario_ids),
             "datos": evento.datos or {},
         },
         separators=(",", ":"),

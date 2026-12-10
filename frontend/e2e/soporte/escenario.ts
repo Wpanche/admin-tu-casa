@@ -110,6 +110,9 @@ export class Escenario {
       { horasMinimas: 0, porcentaje: 100 },
     ]);
     this.en('GET', '/reservas/devoluciones', () => []);
+    // La campana de la barra superior: sin avisos ni trámites por resolver.
+    this.en('GET', '/notificaciones', () => ({ sinLeer: 0, notificaciones: [] }));
+    this.en('GET', '/pendientes', () => []);
   }
 
   /** Define (o reemplaza) la respuesta de una ruta del API. */

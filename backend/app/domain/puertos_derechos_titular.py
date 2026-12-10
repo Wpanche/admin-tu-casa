@@ -57,6 +57,7 @@ class ResultadoAnonimizacion:
     reservas: int = 0
     correos: int = 0
     avisos_push: int = 0
+    notificaciones: int = 0
     archivos: tuple[UUID, ...] = field(default=())
 
 

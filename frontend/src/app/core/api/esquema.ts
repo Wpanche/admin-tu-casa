@@ -7914,6 +7914,77 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/notificaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Notificaciones */
+    get: operations['notificaciones_api_v1_notificaciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notificaciones/{notificacion_id}/leida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Marcar Leida */
+    post: operations['marcar_leida_api_v1_notificaciones__notificacion_id__leida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notificaciones/leidas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Marcar Todas */
+    post: operations['marcar_todas_api_v1_notificaciones_leidas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pendientes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Pendientes
+     * @description Trámites que esperan una acción de la persona en el conjunto activo.
+     */
+    get: operations['pendientes_api_v1_pendientes_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8611,6 +8682,13 @@ export interface components {
     BajaPushEntrada: {
       /** Endpoint */
       endpoint: string;
+    };
+    /** BandejaSalida */
+    BandejaSalida: {
+      /** Sinleer */
+      sinLeer: number;
+      /** Notificaciones */
+      notificaciones: components['schemas']['NotificacionSalida'][];
     };
     /** Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post */
     Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
@@ -12746,6 +12824,29 @@ export interface components {
       /** Validadaen */
       validadaEn: string | null;
     };
+    /** NotificacionSalida */
+    NotificacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Tipo */
+      tipo: string;
+      /** Titulo */
+      titulo: string;
+      /** Cuerpo */
+      cuerpo: string;
+      /** Ruta */
+      ruta: string;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Leida */
+      leida: boolean;
+    };
     /** NuevoAnuncioEntrada */
     NuevoAnuncioEntrada: {
       /** Titulo */
@@ -13343,6 +13444,17 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** PendienteSalida */
+    PendienteSalida: {
+      /** Clave */
+      clave: string;
+      /** Texto */
+      texto: string;
+      /** Cantidad */
+      cantidad: number;
+      /** Ruta */
+      ruta: string;
     };
     /** PerfilEntrada */
     PerfilEntrada: {
@@ -34442,6 +34554,126 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReservaExternaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  notificaciones_api_v1_notificaciones_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Conjunto-Id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BandejaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  marcar_leida_api_v1_notificaciones__notificacion_id__leida_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        notificacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  marcar_todas_api_v1_notificaciones_leidas_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Conjunto-Id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pendientes_api_v1_pendientes_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendienteSalida'][];
         };
       };
       /** @description Validation Error */

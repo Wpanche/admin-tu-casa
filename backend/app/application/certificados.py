@@ -17,16 +17,23 @@ from app.application.cartera import (
     unidades_con_finanzas,
 )
 from app.application.documentos_pdf import codigo_verificacion
+from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import CertificadoCartera
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
     ROLES_DE_CONTROL,
     EstadoCertificado,
+    Rol,
     TipoCertificado,
     TipoDocumentoGenerado,
 )
-from app.domain.puertos import Reloj, UnidadDeTrabajo
+from app.domain.puertos import AvisoInmediato, Reloj, UnidadDeTrabajo
+
+_NOMBRE = {
+    TipoCertificado.PAZ_Y_SALVO: "paz y salvo",
+    TipoCertificado.CERTIFICADO_DEUDA: "certificado de deuda",
+}
 
 _DOCUMENTO = {
     TipoCertificado.PAZ_Y_SALVO: TipoDocumentoGenerado.PAZ_Y_SALVO,
@@ -66,6 +73,7 @@ async def _exigir_paz_y_salvo(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id
 async def solicitar(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     unidad_id: UUID,
     tipo: TipoCertificado,
@@ -83,6 +91,18 @@ async def solicitar(
         raise Conflicto("SOLICITUD_PENDIENTE", "Ya hay una solicitud pendiente de este tipo")
     certificado = await uow.certificados.crear(
         conjunto_id, unidad_id, tipo, contexto.usuario.id, reloj.ahora()
+    )
+    await notificaciones.notificar_rol(
+        uow,
+        conjunto_id,
+        Rol.ADMIN,
+        AvisoInmediato(
+            tipo="CERTIFICADO_SOLICITADO",
+            titulo=f"Solicitud de {_NOMBRE[tipo]}",
+            cuerpo=f"{certificado.unidad_etiqueta} · {contexto.usuario.nombre_completo}",
+            ruta="/admin/cartera?pestana=certificados",
+            etiqueta=f"certificado-{certificado.id}",
+        ),
     )
     await publicar_cambio(uow, conjunto_id, {unidad_id})
     return certificado
