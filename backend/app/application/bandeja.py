@@ -65,8 +65,14 @@ _PENDIENTES: tuple[tuple[str, frozenset[Rol], str, str], ...] = (
     (
         "solicitudes_por_votar",
         frozenset({Rol.CONSEJO}),
-        "Cambios esperando tu voto",
+        "Solicitudes esperando tu voto",
         "/consejo",
+    ),
+    (
+        "cambios_consejo_por_votar",
+        frozenset({Rol.CONSEJO}),
+        "Cambio de consejo esperando tu voto",
+        "/consejo-administracion",
     ),
 )
 

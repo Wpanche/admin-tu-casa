@@ -166,3 +166,40 @@ test('tuCasa valida el primer consejo de un conjunto', async ({ page }) => {
     motivo: null,
   });
 });
+
+test('el consejero ve en el menú lo que espera su voto', async ({ page }) => {
+  const e = new Escenario(page, perfil('Ana Pérez', ['RESIDENT', 'CONSEJO']));
+  e.en('GET', '/pendientes', () => [
+    {
+      clave: 'solicitudes_por_votar',
+      texto: 'Solicitudes esperando tu voto',
+      cantidad: 2,
+      ruta: '/consejo',
+    },
+    {
+      clave: 'cambios_consejo_por_votar',
+      texto: 'Cambio de consejo esperando tu voto',
+      cantidad: 1,
+      ruta: '/consejo-administracion',
+    },
+  ]).en('GET', '/consejo', () => vista({ pendiente: cambio(), puedeVotar: true, candidatos: [] }));
+  await e.iniciar('/inicio');
+
+  const menu = page.getByRole('navigation', { name: 'Menú del conjunto' });
+  await expect(
+    menu.getByRole('link', { name: /Aprobaciones del consejo.*2 por resolver/ }),
+  ).toBeVisible();
+  const miembros = menu.getByRole('link', { name: /Miembros del consejo.*1 por resolver/ });
+  await expect(miembros).toBeVisible();
+  // Sigue viendo su portal de propietario.
+  await expect(menu.getByRole('link', { name: 'Mis pagos' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Notificaciones: 3 por resolver' }).click();
+  await page.getByRole('menuitem', { name: /Cambio de consejo esperando tu voto/ }).click();
+  await expect(page).toHaveURL(/\/consejo-administracion$/);
+  await expect(
+    page
+      .getByRole('region', { name: 'Cambio por aprobar' })
+      .getByRole('button', { name: 'Aprobar' }),
+  ).toBeVisible();
+});

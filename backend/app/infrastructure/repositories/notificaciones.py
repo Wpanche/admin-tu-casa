@@ -115,7 +115,16 @@ class RepositorioNotificacionesPostgres(RepositorioBase):
                  JOIN solicitud_aprobadores a ON a.solicitud_id = s.id
                 WHERE s.conjunto_id = %(c)s AND s.estado = 'PENDIENTE'
                   AND a.usuario_id = %(u)s AND a.voto IS NULL)
-                AS solicitudes_por_votar
+                AS solicitudes_por_votar,
+              (SELECT count(*) FROM cambios_consejo cc
+                WHERE cc.conjunto_id = %(c)s AND cc.estado = 'PENDIENTE'
+                  AND cc.revisa = 'CONSEJO'
+                  AND EXISTS (SELECT 1 FROM membresias m
+                               WHERE m.conjunto_id = cc.conjunto_id AND m.usuario_id = %(u)s
+                                 AND m.rol = 'CONSEJO' AND m.activo)
+                  AND NOT EXISTS (SELECT 1 FROM votos_cambio_consejo v
+                                   WHERE v.cambio_id = cc.id AND v.usuario_id = %(u)s))
+                AS cambios_consejo_por_votar
             """,
             {"c": conjunto_id, "u": usuario_id},
         )

@@ -124,7 +124,7 @@ export const routes: Routes = [
             canActivate: [rolGuard],
             data: { roles: ['CONSEJO'], soloLectura: true },
             loadComponent: () => import('./features/configuracion/configuracion').then((m) => m.Configuracion),
-            title: 'Consejo · tuCasa',
+            title: 'Aprobaciones del consejo · tuCasa',
           },
           { path: 'cuenta/perfil', loadComponent: () => import('./features/cuenta/perfil').then((m) => m.PerfilCuenta), title: 'Mi perfil · tuCasa' },
           { path: 'cuenta/notificaciones', loadComponent: () => import('./features/cuenta/notificaciones').then((m) => m.Notificaciones), title: 'Notificaciones · tuCasa' },
