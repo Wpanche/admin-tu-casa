@@ -142,6 +142,8 @@ class VitrinaPublicaSalida(Esquema):
     vacantes: list[VacantePublicaSalida]
     licitaciones: list[LicitacionPublicaSalida]
     anuncios: list[AnuncioPublicoSalida]
+    # Versión del logo (cambia con la imagen) o None si el conjunto no tiene logo.
+    logo_version: str | None
 
     @classmethod
     def desde(
@@ -149,8 +151,10 @@ class VitrinaPublicaSalida(Esquema):
         p: VitrinaPublica,
         licitaciones: list[LicitacionPublica],
         anuncios: tuple[AnuncioConFotos, ...],
+        logo_version: str | None,
     ) -> "VitrinaPublicaSalida":
         return cls(
+            logo_version=logo_version,
             nombre=p.conjunto.nombre,
             ciudad=p.conjunto.ciudad,
             direccion=p.conjunto.direccion or None,

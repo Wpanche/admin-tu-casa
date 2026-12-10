@@ -10,6 +10,7 @@ from datetime import date, datetime
 from functools import partial
 from uuid import UUID
 
+from app.application import logo_conjunto
 from app.application.archivos import JPEG, PNG, guardar_archivo
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import Conjunto, ContextoConjunto, EventoAuditoria
@@ -352,6 +353,13 @@ async def publica(uow: UnidadDeTrabajo, direccion_web: str, hoy: date) -> Vitrin
         fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
         vacantes=tuple(v for v in await uow.vitrina.vacantes(conjunto.id) if v.abierta(hoy)),
     )
+
+
+async def logo_publico(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, direccion_web: str
+) -> logo_conjunto.Logo:
+    conjunto, _ = await _publicada(uow, direccion_web)
+    return await logo_conjunto.obtener(uow, almacen, conjunto.id)
 
 
 async def foto_publica(

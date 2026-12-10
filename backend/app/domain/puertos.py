@@ -502,6 +502,20 @@ class RepositorioConjuntos(Protocol):
 
     async def cambiar_etapa(self, conjunto_id: UUID, etapa: EtapaConjunto) -> None: ...
 
+    async def logo(self, conjunto_id: UUID) -> UUID | None:
+        """Archivo del logo del conjunto, si tiene."""
+        ...
+
+    async def fijar_logo(
+        self, conjunto_id: UUID, archivo_id: UUID, usuario_id: UUID, ahora: datetime
+    ) -> UUID | None:
+        """Pone el logo y devuelve el archivo del anterior (para borrarlo), si había."""
+        ...
+
+    async def quitar_logo(self, conjunto_id: UUID) -> UUID | None:
+        """Quita el logo y devuelve su archivo, si había."""
+        ...
+
 
 class RepositorioUnidades(Protocol):
     async def listar(

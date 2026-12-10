@@ -17,6 +17,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 from uuid import UUID
 
+from app.application import logo_conjunto
 from app.application.archivos import SOLO_PDF, guardar_archivo, url_de
 from app.application.avisos import FIRMA_CORREO, pesos
 from app.application.cartera import (
@@ -117,8 +118,9 @@ class Contenido:
     extra: dict[str, object] = field(default_factory=dict)
 
 
-def _conjunto_datos(conjunto: Conjunto) -> dict[str, object]:
+def _conjunto_datos(conjunto: Conjunto, logo: str | None = None) -> dict[str, object]:
     return {
+        "logo": logo,
         "nombre": conjunto.nombre,
         "nit": conjunto.nit,
         "direccion": conjunto.direccion,
@@ -211,7 +213,11 @@ class ServicioDocumentos:
         contenido: Contenido,
         enviar_correo: bool,
     ) -> DocumentoGenerado:
-        datos = {"conjunto": _conjunto_datos(conjunto), **contenido.datos}
+        logo = await logo_conjunto.leer(uow, self._almacen, conjunto.id)
+        datos = {
+            "conjunto": _conjunto_datos(conjunto, logo.data_uri() if logo else None),
+            **contenido.datos,
+        }
         pdf = await asyncio.to_thread(self._generador.generar, _PLANTILLA[tipo], datos)
         archivo = await guardar_archivo(
             uow,
