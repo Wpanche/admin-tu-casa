@@ -32,6 +32,7 @@ import {
   debeReubicar,
   duracion,
   ESTADOS_CELDA,
+  estadoVisible,
   hayCobrosEnCurso,
   hora,
   ICONO_ESTADO_CELDA,
@@ -196,16 +197,16 @@ const PARAM_PLACA = 'placa';
                 [class.aviso-llegada]="tieneAviso(c) && !reubicar(c)"
                 [class.reubicar]="reubicar(c)"
                 [class.fuera-servicio]="c.estado === 'FUERA_DE_SERVICIO'"
-                [style.--tono]="colores[c.estado]"
+                [style.--tono]="colores[visible(c)]"
                 [matMenuTriggerFor]="menu"
                 (click)="seleccionada.set(c)"
                 [attr.aria-label]="descripcion(c)"
               >
                 <span class="flex w-full items-center gap-1">
                   <span class="flex-1 text-xl font-bold">{{ c.celda.codigo }}</span>
-                  <mat-icon aria-hidden="true">{{ iconos[c.estado] }}</mat-icon>
+                  <mat-icon aria-hidden="true">{{ iconos[visible(c)] }}</mat-icon>
                 </span>
-                <span class="text-xs font-medium">{{ nombres[c.estado] }}</span>
+                <span class="text-xs font-medium">{{ nombres[visible(c)] }}</span>
                 @if (c.ocupacion; as o) {
                   @if (o.placa) {
                     <span class="font-mono text-base">{{ o.placa }}</span>
@@ -225,6 +226,9 @@ const PARAM_PLACA = 'placa';
                   <span class="text-sm">{{
                     c.asignacion?.unidadEtiqueta ?? c.celda.unidadPrivadaEtiqueta
                   }}</span>
+                  @if (visible(c) === 'ASIGNADA') {
+                    <span class="text-xs">Vacía: admite visitantes</span>
+                  }
                 }
                 @if (tieneAviso(c)) {
                   <span class="tc-pastilla" [class.tc-mal]="reubicar(c)">
@@ -375,12 +379,14 @@ export class MapaParqueaderos {
     });
   }
 
+  protected readonly visible = estadoVisible;
+
   protected minutos(desde: string): number {
     return minutosDesde(desde, this.reloj() + this.desfase);
   }
 
   protected descripcion(c: CeldaMapa): string {
-    const partes = [`Celda ${c.celda.codigo}`, NOMBRE_ESTADO_CELDA[c.estado]];
+    const partes = [`Celda ${c.celda.codigo}`, NOMBRE_ESTADO_CELDA[estadoVisible(c)]];
     const o = c.ocupacion;
     if (o) {
       if (o.placa) partes.push(`placa ${o.placa}`);
@@ -393,6 +399,7 @@ export class MapaParqueaderos {
     } else {
       const unidad = c.asignacion?.unidadEtiqueta ?? c.celda.unidadPrivadaEtiqueta;
       if (unidad) partes.push(unidad);
+      if (estadoVisible(c) === 'ASIGNADA') partes.push('vacía, admite visitantes');
     }
     const llegada = c.aviso?.horaEstimada ? `llega a las ${hora(c.aviso.horaEstimada)}` : '';
     if (debeReubicar(c)) partes.push('el residente viene llegando: reubicar visitante', llegada);
