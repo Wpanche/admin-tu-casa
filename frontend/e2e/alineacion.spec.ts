@@ -768,7 +768,8 @@ test.describe('Alineación de filas con campos', () => {
       await page.setViewportSize({ width: ancho, height: 900 });
       const e = fichaConResidencia(new Escenario(page, perfil('Admin', ['ADMIN'])));
       await e.iniciar(`/unidades/${UNIDAD_ID}`);
-      await page.getByRole('heading', { name: 'Historial de residencia' }).waitFor();
+      await page.getByText(/^Historial de residencia/).click();
+      await page.getByRole('columnheader', { name: /Motivo/ }).waitFor();
       await page.getByRole('button', { name: 'Registrar vehículo' }).waitFor();
       expect(await desalineados(page), 'ficha de la unidad').toEqual([]);
       // Sin desborde horizontal de la página (las tablas se desplazan dentro de su contenedor).

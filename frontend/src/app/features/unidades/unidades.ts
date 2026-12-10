@@ -11,6 +11,7 @@ import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
 import { PlanillaPropietarios } from './planilla-propietarios';
+import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes';
 
 /** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
 @Component({
@@ -62,7 +63,9 @@ import { PlanillaPropietarios } from './planilla-propietarios';
         </ng-container>
         <ng-container matColumnDef="coeficiente">
           <th mat-header-cell *matHeaderCellDef tcColumna="coeficiente" [tabla]="tabla">Coeficiente</th>
-          <td mat-cell *matCellDef="let u">{{ u.coeficiente }}</td>
+          <td mat-cell *matCellDef="let u" class="tc-num" [title]="'Exacto: ' + exacto(u.coeficiente)">
+            {{ coeficiente(u.coeficiente) }}
+          </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columnas"></tr>
         <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
@@ -72,6 +75,8 @@ import { PlanillaPropietarios } from './planilla-propietarios';
   `,
 })
 export class Unidades {
+  protected readonly coeficiente = coeficienteLegible;
+  protected readonly exacto = coeficienteExacto;
   private readonly api = inject(ConjuntoApi);
   private readonly sesion = inject(SesionService);
 

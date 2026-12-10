@@ -14,7 +14,13 @@ import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
 import type { CambioPropuesto, Configuracion, Solicitud, TipoUnidad, Torre, Unidad } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { aDiezmilesimas, CIEN_POR_CIENTO, formatearCoeficiente } from '../../shared/coeficientes';
+import {
+  aDiezmilesimas,
+  CIEN_POR_CIENTO,
+  coeficienteExacto,
+  coeficienteLegible,
+  formatearCoeficiente,
+} from '../../shared/coeficientes';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
@@ -66,9 +72,9 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     <section class="pt-4" aria-labelledby="suma-titulo">
       <h2 id="suma-titulo" class="text-lg">Suma de coeficientes de las unidades activas</h2>
       <p class="text-2xl font-medium" [class.tc-error]="!sumaCompleta()">
-        {{ sumaTexto() }} %
+        {{ sumaTexto() }}
         @if (hayCambios()) {
-          <span class="text-base font-normal">(vigente: {{ configuracion().sumaCoeficientes }} %)</span>
+          <span class="text-base font-normal">(vigente: {{ exacto(configuracion().sumaCoeficientes) }})</span>
         }
       </p>
       <mat-progress-bar aria-label="Cargando" mode="determinate" [value]="porcentajeBarra()" aria-hidden="true" />
@@ -147,7 +153,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
               <tr>
                 <td>{{ n.torre }} {{ n.numero }} <span class="text-sm">(nueva)</span></td>
                 <td>{{ tipos[n.tipo] }}</td>
-                <td>{{ n.coeficiente }}</td>
+                <td>{{ coeficiente(n.coeficiente) }}</td>
                 <td>Sí</td>
                 <td>
                   <button mat-icon-button type="button" (click)="quitarNueva($index)" aria-label="Quitar del borrador" matTooltip="Quitar del borrador">
@@ -217,6 +223,8 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
   `,
 })
 export class SeccionCoeficientes {
+  protected readonly coeficiente = coeficienteLegible;
+  protected readonly exacto = coeficienteExacto;
   readonly configuracion = input.required<Configuracion>();
   readonly soloLectura = input(false);
   readonly propuesta = output<Solicitud | null>();
@@ -267,7 +275,7 @@ export class SeccionCoeficientes {
     for (const n of this.borrador().nuevas) total += aDiezmilesimas(n.coeficiente) ?? 0;
     return total;
   });
-  protected readonly sumaTexto = computed(() => formatearCoeficiente(this.suma()));
+  protected readonly sumaTexto = computed(() => coeficienteExacto(this.suma() / 10_000));
   protected readonly sumaCompleta = computed(() => this.suma() === CIEN_POR_CIENTO);
   protected readonly porcentajeBarra = computed(() => Math.min(100, this.suma() / 10_000));
 
