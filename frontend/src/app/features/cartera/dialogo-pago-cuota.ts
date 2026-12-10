@@ -24,7 +24,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_METODO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;

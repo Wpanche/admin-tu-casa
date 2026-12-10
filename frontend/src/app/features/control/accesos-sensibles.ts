@@ -12,7 +12,7 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DIAS_POR_DEFECTO = 30;
 

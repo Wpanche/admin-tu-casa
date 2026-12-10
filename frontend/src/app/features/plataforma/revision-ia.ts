@@ -30,7 +30,7 @@ import {
 } from '../control/etiquetas-fraude';
 import { VALIDACION } from '../../shared/validacion';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DOLARES = /^\d{1,8}(\.\d{1,2})?$/;
 

@@ -13,7 +13,7 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** SUPER_ADMIN: versiones de la política de tratamiento de datos. */
 @Component({

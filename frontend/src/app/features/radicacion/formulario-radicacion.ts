@@ -11,7 +11,7 @@ import type { Proveedor, TipoDocumentoProveedor } from '../../core/api/tipos';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /**
  * Formulario para radicar una factura electrónica (XML o ZIP de la DIAN) o una cuenta de cobro

@@ -28,7 +28,7 @@ import {
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;

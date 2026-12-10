@@ -16,7 +16,7 @@ import { formatearPesos, leerMonto, NOMBRE_MOVIMIENTO_FONDO } from './formato-ca
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type MovimientoFondo = Fondo['movimientos'][number];
 

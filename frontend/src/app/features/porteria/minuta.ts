@@ -18,7 +18,7 @@ import { NOMBRE_CATEGORIA_MINUTA, NOMBRE_METODO, NOMBRE_TIPO_ACCESO } from '../.
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** Minuta digital de portería (solo se agregan entradas) y registro de accesos, con filtros. */
 @Component({

@@ -11,7 +11,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { rangoFechaEfectiva } from './residencia';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoResidencia {
   readonly propietario: Ocupante;

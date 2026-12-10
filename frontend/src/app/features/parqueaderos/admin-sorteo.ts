@@ -32,7 +32,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_MOTIVO_FUERA_SORTEO, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type ResultadoSorteo = Sorteo['resultado'][number];
 

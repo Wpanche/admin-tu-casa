@@ -30,7 +30,7 @@ import {
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
   'BORRADOR',

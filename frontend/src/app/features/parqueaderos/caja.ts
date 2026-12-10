@@ -15,7 +15,7 @@ import { EventosService, recargarCon } from '../../core/tiempo-real/eventos.serv
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from './estado-celda';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DIAS_HISTORIAL = 30;
 

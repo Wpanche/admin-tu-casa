@@ -5,7 +5,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { Periodo } from '../../core/api/parqueaderos-api';
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DIAS_POR_DEFECTO = 30;
 

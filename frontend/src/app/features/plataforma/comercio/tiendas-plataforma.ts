@@ -32,7 +32,7 @@ import {
   NOMBRE_ESTADO_TIENDA,
 } from '../../comercio/etiquetas-comercio';
 import { FormularioTienda } from './formulario-tienda';
-import { SELECTOR_FECHA } from '../../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
 
 const MESES_ESTADISTICAS = 6;
 

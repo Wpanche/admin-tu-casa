@@ -27,7 +27,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 

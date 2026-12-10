@@ -24,7 +24,7 @@ import { diasHasta } from './contratos-polizas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /**
  * Activos (ascensores, bombas, extintores…), planes de mantenimiento preventivo y su bitácora

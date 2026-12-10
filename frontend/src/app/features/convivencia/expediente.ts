@@ -31,7 +31,7 @@ import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { EditorTexto, VistaTexto } from '../../shared/editor';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type ActuacionConTexto = 'descargos' | 'pruebas' | 'recurso';
 

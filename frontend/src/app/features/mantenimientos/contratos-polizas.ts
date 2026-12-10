@@ -18,7 +18,7 @@ import { pesos } from '../parqueaderos/estado-celda';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {

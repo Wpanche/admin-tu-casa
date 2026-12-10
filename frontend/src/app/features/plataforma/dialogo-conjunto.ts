@@ -15,7 +15,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];
 

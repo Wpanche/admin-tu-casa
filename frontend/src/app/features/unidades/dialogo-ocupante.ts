@@ -11,7 +11,7 @@ import type { Ocupante, TipoResidente } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoOcupante {
   readonly unidadId: string;

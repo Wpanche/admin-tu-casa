@@ -13,7 +13,7 @@ import type {
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from './residente-formato';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export const NOMBRE_RESOLUCION_DUPLICADO: Record<ResolucionPagoDuplicado, string> = {
   DEVUELTO: 'Devuelto a quien pagó',

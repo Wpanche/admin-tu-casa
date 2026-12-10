@@ -12,7 +12,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../parqueaderos/residente-formato';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,2})?$/;
 const NIT = /^[0-9]{6,12}(-[0-9])?$/;

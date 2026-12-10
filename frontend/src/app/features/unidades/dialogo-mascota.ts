@@ -9,7 +9,7 @@ import { RegistrosApi } from '../../core/api/registros-api';
 import type { Mascota, MascotaEntrada } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoMascota {
   readonly unidadId: string;

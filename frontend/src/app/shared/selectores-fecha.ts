@@ -1,11 +1,5 @@
 import { Injectable, type Provider } from '@angular/core';
 import {
-  MatDatepicker,
-  MatDatepickerInput,
-  MatDatepickerIntl,
-  MatDatepickerToggle,
-} from '@angular/material/datepicker';
-import {
   DateAdapter,
   MAT_DATE_FORMATS,
   MAT_DATE_LOCALE,
@@ -234,35 +228,10 @@ export const FORMATOS_FECHA: MatDateFormats = {
   },
 };
 
-/** Textos del calendario en español, para lectores de pantalla y tooltips. */
-@Injectable()
-export class TextosCalendario extends MatDatepickerIntl {
-  override calendarLabel = 'Calendario';
-  override openCalendarLabel = 'Abrir el calendario';
-  override closeCalendarLabel = 'Cerrar el calendario';
-  override prevMonthLabel = 'Mes anterior';
-  override nextMonthLabel = 'Mes siguiente';
-  override prevYearLabel = 'Año anterior';
-  override nextYearLabel = 'Año siguiente';
-  override prevMultiYearLabel = '24 años anteriores';
-  override nextMultiYearLabel = '24 años siguientes';
-  override switchToMonthViewLabel = 'Elegir día';
-  override switchToMultiYearViewLabel = 'Elegir mes y año';
-  override startDateLabel = 'Fecha inicial';
-  override endDateLabel = 'Fecha final';
-}
-
 export function proveerSelectoresFecha(): Provider[] {
   return [
     { provide: MAT_DATE_LOCALE, useValue: 'es-CO' },
     { provide: DateAdapter, useClass: AdaptadorFechaTexto },
     { provide: MAT_DATE_FORMATS, useValue: FORMATOS_FECHA },
-    { provide: MatDatepickerIntl, useClass: TextosCalendario },
   ];
 }
-
-/**
- * Piezas del selector de fecha para los `imports` de cada componente. Sueltas y no como
- * `MatDatepickerModule`: el módulo trae sus propios textos en inglés, que taparían los de aquí.
- */
-export const SELECTOR_FECHA = [MatDatepicker, MatDatepickerInput, MatDatepickerToggle] as const;

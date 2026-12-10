@@ -12,7 +12,7 @@ import type { Ocupante } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { correoConDominio, VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoTraspaso {
   readonly unidadId: string;

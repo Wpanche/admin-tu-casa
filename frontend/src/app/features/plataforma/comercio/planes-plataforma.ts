@@ -13,7 +13,7 @@ import { pesos } from '../../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
-import { SELECTOR_FECHA } from '../../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
 
 /** Planes de publicidad: radio de cobertura, valor mensual y descuento por pago anual. */
 @Component({

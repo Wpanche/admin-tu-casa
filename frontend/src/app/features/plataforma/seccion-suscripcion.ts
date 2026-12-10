@@ -32,7 +32,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const TIPOS_CONDICION = Object.keys(NOMBRE_TIPO_CONDICION) as TipoCondicion[];
 const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];

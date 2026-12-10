@@ -24,7 +24,7 @@ import { DialogoTrasteoPorteria } from './dialogo-trasteo-porteria';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { MatTimepickerModule } from '@angular/material/timepicker';
 
 const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;

@@ -28,6 +28,14 @@ test.describe('Zonas comunes y reservas', () => {
     await e.iniciar('/zonas-comunes');
 
     await expect(page.getByText('18:00–20:00')).toBeVisible();
+    // El calendario se carga con la pantalla y trae sus textos en español.
+    await page.getByRole('button', { name: 'Abrir el calendario' }).click();
+    await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeVisible();
+    // Material ignora el cierre mientras el calendario aún se está abriendo.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden({ timeout: 500 });
+    }).toPass();
     await page.getByLabel('Fecha').fill(fechaEn(2));
     await page.getByLabel('Desde').fill('10:00');
     await page.getByLabel('Hasta').fill('12:00');

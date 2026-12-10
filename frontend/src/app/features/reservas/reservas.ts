@@ -1,5 +1,5 @@
 import { firstValueFrom } from 'rxjs';
-import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { MatTimepickerModule } from '@angular/material/timepicker';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
