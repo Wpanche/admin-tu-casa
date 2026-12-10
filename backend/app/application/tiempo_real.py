@@ -27,11 +27,16 @@ class Audiencia:
     conjunto_id: UUID
     roles: frozenset[Rol]
     unidad_ids: frozenset[UUID]
+    usuario_id: UUID | None = None
 
     def incluye(self, evento: EventoTiempoReal) -> bool:
         if evento.conjunto_id != self.conjunto_id:
             return False
-        return bool(self.roles & evento.roles) or bool(self.unidad_ids & evento.unidad_ids)
+        return (
+            bool(self.roles & evento.roles)
+            or bool(self.unidad_ids & evento.unidad_ids)
+            or (self.usuario_id is not None and self.usuario_id in evento.usuario_ids)
+        )
 
 
 @dataclass(eq=False)

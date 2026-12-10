@@ -82,10 +82,12 @@ async def ejecutar_worker(
     cola_eventos: ColaSqs | None,
     espera_segundos: int,
 ) -> None:
+    # Con DESPACHAR_CORREOS=false (entorno local) los correos se quedan en la cola.
+    despachar = (despachar_cola,) if dependencias.correo.despachar_en_segundo_plano else ()
     while True:
         for paso in (
             relevar_documentos,
-            despachar_cola,
+            *despachar,
             procesar_avisos_push,
             enviar_facturas_electronicas,
             enviar_avisos_domicilios,

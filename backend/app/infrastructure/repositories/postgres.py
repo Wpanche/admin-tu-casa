@@ -87,6 +87,7 @@ from app.infrastructure.repositories.mantenimiento import (
     RepositorioPolizasPostgres,
     RepositorioProveedoresPostgres,
 )
+from app.infrastructure.repositories.notificaciones import RepositorioNotificacionesPostgres
 from app.infrastructure.repositories.parqueaderos import (
     PublicadorEventosPostgres,
     RepositorioConfiguracionParqueaderosPostgres,
@@ -990,6 +991,7 @@ class UnidadDeTrabajoPostgres:
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
         self.fraude = RepositorioFraudePostgres(conexion)
         self.avisos_push = RepositorioAvisosPushPostgres(conexion)
+        self.notificaciones = RepositorioNotificacionesPostgres(conexion)
         self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self.vitrina = RepositorioVitrinaPostgres(conexion)

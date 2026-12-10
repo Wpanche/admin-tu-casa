@@ -12,13 +12,14 @@ después, sin transacción abierta, con concurrencia acotada y reintentos con es
 import asyncio
 import json
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 from app.domain.entidades import NuevoCorreo, Usuario
+from app.domain.enums import Rol
 from app.domain.mensajeria import PoliticaReintentos
 from app.domain.puertos import (
     AvisoInmediato,
@@ -26,6 +27,7 @@ from app.domain.puertos import (
     CanalAdicional,
     CanalPush,
     EstadoAvisoPush,
+    EventoTiempoReal,
     Reloj,
     ResultadoPush,
     Transacciones,
@@ -36,6 +38,23 @@ from app.domain.texto_enriquecido import a_texto
 _log = logging.getLogger(__name__)
 
 _FIRMA = "\n\n—\ntuCasa · Este es un mensaje automático; no respondas a este correo."
+
+
+EVENTO_NOTIFICACION = "NOTIFICACION"
+# Un NOTIFY de PostgreSQL admite unos 8000 bytes: con muchos destinatarios (un comunicado a todo
+# el conjunto) el evento va a todo el conjunto y cada pantalla vuelve a pedir su propia bandeja.
+_MAX_DESTINATARIOS_EVENTO = 100
+
+
+def evento_notificacion(conjunto_id: UUID, usuarios: Collection[UUID]) -> EventoTiempoReal:
+    """Avisa a las pantallas abiertas de los destinatarios que tienen una notificación nueva."""
+    if len(usuarios) > _MAX_DESTINATARIOS_EVENTO:
+        return EventoTiempoReal(
+            conjunto_id=conjunto_id, tipo=EVENTO_NOTIFICACION, roles=frozenset(Rol)
+        )
+    return EventoTiempoReal(
+        conjunto_id=conjunto_id, tipo=EVENTO_NOTIFICACION, usuario_ids=frozenset(usuarios)
+    )
 
 
 def contenido_push(aviso: AvisoInmediato) -> str:
@@ -138,9 +157,10 @@ class ServicioNotificaciones:
         usuarios: Iterable[Usuario],
         aviso: AvisoInmediato,
     ) -> int:
-        """Encola el aviso para cada persona una sola vez, en la transacción de ``uow``. Quien
-        no tiene ningún dispositivo suscrito (ni canal adicional) recibe de una vez el correo de
-        respaldo, si el aviso lo admite. Devuelve cuántos avisos push quedaron en cola."""
+        """Encola el aviso para cada persona una sola vez, en la transacción de ``uow``, y lo deja
+        en su bandeja de la web (la campana), tenga o no push. Quien no tiene ningún dispositivo
+        suscrito (ni canal adicional) recibe de una vez el correo de respaldo, si el aviso lo
+        admite. Devuelve cuántos avisos push quedaron en cola."""
         datos = aviso_a_datos(aviso)
         encolados = 0
         vistos: set[UUID] = set()
@@ -149,12 +169,23 @@ class ServicioNotificaciones:
             if usuario.id in vistos or not usuario.activo:
                 continue
             vistos.add(usuario.id)
+            await uow.notificaciones.registrar(usuario.id, conjunto_id, aviso, ahora)
             if self._adicionales or await uow.suscripciones_push.de_usuario(usuario.id):
                 await uow.avisos_push.encolar(usuario.id, conjunto_id, aviso.tipo, datos, ahora)
                 encolados += 1
             elif aviso.respaldo_correo:
                 await self._encolar_respaldo(uow, conjunto_id, usuario, aviso)
+        if conjunto_id is not None and vistos:
+            await uow.eventos.publicar(evento_notificacion(conjunto_id, vistos))
         return encolados
+
+    async def notificar_rol(
+        self, uow: UnidadDeTrabajo, conjunto_id: UUID, rol: Rol, aviso: AvisoInmediato
+    ) -> int:
+        """Avisa a todas las personas del conjunto con ``rol`` (p. ej. la administración ante
+        una solicitud de un residente)."""
+        miembros = await uow.membresias.buscar(conjunto_id, rol=rol)
+        return await self.notificar(uow, conjunto_id, [m.usuario for m in miembros], aviso)
 
     async def _encolar_respaldo(
         self,
@@ -307,6 +338,13 @@ async def purgar_avisos_push(uow: UnidadDeTrabajo, ahora: datetime) -> int:
     (se leen en cada corrida)."""
     retencion = await uow.retencion.plataforma()
     return await uow.avisos_push.purgar(ahora - timedelta(days=retencion.dias_avisos_push))
+
+
+async def purgar_notificaciones(uow: UnidadDeTrabajo, ahora: datetime) -> int:
+    """Tarea periódica: borra de la bandeja de la web las notificaciones con más días que la
+    retención de los avisos push (es el mismo aviso, visto en otro lugar)."""
+    retencion = await uow.retencion.plataforma()
+    return await uow.notificaciones.purgar(ahora - timedelta(days=retencion.dias_avisos_push))
 
 
 async def purgar_suscripciones_inactivas(uow: UnidadDeTrabajo) -> int:

@@ -106,7 +106,10 @@ test('un error del servidor se muestra sin perder lo escrito', async ({ page }) 
     errorApi(422, 'DATOS_INVALIDOS', 'Los días deben estar entre 1 y 3650'),
   );
   await e.iniciar('/plataforma/retencion');
-  await page.getByLabel('Eventos de apps de domicilios (días)').fill('60');
+  const campo = page.getByLabel('Eventos de apps de domicilios (días)');
+  // Se espera el valor vigente: si se escribe antes de que llegue, la carga lo reemplaza.
+  await expect(campo).toHaveValue('90');
+  await campo.fill('60');
   await page.getByRole('button', { name: 'Guardar plazos' }).click();
   await expect(page.getByRole('alert')).toContainText('entre 1 y 3650');
   await expect(page.getByLabel('Eventos de apps de domicilios (días)')).toHaveValue('60');

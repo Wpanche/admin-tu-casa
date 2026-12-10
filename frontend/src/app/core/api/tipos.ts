@@ -224,6 +224,9 @@ export type PlanMantenimiento = Esquema<'PlanSalida'>;
 export type PlanEntrada = Esquema<'PlanEntrada'>;
 export type Ejecucion = Esquema<'EjecucionSalida'>;
 export type Tablero = Esquema<'TableroSalida'>;
+export type Bandeja = Esquema<'BandejaSalida'>;
+export type Notificacion = Esquema<'NotificacionSalida'>;
+export type Pendiente = Esquema<'PendienteSalida'>;
 
 // Fase 7: egresos, control, propietarios auditores, contabilidad e informes de transparencia.
 export type Egreso = Esquema<'EgresoSalida'>;

@@ -24,6 +24,7 @@ def leer_carga(carga: str) -> EventoTiempoReal:
         tipo=str(datos["tipo"]),
         roles=frozenset(Rol(r) for r in datos["roles"]),
         unidad_ids=frozenset(UUID(u) for u in datos["unidadIds"]),
+        usuario_ids=frozenset(UUID(u) for u in datos.get("usuarioIds", [])),
         datos={str(k): str(v) for k, v in (datos.get("datos") or {}).items()} or None,
     )
 

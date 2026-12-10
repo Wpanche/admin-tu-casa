@@ -29,6 +29,8 @@ import { ajustarAlturaDeTablas } from '../shared/tabla/altura-tablas';
 import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
+import { Campana } from './campana';
+import { BandejaService } from '../core/notificaciones/bandeja.service';
 import {
   agruparMenu,
   claseGrupo,
@@ -65,6 +67,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
     MatSelectModule,
     MatFormFieldModule,
     AvisoNotificaciones,
+    Campana,
     AvisoSuscripcion,
     AlertasResidente,
     MatTooltipModule,
@@ -96,6 +99,11 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                     <mat-icon>{{ e.icono }}</mat-icon>
                   </span>
                   <span matListItemTitle>{{ e.texto }}</span>
+                  @if (bandeja.pendientesPorRuta().get(e.ruta); as n) {
+                    <span matListItemMeta class="tc-contador-menu"
+                      >{{ n }}<span class="sr-only"> por resolver</span></span
+                    >
+                  }
                 </a>
               }
             }
@@ -154,6 +162,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                 c.nombre
               }}</span>
             }
+            <tc-campana />
             <button
               mat-icon-button
               type="button"
@@ -244,6 +253,17 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
       color: var(--mat-sys-on-surface-variant);
     }
 
+    .tc-contador-menu {
+      align-self: center;
+      min-width: 1.5rem;
+      padding: 0 0.4rem;
+      border-radius: 999px;
+      text-align: center;
+      font: var(--mat-sys-label-medium);
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
     .tc-selector-conjunto {
       width: 14rem;
       max-width: 45vw;
@@ -252,6 +272,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
 })
 export class Shell {
   protected readonly sesion = inject(SesionService);
+  protected readonly bandeja = inject(BandejaService);
   private readonly vigilancia = inject(VigilanciaService);
   private readonly comercio = inject(ComercioService);
   protected readonly tema = inject(TemaService);

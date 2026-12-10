@@ -199,6 +199,7 @@ async def registrar_comprobante(
     pago = await pagos_cuota.registrar_comprobante(
         uow,
         deps.almacen,
+        deps.notificaciones,
         deps.reloj,
         deps.hoy(),
         contexto,
@@ -227,6 +228,7 @@ async def registrar_pago_llave(
     pago = await pagos_cuota.registrar_pago_llave(
         uow,
         deps.almacen,
+        deps.notificaciones,
         deps.reloj,
         deps.hoy(),
         contexto,
@@ -522,7 +524,7 @@ async def solicitar_certificado(
     uow: Uow, deps: Deps, contexto: Contexto, entrada: SolicitudCertificadoEntrada
 ) -> CertificadoSalida:
     certificado = await certificados.solicitar(
-        uow, deps.reloj, contexto, entrada.unidad_id, entrada.tipo
+        uow, deps.reloj, deps.notificaciones, contexto, entrada.unidad_id, entrada.tipo
     )
     return CertificadoSalida.desde(certificado)
 
