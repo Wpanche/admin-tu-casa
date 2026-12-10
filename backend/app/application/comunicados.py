@@ -16,6 +16,7 @@ from app.domain.comunidad import Comunicado, DatosComunicado
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import CategoriaComunicado, Rol
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
+from app.domain.texto_enriquecido import texto_enriquecido
 
 _MAX_TITULO = 150
 _MAX_CONTENIDO = 10_000
@@ -29,13 +30,11 @@ def _exigir_admin(contexto: ContextoConjunto) -> None:
 
 def _limpiar(datos: DatosComunicado) -> DatosComunicado:
     titulo = " ".join(datos.titulo.split())
-    contenido = datos.contenido.strip()
     if not titulo or len(titulo) > _MAX_TITULO:
         raise DatosInvalidos("TITULO_INVALIDO", f"El título debe tener de 1 a {_MAX_TITULO} letras")
-    if not contenido or len(contenido) > _MAX_CONTENIDO:
-        raise DatosInvalidos(
-            "CONTENIDO_INVALIDO", f"El contenido debe tener de 1 a {_MAX_CONTENIDO} caracteres"
-        )
+    contenido = texto_enriquecido(
+        datos.contenido, "CONTENIDO_INVALIDO", "El contenido", _MAX_CONTENIDO
+    )
     return DatosComunicado(
         titulo=titulo, contenido=contenido, categoria=datos.categoria, fijado=datos.fijado
     )

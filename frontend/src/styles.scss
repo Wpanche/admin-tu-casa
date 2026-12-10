@@ -27,7 +27,11 @@ $paletas-grupo: (
 
   // Selección (botón elegido de un grupo, entrada activa del menú): el primario diluido en la
   // superficie. El contenedor primario de la paleta verde de Material es casi neón.
-  --tc-seleccion: color-mix(in oklab, var(--mat-sys-primary) 16%, var(--mat-sys-surface-container-lowest));
+  --tc-seleccion: color-mix(
+    in oklab,
+    var(--mat-sys-primary) 16%,
+    var(--mat-sys-surface-container-lowest)
+  );
   --tc-seleccion-tinta: var(--mat-sys-on-surface);
 
   // Sombras en dos capas (contacto + ambiente), suaves para no competir con el contenido.
@@ -114,7 +118,10 @@ html {
       var(--mat-sys-surface-container-lowest)
     );
     // En oscuro la tinta pasa al tono 80 para mantener el contraste sobre la superficie oscura.
-    --tc-grupo-#{$grupo}-tinta: light-dark(#{map.get($paleta, 30)}, #{suavizar(map.get($paleta, 80), 65%)});
+    --tc-grupo-#{$grupo}-tinta: light-dark(
+      #{map.get($paleta, 30)},
+      #{suavizar(map.get($paleta, 80), 65%)}
+    );
   }
 
   // El contenido va sobre un fondo tintado y las tarjetas sobre la superficie más clara: así
@@ -617,8 +624,11 @@ html {
   );
   @include mat.form-field-overrides(
     (
-      filled-container-color:
-        color-mix(in oklab, var(--mat-sys-primary) 5%, var(--mat-sys-surface-container-lowest)),
+      filled-container-color: color-mix(
+          in oklab,
+          var(--mat-sys-primary) 5%,
+          var(--mat-sys-surface-container-lowest)
+        ),
       hover-state-layer-opacity: 0,
       focus-state-layer-opacity: 0,
       filled-active-indicator-height: 0,
@@ -772,15 +782,15 @@ main h2 {
   align-items: flex-start;
 
   > :is(
-      .mat-mdc-button-base,
-      .mat-mdc-checkbox,
-      .mat-mdc-slide-toggle,
-      .mat-button-toggle-group,
-      span,
-      p,
-      strong,
-      .tc-alinear
-    ) {
+    .mat-mdc-button-base,
+    .mat-mdc-checkbox,
+    .mat-mdc-slide-toggle,
+    .mat-button-toggle-group,
+    span,
+    p,
+    strong,
+    .tc-alinear
+  ) {
     align-self: flex-start;
     box-sizing: border-box;
     min-height: var(--mat-form-field-container-height, 56px);
@@ -798,5 +808,57 @@ main h2 {
 
   > .mat-button-toggle-group {
     height: var(--mat-form-field-container-height, 56px);
+  }
+}
+
+/* Texto con formato (editor y vista): Tailwind quita márgenes y viñetas; aquí se devuelven. */
+.tc-texto-enriquecido,
+.tc-editor .ProseMirror {
+  overflow-wrap: anywhere;
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  h3,
+  h4 {
+    margin: 0 0 0.75em;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  ul {
+    list-style: disc;
+    padding-left: 1.5em;
+  }
+
+  ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+  }
+
+  li > p {
+    margin: 0;
+  }
+
+  blockquote {
+    border-left: 3px solid var(--mat-sys-outline-variant);
+    padding-left: 1em;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  h3 {
+    font: var(--mat-sys-title-medium);
+  }
+
+  h4 {
+    font: var(--mat-sys-title-small);
+  }
+
+  a {
+    color: var(--mat-sys-primary);
+    text-decoration: underline;
   }
 }

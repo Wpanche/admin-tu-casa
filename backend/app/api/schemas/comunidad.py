@@ -220,7 +220,7 @@ class CancelacionEntrada(Esquema):
 
 class ComunicadoEntrada(Esquema):
     titulo: str = Field(min_length=1, max_length=150)
-    contenido: str = Field(min_length=1, max_length=10_000)
+    contenido: str = Field(min_length=1, max_length=40_000)
     categoria: CategoriaComunicado
     fijado: bool = False
 

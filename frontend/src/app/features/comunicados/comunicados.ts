@@ -19,6 +19,7 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { EditorTexto, VistaTexto } from '../../shared/editor';
 
 /**
  * Muro de comunicados del conjunto. La administración publica (con fijados arriba y adjunto
@@ -28,6 +29,8 @@ import { CampoArchivo } from '../../shared/campo-archivo';
 @Component({
   selector: 'tc-comunicados',
   imports: [
+    EditorTexto,
+    VistaTexto,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -73,11 +76,12 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
-          <mat-form-field>
-            <mat-label>Contenido</mat-label>
-            <textarea matInput formControlName="contenido" rows="6" maxlength="10000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="contenido"
+            etiqueta="Contenido"
+            [maximo]="10000"
+            [filas]="6"
+          />
           <div class="flex flex-wrap items-center gap-3">
             <mat-checkbox formControlName="fijado">Fijar arriba del muro</mat-checkbox>
             @if (!editando()) {
@@ -134,7 +138,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             </mat-card-subtitle>
           </mat-card-header>
           <mat-card-content class="!pt-2">
-            <p class="m-0 whitespace-pre-line">{{ c.contenido }}</p>
+            <tc-vista-texto [texto]="c.contenido" />
           </mat-card-content>
           @if (c.adjuntoNombre || esAdmin()) {
             <mat-card-actions>
@@ -179,7 +183,7 @@ export class Comunicados {
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     titulo: ['', [Validators.required, Validators.maxLength(150)]],
-    contenido: ['', [Validators.required, Validators.maxLength(10_000)]],
+    contenido: ['', Validators.required],
     categoria: ['GENERAL' as CategoriaComunicado, Validators.required],
     fijado: [false],
   });

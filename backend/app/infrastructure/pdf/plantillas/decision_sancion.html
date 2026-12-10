@@ -9,16 +9,16 @@
 <p>Proceso de convivencia de la unidad <strong>{{ proceso.unidad }}</strong> por la conducta
 <strong>{{ proceso.conducta }}</strong> ({{ proceso.articulo }}).</p>
 <h2>Hechos</h2>
-<div class="caja texto">{{ proceso.hechos }}</div>
+<div class="caja">{{ proceso.hechos | enriquecido }}</div>
 <h2>Actuaciones</h2>
 <table>
   <thead><tr><th>Fecha</th><th>Actuación</th><th>Detalle</th></tr></thead>
   <tbody>
-  {% for a in actuaciones %}<tr><td>{{ a.fecha | fecha }}</td><td>{{ a.tipo }}</td><td class="texto">{{ a.texto }}</td></tr>{% endfor %}
+  {% for a in actuaciones %}<tr><td>{{ a.fecha | fecha }}</td><td>{{ a.tipo }}</td><td>{{ a.texto | enriquecido }}</td></tr>{% endfor %}
   </tbody>
 </table>
 <h2>Decisión</h2>
-<div class="caja texto">{{ decision.texto }}</div>
+<div class="caja">{{ decision.texto | enriquecido }}</div>
 {% if decision.acta %}<p>Soporte: acta de asamblea «{{ decision.acta }}».</p>{% endif %}
 <div class="caja">
   <div>Resultado: <strong>{{ resultado }}</strong></div>

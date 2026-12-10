@@ -356,7 +356,7 @@ async def test_muro_de_comunicados(cliente: httpx.AsyncClient, escenario: Escena
 
     muro = await cliente.get("/api/v1/comunicados", headers=c.residente.encabezados(c.id))
     assert [m["titulo"] for m in muro.json()] == ["Asamblea", "Corte de agua"]
-    assert muro.json()[1]["contenido"] == "Mañana\nde 8 a 12"
+    assert muro.json()[1]["contenido"] == "<p>Mañana<br>de 8 a 12</p>"  # el texto plano se guarda como HTML
     descarga = await cliente.get(
         f"/api/v1/comunicados/{normal.json()['id']}/adjunto",
         headers=c.guarda.encabezados(c.id),

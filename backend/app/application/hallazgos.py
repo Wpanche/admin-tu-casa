@@ -26,6 +26,7 @@ from app.domain.enums import (
     TipoResidente,
 )
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
+from app.domain.texto_enriquecido import texto_enriquecido
 from app.domain.transparencia import Evidencia, Hallazgo, NuevoHallazgo, RespuestaHallazgo
 
 ROLES_AUTORES = (Rol.AUDITOR, Rol.REVISOR_FISCAL)
@@ -200,7 +201,9 @@ async def registrar(
             rol_autor=rol_autor,
             turno_id=turno.id if turno else None,
             titulo=_texto(titulo, "El título", _MAX_TITULO),
-            descripcion=_texto(descripcion, "La descripción", _MAX_TEXTO),
+            descripcion=texto_enriquecido(
+                descripcion, "TEXTO_INVALIDO", "La descripción", _MAX_TEXTO
+            ),
             evidencias=unicas,
             severidad=severidad,
             fecha_limite_respuesta=hoy + timedelta(days=configuracion.dias_respuesta_hallazgo),
@@ -315,7 +318,7 @@ async def responder(
         hallazgo.id,
         contexto.usuario.id,
         rol,
-        _texto(mensaje, "La respuesta", _MAX_TEXTO),
+        texto_enriquecido(mensaje, "TEXTO_INVALIDO", "La respuesta", _MAX_TEXTO),
         adjunto_id,
         ahora,
         estado,

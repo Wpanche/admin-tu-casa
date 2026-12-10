@@ -11,7 +11,7 @@ test.describe('PQRS', () => {
       .en('GET', `/pqrs/${radicada.id}`, () => detallePqrs(radicada));
     await e.iniciar('/pqrs');
     await page.getByRole('radio', { name: 'Queja' }).click();
-    await page.getByLabel('Asunto').fill('Ruido en la noche');
+    await page.getByRole('textbox', { name: 'Asunto' }).fill('Ruido en la noche');
     await page.getByLabel('Descripción').fill('Música alta después de las 10 p. m.');
     await page
       .getByLabel(/Evidencia/)
@@ -58,7 +58,7 @@ test.describe('PQRS', () => {
     await expect(page.getByText('Respuesta oficial', { exact: true })).toBeVisible();
     await expect(page.getByText('Resuelta', { exact: true })).toBeVisible();
     expect(e.enviadas('POST', `/pqrs/${actual.pqrs.id}/mensajes`)[0].cuerpo).toMatchObject({
-      mensaje: 'Se habló con la unidad vecina.',
+      mensaje: '<p>Se habló con la unidad vecina.</p>', // el editor entrega HTML
       respuestaOficial: 'true',
     });
     await page.getByRole('button', { name: 'Cerrar PQRS' }).click();
