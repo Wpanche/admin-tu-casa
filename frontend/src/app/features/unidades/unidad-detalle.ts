@@ -1,14 +1,10 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { type MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
@@ -22,7 +18,6 @@ import type {
   ResidenciaUnidad,
   TipoAdjuntoMascota,
   TipoResidente,
-  TipoVehiculo,
   Unidad,
   Vehiculo,
 } from '../../core/api/tipos';
@@ -42,6 +37,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
 import { DialogoTraspaso, type DatosDialogoTraspaso } from './dialogo-traspaso';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
+import { DialogoVehiculo, type DatosDialogoVehiculo } from './dialogo-vehiculo';
 import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
@@ -52,15 +48,11 @@ import { coeficienteLegible } from '../../shared/coeficientes';
   selector: 'tc-unidad-detalle',
   imports: [
     DatePipe,
-    FormsModule,
     RouterLink,
     MatButtonModule,
     MatCardModule,
-    MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatProgressBarModule,
-    MatSelectModule,
     MatSlideToggleModule,
     MatTooltipModule,
     TABLA_FILTRABLE,
@@ -211,66 +203,71 @@ import { coeficienteLegible } from '../../shared/coeficientes';
       }
 
       <section class="mt-6" aria-labelledby="vehiculos">
-        <h2 id="vehiculos" class="text-lg">Vehículos</h2>
-        <ul class="m-0 list-none p-0">
-          @for (v of vehiculos(); track v.id) {
-            <li class="flex flex-wrap items-center gap-2">
-              <strong>{{ v.placa }}</strong> · {{ tiposVehiculo[v.tipo] }}
-              @if (v.marcaColor) {
-                · {{ v.marcaColor }}
-              }
-              <span class="tc-pastilla" [class]="clasesEstadoVehiculo[v.estado]">{{ estadosVehiculo[v.estado] }}</span>
-              @if (puedeRegistrarVehiculo()) {
-                <mat-slide-toggle
-                  [checked]="v.solicitaParqueadero"
-                  (change)="solicitarParqueadero(v, $event)"
-                  [aria-label]="'Inscribir ' + v.placa + ' en el sorteo de parqueaderos'"
-                  >En el sorteo</mat-slide-toggle
-                >
-              } @else if (v.solicitaParqueadero) {
-                <span class="tc-pastilla tc-info">En el sorteo</span>
-              }
-              <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
-                <mat-icon aria-hidden="true">folder_open</mat-icon>
-                Documentos
-              </button>
-              @if (puedeEditar()) {
-                <button mat-icon-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa" [matTooltip]="'Retirar ' + v.placa">
-                  <mat-icon>delete</mat-icon>
-                </button>
-              }
-            </li>
-          } @empty {
-            <li>Sin vehículos registrados.</li>
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="vehiculos" class="text-lg">Vehículos</h2>
+          @if (puedeRegistrarVehiculo()) {
+            <button mat-stroked-button type="button" (click)="registrarVehiculo()">Registrar vehículo</button>
           }
-        </ul>
-        @if (puedeRegistrarVehiculo()) {
-          <p class="mb-0 mt-2 text-sm" role="note">
-            Después de registrarlo, sube sus documentos en «Documentos»: la administración lo revisa y
-            solo los vehículos aprobados participan en el sorteo de parqueaderos. Activa «En el
-            sorteo» en los que pidan celda: cada unidad inscribe hasta el cupo de cada tipo que fijan
-            la administración y el consejo.
-          </p>
-          <form class="mt-2 flex flex-wrap items-start gap-2" (ngSubmit)="registrarVehiculo()" aria-label="Registrar vehículo">
-            <mat-form-field class="w-36">
-              <mat-label>Placa</mat-label>
-              <input matInput name="placa" [(ngModel)]="nuevoVehiculo.placa" required maxlength="10" />
-            </mat-form-field>
-            <mat-form-field class="w-36">
-              <mat-label>Tipo</mat-label>
-              <mat-select name="tipo" [(ngModel)]="nuevoVehiculo.tipo">
-                @for (t of listaTiposVehiculo; track t[0]) {
-                  <mat-option [value]="t[0]">{{ t[1] }}</mat-option>
+        </div>
+        @if (vehiculos().length > 0) {
+          <div class="overflow-x-auto">
+            <table class="tc-tabla w-full">
+              <thead>
+                <tr>
+                  <th scope="col">Placa</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Marca y color</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Sorteo</th>
+                  <th scope="col"><span class="sr-only">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of vehiculos(); track v.id) {
+                  <tr>
+                    <td><strong>{{ v.placa }}</strong></td>
+                    <td>{{ tiposVehiculo[v.tipo] }}</td>
+                    <td>{{ v.marcaColor ?? '—' }}</td>
+                    <td><span class="tc-pastilla" [class]="clasesEstadoVehiculo[v.estado]">{{ estadosVehiculo[v.estado] }}</span></td>
+                    <td>
+                      @if (puedeRegistrarVehiculo()) {
+                        <mat-slide-toggle
+                          [checked]="v.solicitaParqueadero"
+                          (change)="solicitarParqueadero(v, $event)"
+                          [aria-label]="'Inscribir ' + v.placa + ' en el sorteo de parqueaderos'"
+                          >En el sorteo</mat-slide-toggle
+                        >
+                      } @else if (v.solicitaParqueadero) {
+                        <span class="tc-pastilla tc-info">En el sorteo</span>
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td class="whitespace-nowrap text-right">
+                      <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
+                        Documentos
+                      </button>
+                      @if (puedeEditar()) {
+                        <button mat-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa">
+                          Retirar
+                        </button>
+                      }
+                    </td>
+                  </tr>
                 }
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field class="w-56">
-              <mat-label>Marca y color</mat-label>
-              <input matInput name="marcaColor" [(ngModel)]="nuevoVehiculo.marcaColor" maxlength="200" />
-            </mat-form-field>
-            <button mat-stroked-button type="submit">Registrar</button>
-          </form>
-        } @else if (puedeEditar()) {
+              </tbody>
+            </table>
+          </div>
+          @if (puedeRegistrarVehiculo()) {
+            <p class="mb-0 mt-2 text-sm" role="note">
+              Activa «En el sorteo» en los vehículos que pidan celda: solo participan los aprobados y
+              cada unidad inscribe hasta el cupo de cada tipo que fijan la administración y el consejo.
+            </p>
+          }
+        } @else {
+          <p>Sin vehículos registrados.</p>
+        }
+        @if (!puedeRegistrarVehiculo() && puedeEditar()) {
           <p class="mt-2 text-sm" role="note">
             El registro de vehículos es para quien vive en la unidad: si no vives en ella, quien la
             habita registra los suyos.
@@ -344,7 +341,6 @@ export class UnidadDetalle {
   protected readonly tiposUnidad = NOMBRE_TIPO_UNIDAD;
   protected readonly tiposResidente = NOMBRE_TIPO_RESIDENTE;
   protected readonly tiposVehiculo = NOMBRE_TIPO_VEHICULO;
-  protected readonly listaTiposVehiculo = Object.entries(NOMBRE_TIPO_VEHICULO) as [TipoVehiculo, string][];
   protected readonly unidad = signal<Unidad | null>(null);
   protected readonly ocupantes = signal<Ocupante[]>([]);
   /** Solo para la administración y los propietarios de la unidad. */
@@ -365,11 +361,6 @@ export class UnidadDetalle {
   protected readonly mascotas = signal<Mascota[]>([]);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
-  protected nuevoVehiculo: { placa: string; tipo: TipoVehiculo; marcaColor: string } = {
-    placa: '',
-    tipo: 'CARRO',
-    marcaColor: '',
-  };
 
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly estadosVehiculo = NOMBRE_ESTADO_VEHICULO;
@@ -531,17 +522,17 @@ export class UnidadDetalle {
     await this.accion(() => this.conjuntoApi.cambiarVeFinanzas(o.membresiaId, valor), 'Permiso actualizado.');
   }
 
+  /** Registra el vehículo y sigue de una vez con sus documentos, que la administración revisa. */
   protected async registrarVehiculo(): Promise<void> {
-    const { placa, tipo, marcaColor } = this.nuevoVehiculo;
-    if (!placa.trim()) return;
-    await this.accion(async () => {
-      await this.registrosApi.registrarVehiculo(this.unidadId(), {
-        placa: placa.trim(),
-        tipo,
-        marcaColor: marcaColor.trim() || null,
-      });
-      this.nuevoVehiculo = { placa: '', tipo, marcaColor: '' };
-    }, 'Vehículo registrado.');
+    const ref = this.dialogo.open<DialogoVehiculo, DatosDialogoVehiculo, Vehiculo>(DialogoVehiculo, {
+      data: { unidadId: this.unidadId() },
+      width: '30rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    const vehiculo = await firstValueFrom(ref.afterClosed());
+    if (!vehiculo) return;
+    this.vehiculos.update((lista) => [...lista, vehiculo]);
+    await this.documentosVehiculo(vehiculo);
   }
 
   protected async documentosVehiculo(v: Vehiculo): Promise<void> {
