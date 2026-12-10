@@ -148,6 +148,8 @@ test.describe('Convivencia', () => {
     await expect(
       page.getByText('No hay consejeros habilitados para decidir el proceso'),
     ).toBeVisible();
+    // El aviso de error puede tapar los botones de abajo: se cierra, como haría la persona.
+    await page.getByRole('button', { name: 'Cerrar' }).click();
 
     await page.getByRole('button', { name: 'Remitir a la asamblea' }).click();
     const remision = page.getByRole('form', { name: 'Remisión a la asamblea' });

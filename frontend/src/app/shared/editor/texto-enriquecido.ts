@@ -4,7 +4,7 @@
  * de antes del editor y se muestra respetando sus saltos de línea.
  */
 
-const BLOQUES = /^\s*<(p|ul|ol|blockquote|h3|h4)[\s>]/i;
+const BLOQUES = /^\s*<(p|ul|ol|blockquote|h2|h3|h4|table|hr)[\s>/]/i;
 
 export function esHtml(texto: string | null | undefined): boolean {
   return !!texto && BLOQUES.test(texto);
