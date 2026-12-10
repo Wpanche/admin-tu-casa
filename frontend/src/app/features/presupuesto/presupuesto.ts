@@ -27,6 +27,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
@@ -59,7 +60,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
  */
 @Component({
   selector: 'tc-presupuesto',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -433,7 +434,9 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                   <form [formGroup]="aprobacion" (ngSubmit)="aprobar()" class="flex flex-col">
                     <mat-form-field>
                       <mat-label>Fecha de la asamblea</mat-label>
-                      <input matInput type="date" formControlName="fechaAsamblea" [max]="hoy" />
+                      <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaAsamblea" [max]="hoy" />
+                      <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                      <mat-datepicker #selectorFecha1 />
                       <mat-error tcErrorCampo></mat-error>
                     </mat-form-field>
                     <mat-form-field>

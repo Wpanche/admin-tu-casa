@@ -182,7 +182,9 @@ async def _avisar_reservas_en_restriccion(
         cambio.restriccion_desde,
         cambio.restriccion_hasta,
         unidad_ids=frozenset({proceso.unidad_id}),
-        estados=frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA}),
+        estados=frozenset(
+            {EstadoReserva.PENDIENTE_PAGO, EstadoReserva.APROBADA, EstadoReserva.CONFIRMADA}
+        ),
     )
     zonas = {z.id: z for z in await uow.zonas.listar(proceso.conjunto_id, False)}
     afectadas = [

@@ -9,6 +9,7 @@ import { RegistrosApi } from '../../core/api/registros-api';
 import type { Mascota, MascotaEntrada } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoMascota {
   readonly unidadId: string;
@@ -18,7 +19,7 @@ export interface DatosDialogoMascota {
 /** Registro o edición de una mascota. Las razas potencialmente peligrosas exigen póliza. */
 @Component({
   selector: 'tc-dialogo-mascota',
-  imports: [ReactiveFormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, VALIDACION],
+  imports: [SELECTOR_FECHA, ReactiveFormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, VALIDACION],
   template: `
     <h2 mat-dialog-title>{{ datos.mascota ? 'Editar mascota' : 'Registrar mascota' }}</h2>
     <form [formGroup]="formulario" (ngSubmit)="guardar()">
@@ -40,14 +41,18 @@ export interface DatosDialogoMascota {
         </mat-form-field>
         <mat-form-field>
           <mat-label>Vacunas vigentes hasta</mat-label>
-          <input matInput type="date" formControlName="vacunasVigentesHasta" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="vacunasVigentesHasta" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-checkbox formControlName="potencialmentePeligrosa">Raza potencialmente peligrosa</mat-checkbox>
         @if (formulario.controls.potencialmentePeligrosa.value) {
           <mat-form-field>
             <mat-label>Vencimiento de la póliza de responsabilidad civil</mat-label>
-            <input matInput type="date" formControlName="polizaVence" required />
+            <input matInput [matDatepicker]="selectorFecha2" formControlName="polizaVence" required />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+            <mat-datepicker #selectorFecha2 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }

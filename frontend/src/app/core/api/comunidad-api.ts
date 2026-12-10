@@ -13,6 +13,7 @@ import type {
   EstadoReserva,
   FranjaOcupada,
   Pqrs,
+  LlaveBreB,
   Reserva,
   ReservaEntrada,
   ReservaPorteria,
@@ -117,6 +118,32 @@ export class ComunidadApi {
   soporteDevolucion(id: string): Promise<Descarga> {
     return firstValueFrom(
       this.http.get<Descarga>(this.url('reservas', id, 'devolucion/soporte')),
+    );
+  }
+
+  /** Llave Bre-B del conjunto para pagar alquileres de zonas; `null` si no la tiene. */
+  llavePagoReservas(): Promise<LlaveBreB | null> {
+    return firstValueFrom(this.http.get<LlaveBreB | null>(`${this.api}/reservas/pago/llave`));
+  }
+
+  /** Quien reservó reporta el pago del alquiler con el comprobante. */
+  reportarPagoReserva(id: string, referencia: string, comprobante: File): Promise<Reserva> {
+    const datos = new FormData();
+    if (referencia.trim()) datos.append('referencia', referencia.trim());
+    datos.append('comprobante', comprobante);
+    return firstValueFrom(this.http.post<Reserva>(this.url('reservas', id, 'pago'), datos));
+  }
+
+  /** La administración no pudo verificar el comprobante: lo devuelve con motivo. */
+  devolverPagoReserva(id: string, motivo: string): Promise<Reserva> {
+    return firstValueFrom(
+      this.http.post<Reserva>(this.url('reservas', id, 'pago/devolucion'), { motivo }),
+    );
+  }
+
+  comprobantePagoReserva(id: string): Promise<Descarga> {
+    return firstValueFrom(
+      this.http.get<Descarga>(this.url('reservas', id, 'pago/comprobante')),
     );
   }
 

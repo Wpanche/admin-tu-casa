@@ -89,8 +89,9 @@ class RepositorioNotificacionesPostgres(RepositorioBase):
                 WHERE conjunto_id = %(c)s AND estado IN ('ABIERTO', 'EN_PROCESO'))
                 AS pqrs_por_responder,
               (SELECT count(*) FROM reservas_zona
-                WHERE conjunto_id = %(c)s AND estado = 'PENDIENTE_PAGO'
-                  AND fecha_reserva >= current_date)
+                WHERE conjunto_id = %(c)s AND fecha_reserva >= current_date
+                  AND (estado = 'PENDIENTE_PAGO'
+                       OR (estado = 'APROBADA' AND pago_reportado_en IS NOT NULL)))
                 AS reservas_por_aprobar,
               (SELECT count(*) FROM trasteos
                 WHERE conjunto_id = %(c)s AND estado = 'SOLICITADO')

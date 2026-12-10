@@ -12,6 +12,7 @@ import type { Ocupante } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { correoConDominio, VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoTraspaso {
   readonly unidadId: string;
@@ -30,6 +31,7 @@ const MAXIMO_NUEVOS = 10;
 @Component({
   selector: 'tc-dialogo-traspaso',
   imports: [
+    SELECTOR_FECHA,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -45,7 +47,9 @@ const MAXIMO_NUEVOS = 10;
       <mat-dialog-content>
         <mat-form-field class="w-full">
           <mat-label>Fecha del traspaso</mat-label>
-          <input matInput type="date" formControlName="fecha" [max]="hoy" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="fecha" [max]="hoy" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-hint>El día de la venta (escritura o entrega). No puede ser futura.</mat-hint>
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>

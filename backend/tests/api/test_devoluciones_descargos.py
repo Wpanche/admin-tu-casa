@@ -19,6 +19,7 @@ from app.main import ejecutar_tareas_periodicas
 from tests.api import test_comunidad as comunidad
 from tests.api import test_gestion as gestion
 from tests.api.test_revision_comunidad import _a_decision, _residente, _votar
+from tests.api.test_revision_comunidad import _pagar as _pagar_alquiler
 from tests.conftest import Escenario, Persona
 
 PDF = b"%PDF-1.4 soporte de pruebas"
@@ -80,13 +81,9 @@ async def _reserva_pagada(
     )
     assert creada.status_code == 201, creada.text
     reserva_id: str = creada.json()["id"]
-    aprobada = await cliente.post(
-        f"/api/v1/reservas/{reserva_id}/resolucion",
-        headers=c.admin.encabezados(c.id),
-        json={"aprobar": True},
-    )
-    assert aprobada.status_code == 200, aprobada.text
-    assert aprobada.json()["pagadaEn"] is not None
+    confirmada = await _pagar_alquiler(cliente, c, reserva_id)
+    assert confirmada.status_code == 200, confirmada.text
+    assert confirmada.json()["pagadaEn"] is not None
     return reserva_id
 
 

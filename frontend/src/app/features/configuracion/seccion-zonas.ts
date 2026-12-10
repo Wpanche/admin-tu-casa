@@ -1,3 +1,4 @@
+import { MatTimepickerModule } from '@angular/material/timepicker';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormArray, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -83,6 +84,7 @@ function esZona(valor: unknown): valor is ZonaJson {
 @Component({
   selector: 'tc-seccion-zonas',
   imports: [
+    MatTimepickerModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -184,12 +186,27 @@ function esZona(valor: unknown): valor is ZonaJson {
             <div class="grid grid-cols-2 gap-x-3 sm:grid-cols-4">
               <mat-form-field>
                 <mat-label>Abre</mat-label>
-                <input matInput type="time" formControlName="horarioApertura" />
+                <input matInput [matTimepicker]="selectorHora1" formControlName="horarioApertura" />
+                <mat-timepicker-toggle
+                  matIconSuffix
+                  [for]="selectorHora1"
+                  aria-label="Elegir la hora"
+                />
+                <mat-timepicker #selectorHora1 interval="30m" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Cierra</mat-label>
-                <input matInput type="time" formControlName="horarioCierre" />
+                <input matInput [matTimepicker]="selectorHora2" formControlName="horarioCierre" />
+                <mat-timepicker-toggle
+                  matIconSuffix
+                  [for]="selectorHora2"
+                  aria-label="Elegir la hora"
+                />
+                <mat-timepicker #selectorHora2 interval="30m" />
+                @if (cierraAlDiaSiguiente(grupo.value)) {
+                  <mat-hint>Del día siguiente</mat-hint>
+                }
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
@@ -272,6 +289,11 @@ function esZona(valor: unknown): valor is ZonaJson {
   `,
 })
 export class SeccionZonas {
+  /** Un cierre menor o igual que la apertura es del día siguiente (un salón de 6:00 a 3:00). */
+  protected cierraAlDiaSiguiente(z: { horarioApertura?: string; horarioCierre?: string }): boolean {
+    return !!z.horarioApertura && !!z.horarioCierre && z.horarioCierre <= z.horarioApertura;
+  }
+
   readonly configuracion = input.required<Configuracion>();
   readonly soloLectura = input(false);
   readonly propuesta = output<Solicitud>();

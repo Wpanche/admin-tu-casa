@@ -11,6 +11,7 @@ import type { TasaReferencia } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
 
@@ -22,6 +23,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
 @Component({
   selector: 'tc-tasas-referencia',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -42,12 +44,16 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
       <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
         <mat-form-field>
           <mat-label>Vigente desde</mat-label>
-          <input matInput type="date" formControlName="vigenteDesde" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Vigente hasta</mat-label>
-          <input matInput type="date" formControlName="vigenteHasta" />
+          <input matInput [matDatepicker]="selectorFecha2" formControlName="vigenteHasta" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+          <mat-datepicker #selectorFecha2 />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>

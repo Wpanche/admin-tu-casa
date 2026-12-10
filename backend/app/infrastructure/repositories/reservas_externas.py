@@ -24,7 +24,7 @@ from app.infrastructure.repositories.base import Fila, RepositorioBase
 _VIVOS = [str(e) for e in ESTADOS_VIVOS]
 _ABIERTOS = [str(e) for e in ESTADOS_ABIERTOS]
 # Estados de las reservas de residentes que ocupan la franja (pendientes y confirmadas).
-_RESIDENTES_ACTIVOS = ["PENDIENTE_PAGO", "CONFIRMADA"]
+_RESIDENTES_ACTIVOS = ["PENDIENTE_PAGO", "APROBADA", "CONFIRMADA"]
 
 _CONSULTA = """
     SELECT r.*, COALESCE(z.nombre, p.codigo) AS recurso_nombre
@@ -188,7 +188,7 @@ class RepositorioReservasExternasPostgres(RepositorioBase):
             SELECT 1 FROM reservas_zona
              WHERE conjunto_id = %s AND zona_comun_id = %s AND estado = ANY(%s)
                AND (fecha_reserva + hora_inicio)::timestamptz < %s
-               AND (fecha_reserva + hora_fin)::timestamptz > %s
+               AND fin_franja(fecha_reserva, hora_inicio, hora_fin)::timestamptz > %s
              LIMIT 1
             """,
             (

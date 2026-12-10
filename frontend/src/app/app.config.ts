@@ -12,6 +12,10 @@ import {
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
+import {
+  MAT_FORM_FIELD_DEFAULT_OPTIONS,
+  type MatFormFieldDefaultOptions,
+} from '@angular/material/form-field';
 import { routes } from './app.routes';
 import { ClienteCognito } from './core/auth/cliente-cognito';
 import { CLIENTE_IDENTIDAD } from './core/auth/identidad';
@@ -24,6 +28,7 @@ import {
 import { NotificacionesPushService } from './core/push/notificaciones-push.service';
 import { TemaService } from './core/tema/tema.service';
 import { ActualizacionService } from './core/version/actualizacion.service';
+import { proveerSelectoresFecha } from './shared/selectores-fecha';
 
 /** Raíz de composición: aquí se eligen las implementaciones concretas. */
 export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConfig {
@@ -38,6 +43,12 @@ export function crearConfiguracionApp(config: ConfiguracionApp): ApplicationConf
         withInterceptors([tokenInterceptor, conjuntoInterceptor, erroresInterceptor]),
       ),
       { provide: LOCALE_ID, useValue: 'es-CO' },
+      proveerSelectoresFecha(),
+      // Los mensajes bajo los campos crecen en vez de cortarse («Este campo es…»).
+      {
+        provide: MAT_FORM_FIELD_DEFAULT_OPTIONS,
+        useValue: { subscriptSizing: 'dynamic' } satisfies MatFormFieldDefaultOptions,
+      },
       { provide: CONFIGURACION, useValue: config },
       { provide: CLIENTE_IDENTIDAD, useClass: ClienteCognito },
       // PWA: caché de la app y notificaciones push (solo en compilaciones de producción).

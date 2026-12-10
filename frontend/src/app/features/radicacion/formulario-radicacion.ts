@@ -11,6 +11,7 @@ import type { Proveedor, TipoDocumentoProveedor } from '../../core/api/tipos';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /**
  * Formulario para radicar una factura electrónica (XML o ZIP de la DIAN) o una cuenta de cobro
@@ -20,6 +21,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
 @Component({
   selector: 'tc-formulario-radicacion',
   imports: [
+    SELECTOR_FECHA,
     CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
@@ -84,12 +86,16 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha de la cuenta</mat-label>
-            <input matInput type="date" formControlName="fechaEmision" [max]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaEmision" [max]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha de vencimiento (opcional)</mat-label>
-            <input matInput type="date" formControlName="fechaVencimiento" />
+            <input matInput [matDatepicker]="selectorFecha2" formControlName="fechaVencimiento" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+            <mat-datepicker #selectorFecha2 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="sm:col-span-2">

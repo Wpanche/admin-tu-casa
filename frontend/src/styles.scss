@@ -137,10 +137,11 @@ html {
     )
   );
 
-  // Menú lateral de 256 px, sobre una superficie distinta al contenido.
+  // Menú lateral de 16rem (256 px a tamaño normal; crece con el texto en pantallas grandes),
+  // sobre una superficie distinta al contenido.
   @include mat.sidenav-overrides(
     (
-      container-width: 256px,
+      container-width: 16rem,
       container-background-color: var(--mat-sys-surface),
       container-shape: 0,
     )
@@ -163,6 +164,16 @@ html {
 html {
   color-scheme: light dark;
 
+  // Monitores grandes: todo el portal está en rem, así que subir la raíz agranda texto, campos e
+  // íconos en proporción. En porcentaje, para respetar el tamaño que la persona fijó en su navegador.
+  @media (min-width: 1800px) {
+    font-size: 106.25%;
+  }
+
+  @media (min-width: 2200px) {
+    font-size: 112.5%;
+  }
+
   &[data-tema='claro'] {
     color-scheme: light;
   }
@@ -175,7 +186,8 @@ html {
 body {
   background-color: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-medium);
+  // 16 px: el contenido de la página no puede leerse más chico que el menú.
+  font: var(--mat-sys-body-large);
   margin: 0;
   height: 100%;
 }
@@ -196,8 +208,9 @@ body {
   margin: 0 0 0.5rem;
 }
 
+// Datos de apoyo (fechas, autores, ayudas): 14 px y tono secundario, legibles pero subordinados.
 .tc-secundario {
-  font: var(--mat-sys-body-small);
+  font: var(--mat-sys-body-medium);
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -424,13 +437,15 @@ header:has(> .tc-barra) {
 // Estados con color (pastillas).
 .tc-pastilla {
   display: inline-block;
-  padding: 0.125rem 0.5rem;
+  padding: 0.1875rem 0.625rem;
   border-radius: 999px;
-  font: var(--mat-sys-label-medium);
+  font: var(--mat-sys-label-large);
+  white-space: nowrap;
   background: var(--mat-sys-surface-container-high);
 
+  // Tinte suave del color de marca: se distingue sin el verde saturado del contenedor M3.
   &.tc-ok {
-    background: var(--mat-sys-primary-container);
+    background: color-mix(in oklab, var(--mat-sys-primary) 14%, var(--mat-sys-surface));
     color: var(--mat-sys-on-primary-container);
   }
 
@@ -1001,4 +1016,171 @@ main h2 {
 /* Medida de lectura de una publicación (no aplica dentro del editor, que ocupa su ancho). */
 .tc-texto-enriquecido.tc-lectura {
   max-width: 72ch;
+}
+
+// -- Estructura de página -------------------------------------------------------------------
+// Encabezado (título, para qué sirve y acciones), paneles para cada bloque, indicadores y
+// notas. Cada bloque vive en su panel sobre el fondo de la página: se ve dónde empieza y
+// termina, y los datos no se confunden con los textos de ayuda.
+
+.tc-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.tc-encabezado-texto {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.tc-lema {
+  margin: 0.25rem 0 0;
+  max-width: 70ch;
+  font: var(--mat-sys-body-large);
+  color: var(--mat-sys-on-surface-variant);
+  text-wrap: pretty;
+}
+
+.tc-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tc-panel {
+  margin-bottom: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 1rem;
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--tc-sombra-1);
+
+  @media (max-width: 599.98px) {
+    padding: 1rem;
+  }
+}
+
+.tc-panel-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+
+  h2 {
+    flex: 1 1 auto;
+    margin: 0;
+    font: var(--mat-sys-title-large);
+    font-family: #{$fuente-titulos};
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+}
+
+// Ícono del panel: una pastilla tenue del color primario.
+.tc-panel-icono {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--mat-sys-primary) 12%, var(--mat-sys-surface));
+  color: var(--mat-sys-primary);
+}
+
+// Indicadores: el número manda; la etiqueta lo nombra sin competir con él.
+.tc-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tc-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 1rem;
+  background: var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--tc-sombra-1);
+
+  dt,
+  .tc-kpi-etiqueta {
+    font: var(--mat-sys-title-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd,
+  .tc-kpi-valor {
+    margin: 0;
+    font: var(--mat-sys-headline-medium);
+    font-family: #{$fuente-titulos};
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+}
+
+// Notas: condiciones, ayudas y advertencias. Ícono, fondo y borde de acento las separan de
+// los datos.
+.tc-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 4px solid var(--mat-sys-primary);
+  border-radius: 0.75rem;
+  background: color-mix(
+    in oklab,
+    var(--mat-sys-primary) 7%,
+    var(--mat-sys-surface-container-lowest)
+  );
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface);
+  text-wrap: pretty;
+
+  > .mat-icon {
+    flex: none;
+    color: var(--mat-sys-primary);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  &.tc-nota-atencion {
+    border-inline-start-color: var(--mat-sys-error);
+    background: color-mix(
+      in oklab,
+      var(--mat-sys-error) 7%,
+      var(--mat-sys-surface-container-lowest)
+    );
+
+    > .mat-icon {
+      color: var(--mat-sys-error);
+    }
+  }
+}
+
+// Calendario y lista de horas: una superficie clara con sombra, separada del formulario que tapan.
+.mat-datepicker-content,
+.mat-timepicker-panel {
+  border: 1px solid var(--mat-sys-outline-variant);
+  box-shadow: var(--tc-sombra-2) !important;
 }

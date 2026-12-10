@@ -118,8 +118,14 @@ async def _conjunto(cliente: httpx.AsyncClient, escenario: Escenario) -> Conjunt
         cliente,
         c,
         {
-            "zonas.zona.nueva.salon": _zona("Salón social", valorAlquiler=150_000),
+            "zonas.zona.nueva.salon": _zona(
+                "Salón social", valorAlquiler=150_000, requiereAprobacion=True
+            ),
             "zonas.zona.nueva.bbq": _zona("Zona BBQ"),
+            # Abre a las 6:00 y cierra a las 3:00 del día siguiente.
+            "zonas.zona.nueva.nocturna": _zona(
+                "Salón nocturno", horarioApertura="06:00", horarioCierre="03:00", maxHoras=6
+            ),
             "cartera.concepto.nuevo.ordinaria": {
                 "nombre": "Cuota de administración",
                 "tipo": "ORDINARIA",
@@ -214,7 +220,8 @@ async def test_reservas_validan_horario_cruces_y_aprobacion(
     ]
     assert "unidadEtiqueta" not in ocupacion.json()[0]
 
-    # Zona con alquiler: nace pendiente, avisa al ADMIN y este la confirma o la rechaza.
+    # Zona con aprobación y alquiler: nace por aprobar y avisa al ADMIN, que la aprueba (se
+    # habilita el pago) o la rechaza; sin el pago verificado no la confirma.
     pendiente = await reservar(c.residente, _reserva(salon, c.unidad, manana, "18:00", "21:00"))
     assert pendiente.status_code == 201, pendiente.text
     assert pendiente.json()["estado"] == "PENDIENTE_PAGO"
@@ -240,7 +247,13 @@ async def test_reservas_validan_horario_cruces_y_aprobacion(
         json={"aprobar": True},
     )
     assert aprobada.status_code == 200, aprobada.text
-    assert aprobada.json()["estado"] == "CONFIRMADA"
+    assert (aprobada.json()["estado"], aprobada.json()["pagadaEn"]) == ("APROBADA", None)
+    sin_pago = await cliente.post(
+        f"/api/v1/reservas/{reserva_id}/resolucion",
+        headers=c.admin.encabezados(c.id),
+        json={"aprobar": True},
+    )
+    assert (sin_pago.status_code, sin_pago.json()["codigo"]) == (409, "PAGO_SIN_VERIFICAR")
 
     # El residente cancela la suya; la franja queda libre.
     cancelada = await cliente.post(
@@ -258,6 +271,140 @@ async def test_reservas_validan_horario_cruces_y_aprobacion(
     assert {r["unidadId"] for r in propias.json()} == {str(c.unidad)}
     todas = await cliente.get("/api/v1/reservas", headers=c.admin.encabezados(c.id))
     assert len(todas.json()) == 4
+
+
+async def test_zona_que_cierra_despues_de_medianoche(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    nocturna = (await _zonas(cliente, c))["Salón nocturno"]
+    manana = _hoy() + timedelta(days=1)
+    pasado = manana + timedelta(days=1)
+
+    async def reservar(persona: Persona, cuerpo: dict[str, object]) -> httpx.Response:
+        return await cliente.post(
+            "/api/v1/reservas", headers=persona.encabezados(c.id), json=cuerpo
+        )
+
+    # De 22:00 a 2:00 del día siguiente cabe en el horario y pertenece a la fecha en que empieza.
+    noche = await reservar(c.residente, _reserva(nocturna, c.unidad, manana, "22:00", "02:00"))
+    assert noche.status_code == 201, noche.text
+    assert (noche.json()["fecha"], noche.json()["horaFin"]) == (manana.isoformat(), "02:00:00")
+
+    # La madrugada siguiente ya está ocupada hasta las 2:00; desde las 2:00 queda libre.
+    cruce = await reservar(c.vecino, _reserva(nocturna, c.unidad_vecino, pasado, "01:00", "03:00"))
+    assert (cruce.status_code, cruce.json()["codigo"]) == (409, "FRANJA_OCUPADA")
+    contigua = await reservar(
+        c.vecino, _reserva(nocturna, c.unidad_vecino, pasado, "02:00", "03:00")
+    )
+    assert contigua.status_code == 201, contigua.text
+
+    # Entre las 3:00 y las 6:00 la zona está cerrada; tampoco se pasa de la hora de cierre.
+    for inicio, fin in (("03:00", "05:00"), ("23:00", "04:00"), ("10:00", "10:00")):
+        fuera = await reservar(c.vecino, _reserva(nocturna, c.unidad_vecino, pasado, inicio, fin))
+        assert fuera.status_code == 422, (inicio, fin, fuera.text)
+    larga = await reservar(c.vecino, _reserva(nocturna, c.unidad_vecino, pasado, "18:00", "01:00"))
+    assert larga.json()["codigo"] == "DURACION_EXCEDIDA"
+
+    # La duración máxima se mide contra la jornada real: de 22:00 a 2:00 son 4 horas.
+    corta = await _cambios(
+        cliente,
+        c,
+        {
+            "zonas.zona.nueva.discoteca": _zona(
+                "Terraza", horarioApertura="22:00", horarioCierre="02:00", maxHoras=6
+            )
+        },
+    )
+    assert corta.status_code == 422, corta.text
+
+
+async def test_residente_reporta_el_pago_del_alquiler_con_comprobante(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    salon = (await _zonas(cliente, c))["Salón social"]
+    manana = _hoy() + timedelta(days=1)
+    creada = await cliente.post(
+        "/api/v1/reservas",
+        headers=c.residente.encabezados(c.id),
+        json=_reserva(salon, c.unidad, manana, "10:00", "12:00"),
+    )
+    assert creada.json()["estado"] == "PENDIENTE_PAGO", creada.text
+    reserva = creada.json()["id"]
+
+    # Sin llave Bre-B configurada, la consulta responde vacío (el residente paga como indique
+    # la administración).
+    llave = await cliente.get("/api/v1/reservas/pago/llave", headers=c.residente.encabezados(c.id))
+    assert (llave.status_code, llave.json()) == (200, None)
+
+    async def reportar(persona: Persona, referencia: str = "abc-123") -> httpx.Response:
+        return await cliente.post(
+            f"/api/v1/reservas/{reserva}/pago",
+            headers=persona.encabezados(c.id),
+            data={"referencia": referencia},
+            files={"comprobante": ("pago.pdf", PDF, "application/pdf")},
+        )
+
+    # Antes de que la administración la apruebe no se paga.
+    antes = await reportar(c.residente)
+    assert (antes.status_code, antes.json()["codigo"]) == (409, "RESERVA_SIN_APROBAR")
+    aprobada = await cliente.post(
+        f"/api/v1/reservas/{reserva}/resolucion",
+        headers=c.admin.encabezados(c.id),
+        json={"aprobar": True},
+    )
+    assert aprobada.json()["estado"] == "APROBADA", aprobada.text
+
+    # Otra unidad no reporta el pago de una reserva ajena; sin comprobante no hay reporte.
+    assert (await reportar(c.vecino)).status_code == 404
+    sin_archivo = await cliente.post(
+        f"/api/v1/reservas/{reserva}/pago",
+        headers=c.residente.encabezados(c.id),
+        data={"referencia": "123"},
+    )
+    assert sin_archivo.status_code == 422
+
+    reportado = await reportar(c.residente)
+    assert reportado.status_code == 200, reportado.text
+    cuerpo = reportado.json()
+    assert cuerpo["estado"] == "APROBADA"
+    assert cuerpo["pagoReportadoEn"] is not None
+    assert cuerpo["pagoReferencia"] == "ABC123"
+
+    # La administración ve el comprobante y, si no puede verificarlo, lo devuelve con motivo.
+    comprobante = await cliente.get(
+        f"/api/v1/reservas/{reserva}/pago/comprobante", headers=c.admin.encabezados(c.id)
+    )
+    assert comprobante.status_code == 200, comprobante.text
+    assert comprobante.json()["url"]
+    devuelto = await cliente.post(
+        f"/api/v1/reservas/{reserva}/pago/devolucion",
+        headers=c.admin.encabezados(c.id),
+        json={"motivo": "No llegó la transferencia"},
+    )
+    assert devuelto.status_code == 200, devuelto.text
+    assert devuelto.json()["pagoReportadoEn"] is None
+    assert devuelto.json()["pagoDevueltoMotivo"] == "No llegó la transferencia"
+    residente_devuelve = await cliente.post(
+        f"/api/v1/reservas/{reserva}/pago/devolucion",
+        headers=c.residente.encabezados(c.id),
+        json={"motivo": "x"},
+    )
+    assert residente_devuelve.status_code == 403
+
+    # Lo reporta de nuevo y la administración confirma la reserva.
+    otra_vez = await reportar(c.residente, "XYZ-789")
+    assert otra_vez.json()["pagoDevueltoMotivo"] is None
+    confirmada = await cliente.post(
+        f"/api/v1/reservas/{reserva}/resolucion",
+        headers=c.admin.encabezados(c.id),
+        json={"aprobar": True},
+    )
+    assert confirmada.json()["estado"] == "CONFIRMADA", confirmada.text
+    assert confirmada.json()["pagadaEn"] is not None
+    tarde = await reportar(c.residente)
+    assert (tarde.status_code, tarde.json()["codigo"]) == (409, "SIN_PAGO_PENDIENTE")
 
 
 async def test_reserva_bloqueada_por_mora(cliente: httpx.AsyncClient, escenario: Escenario) -> None:

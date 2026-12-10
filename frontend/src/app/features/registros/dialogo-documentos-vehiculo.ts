@@ -26,6 +26,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDocumentosVehiculo {
   readonly vehiculo: Vehiculo;
@@ -58,6 +59,7 @@ interface Fila {
 @Component({
   selector: 'tc-dialogo-documentos-vehiculo',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -145,10 +147,12 @@ interface Fila {
                     <mat-label>Vence el</mat-label>
                     <input
                       matInput
-                      type="date"
+                      [matDatepicker]="selectorFecha1"
                       [min]="hoy"
                       [(ngModel)]="vencimientos[f.requisito.id]"
                     />
+                    <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                    <mat-datepicker #selectorFecha1 />
                   </mat-form-field>
                 }
               </div>

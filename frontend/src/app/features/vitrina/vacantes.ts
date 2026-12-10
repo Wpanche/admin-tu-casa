@@ -13,6 +13,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export const CONTRATOS: Record<TipoContrato, string> = {
   TERMINO_INDEFINIDO: 'Término indefinido',
@@ -26,6 +27,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
 @Component({
   selector: 'tc-vacantes',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -67,7 +69,9 @@ export const CONTRATOS: Record<TipoContrato, string> = {
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Recibe hojas de vida hasta</mat-label>
-            <input matInput type="date" formControlName="cierra" [min]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="cierra" [min]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>

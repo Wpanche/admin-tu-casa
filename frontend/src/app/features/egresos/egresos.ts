@@ -28,6 +28,7 @@ import {
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;
@@ -35,7 +36,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
  */
 @Component({
   selector: 'tc-egresos',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -68,7 +69,9 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
           <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
             <mat-form-field>
               <mat-label>Fecha</mat-label>
-              <input matInput type="date" formControlName="fecha" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="fecha" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>

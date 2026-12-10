@@ -11,6 +11,7 @@ import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/t
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { MatTimepickerModule } from '@angular/material/timepicker';
 
 const PREFIJO = 'porteria.';
 /** Días ISO: 1 = lunes … 7 = domingo. */
@@ -39,6 +40,7 @@ type Campo =
 @Component({
   selector: 'tc-seccion-porteria',
   imports: [
+    MatTimepickerModule,
     ReactiveFormsModule,
     MatButtonModule,
     MatButtonToggleModule,
@@ -91,12 +93,16 @@ type Campo =
       <div class="mt-3 flex gap-3">
         <mat-form-field class="flex-1">
           <mat-label>{{ etiqueta('trasteo_hora_inicio') }}</mat-label>
-          <input matInput type="time" formControlName="trasteo_hora_inicio" />
+          <input matInput [matTimepicker]="selectorHora1" formControlName="trasteo_hora_inicio" />
+          <mat-timepicker-toggle matIconSuffix [for]="selectorHora1" aria-label="Elegir la hora" />
+          <mat-timepicker #selectorHora1 interval="30m" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="flex-1">
           <mat-label>{{ etiqueta('trasteo_hora_fin') }}</mat-label>
-          <input matInput type="time" formControlName="trasteo_hora_fin" />
+          <input matInput [matTimepicker]="selectorHora2" formControlName="trasteo_hora_fin" />
+          <mat-timepicker-toggle matIconSuffix [for]="selectorHora2" aria-label="Elegir la hora" />
+          <mat-timepicker #selectorHora2 interval="30m" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </div>

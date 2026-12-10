@@ -14,7 +14,7 @@ import type { DetallePqrs } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
-import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
+import { CLASE_ESTADO_PQRS, NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { EditorTexto, VistaTexto } from '../../shared/editor';
@@ -46,90 +46,102 @@ import { EditorTexto, VistaTexto } from '../../shared/editor';
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (detalle(); as d) {
-      <h1 class="text-2xl">
-        <span class="font-mono">{{ d.pqrs.radicado }}</span> · {{ d.pqrs.asunto }}
-      </h1>
-      <p class="m-0">
-        {{ tipos[d.pqrs.tipo] }} · {{ d.pqrs.unidadEtiqueta }} · {{ d.pqrs.creadoPorNombre }} ·
-        {{ d.pqrs.creadoEn | date: 'dd/MM/yyyy HH:mm' }} ·
-        <strong>{{ estados[d.pqrs.estado] }}</strong>
-      </p>
-      <tc-vista-texto class="mb-4 max-w-3xl" [texto]="d.pqrs.descripcion" />
-      @if (d.pqrs.tieneEvidencia) {
-        <button mat-stroked-button type="button" (click)="descargar(null)">
-          <mat-icon>attach_file</mat-icon> Evidencia
-        </button>
-      }
+      <header class="tc-encabezado">
+        <div class="tc-encabezado-texto">
+          <h1 class="tc-titulo-pagina">
+            <span class="font-mono">{{ d.pqrs.radicado }}</span> · {{ d.pqrs.asunto }}
+          </h1>
+          <p class="tc-lema">
+            <span [class]="claseEstado[d.pqrs.estado]">{{ estados[d.pqrs.estado] }}</span>
+            {{ tipos[d.pqrs.tipo] }} · {{ d.pqrs.unidadEtiqueta }} · {{ d.pqrs.creadoPorNombre }} ·
+            {{ d.pqrs.creadoEn | date: 'dd/MM/yyyy HH:mm' }}
+          </p>
+        </div>
+      </header>
 
-      <h2 class="mt-6 text-lg">Seguimiento</h2>
-      <ol class="m-0 flex max-w-3xl list-none flex-col gap-2 p-0">
-        @for (m of d.mensajes; track m.id) {
-          <li
-            class="rounded-lg border border-solid p-3"
-            [style.border-color]="
-              m.esRespuestaOficial ? 'var(--mat-sys-primary)' : 'var(--mat-sys-outline-variant)'
-            "
-          >
-            <p class="m-0 text-sm">
-              <strong>{{ m.autorNombre }}</strong>
-              {{ m.deAdministracion ? '(administración)' : '' }} ·
-              {{ m.creadoEn | date: 'dd/MM/yyyy HH:mm' }}
-              @if (m.esRespuestaOficial) {
-                · <strong>Respuesta oficial</strong>
-              }
-            </p>
-            <tc-vista-texto class="mt-1" [texto]="m.mensaje" />
-            @if (m.tieneAdjunto) {
-              <button mat-button type="button" (click)="descargar(m.id)">
-                <mat-icon>attach_file</mat-icon> Adjunto
-              </button>
-            }
-          </li>
-        } @empty {
-          <li>Aún no hay respuestas.</li>
+      <section class="tc-panel max-w-3xl" aria-labelledby="descripcion">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>description</mat-icon></span>
+          <h2 id="descripcion">Descripción</h2>
+        </div>
+        <tc-vista-texto [texto]="d.pqrs.descripcion" />
+        @if (d.pqrs.tieneEvidencia) {
+          <button mat-stroked-button type="button" class="mt-3" (click)="descargar(null)">
+            <mat-icon>attach_file</mat-icon> Evidencia
+          </button>
         }
-      </ol>
+      </section>
 
-      @if (puedeEscribir()) {
-        <form
-          [formGroup]="formulario"
-          (ngSubmit)="responder()"
-          class="mt-4 flex max-w-3xl flex-col gap-1"
-        >
-          <tc-editor-texto
-            formControlName="mensaje"
-            [etiqueta]="esAdmin() ? 'Respuesta' : 'Agregar un comentario'"
-            [maximo]="5000"
-            [filas]="3"
-          />
-          <div class="flex flex-wrap items-center gap-3">
-            @if (esAdmin()) {
-              <mat-checkbox formControlName="respuestaOficial"
-                >Respuesta oficial (marca la PQRS como resuelta)</mat-checkbox
-              >
-            }
-            <tc-campo-archivo
-              class="basis-full"
-              etiqueta="Adjunto (opcional)"
-              accept="application/pdf,image/jpeg,image/png"
-              [(archivo)]="adjunto"
+      <section class="tc-panel max-w-3xl" aria-labelledby="seguimiento">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>forum</mat-icon></span>
+          <h2 id="seguimiento">Seguimiento</h2>
+        </div>
+        <ol class="m-0 flex list-none flex-col gap-3 p-0">
+          @for (m of d.mensajes; track m.id) {
+            <li
+              class="rounded-lg border border-solid p-3"
+              [style.border-color]="
+                m.esRespuestaOficial ? 'var(--mat-sys-primary)' : 'var(--mat-sys-outline-variant)'
+              "
+            >
+              <p class="tc-secundario m-0">
+                <strong>{{ m.autorNombre }}</strong>
+                {{ m.deAdministracion ? '(administración)' : '' }} ·
+                {{ m.creadoEn | date: 'dd/MM/yyyy HH:mm' }}
+                @if (m.esRespuestaOficial) {
+                  · <strong>Respuesta oficial</strong>
+                }
+              </p>
+              <tc-vista-texto class="mt-1" [texto]="m.mensaje" />
+              @if (m.tieneAdjunto) {
+                <button mat-button type="button" (click)="descargar(m.id)">
+                  <mat-icon>attach_file</mat-icon> Adjunto
+                </button>
+              }
+            </li>
+          } @empty {
+            <li>Aún no hay respuestas.</li>
+          }
+        </ol>
+
+        @if (puedeEscribir()) {
+          <form [formGroup]="formulario" (ngSubmit)="responder()" class="mt-5 flex flex-col gap-1">
+            <tc-editor-texto
+              formControlName="mensaje"
+              [etiqueta]="esAdmin() ? 'Respuesta' : 'Agregar un comentario'"
+              [maximo]="5000"
+              [filas]="3"
             />
-            <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">Enviar</button>
-          </div>
-        </form>
-      }
-      @if (puedeEscribir() && d.pqrs.estado === 'RESUELTO') {
-        <button
-          mat-stroked-button
-          type="button"
-          class="mt-4"
-          [disabled]="ocupado()"
-          (click)="cerrar()"
-        >
-          Cerrar PQRS
-        </button>
-      }
+            <div class="flex flex-wrap items-center gap-3">
+              @if (esAdmin()) {
+                <mat-checkbox formControlName="respuestaOficial"
+                  >Respuesta oficial (marca la PQRS como resuelta)</mat-checkbox
+                >
+              }
+              <tc-campo-archivo
+                class="basis-full"
+                etiqueta="Adjunto (opcional)"
+                accept="application/pdf,image/jpeg,image/png"
+                [(archivo)]="adjunto"
+              />
+              <span class="flex-1"></span>
+              <button mat-flat-button type="submit" [disabled]="ocupado()">Enviar</button>
+            </div>
+          </form>
+        }
+        @if (puedeEscribir() && d.pqrs.estado === 'RESUELTO') {
+          <button
+            mat-stroked-button
+            type="button"
+            class="mt-4"
+            [disabled]="ocupado()"
+            (click)="cerrar()"
+          >
+            Cerrar PQRS
+          </button>
+        }
+      </section>
     }
   `,
 })
@@ -142,6 +154,7 @@ export class PqrsDetalle {
 
   protected readonly tipos = NOMBRE_TIPO_PQRS;
   protected readonly estados = NOMBRE_ESTADO_PQRS;
+  protected readonly claseEstado = CLASE_ESTADO_PQRS;
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly detalle = signal<DetallePqrs | null>(null);
   protected readonly cargando = signal(false);

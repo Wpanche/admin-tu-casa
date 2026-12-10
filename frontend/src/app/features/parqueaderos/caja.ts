@@ -15,6 +15,7 @@ import { EventosService, recargarCon } from '../../core/tiempo-real/eventos.serv
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from './estado-celda';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DIAS_HISTORIAL = 30;
 
@@ -22,6 +23,7 @@ const DIAS_HISTORIAL = 30;
 @Component({
   selector: 'tc-caja',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     FormsModule,
     RouterLink,
@@ -108,7 +110,9 @@ const DIAS_HISTORIAL = 30;
         <h2 id="turnos" class="m-0 flex-1 text-lg">{{ esControl() ? 'Turnos de caja' : 'Mis turnos y entregas pendientes' }}</h2>
         <mat-form-field subscriptSizing="dynamic">
           <mat-label>Desde</mat-label>
-          <input matInput type="date" [ngModel]="desde()" (ngModelChange)="cambiarDesde($event)" />
+          <input matInput [matDatepicker]="selectorFecha1" [ngModel]="desde()" (ngModelChange)="cambiarDesde($event)" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
         </mat-form-field>
       </div>
       <ul class="m-0 mt-2 flex list-none flex-col gap-2 p-0">
