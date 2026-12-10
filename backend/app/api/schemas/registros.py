@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import EmailStr, StringConstraints
+from pydantic import EmailStr, Field, StringConstraints
 
 from app.api.schemas.base import Esquema
 from app.api.schemas.esquemas import MiembroSalida, Texto, TextoOpcional
@@ -39,6 +39,20 @@ class InvitacionResidenteEntrada(Esquema):
     fecha_inicio: date | None = None
     fecha_fin: date | None = None
     hogar_de_id: UUID | None = None
+
+
+class NuevoPropietarioEntrada(Esquema):
+    email: EmailStr
+    nombre_completo: Texto
+    reside_en_unidad: bool = True
+
+
+class TraspasoPropiedadEntrada(Esquema):
+    """Venta de la unidad: quiénes venden, quiénes compran y desde cuándo."""
+
+    fecha: date
+    salientes: list[UUID] = Field(min_length=1, max_length=10)
+    nuevos: list[NuevoPropietarioEntrada] = Field(min_length=1, max_length=10)
 
 
 class InvitacionGuardaEntrada(Esquema):

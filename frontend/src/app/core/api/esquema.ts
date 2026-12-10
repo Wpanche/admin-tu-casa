@@ -764,6 +764,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/unidades/{unidad_id}/traspaso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Traspasar Propiedad
+     * @description Registra la venta: entran los nuevos propietarios y salen los que venden, con su hogar.
+     */
+    post: operations['traspasar_propiedad_api_v1_unidades__unidad_id__traspaso_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/ocupantes/{membresia_id}/terminar': {
     parameters: {
       query?: never;
@@ -12755,6 +12775,21 @@ export interface components {
       unidadId: string;
       tipo: components['schemas']['TipoAnuncio'];
     };
+    /** NuevoPropietarioEntrada */
+    NuevoPropietarioEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /**
+       * Resideenunidad
+       * @default true
+       */
+      resideEnUnidad: boolean;
+    };
     /** OcupacionSalida */
     OcupacionSalida: {
       /**
@@ -15878,6 +15913,21 @@ export interface components {
       /** Referencia */
       referencia: string;
     };
+    /**
+     * TraspasoPropiedadEntrada
+     * @description Venta de la unidad: quiénes venden, quiénes compran y desde cuándo.
+     */
+    TraspasoPropiedadEntrada: {
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Salientes */
+      salientes: string[];
+      /** Nuevos */
+      nuevos: components['schemas']['NuevoPropietarioEntrada'][];
+    };
     /** TrasteoEntrada */
     TrasteoEntrada: {
       /**
@@ -18433,6 +18483,43 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OcupanteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  traspasar_propiedad_api_v1_unidades__unidad_id__traspaso_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TraspasoPropiedadEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupanteSalida'][];
         };
       };
       /** @description Validation Error */

@@ -39,11 +39,13 @@ async def dar_de_baja_residente(
     ahora: datetime,
     *,
     terminar: bool,
+    fecha_fin: date | None = None,
 ) -> list[MiembroConjunto]:
     """Da de baja la membresía y la de su hogar; devuelve las afectadas.
 
     ``terminar`` cierra el periodo de la membresía (fecha de fin); si no, solo se desactiva y la
-    administración puede reactivarla después.
+    administración puede reactivarla después. ``fecha_fin`` cierra el periodo en una fecha
+    anterior a hoy (un traspaso de propiedad ya ocurrido); lo demás se aplica hoy.
     """
     conjunto_id = objetivo.membresia.conjunto_id
     afectados = [objetivo]
@@ -56,7 +58,9 @@ async def dar_de_baja_residente(
     )
     for miembro in afectados:
         if terminar:
-            await uow.membresias.terminar(conjunto_id, miembro.membresia.id, hoy, ahora)
+            await uow.membresias.terminar(
+                conjunto_id, miembro.membresia.id, fecha_fin or hoy, ahora
+            )
         else:
             await uow.membresias.cambiar_estado(conjunto_id, miembro.membresia.id, False)
         unidad_id = miembro.membresia.unidad_id
