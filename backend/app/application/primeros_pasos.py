@@ -103,7 +103,7 @@ async def pasos_conjunto(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[Pa
             total=len(unidades),
         ),
         paso(PasoConjunto.ADMINISTRADOR, bool(administradores), TUCASA),
-        paso(PasoConjunto.CONSEJO, bool(aprobadores), TUCASA, total=len(aprobadores)),
+        paso(PasoConjunto.CONSEJO, bool(aprobadores), ADMINISTRADOR, total=len(aprobadores)),
         paso(PasoConjunto.REVISOR_FISCAL, bool(revisor), TUCASA, obligatorio=False),
         paso(
             PasoConjunto.RECAUDO,

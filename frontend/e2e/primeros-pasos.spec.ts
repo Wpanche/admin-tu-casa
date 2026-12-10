@@ -92,7 +92,7 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
     paso('COEFICIENTES', 'PENDIENTE', { responsable: 'ADMINISTRADOR' }),
     paso('PROPIETARIOS', 'EN_CURSO', { responsable: 'ADMINISTRADOR', hechos: 1, total: 2 }),
     paso('ADMINISTRADOR', 'HECHO'),
-    paso('CONSEJO', 'PENDIENTE', { total: 0 }),
+    paso('CONSEJO', 'PENDIENTE', { responsable: 'ADMINISTRADOR', total: 0 }),
     paso('REVISOR_FISCAL', 'PENDIENTE', { obligatorio: false }),
     paso('RECAUDO', 'PENDIENTE', { responsable: 'ADMINISTRADOR', obligatorio: false }),
     paso('OPERACION', 'PENDIENTE', { responsable: 'ADMINISTRADOR' }),
@@ -134,12 +134,14 @@ test('la administración ve lo que falta para pasar a operación y va a la secci
       name: /Registrar el propietario de cada unidad \(En curso \(1 de 2\)\)/,
     }),
   ).toBeVisible();
-  // El consejo lo registra tuCasa: se muestra quién lo completa y no hay botón.
+  // El consejo lo registra la administración con el acta; el revisor fiscal, tuCasa.
   const consejo = lista
     .getByRole('listitem')
     .filter({ hasText: 'Registrar el consejo de administración' });
-  await expect(consejo.getByText('Lo completa tuCasa')).toBeVisible();
-  await expect(consejo.getByRole('button')).toHaveCount(0);
+  await expect(consejo.getByRole('link', { name: 'Ir a miembros del consejo' })).toBeVisible();
+  const revisor = lista.getByRole('listitem').filter({ hasText: 'Registrar el revisor fiscal' });
+  await expect(revisor.getByText('Lo completa tuCasa')).toBeVisible();
+  await expect(revisor.getByRole('button')).toHaveCount(0);
 
   await lista.getByRole('button', { name: 'Ir a coeficientes' }).click();
   await expect(lista).toBeHidden();

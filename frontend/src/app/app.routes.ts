@@ -112,6 +112,14 @@ export const routes: Routes = [
             title: 'Configuración · tuCasa',
           },
           {
+            path: 'consejo-administracion',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN', 'CONSEJO'] },
+            loadComponent: () =>
+              import('./features/consejo/consejo-administracion').then((m) => m.ConsejoAdministracion),
+            title: 'Miembros del consejo · tuCasa',
+          },
+          {
             path: 'consejo',
             canActivate: [rolGuard],
             data: { roles: ['CONSEJO'], soloLectura: true },
@@ -481,6 +489,12 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./features/plataforma/domicilios').then((m) => m.DomiciliosPlataforma),
             title: 'Apps de domicilios · tuCasa',
+          },
+          {
+            path: 'plataforma/cambios-consejo',
+            canActivate: [superAdminGuard],
+            loadComponent: () => import('./features/plataforma/cambios-consejo').then((m) => m.CambiosConsejo),
+            title: 'Cambios de consejo · tuCasa',
           },
           {
             path: 'plataforma/solicitudes-titular',

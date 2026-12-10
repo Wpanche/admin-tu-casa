@@ -163,6 +163,7 @@ from app.domain.puertos_comunidad import (
     RepositorioReservas,
     RepositorioZonas,
 )
+from app.domain.puertos_consejo import RepositorioCambiosConsejo
 from app.domain.puertos_derechos_titular import RepositorioDerechosTitular
 from app.domain.puertos_domicilios import RepositorioDomicilios
 from app.domain.puertos_fraude import RepositorioFraude
@@ -2555,6 +2556,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def vitrina(self) -> RepositorioVitrina: ...
+
+    @property
+    def cambios_consejo(self) -> RepositorioCambiosConsejo: ...
 
     @property
     def licitaciones(self) -> RepositorioLicitaciones: ...

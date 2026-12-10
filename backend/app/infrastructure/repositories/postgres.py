@@ -72,6 +72,7 @@ from app.infrastructure.repositories.configuracion import (
     RepositorioCorreosPostgres,
     RepositorioSolicitudesPostgres,
 )
+from app.infrastructure.repositories.consejo import RepositorioCambiosConsejoPostgres
 from app.infrastructure.repositories.contabilidad import RepositorioContabilidadPostgres
 from app.infrastructure.repositories.control import RepositorioAlertasPostgres
 from app.infrastructure.repositories.convivencia import RepositorioConvivenciaPostgres
@@ -1030,6 +1031,7 @@ class UnidadDeTrabajoPostgres:
         self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self.vitrina = RepositorioVitrinaPostgres(conexion)
+        self.cambios_consejo = RepositorioCambiosConsejoPostgres(conexion)
         self.licitaciones = RepositorioLicitacionesPostgres(conexion)
         self.anuncios = RepositorioAnunciosPostgres(conexion)
         self.reservas_externas = RepositorioReservasExternasPostgres(conexion)

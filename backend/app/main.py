@@ -54,6 +54,9 @@ from app.api.v1 import (
     vitrina,
 )
 from app.api.v1 import (
+    consejo as consejo_api,
+)
+from app.api.v1 import (
     fraude as fraude_api,
 )
 from app.api.v1 import notificaciones as notificaciones_api
@@ -77,6 +80,7 @@ from app.application.cartera import (
 )
 from app.application.cobros import Pasarela, anonimizar_cobros, conciliar_pagos_wompi
 from app.application.comercio import anonimizar_emprendimientos
+from app.application.consejo import avisar_periodos_vencidos as avisar_periodos_consejo
 from app.application.contabilidad import registrar_facturas
 from app.application.convivencia import firmar_vencidos, revisar_rondas
 from app.application.derechos_titular import (
@@ -570,6 +574,9 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         ),
         "arriendosAplicados": lambda uow: aplicar_arriendos_vigentes(uow, hoy),
         "recordatoriosMascotas": lambda uow: recordar_vencimientos(uow, dependencias.avisos, hoy),
+        "periodosConsejoVencidos": lambda uow: avisar_periodos_consejo(
+            uow, dependencias.avisos, hoy, ahora
+        ),
         "visitasVencidas": lambda uow: vencer_visitas(uow, ahora),
         "llamadasNoContestadas": lambda uow: cerrar_no_contestadas(
             uow, dependencias.llamadas, ahora, dependencias.porteria.timbre_segundos
@@ -843,6 +850,7 @@ def _construir(app: FastAPI) -> FastAPI:
         reservas_externas_api.router,
         reservas_externas_api.publico,
         notificaciones_api.router,
+        consejo_api.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

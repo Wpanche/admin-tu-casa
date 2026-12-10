@@ -193,8 +193,9 @@ class RepositorioDocumentosPostgres(RepositorioBase):
     async def en_uso_como_acta(self, conjunto_id: UUID, documento_id: UUID) -> bool:
         fila = await self._uno_obligatorio(
             "SELECT EXISTS (SELECT 1 FROM membresias WHERE conjunto_id = %s "
-            "AND acta_documento_id = %s) AS existe",
-            (conjunto_id, documento_id),
+            "AND acta_documento_id = %s) OR EXISTS (SELECT 1 FROM cambios_consejo "
+            "WHERE conjunto_id = %s AND acta_documento_id = %s) AS existe",
+            (conjunto_id, documento_id, conjunto_id, documento_id),
         )
         return bool(fila["existe"])
 

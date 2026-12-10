@@ -8138,6 +8138,142 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/consejo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Consultar */
+    get: operations['consultar_api_v1_consejo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/consejo/cambios': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Proponer */
+    post: operations['proponer_api_v1_consejo_cambios_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/consejo/cambios/{cambio_id}/cancelar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancelar */
+    post: operations['cancelar_api_v1_consejo_cambios__cambio_id__cancelar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/consejo/cambios/{cambio_id}/votos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Votar */
+    post: operations['votar_api_v1_consejo_cambios__cambio_id__votos_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/consejo/cambios/{cambio_id}/acta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Acta */
+    get: operations['acta_api_v1_consejo_cambios__cambio_id__acta_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/cambios-consejo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Pendientes */
+    get: operations['pendientes_api_v1_plataforma_cambios_consejo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/cambios-consejo/{cambio_id}/resolver': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolver */
+    post: operations['resolver_api_v1_plataforma_cambios_consejo__cambio_id__resolver_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/plataforma/cambios-consejo/{cambio_id}/acta': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Acta Plataforma */
+    get: operations['acta_plataforma_api_v1_plataforma_cambios_consejo__cambio_id__acta_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9043,6 +9179,25 @@ export interface components {
        */
       retenciones: number;
     };
+    /** Body_proponer_api_v1_consejo_cambios_post */
+    Body_proponer_api_v1_consejo_cambios_post: {
+      /** Acta */
+      acta: string;
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      /**
+       * Periodohasta
+       * Format: date
+       */
+      periodoHasta: string;
+      /** Entrantes */
+      entrantes?: string[] | null;
+      /** Salientes */
+      salientes?: string[] | null;
+    };
     /** Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post */
     Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post: {
       /** Texto */
@@ -9417,6 +9572,52 @@ export interface components {
     BusquedaCodigoEntrada: {
       /** Valor */
       valor: string;
+    };
+    /** CambioConsejoSalida */
+    CambioConsejoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Conjuntoid
+       * Format: uuid
+       */
+      conjuntoId: string;
+      /** Conjuntonombre */
+      conjuntoNombre: string;
+      /**
+       * Fechaasamblea
+       * Format: date
+       */
+      fechaAsamblea: string;
+      /**
+       * Periodohasta
+       * Format: date
+       */
+      periodoHasta: string;
+      /** Entrantes */
+      entrantes: components['schemas']['PersonaCambioSalida'][];
+      /** Salientes */
+      salientes: components['schemas']['PersonaCambioSalida'][];
+      revisa: components['schemas']['RevisorCambioConsejo'];
+      estado: components['schemas']['EstadoCambioConsejo'];
+      /** Motivorechazo */
+      motivoRechazo: string | null;
+      /**
+       * Propuestoen
+       * Format: date-time
+       */
+      propuestoEn: string;
+      /** Resueltoen */
+      resueltoEn: string | null;
+      /** Votos */
+      votos: components['schemas']['VotoConsejeroSalida'][];
+      /** Consejerosvigentes */
+      consejerosVigentes: number;
+      /** Votosnecesarios */
+      votosNecesarios: number;
     };
     /** CambioEntrada */
     CambioEntrada: {
@@ -10080,6 +10281,44 @@ export interface components {
        * Format: uuid
        */
       actaId: string;
+    };
+    /** ConsejeroSalida */
+    ConsejeroSalida: {
+      /**
+       * Membresiaid
+       * Format: uuid
+       */
+      membresiaId: string;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /**
+       * Desde
+       * Format: date
+       */
+      desde: string;
+    };
+    /** ConsejoSalida */
+    ConsejoSalida: {
+      /** Miembros */
+      miembros: components['schemas']['ConsejeroSalida'][];
+      /** Candidatos */
+      candidatos: components['schemas']['PersonaCambioSalida'][];
+      /** Periodohasta */
+      periodoHasta: string | null;
+      /** Vencido */
+      vencido: boolean;
+      pendiente: components['schemas']['CambioConsejoSalida'] | null;
+      /** Historial */
+      historial: components['schemas']['CambioConsejoSalida'][];
+      /** Puedevotar */
+      puedeVotar: boolean;
+      /** Yavoto */
+      yaVoto: boolean;
     };
     /** ConsumoMensualSalida */
     ConsumoMensualSalida: {
@@ -11115,6 +11354,11 @@ export interface components {
      * @enum {string}
      */
     EstadoAvisoLlegada: 'ACTIVO' | 'CELDA_LIBERADA' | 'CUMPLIDO' | 'CANCELADO' | 'VENCIDO';
+    /**
+     * EstadoCambioConsejo
+     * @enum {string}
+     */
+    EstadoCambioConsejo: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO';
     /**
      * EstadoCelda
      * @enum {string}
@@ -13693,6 +13937,18 @@ export interface components {
       /** Porconfirmar */
       porConfirmar: boolean;
     };
+    /** PersonaCambioSalida */
+    PersonaCambioSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /** Unidad */
+      unidad: string | null;
+    };
     /** PersonaTrasteoEsquema */
     PersonaTrasteoEsquema: {
       /** Nombre */
@@ -14902,6 +15158,13 @@ export interface components {
       nombre: string;
       tipo: components['schemas']['TipoResidente'] | null;
     };
+    /** ResolucionCambioConsejoEntrada */
+    ResolucionCambioConsejoEntrada: {
+      /** Aprobar */
+      aprobar: boolean;
+      /** Motivo */
+      motivo?: string | null;
+    };
     /**
      * ResolucionPagoDuplicado
      * @enum {string}
@@ -15014,6 +15277,10 @@ export interface components {
       repetidas: number;
       /** Sinreferencia */
       sinReferencia: number;
+    };
+    /** ResultadoVotoSalida */
+    ResultadoVotoSalida: {
+      estado: components['schemas']['EstadoCambioConsejo'];
     };
     /** ResumenFacturacionSalida */
     ResumenFacturacionSalida: {
@@ -15232,6 +15499,11 @@ export interface components {
       /** Motivo */
       motivo?: string | null;
     };
+    /**
+     * RevisorCambioConsejo
+     * @enum {string}
+     */
+    RevisorCambioConsejo: 'PLATAFORMA' | 'CONSEJO';
     /** RevisorEntrada */
     RevisorEntrada: {
       /**
@@ -17029,6 +17301,35 @@ export interface components {
      * @enum {string}
      */
     Voto: 'APROBADA' | 'RECHAZADA';
+    /**
+     * VotoCambioConsejo
+     * @enum {string}
+     */
+    VotoCambioConsejo: 'APROBADO' | 'RECHAZADO';
+    /** VotoCambioConsejoEntrada */
+    VotoCambioConsejoEntrada: {
+      voto: components['schemas']['VotoCambioConsejo'];
+      /** Comentario */
+      comentario?: string | null;
+    };
+    /** VotoConsejeroSalida */
+    VotoConsejeroSalida: {
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      voto: components['schemas']['VotoCambioConsejo'];
+      /** Comentario */
+      comentario: string | null;
+      /**
+       * Votadoen
+       * Format: date-time
+       */
+      votadoEn: string;
+    };
     /** VotoEgresoEntrada */
     VotoEgresoEntrada: {
       decision: components['schemas']['DecisionVoto'];
@@ -35186,6 +35487,257 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PendienteSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  consultar_api_v1_consejo_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConsejoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  proponer_api_v1_consejo_cambios_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_proponer_api_v1_consejo_cambios_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CambioConsejoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancelar_api_v1_consejo_cambios__cambio_id__cancelar_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cambio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  votar_api_v1_consejo_cambios__cambio_id__votos_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cambio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VotoCambioConsejoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResultadoVotoSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  acta_api_v1_consejo_cambios__cambio_id__acta_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cambio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pendientes_api_v1_plataforma_cambios_consejo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CambioConsejoSalida'][];
+        };
+      };
+    };
+  };
+  resolver_api_v1_plataforma_cambios_consejo__cambio_id__resolver_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        cambio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResolucionCambioConsejoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  acta_plataforma_api_v1_plataforma_cambios_consejo__cambio_id__acta_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        cambio_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
         };
       };
       /** @description Validation Error */

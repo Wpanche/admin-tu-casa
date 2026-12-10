@@ -62,6 +62,11 @@ import { CampoArchivo } from '../../shared/campo-archivo';
 
       <section class="mt-4" aria-labelledby="organos">
         <h2 id="organos" class="text-lg">Consejo y revisoría fiscal</h2>
+        <p class="tc-secundario m-0 mb-2 text-sm">
+          La administración del conjunto registra el consejo con el acta en «Miembros del consejo»;
+          el primero lo validas en <a routerLink="/plataforma/cambios-consejo">Cambios de consejo</a>.
+          Aquí puedes registrarlo directamente si hace falta.
+        </p>
         <ul class="m-0 list-none p-0">
           @for (o of organos(); track o.membresiaId) {
             <li class="flex flex-wrap items-center gap-2">
@@ -157,6 +162,11 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             </div>
           </form>
         </section>
+      } @else {
+        <p class="tc-nota mt-4" role="note">
+          Para registrar consejeros o el revisor fiscal, primero sube el acta de la asamblea que los
+          nombró.
+        </p>
       }
     }
   `,

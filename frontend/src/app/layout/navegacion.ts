@@ -291,6 +291,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN'],
   },
   {
+    ruta: '/consejo-administracion',
+    grupo: 'Administración',
+    texto: 'Miembros del consejo',
+    icono: 'groups',
+    roles: ['ADMIN', 'CONSEJO'],
+  },
+  {
     ruta: '/consejo',
     grupo: 'Control y transparencia',
     texto: 'Consejo',
@@ -316,6 +323,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
 export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/primeros-pasos', texto: 'Primeros pasos', icono: 'checklist', roles: [] },
   { ruta: '/plataforma/conjuntos', texto: 'Conjuntos', icono: 'domain', roles: [] },
+  { ruta: '/plataforma/cambios-consejo', texto: 'Cambios de consejo', icono: 'groups', roles: [] },
   { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
