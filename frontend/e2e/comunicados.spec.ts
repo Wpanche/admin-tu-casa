@@ -222,7 +222,9 @@ test.describe('Muro de comunicados', () => {
     await page.keyboard.type('Hora');
     await page.getByRole('button', { name: 'Publicar' }).click();
     await expect(page.getByText('Comunicado publicado.')).toBeVisible();
-    const html = String(e.enviadas('POST', '/comunicados')[0].cuerpo['contenido']);
+    const html = String(
+      (e.enviadas('POST', '/comunicados')[0].cuerpo as Record<string, unknown>)['contenido'],
+    );
     expect(html).toContain('<h2 class="tc-alinear-centro">Orden del día</h2>');
     expect(html).toContain('<mark>Puntual</mark>');
     expect(html).toContain('<table><tbody><tr><th><p>Hora</p></th><th><p></p></th></tr>');
