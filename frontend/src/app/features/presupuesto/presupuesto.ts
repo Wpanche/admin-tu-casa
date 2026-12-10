@@ -34,6 +34,7 @@ import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { planAplicarCuota } from './aplicar-cuota';
+import { abrirAsistentePresupuesto } from './asistente-presupuesto';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
@@ -126,6 +127,11 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
   template: `
     <div class="flex flex-wrap gap-3">
       <h1 class="m-0 flex-1 text-2xl">Presupuesto</h1>
+      @if (esAdmin() && vista(); as v) {
+        <button mat-stroked-button type="button" class="self-center" (click)="abrirAsistente(v)">
+          <mat-icon>help</mat-icon> ¿Cómo se llena?
+        </button>
+      }
       <mat-form-field subscriptSizing="dynamic" class="w-36">
         <mat-label>Año</mat-label>
         <mat-select [value]="anio()" (selectionChange)="cambiarAnio($event.value)">
@@ -177,7 +183,13 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
       }
     }
 
-    <mat-tab-group class="mt-2" mat-stretch-tabs="false" animationDuration="0ms">
+    <mat-tab-group
+      class="mt-2"
+      mat-stretch-tabs="false"
+      animationDuration="0ms"
+      [selectedIndex]="pestana()"
+      (selectedIndexChange)="pestana.set($event)"
+    >
       <mat-tab label="Ejecución">
         @if (ejecucion(); as e) {
           <section aria-labelledby="titulo-ejecucion" class="pt-4">
@@ -589,6 +601,8 @@ export class Presupuesto {
   );
 
   protected readonly anio = signal(this.anioActual);
+  /** Pestaña abierta: 0 ejecución, 1 borrador y aprobación, 2 cuotas por unidad. */
+  protected readonly pestana = signal(0);
   protected readonly vista = signal<VistaPresupuesto | null>(null);
   protected readonly ejecucion = signal<EjecucionPresupuestal | null>(null);
   protected readonly simulacion = signal<SimulacionCuotas | null>(null);
@@ -648,6 +662,20 @@ export class Presupuesto {
       nombre: [nombre, [Validators.required, Validators.maxLength(100)]],
       valor: [valor, [Validators.required, Validators.min(1)]],
     });
+  }
+
+  /** Abre el asistente y, si eligió un paso, lleva a donde se hace. */
+  protected async abrirAsistente(vista: VistaPresupuesto): Promise<void> {
+    const destino = await abrirAsistentePresupuesto(this.dialogo, vista);
+    if (destino === 'EGRESOS') {
+      await this.router.navigate(['/admin/configuracion'], { queryParams: { seccion: 'egresos' } });
+    } else if (destino === 'EJECUCION') {
+      this.pestana.set(0);
+    } else if (destino === 'BORRADOR' && vista.borrador) {
+      this.pestana.set(1);
+    } else if (destino === 'CUOTAS' && vista.borrador) {
+      this.pestana.set(2);
+    }
   }
 
   /**
