@@ -10,13 +10,16 @@ import type { PlanPublicidad } from '../../../core/api/tipos';
 import { AVISO_ERROR, mensajeDeError } from '../../../shared/errores';
 import { aFechaLocal } from '../../../shared/fechas';
 import { pesos } from '../../../shared/formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
+import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
 
 /** Planes de publicidad: radio de cobertura, valor mensual y descuento por pago anual. */
 @Component({
   selector: 'tc-planes-plataforma',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -24,6 +27,7 @@ import { VALIDACION } from '../../../shared/validacion';
     MatInputModule,
     Vacio,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-4 pt-4">
@@ -60,7 +64,9 @@ import { VALIDACION } from '../../../shared/validacion';
             </mat-form-field>
             <mat-form-field class="min-w-40">
               <mat-label>Vigente desde</mat-label>
-              <input matInput type="date" formControlName="vigenteDesde" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
@@ -73,20 +79,21 @@ import { VALIDACION } from '../../../shared/validacion';
       @if (planes().length === 0) {
         <tc-vacio icono="sell">No hay planes. Sin ellos las tiendas no pueden pautar.</tc-vacio>
       } @else {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar plan" />
         <div class="tc-tabla-contenedor">
           <table class="tc-tabla w-full max-w-4xl">
             <thead>
               <tr>
-                <th scope="col">Plan</th>
-                <th scope="col" class="tc-num">Radio</th>
-                <th scope="col" class="tc-num">Mensual</th>
-                <th scope="col" class="tc-num">Desc. anual</th>
-                <th scope="col">Vigencia</th>
+                <th scope="col" tcColumna="plan" [tabla]="tabla">Plan</th>
+                <th scope="col" class="tc-num" tcColumna="radio" [tabla]="tabla">Radio</th>
+                <th scope="col" class="tc-num" tcColumna="mensual" [tabla]="tabla">Mensual</th>
+                <th scope="col" class="tc-num" tcColumna="descuento" [tabla]="tabla">Desc. anual</th>
+                <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (p of planes(); track p.id) {
+              @for (p of tabla.filas(); track p.id) {
                 <tr>
                   <td>{{ p.nombre }}</td>
                   <td class="tc-num">{{ p.radioKm }} km</td>
@@ -125,6 +132,13 @@ export class PlanesPlataforma {
 
   protected readonly pesos = pesos;
   protected readonly ocupado = signal(false);
+  protected readonly tabla = new FiltroTabla<PlanPublicidad>(this.planes, [
+    { clave: 'plan', titulo: 'Plan', valor: (p) => p.nombre, filtro: 'texto' },
+    { clave: 'radio', titulo: 'Radio', valor: (p) => p.radioKm, filtro: 'ninguno' },
+    { clave: 'mensual', titulo: 'Mensual', valor: (p) => p.valorMensual, filtro: 'ninguno' },
+    { clave: 'descuento', titulo: 'Desc. anual', valor: (p) => p.descuentoAnualPct, filtro: 'ninguno' },
+    { clave: 'vigencia', titulo: 'Vigencia', valor: (p) => p.vigenteDesde, filtro: 'ninguno' },
+  ]);
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     nombre: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],

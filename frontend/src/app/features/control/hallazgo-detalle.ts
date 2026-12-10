@@ -20,11 +20,15 @@ import {
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { EditorTexto, VistaTexto } from '../../shared/editor';
 
 /** Un hallazgo con sus respuestas: la administración responde; el autor lo publica o lo cierra. */
 @Component({
   selector: 'tc-hallazgo-detalle',
-  imports: [CampoArchivo, 
+  imports: [
+    EditorTexto,
+    VistaTexto,
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -53,7 +57,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
       @if (d.vencido) {
         <p class="tc-aviso">La administración no respondió dentro del plazo.</p>
       }
-      <p class="max-w-3xl whitespace-pre-line">{{ h.descripcion }}</p>
+      <tc-vista-texto class="mb-4 max-w-3xl" [texto]="h.descripcion" />
       @if (h.evidencias.length > 0) {
         <h2 class="text-lg">Evidencias</h2>
         <ul>
@@ -70,7 +74,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           <p class="m-0 text-sm">
             {{ r.autorNombre }} ({{ roles[r.rolAutor] }}) · {{ r.fecha | date: 'dd/MM/yyyy HH:mm' }}
           </p>
-          <p class="mb-0 whitespace-pre-line">{{ r.mensaje }}</p>
+          <tc-vista-texto [texto]="r.mensaje" />
           @if (r.tieneAdjunto) {
             <button mat-button type="button" (click)="adjunto(r.id)">Ver adjunto</button>
           }
@@ -84,11 +88,12 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           (ngSubmit)="responder()"
           class="flex max-w-3xl flex-col gap-1"
         >
-          <mat-form-field>
-            <mat-label>Respuesta</mat-label>
-            <textarea matInput formControlName="mensaje" rows="3" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="mensaje"
+            etiqueta="Respuesta"
+            [maximo]="5000"
+            [filas]="3"
+          />
           <tc-campo-archivo
             class="basis-full"
             etiqueta="Adjunto (opcional)"
@@ -96,9 +101,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             [(archivo)]="archivo"
           />
           <div>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Responder
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Responder</button>
           </div>
         </form>
       }
@@ -133,7 +136,7 @@ export class HallazgoDetalle {
   protected readonly error = signal('');
   private archivo: File | null = null;
   protected readonly formulario = inject(NonNullableFormBuilder).group({
-    mensaje: ['', [Validators.required, Validators.maxLength(5000)]],
+    mensaje: ['', Validators.required],
   });
 
   constructor() {
@@ -187,7 +190,9 @@ export class HallazgoDetalle {
 
   protected async adjunto(respuestaId: string): Promise<void> {
     try {
-      await abrirDescarga(async () => (await this.api.adjuntoRespuesta(this.hallazgoId(), respuestaId)).url);
+      await abrirDescarga(
+        async () => (await this.api.adjuntoRespuesta(this.hallazgoId(), respuestaId)).url,
+      );
     } catch (error) {
       this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
     }

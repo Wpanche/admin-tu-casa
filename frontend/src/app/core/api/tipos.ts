@@ -46,6 +46,7 @@ export type ImportacionAplicada = Esquema<'ImportacionAplicadaSalida'>;
 export type TipoResidente = Esquema<'TipoResidente'>;
 export type Ocupante = Esquema<'OcupanteSalida'>;
 export type InvitacionResidente = Esquema<'InvitacionResidenteEntrada'>;
+export type TraspasoPropiedad = Esquema<'TraspasoPropiedadEntrada'>;
 export type ResidenciaUnidad = Esquema<'ResidenciaUnidadSalida'>;
 export type PeriodoResidencia = Esquema<'PeriodoResidenciaSalida'>;
 export type OrigenResidencia = Esquema<'OrigenResidencia'>;
@@ -183,6 +184,7 @@ export type EstadoCorreo = Esquema<'EstadoCorreo'>;
 // Fase 6: comunidad (zonas, reservas, comunicados, PQRS) y gestión (convivencia, contratos, mantenimientos).
 export type ZonaComun = Esquema<'ZonaComunSalida'>;
 export type Reserva = Esquema<'ReservaSalida'>;
+export type LlaveBreB = Esquema<'LlaveBreBSalida'>;
 /** Lo que la portería ve de una reserva del día: sin valor ni datos del solicitante. */
 export type ReservaPorteria = Esquema<'ReservaPorteriaSalida'>;
 export type ReservaEntrada = Esquema<'ReservaEntrada'>;
@@ -223,6 +225,9 @@ export type PlanMantenimiento = Esquema<'PlanSalida'>;
 export type PlanEntrada = Esquema<'PlanEntrada'>;
 export type Ejecucion = Esquema<'EjecucionSalida'>;
 export type Tablero = Esquema<'TableroSalida'>;
+export type Bandeja = Esquema<'BandejaSalida'>;
+export type Notificacion = Esquema<'NotificacionSalida'>;
+export type Pendiente = Esquema<'PendienteSalida'>;
 
 // Fase 7: egresos, control, propietarios auditores, contabilidad e informes de transparencia.
 export type Egreso = Esquema<'EgresoSalida'>;

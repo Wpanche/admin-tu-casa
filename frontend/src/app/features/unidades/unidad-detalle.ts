@@ -34,9 +34,13 @@ import {
 } from '../registros/dialogo-documentos-vehiculo';
 import { DialogoMascota, type DatosDialogoMascota } from './dialogo-mascota';
 import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
+import { DialogoTraspaso, type DatosDialogoTraspaso } from './dialogo-traspaso';
+import { confirmar } from '../../shared/dialogo-confirmacion';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
 import { DialogoVehiculo, type DatosDialogoVehiculo } from './dialogo-vehiculo';
 import { motivoDePeriodo } from './residencia';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Una unidad: sus ocupantes, quién vive en ella (con el historial), sus vehículos y sus mascotas. */
 @Component({
@@ -49,6 +53,8 @@ import { motivoDePeriodo } from './residencia';
     MatIconModule,
     MatProgressBarModule,
     MatSlideToggleModule,
+    MatTooltipModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <a mat-button routerLink="/unidades"><mat-icon>arrow_back</mat-icon> Unidades</a>
@@ -65,11 +71,16 @@ import { motivoDePeriodo } from './residencia';
       <section class="mt-4" aria-labelledby="ocupantes">
         <div class="flex items-center justify-between gap-2">
           <h2 id="ocupantes" class="text-lg">Ocupantes</h2>
-          @if (tiposInvitables().length > 0) {
-            <button mat-stroked-button type="button" (click)="invitar()">Invitar ocupante</button>
-          }
+          <div class="flex flex-wrap gap-2">
+            @if (esAdmin() && propietariosVigentes() > 0) {
+              <button mat-stroked-button type="button" (click)="traspasar()">Traspasar propiedad</button>
+            }
+            @if (tiposInvitables().length > 0) {
+              <button mat-stroked-button type="button" (click)="invitar()">Invitar ocupante</button>
+            }
+          </div>
         </div>
-        <div class="overflow-x-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
@@ -154,19 +165,22 @@ import { motivoDePeriodo } from './residencia';
             }
           </ul>
           <h3 class="mt-4 text-base">Historial de residencia</h3>
-          <div class="overflow-x-auto">
+          @if (r.historial.length > 0) {
+            <tc-barra-tabla [tabla]="tablaHistorial" etiqueta="Buscar persona o motivo" />
+          }
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Persona</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Desde</th>
-                  <th scope="col">Hasta</th>
-                  <th scope="col">Motivo</th>
+                  <th scope="col" tcColumna="persona" [tabla]="tablaHistorial">Persona</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tablaHistorial">Estado</th>
+                  <th scope="col" tcColumna="desde" [tabla]="tablaHistorial">Desde</th>
+                  <th scope="col" tcColumna="hasta" [tabla]="tablaHistorial">Hasta</th>
+                  <th scope="col" tcColumna="motivo" [tabla]="tablaHistorial">Motivo</th>
                 </tr>
               </thead>
               <tbody>
-                @for (p of r.historial; track p.id) {
+                @for (p of tablaHistorial.filas(); track p.id) {
                   <tr>
                     <td>{{ p.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ tiposResidente[p.tipoResidente] }}</span></td>
                     <td>{{ p.reside ? 'Vive en la unidad' : 'No reside' }}</td>
@@ -175,9 +189,11 @@ import { motivoDePeriodo } from './residencia';
                     <td>{{ motivo(p) }}</td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="5">Sin cambios de residencia registrados.</td>
-                  </tr>
+                  @if (r.historial.length === 0) {
+                    <tr>
+                      <td colspan="5">Sin cambios de residencia registrados.</td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
@@ -327,6 +343,18 @@ export class UnidadDetalle {
   protected readonly ocupantes = signal<Ocupante[]>([]);
   /** Solo para la administración y los propietarios de la unidad. */
   protected readonly residencia = signal<ResidenciaUnidad | null>(null);
+  private readonly historial = computed<PeriodoResidencia[]>(() => this.residencia()?.historial ?? []);
+  protected readonly tablaHistorial = new FiltroTabla<PeriodoResidencia>(
+    this.historial,
+    [
+      { clave: 'persona', titulo: 'Persona', valor: (p) => p.nombreCompleto, filtro: 'texto' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => (p.reside ? 'Vive en la unidad' : 'No reside') },
+      { clave: 'desde', titulo: 'Desde', valor: (p) => p.desde, filtro: 'ninguno' },
+      { clave: 'hasta', titulo: 'Hasta', valor: (p) => p.hasta, filtro: 'ninguno' },
+      { clave: 'motivo', titulo: 'Motivo', valor: (p) => this.motivo(p) },
+    ],
+    (p) => this.tiposResidente[p.tipoResidente],
+  );
   protected readonly vehiculos = signal<Vehiculo[]>([]);
   protected readonly mascotas = signal<Mascota[]>([]);
   protected readonly cargando = signal(false);
@@ -426,11 +454,19 @@ export class UnidadDetalle {
     return !!titular && titular.tipoResidente === 'PROPIETARIO' && o.hogarDeId === titular.membresiaId;
   }
 
+  /** Toda unidad conserva al menos un propietario: el último solo sale con un traspaso. */
+  protected readonly propietariosVigentes = computed(
+    () => this.ocupantes().filter((o) => o.tipoResidente === 'PROPIETARIO').length,
+  );
+
   protected puedeTerminar(o: Ocupante): boolean {
+    if (o.tipoResidente === 'PROPIETARIO') {
+      return (this.esAdmin() || this.esPropietario()) && this.propietariosVigentes() > 1;
+    }
     if (this.esAdmin()) return true;
     const propios = new Set(this.propias().map((p) => p.membresiaId));
     return (
-      (propios.has(o.membresiaId) && o.tipoResidente !== 'PROPIETARIO') ||
+      propios.has(o.membresiaId) ||
       (o.tipoResidente === 'ARRENDATARIO' && this.esPropietario()) ||
       (o.tipoResidente === 'FAMILIAR' && !!o.hogarDeId && propios.has(o.hogarDeId))
     );
@@ -451,7 +487,33 @@ export class UnidadDetalle {
   }
 
   protected async terminar(o: Ocupante): Promise<void> {
+    const hogar = this.ocupantes().filter((h) => h.hogarDeId === o.membresiaId);
+    const conHogar = hogar.length > 0 ? ` Con ${o.nombreCompleto} salen también: ${hogar.map((h) => h.nombreCompleto).join(', ')}.` : '';
+    const arriendo = o.tipoResidente === 'ARRENDATARIO';
+    const confirmado = await confirmar(this.dialogo, {
+      titulo: arriendo ? 'Terminar arriendo' : `Retirar a ${o.nombreCompleto}`,
+      mensaje:
+        `${o.nombreCompleto} deja de ser ${this.tiposResidente[o.tipoResidente!].toLowerCase()} de la unidad desde hoy.` +
+        conHogar +
+        ' Se desactivan los vehículos que registró y pierde el acceso si no tiene otra unidad.',
+      accion: arriendo ? 'Terminar arriendo' : 'Retirar',
+    });
+    if (!confirmado) return;
     await this.accion(() => this.conjuntoApi.terminarOcupante(o.membresiaId), 'Ocupante retirado.');
+  }
+
+  protected async traspasar(): Promise<void> {
+    const unidad = this.unidad();
+    if (!unidad) return;
+    const ref = this.dialogo.open<DialogoTraspaso, DatosDialogoTraspaso, Ocupante[]>(DialogoTraspaso, {
+      data: { unidadId: this.unidadId(), etiquetaUnidad: `${unidad.torreBloque} ${unidad.numero}`, ocupantes: this.ocupantes() },
+      width: '44rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open('Traspaso registrado: se invitó a los nuevos propietarios.', 'Cerrar', { duration: 5000 });
+      await this.recargar();
+    }
   }
 
   protected async cambiarVeFinanzas(o: Ocupante, valor: boolean): Promise<void> {

@@ -16,11 +16,14 @@ import {
   NOMBRE_TIPO_SOLICITUD,
   valorLegible,
 } from '../../shared/etiquetas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type Cambio = Solicitud['cambios'][number];
 
 /** Una solicitud de cambio con el antes y el después y los votos del consejo. */
 @Component({
   selector: 'tc-detalle-solicitud',
-  imports: [DatePipe, MatCardModule, MatTableModule, MatButtonModule],
+  imports: [DatePipe, MatCardModule, MatTableModule, MatButtonModule, TABLA_FILTRABLE],
   template: `
     @let s = solicitud();
     <mat-card appearance="outlined">
@@ -38,22 +41,23 @@ import {
         @if (s.motivoResolucion) {
           <p class="tc-aviso mb-3" role="note">{{ s.motivoResolucion }}</p>
         }
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar parámetro o valor" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Cambios de la solicitud" tabindex="0">
-        <table mat-table [dataSource]="s.cambios" class="w-full">
+        <table mat-table [dataSource]="tabla.filas()" class="w-full">
           <ng-container matColumnDef="seccion">
-            <th mat-header-cell *matHeaderCellDef>Sección</th>
+            <th mat-header-cell *matHeaderCellDef tcColumna="seccion" [tabla]="tabla">Sección</th>
             <td mat-cell *matCellDef="let c">{{ seccion(c) }}</td>
           </ng-container>
           <ng-container matColumnDef="etiqueta">
-            <th mat-header-cell *matHeaderCellDef>Parámetro</th>
+            <th mat-header-cell *matHeaderCellDef tcColumna="etiqueta" [tabla]="tabla">Parámetro</th>
             <td mat-cell *matCellDef="let c">{{ c.etiqueta }}</td>
           </ng-container>
           <ng-container matColumnDef="anterior">
-            <th mat-header-cell *matHeaderCellDef>Antes</th>
+            <th mat-header-cell *matHeaderCellDef tcColumna="anterior" [tabla]="tabla">Antes</th>
             <td mat-cell *matCellDef="let c">{{ legible(c.anterior) }}</td>
           </ng-container>
           <ng-container matColumnDef="nuevo">
-            <th mat-header-cell *matHeaderCellDef>Después</th>
+            <th mat-header-cell *matHeaderCellDef tcColumna="nuevo" [tabla]="tabla">Después</th>
             <td mat-cell *matCellDef="let c" class="font-medium">{{ legible(c.nuevo) }}</td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="columnas"></tr>
@@ -111,10 +115,17 @@ export class DetalleSolicitud {
   protected readonly columnas = ['seccion', 'etiqueta', 'anterior', 'nuevo'];
   protected readonly estados = NOMBRE_ESTADO_SOLICITUD;
   protected readonly tipos = NOMBRE_TIPO_SOLICITUD;
-  protected seccion(cambio: Solicitud['cambios'][number]): string {
+  protected seccion(cambio: Cambio): string {
     return NOMBRE_SECCION[cambio.seccion];
   }
   protected readonly legible = valorLegible;
+  private readonly cambios = computed<Cambio[]>(() => this.solicitud().cambios);
+  protected readonly tabla = new FiltroTabla<Cambio>(this.cambios, [
+    { clave: 'seccion', titulo: 'Sección', valor: (c) => this.seccion(c) },
+    { clave: 'etiqueta', titulo: 'Parámetro', valor: (c) => c.etiqueta, filtro: 'texto' },
+    { clave: 'anterior', titulo: 'Antes', valor: (c) => this.legible(c.anterior), filtro: 'texto' },
+    { clave: 'nuevo', titulo: 'Después', valor: (c) => this.legible(c.nuevo), filtro: 'texto' },
+  ]);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
 

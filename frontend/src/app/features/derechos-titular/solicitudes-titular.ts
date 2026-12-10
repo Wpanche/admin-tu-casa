@@ -12,6 +12,7 @@ import {
   NOMBRE_ESTADO_SOLICITUD_TITULAR,
   NOMBRE_TIPO_SOLICITUD_TITULAR,
 } from '../../shared/etiquetas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { clasePlazo, textoPlazo } from './plazo';
 
 /**
@@ -20,7 +21,7 @@ import { clasePlazo, textoPlazo } from './plazo';
  */
 @Component({
   selector: 'tc-solicitudes-titular',
-  imports: [DatePipe, RouterLink, MatFormFieldModule, MatProgressBarModule, MatSelectModule],
+  imports: [DatePipe, RouterLink, MatFormFieldModule, MatProgressBarModule, MatSelectModule, TABLA_FILTRABLE],
   template: `
     <h1 class="text-2xl">Solicitudes de datos personales</h1>
     <p class="max-w-3xl">
@@ -54,8 +55,9 @@ import { clasePlazo, textoPlazo } from './plazo';
           </mat-select>
         </mat-form-field>
       </div>
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por radicado o titular" />
       <div
-        class="tc-tabla-contenedor mt-2 max-w-5xl"
+        class="tc-tabla-contenedor mt-2"
         role="region"
         aria-label="Solicitudes de los titulares"
         tabindex="0"
@@ -63,18 +65,18 @@ import { clasePlazo, textoPlazo } from './plazo';
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Radicado</th>
-              <th scope="col">Titular</th>
+              <th scope="col" tcColumna="radicado" [tabla]="tabla">Radicado</th>
+              <th scope="col" tcColumna="titular" [tabla]="tabla">Titular</th>
               @if (ambito() === 'plataforma') {
-                <th scope="col">Conjunto</th>
+                <th scope="col" tcColumna="conjunto" [tabla]="tabla">Conjunto</th>
               }
-              <th scope="col">Radicada</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Plazo</th>
+              <th scope="col" tcColumna="radicada" [tabla]="tabla">Radicada</th>
+              <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+              <th scope="col" tcColumna="plazo" [tabla]="tabla">Plazo</th>
             </tr>
           </thead>
           <tbody>
-            @for (d of listado(); track d.solicitud.id) {
+            @for (d of tabla.filas(); track d.solicitud.id) {
               <tr>
                 <td>
                   <a [routerLink]="[base(), d.solicitud.id]" class="font-mono">{{
@@ -102,9 +104,11 @@ import { clasePlazo, textoPlazo } from './plazo';
                 </td>
               </tr>
             } @empty {
-              <tr>
-                <td [attr.colspan]="ambito() === 'plataforma' ? 6 : 5">Sin solicitudes.</td>
-              </tr>
+              @if (listado().length === 0) {
+                <tr>
+                  <td [attr.colspan]="ambito() === 'plataforma' ? 6 : 5">Sin solicitudes.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -132,6 +136,22 @@ export class SolicitudesTitular {
 
   protected readonly filtroEstado = signal<EstadoSolicitudTitular | null>(null);
   protected readonly listado = signal<DetalleSolicitudTitular[]>([]);
+  protected readonly tabla = new FiltroTabla<DetalleSolicitudTitular>(
+    this.listado,
+    [
+      { clave: 'radicado', titulo: 'Radicado', valor: (d) => d.solicitud.radicado, filtro: 'texto' },
+      { clave: 'titular', titulo: 'Titular', valor: (d) => d.solicitud.titularNombre, filtro: 'texto' },
+      {
+        clave: 'conjunto',
+        titulo: 'Conjunto',
+        valor: (d) => d.solicitud.conjuntoNombre ?? 'Toda la plataforma',
+      },
+      { clave: 'radicada', titulo: 'Radicada', valor: (d) => d.solicitud.radicadaEn, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (d) => NOMBRE_ESTADO_SOLICITUD_TITULAR[d.solicitud.estado] },
+      { clave: 'plazo', titulo: 'Plazo', valor: (d) => d.solicitud.venceEl, filtro: 'ninguno' },
+    ],
+    (d) => `${NOMBRE_TIPO_SOLICITUD_TITULAR[d.solicitud.tipo]} ${d.solicitud.titularEmail}`,
+  );
   protected readonly enAlerta = computed(() => this.listado().filter((d) => d.porVencer).length);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');

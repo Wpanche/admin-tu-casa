@@ -7,6 +7,10 @@ import { mensajeDeError } from '../../shared/errores';
 import { AdminPeriodo } from './admin-periodo';
 import { GraficoUsoHora, type UsoHora } from './grafico-uso-hora';
 import { formatearMinutos } from './residente-formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type CeldaMasUsada = ReporteOcupacion['celdasMasUsadas'][number];
+type ExcesoTiempo = ReporteOcupacion['excesos'][number];
 
 
 /** Completa las 24 horas (las horas sin uso no vienen en la respuesta). */
@@ -21,7 +25,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
 /** Reporte de ocupación: uso por hora (residentes y visitantes), celdas más usadas y tiempos excedidos. */
 @Component({
   selector: 'tc-admin-reporte-ocupacion',
-  imports: [DatePipe, MatProgressBarModule, AdminPeriodo, GraficoUsoHora],
+  imports: [DatePipe, MatProgressBarModule, AdminPeriodo, GraficoUsoHora, TABLA_FILTRABLE],
   template: `
     <div class="flex flex-col gap-2 pt-4">
       <tc-admin-periodo (consultar)="consultar($event)" />
@@ -61,7 +65,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           </div>
           <details class="mt-2">
             <summary class="cursor-pointer">Ver los datos en tabla</summary>
-            <div class="overflow-x-auto">
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <caption class="sr-only">
                   Uso por hora del día
@@ -92,17 +96,18 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           @if (r.celdasMasUsadas.length === 0) {
             <p>No hubo ocupaciones en el periodo.</p>
           } @else {
-            <div class="overflow-x-auto">
+            <tc-barra-tabla [tabla]="tablaCeldas" etiqueta="Buscar celda" />
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Celda</th>
-                    <th scope="col">Ocupaciones</th>
-                    <th scope="col">Tiempo total</th>
+                    <th scope="col" tcColumna="celda" [tabla]="tablaCeldas">Celda</th>
+                    <th scope="col" tcColumna="ocupaciones" [tabla]="tablaCeldas">Ocupaciones</th>
+                    <th scope="col" tcColumna="tiempo" [tabla]="tablaCeldas">Tiempo total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (c of r.celdasMasUsadas; track c.parqueaderoId) {
+                  @for (c of tablaCeldas.filas(); track c.parqueaderoId) {
                     <tr>
                       <td>{{ c.codigo }}</td>
                       <td>{{ c.ocupaciones }}</td>
@@ -120,20 +125,21 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           @if (r.excesos.length === 0) {
             <p>Ningún visitante excedió el tiempo permitido en el periodo.</p>
           } @else {
-            <div class="overflow-x-auto">
+            <tc-barra-tabla [tabla]="tablaExcesos" etiqueta="Buscar por celda, unidad o placa" />
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Celda</th>
-                    <th scope="col">Unidad visitada</th>
-                    <th scope="col">Placa</th>
-                    <th scope="col">Ingreso</th>
-                    <th scope="col">Debía salir</th>
-                    <th scope="col">Salida</th>
+                    <th scope="col" tcColumna="celda" [tabla]="tablaExcesos">Celda</th>
+                    <th scope="col" tcColumna="unidad" [tabla]="tablaExcesos">Unidad visitada</th>
+                    <th scope="col" tcColumna="placa" [tabla]="tablaExcesos">Placa</th>
+                    <th scope="col" tcColumna="ingreso" [tabla]="tablaExcesos">Ingreso</th>
+                    <th scope="col" tcColumna="previsto" [tabla]="tablaExcesos">Debía salir</th>
+                    <th scope="col" tcColumna="salida" [tabla]="tablaExcesos">Salida</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (e of r.excesos; track e.ocupacionId) {
+                  @for (e of tablaExcesos.filas(); track e.ocupacionId) {
                     <tr>
                       <td>{{ e.codigo }}</td>
                       <td>{{ e.unidadEtiqueta }}</td>
@@ -165,6 +171,23 @@ export class AdminReporteOcupacion {
   private consulta = 0;
 
   protected readonly uso = computed(() => usoDeLas24Horas(this.reporte()?.usoPorHora ?? []));
+
+  private readonly celdasMasUsadas = computed<CeldaMasUsada[]>(() => this.reporte()?.celdasMasUsadas ?? []);
+  protected readonly tablaCeldas = new FiltroTabla<CeldaMasUsada>(this.celdasMasUsadas, [
+    { clave: 'celda', titulo: 'Celda', valor: (c) => c.codigo, filtro: 'texto' },
+    { clave: 'ocupaciones', titulo: 'Ocupaciones', valor: (c) => c.ocupaciones, filtro: 'ninguno' },
+    { clave: 'tiempo', titulo: 'Tiempo total', valor: (c) => c.minutos, filtro: 'ninguno' },
+  ]);
+
+  private readonly excesos = computed<ExcesoTiempo[]>(() => this.reporte()?.excesos ?? []);
+  protected readonly tablaExcesos = new FiltroTabla<ExcesoTiempo>(this.excesos, [
+    { clave: 'celda', titulo: 'Celda', valor: (e) => e.codigo, filtro: 'texto' },
+    { clave: 'unidad', titulo: 'Unidad visitada', valor: (e) => e.unidadEtiqueta, filtro: 'texto' },
+    { clave: 'placa', titulo: 'Placa', valor: (e) => e.placa ?? '—', filtro: 'texto' },
+    { clave: 'ingreso', titulo: 'Ingreso', valor: (e) => e.inicio, filtro: 'ninguno' },
+    { clave: 'previsto', titulo: 'Debía salir', valor: (e) => e.finPrevisto, filtro: 'ninguno' },
+    { clave: 'salida', titulo: 'Salida', valor: (e) => e.fin, filtro: 'ninguno' },
+  ]);
   protected async consultar(periodo: Periodo): Promise<void> {
     const consulta = ++this.consulta;
     this.cargando.set(true);

@@ -362,7 +362,7 @@ class EvidenciaEsquema(Esquema):
 
 class HallazgoEntrada(Esquema):
     titulo: str = Field(min_length=1, max_length=150)
-    descripcion: str = Field(min_length=1, max_length=5000)
+    descripcion: str = Field(min_length=1, max_length=20_000)
     severidad: SeveridadHallazgo
     evidencias: list[EvidenciaEsquema] = Field(default_factory=list, max_length=50)
 

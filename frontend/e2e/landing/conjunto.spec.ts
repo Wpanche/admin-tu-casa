@@ -107,6 +107,7 @@ const VITRINA: VitrinaPublica = {
       fotos: [],
     },
   ],
+  logoVersion: 'a1b2c3d4e5f6a7b8',
 };
 
 /** PNG de 1×1 para responder las fotos. */
@@ -127,6 +128,9 @@ async function abrir(page: Page, vitrina: VitrinaPublica | null): Promise<void> 
           json: { codigo: 'VITRINA_NO_ENCONTRADA', mensaje: 'No existe' },
         }),
   );
+  await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/logo?v=*`, (r) =>
+    r.fulfill({ body: PNG, contentType: 'image/png' }),
+  );
   await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/fotos/*`, (r) =>
     r.fulfill({ body: PNG, contentType: 'image/png' }),
   );
@@ -146,6 +150,11 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
     /google\.com\/maps/,
   );
   await expect(page.getByRole('img', { name: 'Fachada principal' })).toBeVisible();
+  // El logo encabeza la página, con su versión en el enlace para no quedar en caché.
+  await expect(page.getByRole('img', { name: `Logo de ${VITRINA.nombre}` })).toHaveAttribute(
+    'src',
+    /\/logo\?v=a1b2c3d4e5f6a7b8$/,
+  );
   for (const s of VITRINA.servicios) {
     await expect(page.getByRole('listitem').filter({ hasText: s }).first()).toBeVisible();
   }

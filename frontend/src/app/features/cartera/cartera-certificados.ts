@@ -12,13 +12,14 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_CERTIFICADO, NOMBRE_TIPO_CERTIFICADO } from './formato-cartera';
 import { Vacio } from '../../shared/vacio';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
 
 /** Solicitudes de paz y salvo y certificados de deuda: emisión, rechazo, anulación y PDF. */
 @Component({
   selector: 'tc-cartera-certificados',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule, Vacio],
+  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule, Vacio, TABLA_FILTRABLE],
   template: `
     <div class="flex flex-col gap-3 pt-4">
       <mat-form-field class="w-64">
@@ -39,20 +40,21 @@ const ESTADOS = Object.keys(NOMBRE_ESTADO_CERTIFICADO) as EstadoCertificado[];
       @if (certificados().length === 0 && !cargando()) {
         <tc-vacio icono="workspace_premium">No hay certificados con este filtro.</tc-vacio>
       } @else {
-        <div class="overflow-auto">
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por unidad, código o solicitante" />
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Unidad</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Solicitado</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Código</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+                <th scope="col" tcColumna="solicitado" [tabla]="tabla">Solicitado</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+                <th scope="col" tcColumna="codigo" [tabla]="tabla">Código</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (c of certificados(); track c.id) {
+              @for (c of tabla.filas(); track c.id) {
                 <tr>
                   <td>{{ c.unidadEtiqueta }}</td>
                   <td>{{ tipos[c.tipo] }}</td>
@@ -110,6 +112,17 @@ export class CarteraCertificados implements OnInit {
   protected readonly tipos = NOMBRE_TIPO_CERTIFICADO;
   protected readonly estado = signal<EstadoCertificado | null>('SOLICITADO');
   protected readonly certificados = signal<Certificado[]>([]);
+  protected readonly tabla = new FiltroTabla<Certificado>(
+    this.certificados,
+    [
+      { clave: 'unidad', titulo: 'Unidad', valor: (c) => c.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'tipo', titulo: 'Tipo', valor: (c) => this.tipos[c.tipo] },
+      { clave: 'solicitado', titulo: 'Solicitado', valor: (c) => c.solicitadoEn, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (c) => this.nombresEstado[c.estado] },
+      { clave: 'codigo', titulo: 'Código', valor: (c) => c.codigoVerificacion ?? '', filtro: 'texto' },
+    ],
+    (c) => `${c.solicitadoPorNombre} ${c.motivoRechazo ?? ''} ${c.motivoAnulacion ?? ''}`,
+  );
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);

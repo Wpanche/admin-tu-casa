@@ -13,6 +13,7 @@ from app.api.schemas.comunidad import (
     ComunicadoEntrada,
     ComunicadoSalida,
     DetallePqrsSalida,
+    DevolucionPagoEntrada,
     FranjaOcupadaSalida,
     PqrsSalida,
     ReservaEntrada,
@@ -24,7 +25,9 @@ from app.api.schemas.comunidad import (
     ZonaComunSalida,
 )
 from app.api.schemas.registros import DescargaSalida
+from app.api.schemas.reservas_externas import LlaveBreBSalida
 from app.application import comunicados, pqrs, reservas, reservas_externas
+from app.core.errores import DatosInvalidos
 from app.domain.comunidad import DatosComunicado, NuevaReserva
 from app.domain.enums import (
     CategoriaComunicado,
@@ -179,6 +182,57 @@ async def soporte_devolucion(
     return DescargaSalida(url=url)
 
 
+@router.get("/reservas/pago/llave", response_model=LlaveBreBSalida | None)
+async def llave_pago_reservas(uow: Uow, contexto: Contexto) -> LlaveBreBSalida | None:
+    """La llave Bre-B del conjunto para pagar el alquiler de una zona, si la tiene habilitada."""
+    medios = await reservas_externas.medios_pago(uow, contexto.conjunto_id)
+    return LlaveBreBSalida.desde(medios.breb) if medios.breb else None
+
+
+@router.post("/reservas/{reserva_id}/pago", response_model=ReservaSalida)
+async def reportar_pago_reserva(
+    reserva_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    comprobante: Annotated[UploadFile, File()],
+    referencia: Annotated[str | None, Form(max_length=60)] = None,
+) -> ReservaSalida:
+    adjunto = await _adjunto(comprobante, deps.archivo_max_bytes)
+    if adjunto is None:
+        raise DatosInvalidos("COMPROBANTE_REQUERIDO", "Adjunta el comprobante del pago")
+    reserva = await reservas.reportar_pago(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        contexto,
+        reserva_id,
+        referencia,
+        adjunto,
+        deps.archivo_max_bytes,
+        deps.ahora_local(),
+    )
+    return ReservaSalida.desde(reserva)
+
+
+@router.post("/reservas/{reserva_id}/pago/devolucion", response_model=ReservaSalida)
+async def devolver_pago_reserva(
+    reserva_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: DevolucionPagoEntrada
+) -> ReservaSalida:
+    reserva = await reservas.devolver_pago(
+        uow, deps.notificaciones, contexto, reserva_id, entrada.motivo
+    )
+    return ReservaSalida.desde(reserva)
+
+
+@router.get("/reservas/{reserva_id}/pago/comprobante", response_model=DescargaSalida)
+async def comprobante_pago_reserva(
+    reserva_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    url = await reservas.comprobante_pago(uow, deps.almacen, contexto, reserva_id)
+    return DescargaSalida(url=url)
+
+
 @router.get("/reservas/{reserva_id}", response_model=ReservaSalida)
 async def obtener_reserva(reserva_id: UUID, uow: Uow, contexto: Contexto) -> ReservaSalida:
     return ReservaSalida.desde(await reservas.obtener(uow, contexto, reserva_id))
@@ -226,7 +280,7 @@ async def publicar(
     deps: Deps,
     contexto: Contexto,
     titulo: Annotated[str, Form(min_length=1, max_length=150)],
-    contenido: Annotated[str, Form(min_length=1, max_length=10_000)],
+    contenido: Annotated[str, Form(min_length=1, max_length=40_000)],
     categoria: Annotated[CategoriaComunicado, Form()],
     fijado: Annotated[bool, Form()] = False,
     adjunto: Annotated[UploadFile | None, File()] = None,
@@ -282,7 +336,7 @@ async def radicar(
     unidad_id: Annotated[UUID, Form(alias="unidadId")],
     tipo: Annotated[TipoPqrs, Form()],
     asunto: Annotated[str, Form(min_length=1, max_length=150)],
-    descripcion: Annotated[str, Form(min_length=1, max_length=5000)],
+    descripcion: Annotated[str, Form(min_length=1, max_length=20_000)],
     evidencia: Annotated[UploadFile | None, File()] = None,
 ) -> PqrsSalida:
     radicada = await pqrs.radicar(
@@ -326,7 +380,7 @@ async def responder_pqrs(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    mensaje: Annotated[str, Form(min_length=1, max_length=5000)],
+    mensaje: Annotated[str, Form(min_length=1, max_length=20_000)],
     respuesta_oficial: Annotated[bool, Form(alias="respuestaOficial")] = False,
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> DetallePqrsSalida:

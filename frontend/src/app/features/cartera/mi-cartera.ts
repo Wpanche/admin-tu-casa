@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -28,6 +28,9 @@ import {
   NOMBRE_TIPO_CERTIFICADO,
 } from './formato-cartera';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
 
 /**
  * Residente: estado de cuenta de su unidad, cuentas de cobro en PDF, pago de la administración,
@@ -43,6 +46,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
     MatProgressBarModule,
     MatSelectModule,
     MatTooltipModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Mi estado de cuenta</h1>
@@ -108,18 +112,22 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         <button
           mat-stroked-button
           type="button"
-          [disabled]="ocupado()"
+          [disabled]="ocupado() || enTramite('PAZ_Y_SALVO')"
           (click)="solicitar('PAZ_Y_SALVO')"
         >
-          Solicitar paz y salvo
+          {{ enTramite('PAZ_Y_SALVO') ? 'Paz y salvo solicitado' : 'Solicitar paz y salvo' }}
         </button>
         <button
           mat-stroked-button
           type="button"
-          [disabled]="ocupado()"
+          [disabled]="ocupado() || enTramite('CERTIFICADO_DEUDA')"
           (click)="solicitar('CERTIFICADO_DEUDA')"
         >
-          Solicitar certificado de deuda
+          {{
+            enTramite('CERTIFICADO_DEUDA')
+              ? 'Certificado de deuda solicitado'
+              : 'Solicitar certificado de deuda'
+          }}
         </button>
       </div>
 
@@ -128,22 +136,27 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         @if (e.cuentas.length === 0) {
           <p>Aún no hay cuentas de cobro para tu unidad.</p>
         } @else {
-          <div class="overflow-auto">
+          <tc-barra-tabla [tabla]="tablaCuentas" etiqueta="Buscar por periodo o número" />
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Periodo</th>
-                  <th scope="col">Número</th>
-                  <th scope="col">Vence</th>
-                  <th scope="col" class="tc-num">Capital</th>
-                  <th scope="col" class="tc-num">Intereses</th>
-                  <th scope="col" class="tc-num">Saldo</th>
-                  <th scope="col">Estado</th>
+                  <th scope="col" tcColumna="periodo" [tabla]="tablaCuentas">Periodo</th>
+                  <th scope="col" tcColumna="numero" [tabla]="tablaCuentas">Número</th>
+                  <th scope="col" tcColumna="vence" [tabla]="tablaCuentas">Vence</th>
+                  <th scope="col" class="tc-num" tcColumna="capital" [tabla]="tablaCuentas">
+                    Capital
+                  </th>
+                  <th scope="col" class="tc-num" tcColumna="intereses" [tabla]="tablaCuentas">
+                    Intereses
+                  </th>
+                  <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tablaCuentas">Saldo</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tablaCuentas">Estado</th>
                   <th scope="col"><span class="sr-only">PDF</span></th>
                 </tr>
               </thead>
               <tbody>
-                @for (c of e.cuentas; track c.id) {
+                @for (c of tablaCuentas.filas(); track c.id) {
                   <tr>
                     <td>{{ c.periodo }}</td>
                     <td>{{ c.numero }}</td>
@@ -164,7 +177,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
                       <button
                         mat-icon-button
                         type="button"
-                        [attr.aria-label]="'PDF de la cuenta ' + c.numero" [matTooltip]="'PDF de la cuenta ' + c.numero"
+                        [attr.aria-label]="'PDF de la cuenta ' + c.numero"
+                        [matTooltip]="'PDF de la cuenta ' + c.numero"
                         (click)="pdfCuenta(c.id)"
                       >
                         <mat-icon>picture_as_pdf</mat-icon>
@@ -183,19 +197,20 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         @if (pagos().length === 0) {
           <p>No has registrado pagos.</p>
         } @else {
-          <div class="overflow-auto">
+          <tc-barra-tabla [tabla]="tablaPagos" etiqueta="Buscar por canal, estado o recibo" />
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Fecha</th>
-                  <th scope="col" class="tc-num">Valor</th>
-                  <th scope="col">Canal</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Recibo</th>
+                  <th scope="col" tcColumna="fecha" [tabla]="tablaPagos">Fecha</th>
+                  <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tablaPagos">Valor</th>
+                  <th scope="col" tcColumna="canal" [tabla]="tablaPagos">Canal</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tablaPagos">Estado</th>
+                  <th scope="col" tcColumna="recibo" [tabla]="tablaPagos">Recibo</th>
                 </tr>
               </thead>
               <tbody>
-                @for (p of pagos(); track p.id) {
+                @for (p of tablaPagos.filas(); track p.id) {
                   <tr>
                     <td>{{ p.fechaPago | date: 'dd/MM/yyyy' }}</td>
                     <td class="tc-num">{{ pesos(p.monto) }}</td>
@@ -272,6 +287,32 @@ export class MiCartera {
   protected readonly medios = signal<MediosPagoCuota | null>(null);
   protected readonly pagos = signal<PagoCuota[]>([]);
   protected readonly certificados = signal<Certificado[]>([]);
+  private readonly cuentas = computed<CuentaDeUnidad[]>(() => this.estado()?.cuentas ?? []);
+  protected readonly tablaCuentas = new FiltroTabla<CuentaDeUnidad>(this.cuentas, [
+    { clave: 'periodo', titulo: 'Periodo', valor: (c) => c.periodo },
+    { clave: 'numero', titulo: 'Número', valor: (c) => c.numero, filtro: 'texto' },
+    { clave: 'vence', titulo: 'Vence', valor: (c) => c.fechaVencimiento, filtro: 'ninguno' },
+    { clave: 'capital', titulo: 'Capital', valor: (c) => c.valorCapital, filtro: 'ninguno' },
+    {
+      clave: 'intereses',
+      titulo: 'Intereses',
+      valor: (c) => c.valorInteresMora,
+      filtro: 'ninguno',
+    },
+    { clave: 'saldo', titulo: 'Saldo', valor: (c) => c.saldoPendiente, filtro: 'ninguno' },
+    { clave: 'estado', titulo: 'Estado', valor: (c) => NOMBRE_ESTADO_CUENTA[c.estado] },
+  ]);
+  protected readonly tablaPagos = new FiltroTabla<PagoCuota>(
+    this.pagos,
+    [
+      { clave: 'fecha', titulo: 'Fecha', valor: (p) => p.fechaPago, filtro: 'ninguno' },
+      { clave: 'valor', titulo: 'Valor', valor: (p) => p.monto, filtro: 'ninguno' },
+      { clave: 'canal', titulo: 'Canal', valor: (p) => NOMBRE_CANAL[p.canal] },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => NOMBRE_ESTADO_PAGO[p.estado] },
+      { clave: 'recibo', titulo: 'Recibo', valor: (p) => p.recibo ?? '', filtro: 'texto' },
+    ],
+    (p) => p.observacionAdmin ?? '',
+  );
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -323,6 +364,11 @@ export class MiCartera {
       );
       await this.cargar(estado.unidadId);
     }
+  }
+
+  /** Ya hay una solicitud de este tipo esperando a la administración. */
+  protected enTramite(tipo: TipoCertificado): boolean {
+    return this.certificados().some((c) => c.tipo === tipo && c.estado === 'SOLICITADO');
   }
 
   protected async solicitar(tipo: TipoCertificado): Promise<void> {

@@ -13,11 +13,15 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_HALLAZGO, NOMBRE_SEVERIDAD } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
+import { EditorTexto } from '../../shared/editor';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Hallazgos de auditoría y revisoría; los propietarios ven los que se les publicaron. */
 @Component({
   selector: 'tc-hallazgos',
   imports: [
+    TABLA_FILTRABLE,
+    EditorTexto,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -51,55 +55,57 @@ import { VALIDACION } from '../../shared/validacion';
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
-          <mat-form-field>
-            <mat-label>Descripción</mat-label>
-            <textarea matInput formControlName="descripcion" rows="4" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="descripcion"
+            etiqueta="Descripción"
+            [maximo]="5000"
+            [filas]="4"
+          />
           <div>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Registrar hallazgo
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar hallazgo</button>
           </div>
         </form>
       </section>
     }
-    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Registrar un hallazgo" tabindex="0">
-    <table class="tc-tabla w-full">
-      <thead>
-        <tr>
-          <th scope="col">Número</th>
-          <th scope="col">Hallazgo</th>
-          <th scope="col">Severidad</th>
-          <th scope="col">Responder antes de</th>
-          <th scope="col">Estado</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (h of hallazgos(); track h.id) {
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por número, hallazgo o autor" />
+    <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Hallazgos" tabindex="0">
+      <table class="tc-tabla w-full">
+        <thead>
           <tr>
-            <td>
-              <a [routerLink]="['/control/hallazgos', h.id]" class="font-mono">{{ h.numero }}</a>
-            </td>
-            <td>
-              {{ h.titulo }}<br /><span class="text-sm">{{ h.autorNombre }}</span>
-            </td>
-            <td>{{ severidad[h.severidad] }}</td>
-            <td>{{ h.fechaLimiteRespuesta | date: 'dd/MM/yyyy' }}</td>
-            <td>
-              {{ estado[h.estado] }}
-              @if (h.publicado) {
-                <br /><span class="text-sm">Publicado a propietarios</span>
-              }
-            </td>
+            <th scope="col" tcColumna="numero" [tabla]="tabla">Número</th>
+            <th scope="col" tcColumna="hallazgo" [tabla]="tabla">Hallazgo</th>
+            <th scope="col" tcColumna="severidad" [tabla]="tabla">Severidad</th>
+            <th scope="col" tcColumna="limite" [tabla]="tabla">Responder antes de</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           </tr>
-        } @empty {
-          <tr>
-            <td colspan="5">Sin hallazgos.</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (h of tabla.filas(); track h.id) {
+            <tr>
+              <td>
+                <a [routerLink]="['/control/hallazgos', h.id]" class="font-mono">{{ h.numero }}</a>
+              </td>
+              <td>
+                {{ h.titulo }}<br /><span class="text-sm">{{ h.autorNombre }}</span>
+              </td>
+              <td>{{ severidad[h.severidad] }}</td>
+              <td>{{ h.fechaLimiteRespuesta | date: 'dd/MM/yyyy' }}</td>
+              <td>
+                {{ estado[h.estado] }}
+                @if (h.publicado) {
+                  <br /><span class="text-sm">Publicado a propietarios</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            @if (hallazgos().length === 0) {
+              <tr>
+                <td colspan="5">Sin hallazgos.</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
     </div>
   `,
 })
@@ -117,12 +123,28 @@ export class Hallazgos {
   ][];
   protected readonly puedeCrear = computed(() => this.sesion.tieneRol('AUDITOR', 'REVISOR_FISCAL'));
   protected readonly hallazgos = signal<Hallazgo[]>([]);
+  protected readonly tabla = new FiltroTabla<Hallazgo>(
+    this.hallazgos,
+    [
+      { clave: 'numero', titulo: 'Número', valor: (h) => h.numero, filtro: 'texto' },
+      { clave: 'hallazgo', titulo: 'Hallazgo', valor: (h) => h.titulo, filtro: 'texto' },
+      { clave: 'severidad', titulo: 'Severidad', valor: (h) => NOMBRE_SEVERIDAD[h.severidad] },
+      {
+        clave: 'limite',
+        titulo: 'Responder antes de',
+        valor: (h) => h.fechaLimiteRespuesta,
+        filtro: 'ninguno',
+      },
+      { clave: 'estado', titulo: 'Estado', valor: (h) => NOMBRE_ESTADO_HALLAZGO[h.estado] },
+    ],
+    (h) => `${h.autorNombre} ${h.publicado ? 'Publicado a propietarios' : ''}`,
+  );
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     titulo: ['', [Validators.required, Validators.maxLength(200)]],
     severidad: ['OBSERVACION' as SeveridadHallazgo, Validators.required],
-    descripcion: ['', [Validators.required, Validators.maxLength(5000)]],
+    descripcion: ['', Validators.required],
   });
 
   constructor() {

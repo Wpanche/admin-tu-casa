@@ -13,11 +13,12 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** SUPER_ADMIN: versiones de la política de tratamiento de datos. */
 @Component({
   selector: 'tc-politicas-datos',
-  imports: [ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, VALIDACION, Vacio],
+  imports: [SELECTOR_FECHA, ReactiveFormsModule, DatePipe, MatButtonModule, MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, VALIDACION, Vacio],
   template: `
     <h1 class="text-2xl">Política de tratamiento de datos</h1>
     @if (!sesion.perfil()?.politicaDatosPublicada) {
@@ -35,7 +36,9 @@ import { Vacio } from '../../shared/vacio';
             </mat-form-field>
             <mat-form-field>
               <mat-label>Vigente desde (opcional, por defecto hoy)</mat-label>
-              <input matInput type="date" formControlName="vigenteDesde" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>

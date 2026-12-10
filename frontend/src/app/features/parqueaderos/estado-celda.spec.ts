@@ -3,6 +3,7 @@ import type { Acceso, CeldaMapa } from '../../core/api/tipos';
 import {
   agruparPorZona,
   contarPorEstado,
+  estadoVisible,
   debeReubicar,
   duracion,
   hayCobrosEnCurso,
@@ -30,7 +31,7 @@ function celda(
       motivoFueraServicio: null,
     },
     estado: parcial.estado ?? 'LIBRE',
-    asignacion: null,
+    asignacion: parcial.asignacion ?? null,
     ocupacion: parcial.ocupacion ?? null,
     prestamo: null,
     aviso: parcial.aviso ?? null,
@@ -164,6 +165,33 @@ describe('estado-celda', () => {
     expect(cuenta.LIBRE).toBe(1);
     expect(cuenta.OCUPADA_VISITANTE).toBe(1);
     expect(cuenta.FUERA_DE_SERVICIO).toBe(0);
+  });
+
+  it('muestra como asignada la celda vacía que tiene dueño por sorteo', () => {
+    const asignacion = {
+      id: 'a1',
+      parqueaderoId: 'id-C-01',
+      unidadId: 'u1',
+      unidadEtiqueta: 'Torre 1 101',
+      vehiculoId: null,
+      origen: 'SORTEO' as const,
+      sorteoId: 's1',
+      fechaInicio: '2026-12-10T12:00:00Z',
+      vigenteHasta: '2026-12-31',
+    };
+    const asignada = celda({ codigo: 'C-01', asignacion });
+    const ocupada = celda({
+      codigo: 'C-02',
+      asignacion,
+      estado: 'OCUPADA_RESIDENTE',
+      ocupacion: ocupacion('RESIDENTE'),
+    });
+    expect(estadoVisible(asignada)).toBe('ASIGNADA');
+    expect(estadoVisible(ocupada)).toBe('OCUPADA_RESIDENTE');
+    expect(estadoVisible(celda({ codigo: 'V-01' }))).toBe('LIBRE');
+    const cuenta = contarPorEstado([asignada, ocupada, celda({ codigo: 'V-01' })]);
+    expect(cuenta.ASIGNADA).toBe(1);
+    expect(cuenta.LIBRE).toBe(1);
   });
 
   it('arma el enlace del comprobante', () => {

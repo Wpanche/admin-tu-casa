@@ -10,6 +10,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_SUSCRIPCION, NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const ESTADOS: readonly EstadoSuscripcion[] = [
   'PRUEBA',
@@ -22,7 +23,14 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
 /** SUPER_ADMIN: métricas globales de la plataforma y la lista de suscripciones de los conjuntos. */
 @Component({
   selector: 'tc-suscripciones',
-  imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    TABLA_FILTRABLE,
+  ],
   template: `
     <h1 class="text-2xl">Suscripciones</h1>
     @if (cargando()) {
@@ -95,20 +103,21 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
         Para crear una suscripción entra al conjunto desde
         <a routerLink="/plataforma/conjuntos">Conjuntos</a>.
       </p>
-      <div class="overflow-x-auto">
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar conjunto" />
+      <div class="tc-tabla-contenedor" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Conjunto</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Periodicidad</th>
-              <th scope="col">Inicio</th>
-              <th scope="col">Fin de la prueba</th>
+              <th scope="col" tcColumna="conjunto" [tabla]="tabla">Conjunto</th>
+              <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+              <th scope="col" tcColumna="periodicidad" [tabla]="tabla">Periodicidad</th>
+              <th scope="col" tcColumna="inicio" [tabla]="tabla">Inicio</th>
+              <th scope="col" tcColumna="finPrueba" [tabla]="tabla">Fin de la prueba</th>
               <th scope="col"><span class="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            @for (s of suscripciones(); track s.id) {
+            @for (s of tabla.filas(); track s.id) {
               <tr>
                 <td>{{ s.conjuntoNombre }}</td>
                 <td>{{ nombresEstado[s.estado] }}</td>
@@ -120,9 +129,11 @@ const ESTADOS: readonly EstadoSuscripcion[] = [
                 </td>
               </tr>
             } @empty {
-              <tr>
-                <td colspan="6">Aún no hay suscripciones.</td>
-              </tr>
+              @if (suscripciones().length === 0) {
+                <tr>
+                  <td colspan="6">Aún no hay suscripciones.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -139,6 +150,13 @@ export class Suscripciones implements OnInit {
   protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
   protected readonly metricas = signal<MetricasPlataforma | null>(null);
   protected readonly suscripciones = signal<Suscripcion[]>([]);
+  protected readonly tabla = new FiltroTabla<Suscripcion>(this.suscripciones, [
+    { clave: 'conjunto', titulo: 'Conjunto', valor: (s) => s.conjuntoNombre, filtro: 'texto' },
+    { clave: 'estado', titulo: 'Estado', valor: (s) => NOMBRE_ESTADO_SUSCRIPCION[s.estado] },
+    { clave: 'periodicidad', titulo: 'Periodicidad', valor: (s) => NOMBRE_PERIODICIDAD[s.periodicidad] },
+    { clave: 'inicio', titulo: 'Inicio', valor: (s) => s.fechaInicio, filtro: 'ninguno' },
+    { clave: 'finPrueba', titulo: 'Fin de la prueba', valor: (s) => s.finPrueba, filtro: 'ninguno' },
+  ]);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
 

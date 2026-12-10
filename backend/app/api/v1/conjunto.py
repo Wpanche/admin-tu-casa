@@ -3,11 +3,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Header, Response, UploadFile
 
+from app.api.archivos import leer_limitado
 from app.api.deps import Contexto, Deps, Uow, requiere_roles
 from app.api.schemas.esquemas import ConjuntoSalida, MiembroSalida, UnidadSalida
-from app.application import conjuntos, unidades, usuarios
+from app.application import conjuntos, logo_conjunto, unidades, usuarios
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import Rol
 
@@ -19,6 +20,50 @@ SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
 @router.get("/conjunto", response_model=ConjuntoSalida)
 async def conjunto_actual(uow: Uow, contexto: Contexto) -> ConjuntoSalida:
     return ConjuntoSalida.desde(await conjuntos.obtener_conjunto(uow, contexto.conjunto_id))
+
+
+@router.get(
+    "/conjunto/logo",
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}, 304: {}},
+    response_class=Response,
+)
+async def logo(
+    uow: Uow,
+    deps: Deps,
+    contexto: Contexto,
+    si_cambio: Annotated[str | None, Header(alias="If-None-Match")] = None,
+) -> Response:
+    """Logo del conjunto activo para el portal; 404 si no tiene. Se revalida con ETag."""
+    leido = await logo_conjunto.obtener(uow, deps.almacen, contexto.conjunto_id)
+    etiqueta = f'"{leido.version}"'
+    cabeceras = {
+        "ETag": etiqueta,
+        "Cache-Control": "private, no-cache",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if si_cambio == etiqueta:
+        return Response(status_code=304, headers=cabeceras)
+    return Response(leido.contenido, media_type=leido.tipo_contenido, headers=cabeceras)
+
+
+@router.put("/conjunto/logo", status_code=204)
+async def cambiar_logo(
+    uow: Uow, deps: Deps, contexto: SoloAdmin, logo: Annotated[UploadFile, File()]
+) -> None:
+    contenido = await leer_limitado(logo, logo_conjunto.MAX_BYTES_LOGO)
+    await logo_conjunto.cambiar(
+        uow,
+        deps.almacen,
+        deps.imagenes,
+        contexto,
+        (logo.filename or "logo", contenido),
+        deps.reloj.ahora(),
+    )
+
+
+@router.delete("/conjunto/logo", status_code=204)
+async def quitar_logo(uow: Uow, deps: Deps, contexto: SoloAdmin) -> None:
+    await logo_conjunto.quitar(uow, deps.almacen, contexto)
 
 
 @router.get("/unidades", response_model=list[UnidadSalida])

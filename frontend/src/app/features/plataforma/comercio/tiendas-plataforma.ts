@@ -22,6 +22,7 @@ import { pedirTexto } from '../../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../../shared/errores';
 import { aFechaLocal } from '../../../shared/fechas';
 import { pesos } from '../../../shared/formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
 import {
@@ -31,6 +32,7 @@ import {
   NOMBRE_ESTADO_TIENDA,
 } from '../../comercio/etiquetas-comercio';
 import { FormularioTienda } from './formulario-tienda';
+import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
 
 const MESES_ESTADISTICAS = 6;
 
@@ -41,6 +43,7 @@ const MESES_ESTADISTICAS = 6;
 @Component({
   selector: 'tc-tiendas-plataforma',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -51,6 +54,7 @@ const MESES_ESTADISTICAS = 6;
     FormularioTienda,
     Vacio,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-4 pt-4">
@@ -78,18 +82,19 @@ const MESES_ESTADISTICAS = 6;
       @if (tiendas().length === 0) {
         <tc-vacio icono="storefront">No hay tiendas registradas.</tc-vacio>
       } @else {
+        <tc-barra-tabla [tabla]="tablaTiendas" etiqueta="Buscar tienda o dirección" />
         <div class="tc-tabla-contenedor">
           <table class="tc-tabla w-full max-w-5xl">
             <thead>
               <tr>
-                <th scope="col">Tienda</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Estado</th>
+                <th scope="col" tcColumna="tienda" [tabla]="tablaTiendas">Tienda</th>
+                <th scope="col" tcColumna="categoria" [tabla]="tablaTiendas">Categoría</th>
+                <th scope="col" tcColumna="estado" [tabla]="tablaTiendas">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (t of tiendas(); track t.id) {
+              @for (t of tablaTiendas.filas(); track t.id) {
                 <tr [class.tc-seleccionada]="seleccionada()?.id === t.id">
                   <td>
                     <span class="font-medium">{{ t.nombreComercial }}</span>
@@ -160,7 +165,9 @@ const MESES_ESTADISTICAS = 6;
             </mat-form-field>
             <mat-form-field class="min-w-40">
               <mat-label>Desde</mat-label>
-              <input matInput type="date" formControlName="desde" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="desde" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <button mat-stroked-button type="submit" [disabled]="ocupado()">Crear pauta</button>
@@ -168,19 +175,20 @@ const MESES_ESTADISTICAS = 6;
           @if (pautas().length === 0) {
             <tc-vacio icono="campaign">La tienda no tiene pautas.</tc-vacio>
           } @else {
+            <tc-barra-tabla [tabla]="tablaPautas" etiqueta="Buscar pauta por plan o referencia" />
             <div class="tc-tabla-contenedor">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Plan</th>
-                    <th scope="col">Vigencia</th>
-                    <th scope="col" class="tc-num">Valor</th>
-                    <th scope="col">Estado</th>
+                    <th scope="col" tcColumna="plan" [tabla]="tablaPautas">Plan</th>
+                    <th scope="col" tcColumna="vigencia" [tabla]="tablaPautas">Vigencia</th>
+                    <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tablaPautas">Valor</th>
+                    <th scope="col" tcColumna="estado" [tabla]="tablaPautas">Estado</th>
                     <th scope="col"><span class="sr-only">Acciones</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (p of pautas(); track p.id) {
+                  @for (p of tablaPautas.filas(); track p.id) {
                     <tr>
                       <td>{{ p.planNombre }} · {{ p.radioKm }} km</td>
                       <td>
@@ -231,18 +239,19 @@ const MESES_ESTADISTICAS = 6;
           @if (estadisticas().length === 0) {
             <tc-vacio icono="bar_chart">Aún no hay impresiones registradas.</tc-vacio>
           } @else {
+            <tc-barra-tabla [tabla]="tablaEstadisticas" etiqueta="Buscar por mes o conjunto" />
             <div class="tc-tabla-contenedor">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Mes</th>
-                    <th scope="col">Conjunto</th>
-                    <th scope="col" class="tc-num">Impresiones</th>
-                    <th scope="col" class="tc-num">Clics de contacto</th>
+                    <th scope="col" tcColumna="mes" [tabla]="tablaEstadisticas">Mes</th>
+                    <th scope="col" tcColumna="conjunto" [tabla]="tablaEstadisticas">Conjunto</th>
+                    <th scope="col" class="tc-num" tcColumna="impresiones" [tabla]="tablaEstadisticas">Impresiones</th>
+                    <th scope="col" class="tc-num" tcColumna="clics" [tabla]="tablaEstadisticas">Clics de contacto</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (e of estadisticas(); track e.mes + e.conjuntoId) {
+                  @for (e of tablaEstadisticas.filas(); track e.mes + e.conjuntoId) {
                     <tr>
                       <td>{{ e.mes }}</td>
                       <td>{{ e.conjuntoNombre }}</td>
@@ -291,6 +300,31 @@ export class TiendasPlataforma {
   protected readonly pautas = signal<Pauta[]>([]);
   protected readonly estadisticas = signal<EstadisticaPauta[]>([]);
   protected readonly ocupado = signal(false);
+  protected readonly tablaTiendas = new FiltroTabla<Tienda>(
+    this.tiendas,
+    [
+      { clave: 'tienda', titulo: 'Tienda', valor: (t) => t.nombreComercial, filtro: 'texto' },
+      { clave: 'categoria', titulo: 'Categoría', valor: (t) => t.categoriaNombre },
+      { clave: 'estado', titulo: 'Estado', valor: (t) => NOMBRE_ESTADO_TIENDA[t.estado] },
+    ],
+    (t) => t.direccion ?? '',
+  );
+  protected readonly tablaPautas = new FiltroTabla<Pauta>(
+    this.pautas,
+    [
+      { clave: 'plan', titulo: 'Plan', valor: (p) => `${p.planNombre} · ${p.radioKm} km` },
+      { clave: 'vigencia', titulo: 'Vigencia', valor: (p) => p.desde, filtro: 'ninguno' },
+      { clave: 'valor', titulo: 'Valor', valor: (p) => p.valor, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => NOMBRE_ESTADO_PAUTA[p.estado] },
+    ],
+    (p) => p.referenciaPago ?? '',
+  );
+  protected readonly tablaEstadisticas = new FiltroTabla<EstadisticaPauta>(this.estadisticas, [
+    { clave: 'mes', titulo: 'Mes', valor: (e) => e.mes },
+    { clave: 'conjunto', titulo: 'Conjunto', valor: (e) => e.conjuntoNombre },
+    { clave: 'impresiones', titulo: 'Impresiones', valor: (e) => e.impresiones, filtro: 'ninguno' },
+    { clave: 'clics', titulo: 'Clics de contacto', valor: (e) => e.clicsContacto, filtro: 'ninguno' },
+  ]);
   protected readonly planesVigentes = computed(() => this.planes().filter((p) => !p.vigenteHasta));
 
   protected readonly nuevaPauta = inject(NonNullableFormBuilder).group({

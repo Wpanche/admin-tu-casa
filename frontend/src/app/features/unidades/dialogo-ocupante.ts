@@ -11,6 +11,7 @@ import type { Ocupante, TipoResidente } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_RESIDENTE } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export interface DatosDialogoOcupante {
   readonly unidadId: string;
@@ -24,6 +25,7 @@ export interface DatosDialogoOcupante {
 @Component({
   selector: 'tc-dialogo-ocupante',
   imports: [
+    SELECTOR_FECHA,
     ReactiveFormsModule,
     MatDialogModule,
     MatButtonModule,
@@ -62,12 +64,16 @@ export interface DatosDialogoOcupante {
         @if (tipo() === 'ARRENDATARIO') {
           <mat-form-field>
             <mat-label>Inicio del arriendo</mat-label>
-            <input matInput type="date" formControlName="fechaInicio" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaInicio" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fin del arriendo</mat-label>
-            <input matInput type="date" formControlName="fechaFin" required />
+            <input matInput [matDatepicker]="selectorFecha2" formControlName="fechaFin" required />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+            <mat-datepicker #selectorFecha2 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }

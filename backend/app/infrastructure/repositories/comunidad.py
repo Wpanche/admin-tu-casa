@@ -22,6 +22,7 @@ from app.domain.comunidad import (
     ResumenPqrs,
     TramoDevolucion,
     ZonaComun,
+    fecha_fin,
 )
 from app.domain.enums import (
     CategoriaComunicado,
@@ -34,7 +35,11 @@ from app.domain.enums import (
 from app.domain.reservas_externas import ESTADOS_VIVOS
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, Filtros, RepositorioBase
 
-_ESTADOS_ACTIVOS = [str(EstadoReserva.PENDIENTE_PAGO), str(EstadoReserva.CONFIRMADA)]
+_ESTADOS_ACTIVOS = [
+    str(EstadoReserva.PENDIENTE_PAGO),
+    str(EstadoReserva.APROBADA),
+    str(EstadoReserva.CONFIRMADA),
+]
 
 
 class RepositorioConConsecutivos(RepositorioBase):
@@ -199,7 +204,8 @@ _CONSULTA_RESERVAS = f"""
     SELECT r.id, r.conjunto_id, r.zona_comun_id, z.nombre AS zona_nombre, r.unidad_id,
            {ETIQUETA_UNIDAD}, r.solicitante_id, u.nombre_completo AS solicitante_nombre,
            r.fecha_reserva, r.hora_inicio, r.hora_fin, r.asistentes, r.observaciones, r.valor,
-           r.estado, r.motivo, r.creada_en, r.pagada_en,
+           r.estado, r.motivo, r.creada_en, r.pagada_en, r.pago_reportado_en,
+           r.pago_referencia, r.pago_comprobante_id, r.pago_devuelto_motivo, r.aprobada_en,
            d.id AS d_id, d.valor_pagado AS d_valor_pagado, d.porcentaje AS d_porcentaje,
            d.valor AS d_valor, d.estado AS d_estado, d.motivo AS d_motivo,
            d.calculo AS d_calculo, d.creada_en AS d_creada_en, d.medio AS d_medio,
@@ -259,6 +265,11 @@ def _reserva(f: Fila) -> Reserva:
         creada_en=f["creada_en"],
         pagada_en=f["pagada_en"],
         devolucion=_devolucion(f),
+        pago_reportado_en=f["pago_reportado_en"],
+        pago_referencia=f["pago_referencia"],
+        pago_comprobante_id=f["pago_comprobante_id"],
+        pago_devuelto_motivo=f["pago_devuelto_motivo"],
+        aprobada_en=f["aprobada_en"],
     )
 
 
@@ -268,8 +279,9 @@ class RepositorioReservasPostgres(RepositorioBase):
             """
             INSERT INTO reservas_zona (conjunto_id, zona_comun_id, unidad_id, solicitante_id,
                 fecha_reserva, hora_inicio, hora_fin, asistentes, observaciones, valor, estado,
-                acepto_reglamento)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
+                acepto_reglamento, aprobada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true,
+                    CASE WHEN %s = 'APROBADA' THEN now() END)
             RETURNING id
             """,
             (
@@ -284,6 +296,7 @@ class RepositorioReservasPostgres(RepositorioBase):
                 nueva.observaciones,
                 nueva.valor,
                 str(nueva.estado),
+                str(nueva.estado),
             ),
         )
         reserva = await self.por_id(nueva.conjunto_id, fila["id"])
@@ -293,29 +306,35 @@ class RepositorioReservasPostgres(RepositorioBase):
 
     async def cruces(self, nueva: NuevaReserva) -> int:
         # También cuentan las reservas vivas de externos (README, 6.31), guardadas como
-        # instantes: la sesión usa la zona horaria del conjunto para ``fecha + hora``.
+        # instantes: la sesión usa la zona horaria del conjunto para ``fecha + hora``. Una
+        # reserva que pasa la medianoche cruza con las del día siguiente (``fin_franja``).
+        inicio = datetime.combine(nueva.fecha, nueva.hora_inicio)
+        fin = datetime.combine(
+            fecha_fin(nueva.fecha, nueva.hora_inicio, nueva.hora_fin), nueva.hora_fin
+        )
         fila = await self._uno_obligatorio(
             """
             SELECT (SELECT count(*) FROM reservas_zona
-                     WHERE zona_comun_id = %s AND fecha_reserva = %s AND estado = ANY(%s)
-                       AND hora_inicio < %s AND hora_fin > %s)
+                     WHERE zona_comun_id = %s AND estado = ANY(%s)
+                       AND fecha_reserva BETWEEN %s::date - 1 AND %s::date + 1
+                       AND fecha_reserva + hora_inicio < %s
+                       AND fin_franja(fecha_reserva, hora_inicio, hora_fin) > %s)
                  + (SELECT count(*) FROM reservas_externas
                      WHERE zona_comun_id = %s AND estado = ANY(%s)
-                       AND desde < (%s::date + %s::time)::timestamptz
-                       AND hasta > (%s::date + %s::time)::timestamptz) AS total
+                       AND desde < %s::timestamp::timestamptz
+                       AND hasta > %s::timestamp::timestamptz) AS total
             """,
             (
                 nueva.zona_id,
-                nueva.fecha,
                 _ESTADOS_ACTIVOS,
-                nueva.hora_fin,
-                nueva.hora_inicio,
+                nueva.fecha,
+                nueva.fecha,
+                fin,
+                inicio,
                 nueva.zona_id,
                 [str(e) for e in ESTADOS_VIVOS],
-                nueva.fecha,
-                nueva.hora_fin,
-                nueva.fecha,
-                nueva.hora_inicio,
+                fin,
+                inicio,
             ),
         )
         return int(fila["total"])
@@ -366,12 +385,24 @@ class RepositorioReservasPostgres(RepositorioBase):
         motivo: str | None,
         cuando: datetime,
         pagada_en: datetime | None = None,
+        *,
+        aprobada_en: datetime | None = None,
     ) -> None:
         await self._ejecutar(
             "UPDATE reservas_zona SET estado = %s, resuelta_por_id = %s, motivo = %s, "
-            "actualizada_en = %s, pagada_en = COALESCE(%s, pagada_en) "
+            "actualizada_en = %s, pagada_en = COALESCE(%s, pagada_en), "
+            "aprobada_en = COALESCE(%s, aprobada_en) "
             "WHERE conjunto_id = %s AND id = %s",
-            (str(estado), resuelta_por_id, motivo, cuando, pagada_en, conjunto_id, reserva_id),
+            (
+                str(estado),
+                resuelta_por_id,
+                motivo,
+                cuando,
+                pagada_en,
+                aprobada_en,
+                conjunto_id,
+                reserva_id,
+            ),
         )
 
     async def registrar_devolucion(self, nueva: NuevaDevolucion) -> None:
@@ -394,6 +425,30 @@ class RepositorioReservasPostgres(RepositorioBase):
                 nueva.creada_por_id,
                 nueva.creada_en,
             ),
+        )
+
+    async def reportar_pago(
+        self,
+        conjunto_id: UUID,
+        reserva_id: UUID,
+        referencia: str | None,
+        comprobante_id: UUID,
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE reservas_zona SET pago_reportado_en = %s, pago_referencia = %s, "
+            "pago_comprobante_id = %s, pago_devuelto_motivo = NULL, actualizada_en = %s "
+            "WHERE conjunto_id = %s AND id = %s",
+            (cuando, referencia, comprobante_id, cuando, conjunto_id, reserva_id),
+        )
+
+    async def devolver_pago(self, conjunto_id: UUID, reserva_id: UUID, motivo: str) -> None:
+        # El comprobante queda en ``archivos`` (soporte contable); la reserva ya no lo señala.
+        await self._ejecutar(
+            "UPDATE reservas_zona SET pago_reportado_en = NULL, pago_referencia = NULL, "
+            "pago_comprobante_id = NULL, pago_devuelto_motivo = %s, actualizada_en = now() "
+            "WHERE conjunto_id = %s AND id = %s",
+            (motivo, conjunto_id, reserva_id),
         )
 
     async def pagar_devolucion(
@@ -443,13 +498,17 @@ class RepositorioReservasPostgres(RepositorioBase):
         return int(fila["total"])
 
     async def pendientes_vencidas(self, ahora_local: datetime) -> Sequence[Reserva]:
-        # Las que superaron las horas de espera del conjunto o cuya franja ya empezó. Las
+        # Las que superaron las horas de espera del conjunto (para aprobar, desde la solicitud;
+        # para pagar, desde la aprobación; si ya reportaron el pago, la espera es de la
+        # administración) o cuya franja ya empezó. Las
         # bloquea (y salta las que otra transacción está resolviendo).
         filas = await self._todos(
             f"""{_CONSULTA_RESERVAS}
               JOIN configuracion_zonas cz ON cz.conjunto_id = r.conjunto_id
-             WHERE r.estado = 'PENDIENTE_PAGO'
-               AND (r.creada_en + make_interval(hours => cz.horas_vencimiento_pendiente) <= %s
+             WHERE r.estado IN ('PENDIENTE_PAGO', 'APROBADA')
+               AND ((r.pago_reportado_en IS NULL
+                     AND COALESCE(r.aprobada_en, r.creada_en)
+                         + make_interval(hours => cz.horas_vencimiento_pendiente) <= %s)
                     OR r.fecha_reserva + r.hora_inicio <= %s)
              ORDER BY r.creada_en LIMIT 1000
              FOR UPDATE OF r SKIP LOCKED
@@ -461,7 +520,8 @@ class RepositorioReservasPostgres(RepositorioBase):
     async def pendientes(self, conjunto_id: UUID) -> int:
         fila = await self._uno_obligatorio(
             "SELECT count(*) AS total FROM reservas_zona "
-            "WHERE conjunto_id = %s AND estado = 'PENDIENTE_PAGO' "
+            "WHERE conjunto_id = %s AND (estado = 'PENDIENTE_PAGO' "
+            "OR (estado = 'APROBADA' AND pago_reportado_en IS NOT NULL)) "
             "AND fecha_reserva >= current_date",
             (conjunto_id,),
         )

@@ -42,7 +42,7 @@ from app.core.errores import (
     DemasiadosIntentos,
     NoEncontrado,
 )
-from app.domain.comunidad import ZonaComun
+from app.domain.comunidad import ZonaComun, fecha_fin
 from app.domain.entidades import Conjunto, ContextoConjunto, EventoAuditoria
 from app.domain.enums import EstadoReserva, OrigenFactura, Rol, TipoLlaveBreB, TipoVehiculo
 from app.domain.parqueaderos import Parqueadero
@@ -148,7 +148,8 @@ class OfertaExterna:
     medios: MediosPago
 
 
-async def _medios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> MediosPago:
+async def medios_pago(uow: UnidadDeTrabajo, conjunto_id: UUID) -> MediosPago:
+    """Medios con que el conjunto recibe pagos de alquileres: Wompi y la llave Bre-B."""
     recaudo = await uow.configuracion_recaudo.obtener(conjunto_id)
     breb = (
         LlaveBreB(
@@ -167,7 +168,7 @@ async def _medios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> MediosPago:
 
 
 async def _oferta(uow: UnidadDeTrabajo, conjunto: Conjunto) -> OfertaExterna:
-    medios = await _medios(uow, conjunto.id)
+    medios = await medios_pago(uow, conjunto.id)
     if not medios.alguno:
         # Sin un medio de pago en línea no se ofrece nada: el externo no tendría cómo pagar.
         return OfertaExterna(conjunto, (), (), 0, 0, medios)
@@ -243,7 +244,8 @@ async def ocupacion_publica(
     if recurso == RecursoExterno.ZONA:
         franjas.extend(
             FranjaOcupadaExterna(
-                instante(r.fecha, r.hora_inicio, zona), instante(r.fecha, r.hora_fin, zona)
+                instante(r.fecha, r.hora_inicio, zona),
+                instante(fecha_fin(r.fecha, r.hora_inicio, r.hora_fin), r.hora_fin, zona),
             )
             for r in await uow.reservas.listar(
                 conjunto.id, desde, hasta, zona_id=recurso_id, estados=ESTADOS_RESIDENTES
@@ -361,7 +363,11 @@ async def _franja_zona(
     )
     tz = _zona_horaria(ahora)
     desde = instante(solicitud.fecha, solicitud.hora_inicio, tz)
-    hasta = instante(solicitud.fecha, solicitud.hora_fin, tz)
+    hasta = instante(
+        fecha_fin(solicitud.fecha, solicitud.hora_inicio, solicitud.hora_fin),
+        solicitud.hora_fin,
+        tz,
+    )
     if await uow.reservas_externas.cruza_zona(conjunto_id, zona.id, desde, hasta):
         raise Conflicto("FRANJA_OCUPADA", "La franja ya está reservada; elige otra")
     franja = FranjaExterna(
@@ -527,7 +533,7 @@ async def _conjunto(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Conjunto:
 
 async def consultar(uow: UnidadDeTrabajo, token: str, ahora: datetime) -> ConsultaReservaExterna:
     reserva = await _por_token(uow, token)
-    medios = await _medios(uow, reserva.conjunto_id)
+    medios = await medios_pago(uow, reserva.conjunto_id)
     return ConsultaReservaExterna(
         conjunto=await _conjunto(uow, reserva.conjunto_id),
         reserva=reserva,
@@ -594,7 +600,7 @@ async def reportar_transferencia(
     reserva = await _por_token(uow, token, bloquear=True)
     if not reserva.pagable(ahora):
         raise Conflicto("NO_PAGABLE", "Esta reserva no tiene un pago pendiente")
-    if (await _medios(uow, reserva.conjunto_id)).breb is None:
+    if (await medios_pago(uow, reserva.conjunto_id)).breb is None:
         raise Conflicto("BREB_NO_HABILITADO", "El conjunto no recibe pagos con llave Bre-B")
     limpia = validar_referencia_transferencia(referencia)
     # La misma transferencia no paga además un cobro de parqueadero del conjunto.

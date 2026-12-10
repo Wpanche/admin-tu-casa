@@ -19,6 +19,7 @@ import { NOMBRE_CATEGORIA_COMUNICADO } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { EditorTexto, VistaTexto } from '../../shared/editor';
 
 /**
  * Muro de comunicados del conjunto. La administración publica (con fijados arriba y adjunto
@@ -28,6 +29,8 @@ import { CampoArchivo } from '../../shared/campo-archivo';
 @Component({
   selector: 'tc-comunicados',
   imports: [
+    EditorTexto,
+    VistaTexto,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -73,11 +76,12 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
-          <mat-form-field>
-            <mat-label>Contenido</mat-label>
-            <textarea matInput formControlName="contenido" rows="6" maxlength="10000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="contenido"
+            etiqueta="Contenido"
+            [maximo]="10000"
+            [filas]="6"
+          />
           <div class="flex flex-wrap items-center gap-3">
             <mat-checkbox formControlName="fijado">Fijar arriba del muro</mat-checkbox>
             @if (!editando()) {
@@ -117,34 +121,58 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     </div>
     <div class="flex max-w-3xl flex-col gap-3">
       @for (c of muro(); track c.id) {
-        <mat-card appearance="outlined">
-          <mat-card-header>
-            <mat-card-title>
+        <mat-card
+          appearance="outlined"
+          class="tc-publicacion"
+          [class.tc-publicacion-fijada]="c.fijado"
+          [attr.data-categoria]="c.categoria"
+        >
+          <header class="tc-publicacion-cabecera">
+            <div class="tc-publicacion-etiquetas">
+              <span class="tc-publicacion-categoria">
+                <mat-icon aria-hidden="true">{{ iconos[c.categoria] }}</mat-icon>
+                {{ categorias[c.categoria] }}
+              </span>
               @if (c.fijado) {
-                <mat-icon class="align-middle" aria-label="Fijado">push_pin</mat-icon>
+                <span class="tc-publicacion-fijado">
+                  <mat-icon aria-hidden="true">push_pin</mat-icon> Fijado
+                </span>
               }
-              {{ c.titulo }}
-            </mat-card-title>
-            <mat-card-subtitle>
-              {{ categorias[c.categoria] }} · {{ c.autorNombre }} ·
-              {{ c.publicadoEn | date: 'dd/MM/yyyy HH:mm' }}
-              @if (c.editadoEn) {
-                · editado
-              }
+            </div>
+            <mat-card-title class="tc-publicacion-titulo">{{ c.titulo }}</mat-card-title>
+            <mat-card-subtitle class="tc-publicacion-autor">
+              <span class="tc-publicacion-avatar" aria-hidden="true">{{
+                iniciales(c.autorNombre)
+              }}</span>
+              <span>
+                {{ c.autorNombre }} ·
+                <time [attr.datetime]="c.publicadoEn">{{
+                  c.publicadoEn | date: "d 'de' MMMM 'de' y, h:mm a"
+                }}</time>
+                @if (c.editadoEn) {
+                  · editado
+                }
+              </span>
             </mat-card-subtitle>
-          </mat-card-header>
-          <mat-card-content class="!pt-2">
-            <p class="m-0 whitespace-pre-line">{{ c.contenido }}</p>
+          </header>
+          <mat-card-content>
+            <tc-vista-texto [texto]="c.contenido" resumible />
           </mat-card-content>
           @if (c.adjuntoNombre || esAdmin()) {
-            <mat-card-actions>
+            <mat-card-actions class="tc-publicacion-acciones">
               @if (c.adjuntoNombre) {
-                <button mat-button type="button" (click)="adjunto(c)">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="tc-publicacion-adjunto"
+                  (click)="adjunto(c)"
+                >
                   <mat-icon>attach_file</mat-icon>
                   {{ c.adjuntoNombre }}
                 </button>
               }
               @if (esAdmin()) {
+                <span class="flex-1"></span>
                 <button mat-button type="button" (click)="editar(c)">Editar</button>
                 <button mat-button type="button" [disabled]="ocupado()" (click)="retirar(c)">
                   Retirar
@@ -158,6 +186,96 @@ import { CampoArchivo } from '../../shared/campo-archivo';
       }
     </div>
   `,
+  styles: `
+    .tc-publicacion {
+      --tc-acento: var(--mat-sys-secondary);
+      --tc-acento-fondo: var(--mat-sys-secondary-container);
+      --tc-acento-texto: var(--mat-sys-on-secondary-container);
+      padding: 0.5rem 0.5rem 0.25rem;
+    }
+    .tc-publicacion[data-categoria='MANTENIMIENTO'] {
+      --tc-acento: var(--mat-sys-tertiary);
+      --tc-acento-fondo: var(--mat-sys-tertiary-container);
+      --tc-acento-texto: var(--mat-sys-on-tertiary-container);
+    }
+    .tc-publicacion[data-categoria='SEGURIDAD'] {
+      --tc-acento: var(--mat-sys-error);
+      --tc-acento-fondo: var(--mat-sys-error-container);
+      --tc-acento-texto: var(--mat-sys-on-error-container);
+    }
+    .tc-publicacion[data-categoria='ASAMBLEA'] {
+      --tc-acento: var(--mat-sys-primary);
+      --tc-acento-fondo: var(--mat-sys-primary-container);
+      --tc-acento-texto: var(--mat-sys-on-primary-container);
+    }
+    .tc-publicacion-fijada {
+      border-left: 4px solid var(--tc-acento);
+    }
+    .tc-publicacion-cabecera {
+      display: grid;
+      gap: 0.5rem;
+      padding: 1rem 1rem 0.75rem;
+    }
+    .tc-publicacion .mat-mdc-card-content {
+      padding-top: 0.25rem;
+    }
+    .tc-publicacion-cabecera .mat-mdc-card-title,
+    .tc-publicacion-cabecera .mat-mdc-card-subtitle {
+      margin: 0;
+    }
+    .tc-publicacion-etiquetas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .tc-publicacion-categoria,
+    .tc-publicacion-fijado {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.125rem 0.625rem 0.125rem 0.5rem;
+      border-radius: var(--mat-sys-corner-full);
+      font: var(--mat-sys-label-medium);
+    }
+    .tc-publicacion-categoria {
+      background: var(--tc-acento-fondo);
+      color: var(--tc-acento-texto);
+    }
+    .tc-publicacion-fijado {
+      border: 1px solid var(--mat-sys-outline-variant);
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .tc-publicacion-etiquetas mat-icon {
+      width: 1.125rem;
+      height: 1.125rem;
+      font-size: 1.125rem;
+    }
+    .tc-publicacion-titulo {
+      font: var(--mat-sys-headline-small);
+      text-wrap: balance;
+    }
+    .tc-publicacion-autor {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .tc-publicacion-avatar {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      flex: none;
+      border-radius: 50%;
+      background: var(--mat-sys-surface-container-highest);
+      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-label-medium);
+    }
+    .tc-publicacion-acciones {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem 0.75rem;
+    }
+  `,
 })
 export class Comunicados {
   private readonly api = inject(ComunidadApi);
@@ -165,6 +283,12 @@ export class Comunicados {
   private readonly avisos = inject(MatSnackBar);
 
   protected readonly categorias = NOMBRE_CATEGORIA_COMUNICADO;
+  protected readonly iconos: Record<CategoriaComunicado, string> = {
+    GENERAL: 'campaign',
+    MANTENIMIENTO: 'build',
+    SEGURIDAD: 'shield',
+    ASAMBLEA: 'groups',
+  };
   protected readonly listaCategorias = Object.keys(
     NOMBRE_CATEGORIA_COMUNICADO,
   ) as CategoriaComunicado[];
@@ -179,7 +303,7 @@ export class Comunicados {
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     titulo: ['', [Validators.required, Validators.maxLength(150)]],
-    contenido: ['', [Validators.required, Validators.maxLength(10_000)]],
+    contenido: ['', Validators.required],
     categoria: ['GENERAL' as CategoriaComunicado, Validators.required],
     fijado: [false],
   });
@@ -201,6 +325,12 @@ export class Comunicados {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  /** Iniciales del autor para su avatar: «Ana Pérez» → «AP». */
+  protected iniciales(nombre: string): string {
+    const partes = nombre.trim().split(/\s+/).filter(Boolean);
+    return ((partes[0]?.[0] ?? '') + (partes.length > 1 ? partes.at(-1)![0] : '')).toUpperCase();
   }
 
   protected editar(c: Comunicado): void {

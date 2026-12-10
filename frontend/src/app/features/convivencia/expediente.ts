@@ -30,6 +30,8 @@ import { pesos } from '../parqueaderos/estado-celda';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { EditorTexto, VistaTexto } from '../../shared/editor';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 type ActuacionConTexto = 'descargos' | 'pruebas' | 'recurso';
 
@@ -46,6 +48,9 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
 @Component({
   selector: 'tc-expediente',
   imports: [
+    SELECTOR_FECHA,
+    EditorTexto,
+    VistaTexto,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -122,7 +127,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
           la votación, lo remite a la asamblea o lo archiva, no corre ningún plazo contra la unidad.
         </p>
       }
-      <p class="max-w-3xl whitespace-pre-line">{{ e.proceso.hechos }}</p>
+      <tc-vista-texto class="mb-4 max-w-3xl" [texto]="e.proceso.hechos" />
       <div class="flex flex-wrap gap-2">
         @if (tiene('CITACION')) {
           <button mat-stroked-button type="button" (click)="pdf('citacion')">
@@ -146,7 +151,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
                 · {{ a.autorNombre }}
               }
             </p>
-            <p class="mb-0 mt-1 whitespace-pre-line">{{ a.texto }}</p>
+            <tc-vista-texto class="mt-1" [texto]="a.texto" />
             @if (a.tieneAdjunto) {
               <button mat-button type="button" (click)="adjunto(a.id)">
                 <mat-icon>attach_file</mat-icon> Soporte
@@ -241,11 +246,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
           class="mt-4 flex max-w-3xl flex-col gap-1"
         >
           <h3 class="m-0 text-base">{{ titulos[m] }}</h3>
-          <mat-form-field>
-            <mat-label>Texto</mat-label>
-            <textarea matInput formControlName="texto" rows="4" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto formControlName="texto" etiqueta="Texto" [maximo]="5000" [filas]="4" />
           <div class="flex flex-wrap items-center gap-3">
             <tc-campo-archivo
               class="basis-full"
@@ -275,7 +276,9 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
           <div class="mt-2 grid grid-cols-1 gap-x-3 sm:grid-cols-2">
             <mat-form-field>
               <mat-label>Fecha de la asamblea</mat-label>
-              <input matInput type="date" formControlName="fechaAsamblea" [max]="hoy" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaAsamblea" [max]="hoy" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
@@ -298,11 +301,12 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
               </mat-form-field>
             }
           </div>
-          <mat-form-field>
-            <mat-label>Texto de la decisión</mat-label>
-            <textarea matInput formControlName="texto" rows="3" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="texto"
+            etiqueta="Texto de la decisión"
+            [maximo]="5000"
+            [filas]="3"
+          />
           <div class="flex flex-wrap items-center gap-3">
             <tc-campo-archivo
               class="basis-full"
@@ -343,11 +347,12 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             }
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <mat-form-field>
-            <mat-label>Texto de la decisión</mat-label>
-            <textarea matInput formControlName="texto" rows="3" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="texto"
+            etiqueta="Texto de la decisión"
+            [maximo]="5000"
+            [filas]="3"
+          />
           <div>
             <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar decisión</button>
           </div>
@@ -388,19 +393,19 @@ export class Expediente {
   protected readonly remitiendo = signal(false);
 
   protected readonly formulario = this.fb.group({
-    texto: ['', [Validators.required, Validators.maxLength(5000)]],
+    texto: ['', Validators.required],
   });
   protected readonly asamblea = this.fb.group({
     sancionar: [true],
     actaDocumentoId: ['', Validators.required],
-    texto: ['', [Validators.required, Validators.maxLength(5000)]],
+    texto: ['', Validators.required],
   });
 
   protected readonly remision = this.fb.group({
     sancionar: [true],
     fechaAsamblea: ['', Validators.required],
     motivo: ['', [Validators.required, Validators.maxLength(5000)]],
-    texto: ['', [Validators.required, Validators.maxLength(5000)]],
+    texto: ['', Validators.required],
     valorMulta: [null as number | null, Validators.min(0)],
     diasRestriccion: [null as number | null, [Validators.min(0), Validators.max(365)]],
   });

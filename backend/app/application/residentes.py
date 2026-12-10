@@ -32,6 +32,7 @@ from app.domain.entidades import (
     Unidad,
 )
 from app.domain.enums import Rol, TipoResidente
+from app.domain.mensajeria import normalizar_correo
 from app.domain.puertos import EstadoCuenta, ProveedorIdentidad, UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
@@ -314,11 +315,17 @@ async def terminar_ocupante(
         es_propietario = any(p.tipo_residente == TipoResidente.PROPIETARIO for p in propias)
         permitido = (
             (m.id in ids_propios and m.tipo_residente != TipoResidente.PROPIETARIO)
+            # Un propietario se retira a sí mismo o retira a un copropietario de su unidad.
+            or (m.tipo_residente == TipoResidente.PROPIETARIO and es_propietario)
             or (m.tipo_residente == TipoResidente.ARRENDATARIO and es_propietario)
             or (m.tipo_residente == TipoResidente.FAMILIAR and m.hogar_de_id in ids_propios)
         )
         if not permitido:
             raise AccesoDenegado("SIN_PERMISO", "No puedes terminar a este ocupante")
+    if m.tipo_residente == TipoResidente.PROPIETARIO:
+        await _exigir_otro_propietario(
+            uow, contexto.conjunto_id, objetivo.membresia.unidad_id, {m.id}
+        )
     # Las cuentas se deshabilitan al final, después de la auditoría y los avisos.
     async with efectos_diferidos() as efectos:
         terminados = await dar_de_baja_residente(
@@ -341,6 +348,155 @@ async def terminar_ocupante(
             contexto,
             "\n".join(_descripcion(t, "Salida") for t in terminados),
         )
+
+
+async def _exigir_otro_propietario(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, salientes: set[UUID]
+) -> None:
+    """Toda unidad conserva al menos un propietario: no se retira al último."""
+    propietarios = await uow.membresias.buscar(
+        conjunto_id,
+        unidad_id=unidad_id,
+        tipo_residente=TipoResidente.PROPIETARIO,
+        incluir_fuera_de_vigencia=True,
+    )
+    if not any(p.membresia.id not in salientes for p in propietarios):
+        raise Conflicto(
+            "ULTIMO_PROPIETARIO",
+            "La unidad debe conservar al menos un propietario. Si se vendió, registra el "
+            "traspaso de propiedad.",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class NuevoPropietario:
+    email: str
+    nombre_completo: str
+    reside_en_unidad: bool = True
+
+
+async def traspasar_propiedad(
+    uow: UnidadDeTrabajo,
+    identidad: ProveedorIdentidad,
+    motor: MotorConfiguracion,
+    avisos: Avisos,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    salientes: Sequence[UUID],
+    nuevos: Sequence[NuevoPropietario],
+    fecha: date,
+    hoy: date,
+    ahora: datetime,
+) -> list[MiembroConjunto]:
+    """Venta de la unidad: entran los nuevos propietarios y salen los que venden (con su hogar),
+    todo con la fecha del traspaso. Devuelve los nuevos propietarios."""
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("SOLO_ADMIN", "Solo la administración registra un traspaso")
+    await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
+    if not nuevos:
+        raise DatosInvalidos("SIN_NUEVO_PROPIETARIO", "Indica quién es el nuevo propietario")
+    if not salientes:
+        raise DatosInvalidos("SIN_PROPIETARIO_SALIENTE", "Indica qué propietarios venden")
+    if fecha > hoy:
+        raise DatosInvalidos(
+            "FECHA_FUTURA",
+            "La fecha del traspaso no puede ser posterior a hoy",
+        )
+
+    # Todo se valida antes de crear cuentas, para no dejar cuentas sin membresía.
+    registrados = await uow.membresias.buscar(
+        contexto.conjunto_id, unidad_id=unidad_id, incluir_fuera_de_vigencia=True
+    )
+    propietarios = {
+        m.membresia.id: m
+        for m in registrados
+        if m.membresia.tipo_residente == TipoResidente.PROPIETARIO
+    }
+    salen: list[MiembroConjunto] = []
+    for membresia_id in dict.fromkeys(salientes):
+        saliente = propietarios.get(membresia_id)
+        if saliente is None:
+            raise NoEncontrado(
+                "PROPIETARIO_NO_ENCONTRADO",
+                "Uno de los que venden ya no es propietario",
+            )
+        if fecha < saliente.membresia.fecha_inicio:
+            raise DatosInvalidos(
+                "PERIODO_INVALIDO",
+                f"La fecha del traspaso es anterior a la llegada de "
+                f"{saliente.usuario.nombre_completo}",
+            )
+        salen.append(saliente)
+    correos = [normalizar_correo(n.email) for n in nuevos]
+    if len(set(correos)) != len(correos):
+        raise DatosInvalidos("CORREO_REPETIDO", "Hay un correo repetido entre los nuevos")
+    if set(correos) & {normalizar_correo(s.usuario.email) for s in salen}:
+        raise DatosInvalidos(
+            "PROPIETARIO_SALIENTE", "Quien vende no puede ser también el nuevo propietario"
+        )
+    en_la_unidad = {normalizar_correo(m.usuario.email) for m in registrados}
+    if set(correos) & en_la_unidad:
+        raise Conflicto(
+            "MEMBRESIA_EXISTENTE",
+            "El nuevo propietario ya está registrado en esta unidad",
+        )
+
+    entran = [
+        await invitar_residente(
+            uow,
+            identidad,
+            avisos,
+            contexto,
+            unidad_id,
+            Invitacion(
+                email=n.email,
+                nombre_completo=n.nombre_completo,
+                tipo=TipoResidente.PROPIETARIO,
+                reside_en_unidad=n.reside_en_unidad,
+                fecha_inicio=fecha,
+            ),
+            hoy,
+        )
+        for n in nuevos
+    ]
+    async with efectos_diferidos() as efectos:
+        terminados: list[MiembroConjunto] = []
+        for saliente in salen:
+            terminados.extend(
+                await dar_de_baja_residente(
+                    uow,
+                    identidad,
+                    efectos,
+                    motor,
+                    avisos,
+                    contexto.usuario.id,
+                    saliente,
+                    hoy,
+                    ahora,
+                    terminar=True,
+                    fecha_fin=fecha,
+                )
+            )
+        for miembro in terminados:
+            await _auditar_salida(uow, miembro, contexto.usuario.id, "TRASPASAR_PROPIEDAD")
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="TRASPASO_PROPIEDAD",
+                entidad="unidad",
+                entidad_id=str(unidad_id),
+                usuario_id=contexto.usuario.id,
+                conjunto_id=contexto.conjunto_id,
+                datos={
+                    "fecha": fecha.isoformat(),
+                    "salientes": [str(s.membresia.id) for s in salen],
+                    "nuevos": [str(e.membresia.id) for e in entran],
+                },
+            )
+        )
+        await _avisar_si_residente(
+            uow, avisos, contexto, "\n".join(_descripcion(t, "Salida") for t in terminados)
+        )
+    return entran
 
 
 async def _auditar_salida(

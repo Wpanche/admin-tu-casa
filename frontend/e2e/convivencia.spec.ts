@@ -61,7 +61,7 @@ test.describe('Convivencia', () => {
     await page.getByRole('button', { name: 'Enviar' }).click();
     await expect(page.getByText('En decisión')).toBeVisible();
     expect(e.enviadas('POST', `${ruta}/descargos`)[0].cuerpo).toMatchObject({
-      texto: 'No estaba en casa esa noche.',
+      texto: '<p>No estaba en casa esa noche.</p>',
     });
   });
 
@@ -148,6 +148,8 @@ test.describe('Convivencia', () => {
     await expect(
       page.getByText('No hay consejeros habilitados para decidir el proceso'),
     ).toBeVisible();
+    // El aviso de error puede tapar los botones de abajo: se cierra, como haría la persona.
+    await page.getByRole('button', { name: 'Cerrar' }).click();
 
     await page.getByRole('button', { name: 'Remitir a la asamblea' }).click();
     const remision = page.getByRole('form', { name: 'Remisión a la asamblea' });
@@ -166,7 +168,7 @@ test.describe('Convivencia', () => {
       sancionar: 'true',
       fechaAsamblea: fechaEn(-1),
       motivo: 'Todo el consejo está impedido',
-      texto: 'La asamblea impone la multa.',
+      texto: '<p>La asamblea impone la multa.</p>',
       valorMulta: '100000',
       acta: 'acta.pdf',
     });

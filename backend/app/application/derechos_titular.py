@@ -675,6 +675,7 @@ async def _suprimir_en_conjunto(
                 "reservas": resultado.reservas,
                 "correos": resultado.correos,
                 "avisosPush": resultado.avisos_push,
+                "notificaciones": resultado.notificaciones,
                 "archivos": len(resultado.archivos),
             },
         )

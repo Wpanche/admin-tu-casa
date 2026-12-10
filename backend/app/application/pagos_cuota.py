@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
-from app.application.avisos import Avisos
+from app.application.avisos import Avisos, pesos
 from app.application.cartera import (
     exigir_admin,
     exigir_finanzas_de,
@@ -26,6 +26,7 @@ from app.application.cartera import (
     unidades_con_finanzas,
 )
 from app.application.cobros import Pasarela, ReceptorTransaccion, cuenta_wompi
+from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import AplicacionPago, NuevoPagoCuota, PagoCuota
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
@@ -42,6 +43,7 @@ from app.domain.enums import (
 from app.domain.parqueaderos import ConfiguracionRecaudo
 from app.domain.puertos import (
     AlmacenArchivos,
+    AvisoInmediato,
     EstadoTransaccion,
     FiltroPagos,
     Reloj,
@@ -163,9 +165,31 @@ async def medios_de_pago(uow: UnidadDeTrabajo, conjunto_id: UUID) -> MediosPagoC
     )
 
 
+async def _avisar_revision(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    pago: PagoCuota,
+) -> None:
+    """El pago queda en revisión: la administración debe verificarlo contra el banco."""
+    await notificaciones.notificar_rol(
+        uow,
+        contexto.conjunto_id,
+        Rol.ADMIN,
+        AvisoInmediato(
+            tipo="PAGO_POR_REVISAR",
+            titulo=f"Pago por revisar de {pago.unidad_etiqueta}",
+            cuerpo=f"{pesos(pago.monto)} · {contexto.usuario.nombre_completo}",
+            ruta="/admin/cartera?pestana=pagos",
+            etiqueta=f"pago-{pago.id}",
+        ),
+    )
+
+
 async def registrar_comprobante(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
     reloj: Reloj,
     hoy: date,
     contexto: ContextoConjunto,
@@ -214,6 +238,7 @@ async def registrar_comprobante(
             creado_en=reloj.ahora(),
         )
     )
+    await _avisar_revision(uow, notificaciones, contexto, pago)
     await publicar_cambio(uow, conjunto_id, {datos.unidad_id})
     return pago
 
@@ -221,6 +246,7 @@ async def registrar_comprobante(
 async def registrar_pago_llave(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
     reloj: Reloj,
     hoy: date,
     contexto: ContextoConjunto,
@@ -268,6 +294,7 @@ async def registrar_pago_llave(
             creado_en=reloj.ahora(),
         )
     )
+    await _avisar_revision(uow, notificaciones, contexto, pago)
     await publicar_cambio(uow, conjunto_id, {datos.unidad_id})
     return pago
 

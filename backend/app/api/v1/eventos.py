@@ -93,6 +93,7 @@ async def eventos(
         conjunto_id=conjunto_id,
         roles=frozenset(contexto.roles),
         unidad_ids=frozenset(unidades_habitadas(contexto)),
+        usuario_id=usuario.id,
     )
 
     pila = AsyncExitStack()

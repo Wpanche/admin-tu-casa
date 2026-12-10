@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -11,7 +11,9 @@ import { VitrinaApi } from '../../core/api/vitrina-api';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 export const CONTRATOS: Record<TipoContrato, string> = {
   TERMINO_INDEFINIDO: 'Término indefinido',
@@ -25,6 +27,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
 @Component({
   selector: 'tc-vacantes',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -32,6 +35,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
     MatInputModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     @if (vitrina().puedeEditar) {
@@ -65,7 +69,9 @@ export const CONTRATOS: Record<TipoContrato, string> = {
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Recibe hojas de vida hasta</mat-label>
-            <input matInput type="date" formControlName="cierra" [min]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="cierra" [min]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
@@ -90,8 +96,9 @@ export const CONTRATOS: Record<TipoContrato, string> = {
         </div>
       </form>
     }
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar cargo" />
     <div
-      class="tc-tabla-contenedor mt-4 max-w-5xl"
+      class="tc-tabla-contenedor mt-4"
       role="region"
       aria-label="Vacantes"
       tabindex="0"
@@ -99,18 +106,18 @@ export const CONTRATOS: Record<TipoContrato, string> = {
       <table class="tc-tabla w-full">
         <thead>
           <tr>
-            <th scope="col">Cargo</th>
-            <th scope="col">Contrato</th>
-            <th scope="col" class="tc-num">Salario</th>
-            <th scope="col">Cierra</th>
-            <th scope="col">Estado</th>
+            <th scope="col" tcColumna="cargo" [tabla]="tabla">Cargo</th>
+            <th scope="col" tcColumna="contrato" [tabla]="tabla">Contrato</th>
+            <th scope="col" class="tc-num" tcColumna="salario" [tabla]="tabla">Salario</th>
+            <th scope="col" tcColumna="cierra" [tabla]="tabla">Cierra</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
             @if (vitrina().puedeEditar) {
               <th scope="col"><span class="sr-only">Acciones</span></th>
             }
           </tr>
         </thead>
         <tbody>
-          @for (v of vitrina().vacantes; track v.id) {
+          @for (v of tabla.filas(); track v.id) {
             <tr>
               <td>{{ v.cargo }}</td>
               <td>{{ contratos[v.tipoContrato] }}</td>
@@ -129,9 +136,11 @@ export const CONTRATOS: Record<TipoContrato, string> = {
               }
             </tr>
           } @empty {
-            <tr>
-              <td colspan="6">Sin vacantes publicadas.</td>
-            </tr>
+            @if (vitrina().vacantes.length === 0) {
+              <tr>
+                <td colspan="6">Sin vacantes publicadas.</td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -149,6 +158,18 @@ export class Vacantes {
   protected readonly tipos = Object.keys(CONTRATOS) as TipoContrato[];
   protected readonly pesos = pesos;
   protected readonly hoy = aFechaLocal(new Date());
+  private readonly vacantes = computed(() => this.vitrina().vacantes);
+  protected readonly tabla = new FiltroTabla<Vacante>(
+    this.vacantes,
+    [
+      { clave: 'cargo', titulo: 'Cargo', valor: (v) => v.cargo, filtro: 'texto' },
+      { clave: 'contrato', titulo: 'Contrato', valor: (v) => CONTRATOS[v.tipoContrato] },
+      { clave: 'salario', titulo: 'Salario', valor: (v) => v.salario || null, filtro: 'ninguno' },
+      { clave: 'cierra', titulo: 'Cierra', valor: (v) => v.cierra, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (v) => this.estado(v) },
+    ],
+    (v) => v.descripcion,
+  );
   protected readonly editando = signal<Vacante | null>(null);
   protected readonly ocupado = signal(false);
   protected readonly formulario = inject(NonNullableFormBuilder).group({

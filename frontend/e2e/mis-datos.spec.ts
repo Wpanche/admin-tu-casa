@@ -138,7 +138,7 @@ test.describe('Mis datos (Ley 1581)', () => {
     });
 
     await e.iniciar('/solicitudes-titular');
-    await expect(page.getByRole('status')).toContainText('Solicitudes por vencer o vencidas: 1');
+    await expect(page.getByRole('status').filter({ hasText: 'Solicitudes por vencer' })).toContainText('Solicitudes por vencer o vencidas: 1');
     await expect(page.getByText('Vence en 1 día hábil')).toBeVisible();
     await page.getByRole('link', { name: /HD-/ }).click();
 

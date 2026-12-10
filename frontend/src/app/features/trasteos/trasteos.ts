@@ -21,8 +21,11 @@ import { NOMBRE_ESTADO_TRASTEO, NOMBRE_TIPO_TRASTEO } from '../../shared/etiquet
 import { aFechaLocal } from '../../shared/fechas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { DialogoTrasteoPorteria } from './dialogo-trasteo-porteria';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { MatTimepickerModule } from '@angular/material/timepicker';
 
 const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 
@@ -33,6 +36,8 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 @Component({
   selector: 'tc-trasteos',
   imports: [
+    MatTimepickerModule,
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -44,6 +49,7 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
     MatSelectModule,
     VALIDACION,
     MatTooltipModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Trasteos</h1>
@@ -103,17 +109,23 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Fecha</mat-label>
-              <input matInput type="date" formControlName="fecha" [min]="hoy" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="fecha" [min]="hoy" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
-              <input matInput type="time" formControlName="horaInicio" />
+              <input matInput [matTimepicker]="selectorHora1" formControlName="horaInicio" />
+              <mat-timepicker-toggle matIconSuffix [for]="selectorHora1" aria-label="Elegir la hora" />
+              <mat-timepicker #selectorHora1 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
-              <input matInput type="time" formControlName="horaFin" />
+              <input matInput [matTimepicker]="selectorHora2" formControlName="horaFin" />
+              <mat-timepicker-toggle matIconSuffix [for]="selectorHora2" aria-label="Elegir la hora" />
+              <mat-timepicker #selectorHora2 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>
@@ -173,20 +185,21 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           </mat-form-field>
         }
       </div>
-      <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Trasteos" tabindex="0">
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por unidad o placa" />
+      <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Trasteos" tabindex="0">
       <table class="tc-tabla w-full">
         <thead>
           <tr>
-            <th scope="col">Unidad</th>
-            <th scope="col">Fecha</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Vehículo</th>
-            <th scope="col">Estado</th>
+            <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+            <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+            <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+            <th scope="col" tcColumna="vehiculo" [tabla]="tabla">Vehículo</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
             <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (t of listado(); track t.id) {
+          @for (t of tabla.filas(); track t.id) {
             <tr>
               <td>{{ t.unidadEtiqueta }}<br /><span class="text-sm">{{ t.solicitadoPorNombre }}</span></td>
               <td>{{ t.fecha | date: 'dd/MM/yyyy' }} {{ t.horaInicio.slice(0, 5) }}–{{ t.horaFin.slice(0, 5) }}</td>
@@ -215,7 +228,9 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="6">Sin trasteos.</td></tr>
+            @if (listado().length === 0) {
+              <tr><td colspan="6">Sin trasteos.</td></tr>
+            }
           }
         </tbody>
       </table>
@@ -240,6 +255,17 @@ export class Trasteos {
   protected readonly esGuarda = computed(() => this.sesion.tieneRol('GUARD'));
   protected readonly filtroEstado = signal<EstadoTrasteo | null>('SOLICITADO');
   protected readonly listado = signal<Trasteo[]>([]);
+  protected readonly tabla = new FiltroTabla<Trasteo>(
+    this.listado,
+    [
+      { clave: 'unidad', titulo: 'Unidad', valor: (t) => t.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'fecha', titulo: 'Fecha', valor: (t) => `${t.fecha}T${t.horaInicio}`, filtro: 'ninguno' },
+      { clave: 'tipo', titulo: 'Tipo', valor: (t) => NOMBRE_TIPO_TRASTEO[t.tipo] },
+      { clave: 'vehiculo', titulo: 'Vehículo', valor: (t) => t.placaVehiculo, filtro: 'texto' },
+      { clave: 'estado', titulo: 'Estado', valor: (t) => NOMBRE_ESTADO_TRASTEO[t.estado] },
+    ],
+    (t) => `${t.solicitadoPorNombre} ${t.motivoRechazo ?? ''} ${t.novedadesDanos ?? ''}`,
+  );
   protected readonly delDia = signal<Trasteo[]>([]);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);

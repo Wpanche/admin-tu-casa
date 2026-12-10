@@ -16,12 +16,14 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_CATEGORIA_MINUTA, NOMBRE_METODO, NOMBRE_TIPO_ACCESO } from '../../shared/etiquetas';
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** Minuta digital de portería (solo se agregan entradas) y registro de accesos, con filtros. */
 @Component({
   selector: 'tc-minuta',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -31,13 +33,16 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     MatProgressBarModule,
     MatSelectModule,
     MatTabsModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Minuta de portería</h1>
     <div class="flex flex-wrap items-center gap-3">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Día</mat-label>
-        <input matInput type="date" [ngModel]="dia()" (ngModelChange)="dia.set($event)" />
+        <input matInput [matDatepicker]="selectorFecha1" [ngModel]="dia()" (ngModelChange)="dia.set($event)" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+        <mat-datepicker #selectorFecha1 />
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="w-56">
         <mat-label>Categoría</mat-label>
@@ -99,20 +104,21 @@ import { CampoArchivo } from '../../shared/campo-archivo';
         </ul>
       </mat-tab>
       <mat-tab label="Accesos">
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por persona, placa o unidad" />
         <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Minuta" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Entrada</th>
-              <th scope="col">Salida</th>
-              <th scope="col">Persona</th>
-              <th scope="col">Unidad</th>
-              <th scope="col">Validación</th>
-              <th scope="col">Guarda</th>
+              <th scope="col" tcColumna="entrada" [tabla]="tabla">Entrada</th>
+              <th scope="col" tcColumna="salida" [tabla]="tabla">Salida</th>
+              <th scope="col" tcColumna="persona" [tabla]="tabla">Persona</th>
+              <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+              <th scope="col" tcColumna="validacion" [tabla]="tabla">Validación</th>
+              <th scope="col" tcColumna="guarda" [tabla]="tabla">Guarda</th>
             </tr>
           </thead>
           <tbody>
-            @for (a of accesos(); track a.id) {
+            @for (a of tabla.filas(); track a.id) {
               <tr>
                 <td>{{ a.horaEntrada | date: 'HH:mm' }}</td>
                 <td>{{ a.horaSalida ? (a.horaSalida | date: 'HH:mm') : '—' }}</td>
@@ -132,7 +138,9 @@ import { CampoArchivo } from '../../shared/campo-archivo';
                 <td>{{ a.guardaNombre }}</td>
               </tr>
             } @empty {
-              <tr><td colspan="6">Sin accesos ese día.</td></tr>
+              @if (accesos().length === 0) {
+                <tr><td colspan="6">Sin accesos ese día.</td></tr>
+              }
             }
           </tbody>
         </table>
@@ -155,6 +163,27 @@ export class Minuta {
   protected readonly categoria = signal<CategoriaMinuta | null>(null);
   protected readonly entradas = signal<Entrada[]>([]);
   protected readonly accesos = signal<Acceso[]>([]);
+  protected readonly tabla = new FiltroTabla<Acceso>(
+    this.accesos,
+    [
+      { clave: 'entrada', titulo: 'Entrada', valor: (a) => a.horaEntrada, filtro: 'ninguno' },
+      { clave: 'salida', titulo: 'Salida', valor: (a) => a.horaSalida, filtro: 'ninguno' },
+      {
+        clave: 'persona',
+        titulo: 'Persona',
+        valor: (a) => `${a.nombrePersona ?? 'Datos anonimizados'} · ${NOMBRE_TIPO_ACCESO[a.tipo]}`,
+        filtro: 'texto',
+      },
+      { clave: 'unidad', titulo: 'Unidad', valor: (a) => a.unidadEtiqueta, filtro: 'texto' },
+      {
+        clave: 'validacion',
+        titulo: 'Validación',
+        valor: (a) => NOMBRE_METODO[a.metodoValidacion] + (a.documentoVerificado ? ' · documento verificado' : ''),
+      },
+      { clave: 'guarda', titulo: 'Guarda', valor: (a) => a.guardaNombre },
+    ],
+    (a) => `${a.placa ?? ''} ${a.observaciones ?? ''}`,
+  );
   protected readonly foto = signal<File | null>(null);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);

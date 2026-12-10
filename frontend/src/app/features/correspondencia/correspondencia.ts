@@ -1,17 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PorteriaApi } from '../../core/api/porteria-api';
 import type { Correspondencia as Registro, EstadoCorrespondencia } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
@@ -29,13 +27,11 @@ import {
   selector: 'tc-correspondencia',
   imports: [
     DatePipe,
-    FormsModule,
     MatButtonModule,
     MatButtonToggleModule,
-    MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatProgressBarModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Correspondencia</h1>
@@ -52,12 +48,6 @@ import {
         <mat-button-toggle value="EN_PORTERIA">En portería</mat-button-toggle>
         <mat-button-toggle value="ENTREGADO">Entregada</mat-button-toggle>
       </mat-button-toggle-group>
-      @if (esPersonal()) {
-        <mat-form-field subscriptSizing="dynamic" class="w-64">
-          <mat-label>Filtrar por unidad</mat-label>
-          <input matInput [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" />
-        </mat-form-field>
-      }
     </div>
     @if (cargando()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
@@ -65,20 +55,21 @@ import {
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <div class="tc-tabla-contenedor mt-3 max-w-5xl" role="region" aria-label="Correspondencia" tabindex="0">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por unidad o remitente" />
+    <div class="tc-tabla-contenedor mt-3" role="region" aria-label="Correspondencia" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Tipo</th>
-          <th scope="col">Unidad</th>
-          <th scope="col">Remitente</th>
-          <th scope="col">Recibida</th>
-          <th scope="col">{{ estado() === 'ENTREGADO' ? 'Entrega' : 'Estado' }}</th>
+          <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+          <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+          <th scope="col" tcColumna="remitente" [tabla]="tabla">Remitente</th>
+          <th scope="col" tcColumna="recibida" [tabla]="tabla">Recibida</th>
+          <th scope="col" tcColumna="entrega" [tabla]="tabla">{{ estado() === 'ENTREGADO' ? 'Entrega' : 'Estado' }}</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
       <tbody>
-        @for (c of filtrados(); track c.id) {
+        @for (c of tabla.filas(); track c.id) {
           <tr>
             <td><mat-icon class="align-middle" aria-hidden="true">{{ iconos[c.tipo] }}</mat-icon> {{ tipos[c.tipo] }}</td>
             <td>{{ c.unidadEtiqueta }}</td>
@@ -101,7 +92,9 @@ import {
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="6">Sin correspondencia.</td></tr>
+          @if (registros().length === 0) {
+            <tr><td colspan="6">Sin correspondencia.</td></tr>
+          }
         }
       </tbody>
     </table>
@@ -120,12 +113,19 @@ export class Correspondencia {
   protected readonly esGuarda = computed(() => this.sesion.tieneRol('GUARD'));
   protected readonly esPersonal = computed(() => this.sesion.tieneRol('GUARD', 'ADMIN'));
   protected readonly estado = signal<EstadoCorrespondencia>('EN_PORTERIA');
-  protected readonly filtro = signal('');
   protected readonly registros = signal<Registro[]>([]);
-  protected readonly filtrados = computed(() => {
-    const texto = this.filtro().trim().toLowerCase();
-    return texto ? this.registros().filter((r) => r.unidadEtiqueta.toLowerCase().includes(texto)) : this.registros();
-  });
+  protected readonly tabla = new FiltroTabla<Registro>(
+    this.registros,
+    [
+      { clave: 'tipo', titulo: 'Tipo', valor: (c) => NOMBRE_TIPO_CORRESPONDENCIA[c.tipo] },
+      { clave: 'unidad', titulo: 'Unidad', valor: (c) => c.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'remitente', titulo: 'Remitente', valor: (c) => c.remitente, filtro: 'texto' },
+      { clave: 'recibida', titulo: 'Recibida', valor: (c) => c.fechaRecepcion, filtro: 'ninguno' },
+      // Entregada: fecha de entrega; en portería: desde cuándo espera.
+      { clave: 'entrega', titulo: 'Entrega', valor: (c) => c.fechaEntrega ?? c.fechaRecepcion, filtro: 'ninguno' },
+    ],
+    (c) => `${c.guardaNombre ?? ''} ${c.recibidoPorNombre ?? ''}`,
+  );
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');

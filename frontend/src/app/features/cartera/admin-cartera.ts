@@ -1,4 +1,7 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
 import { MatTabsModule } from '@angular/material/tabs';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { CarteraBandeja } from './cartera-bandeja';
@@ -34,7 +37,11 @@ import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
         Consulta en solo lectura. Los pagos y la facturación los gestiona la administración.
       </p>
     }
-    <mat-tab-group mat-stretch-tabs="false">
+    <mat-tab-group
+      mat-stretch-tabs="false"
+      [selectedIndex]="pestana()"
+      (selectedIndexChange)="pestana.set($event)"
+    >
       <mat-tab label="Indicadores">
         <ng-template matTabContent><tc-cartera-indicadores /></ng-template>
       </mat-tab>
@@ -69,4 +76,22 @@ import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
 export class AdminCartera {
   private readonly sesion = inject(SesionService);
   protected readonly esAdmin = computed(() => this.sesion.roles().has('ADMIN'));
+  /** Claves de las pestañas en orden, para abrir una desde un enlace (`?pestana=certificados`). */
+  private readonly pestanas = computed(() => [
+    'indicadores',
+    'pagos',
+    ...(this.esAdmin() ? ['llaves'] : []),
+    'cuentas',
+    'extractos',
+    'fondo',
+    'certificados',
+    'documentos',
+  ]);
+  private readonly pedida = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('pestana'))),
+    { initialValue: null },
+  );
+  protected readonly pestana = linkedSignal(() =>
+    Math.max(0, this.pestanas().indexOf(this.pedida() ?? '')),
+  );
 }

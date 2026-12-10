@@ -87,6 +87,7 @@ from app.infrastructure.repositories.mantenimiento import (
     RepositorioPolizasPostgres,
     RepositorioProveedoresPostgres,
 )
+from app.infrastructure.repositories.notificaciones import RepositorioNotificacionesPostgres
 from app.infrastructure.repositories.parqueaderos import (
     PublicadorEventosPostgres,
     RepositorioConfiguracionParqueaderosPostgres,
@@ -489,6 +490,41 @@ class RepositorioConjuntosPostgres(RepositorioBase):
         await self._ejecutar(
             "UPDATE conjuntos SET etapa = %s WHERE id = %s", (str(etapa), conjunto_id)
         )
+
+    async def logo(self, conjunto_id: UUID) -> UUID | None:
+        fila = await self._uno(
+            "SELECT archivo_id FROM logos_conjunto WHERE conjunto_id = %s", (conjunto_id,)
+        )
+        return fila["archivo_id"] if fila else None
+
+    async def fijar_logo(
+        self, conjunto_id: UUID, archivo_id: UUID, usuario_id: UUID, ahora: datetime
+    ) -> UUID | None:
+        # El anterior se lee bloqueado: dos cambios simultáneos no dejan un archivo huérfano.
+        anterior = await self._uno(
+            "SELECT archivo_id FROM logos_conjunto WHERE conjunto_id = %s FOR UPDATE",
+            (conjunto_id,),
+        )
+        await self._ejecutar(
+            """
+            INSERT INTO logos_conjunto (conjunto_id, archivo_id, actualizado_por_id,
+                                        actualizado_en)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (conjunto_id) DO UPDATE
+               SET archivo_id = EXCLUDED.archivo_id,
+                   actualizado_por_id = EXCLUDED.actualizado_por_id,
+                   actualizado_en = EXCLUDED.actualizado_en
+            """,
+            (conjunto_id, archivo_id, usuario_id, ahora),
+        )
+        return anterior["archivo_id"] if anterior else None
+
+    async def quitar_logo(self, conjunto_id: UUID) -> UUID | None:
+        fila = await self._uno(
+            "DELETE FROM logos_conjunto WHERE conjunto_id = %s RETURNING archivo_id",
+            (conjunto_id,),
+        )
+        return fila["archivo_id"] if fila else None
 
 
 class RepositorioUnidadesPostgres(RepositorioBase):
@@ -990,6 +1026,7 @@ class UnidadDeTrabajoPostgres:
         self.suscripciones = RepositorioSuscripcionesPostgres(conexion)
         self.fraude = RepositorioFraudePostgres(conexion)
         self.avisos_push = RepositorioAvisosPushPostgres(conexion)
+        self.notificaciones = RepositorioNotificacionesPostgres(conexion)
         self.retencion = RepositorioRetencionPostgres(conexion)
         self.derechos_titular = RepositorioDerechosTitularPostgres(conexion)
         self.vitrina = RepositorioVitrinaPostgres(conexion)

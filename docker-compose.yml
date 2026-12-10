@@ -1,4 +1,4 @@
-# Entorno local completo: PostgreSQL, almacenamiento S3 (LocalStack), backend y frontend.
+# Entorno local completo: PostgreSQL, almacenamiento S3 (LocalStack), API, worker y frontend.
 #
 #   cp .env.example .env   # una sola vez; .env no se versiona
 #   docker compose up -d
@@ -6,6 +6,28 @@
 # Todos los valores salen del .env (ver .env.example). Sin datos semilla: la base arranca
 # vacía y el API aplica las migraciones al arrancar.
 name: tucasa
+
+# Variables comunes del API y del worker (misma imagen, distinto comando).
+x-entorno-backend: &entorno-backend
+  # Conexión por el nombre del servicio, sin SSL (DB_HOST/DB_* exigen SSL, son para RDS).
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  AWS_REGION: ${AWS_REGION}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Define AWS_ACCESS_KEY_ID en .env}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Define AWS_SECRET_ACCESS_KEY en .env}
+  S3_BUCKET: ${S3_BUCKET}
+  S3_ENDPOINT_URL: http://localstack:4566
+  S3_ENDPOINT_PUBLICO_URL: http://localhost:${LOCALSTACK_PUERTO:-4566}
+  SECRETOS_ENDPOINT_URL: http://localstack:4566
+  SECRETOS_PREFIJO: ${SECRETOS_PREFIJO:?Define SECRETOS_PREFIJO en .env}
+  COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:?Define COGNITO_USER_POOL_ID en .env}
+  COGNITO_APP_CLIENT_ID: ${COGNITO_APP_CLIENT_ID:?Define COGNITO_APP_CLIENT_ID en .env}
+  SES_REMITENTE: ${SES_REMITENTE:?Define SES_REMITENTE en .env}
+  DESPACHAR_CORREOS: ${DESPACHAR_CORREOS:-false}
+  VAPID_LLAVE_PUBLICA: ${VAPID_LLAVE_PUBLICA:?Define VAPID_LLAVE_PUBLICA en .env}
+  VAPID_LLAVE_PRIVADA: ${VAPID_LLAVE_PRIVADA:?Define VAPID_LLAVE_PRIVADA en .env}
+  VAPID_CONTACTO: ${VAPID_CONTACTO:?Define VAPID_CONTACTO en .env}
+  APP_URL: http://localhost:${FRONTEND_PUERTO:-4200}
+  CORS_ORIGINS: http://localhost:${FRONTEND_PUERTO:-4200}
 
 services:
   postgres:
@@ -56,26 +78,7 @@ services:
         condition: service_healthy
       localstack:
         condition: service_healthy
-    environment:
-      # Conexión por el nombre del servicio, sin SSL (DB_HOST/DB_* exigen SSL, son para RDS).
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      AWS_REGION: ${AWS_REGION}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Define AWS_ACCESS_KEY_ID en .env}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Define AWS_SECRET_ACCESS_KEY en .env}
-      S3_BUCKET: ${S3_BUCKET}
-      S3_ENDPOINT_URL: http://localstack:4566
-      S3_ENDPOINT_PUBLICO_URL: http://localhost:${LOCALSTACK_PUERTO:-4566}
-      SECRETOS_ENDPOINT_URL: http://localstack:4566
-      SECRETOS_PREFIJO: ${SECRETOS_PREFIJO:?Define SECRETOS_PREFIJO en .env}
-      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:?Define COGNITO_USER_POOL_ID en .env}
-      COGNITO_APP_CLIENT_ID: ${COGNITO_APP_CLIENT_ID:?Define COGNITO_APP_CLIENT_ID en .env}
-      SES_REMITENTE: ${SES_REMITENTE:?Define SES_REMITENTE en .env}
-      DESPACHAR_CORREOS: ${DESPACHAR_CORREOS:-false}
-      VAPID_LLAVE_PUBLICA: ${VAPID_LLAVE_PUBLICA:?Define VAPID_LLAVE_PUBLICA en .env}
-      VAPID_LLAVE_PRIVADA: ${VAPID_LLAVE_PRIVADA:?Define VAPID_LLAVE_PRIVADA en .env}
-      VAPID_CONTACTO: ${VAPID_CONTACTO:?Define VAPID_CONTACTO en .env}
-      APP_URL: http://localhost:${FRONTEND_PUERTO:-4200}
-      CORS_ORIGINS: http://localhost:${FRONTEND_PUERTO:-4200}
+    environment: *entorno-backend
     ports:
       - "127.0.0.1:${API_PUERTO:-8000}:8000"
     healthcheck:
@@ -86,6 +89,50 @@ services:
         - import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)
       interval: 5s
       retries: 30
+    # Con `docker compose up --watch`: el código copia los cambios y reinicia el contenedor
+    # (que aplica las migraciones al arrancar); un cambio de dependencias reconstruye la imagen.
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - __pycache__/
+        - action: sync+restart
+          path: ./backend/migrations
+          target: /app/migrations
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
+
+  # Worker (como el servicio ECS de producción): genera los PDF (cuentas de cobro, recibos,
+  # paz y salvos…), despacha los avisos push y procesa los demás trabajos en segundo plano.
+  # Sin cola SQS procesa los trabajos directo desde la base. Con DESPACHAR_CORREOS=false no
+  # envía correos. Arranca cuando el API ya aplicó las migraciones.
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.cli", "worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment: *entorno-backend
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - __pycache__/
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
 
   # Angular de desarrollo con recarga en caliente sobre el código de frontend/.
   # frontend/proxy.conf.mjs reenvía /api al servicio "api" y arma /config.json con estas
@@ -116,6 +163,12 @@ services:
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
+    # Con `docker compose up --watch`: si cambia package-lock.json, reinicia el contenedor y su
+    # comando reinstala node_modules antes de volver a servir. El código ya llega por el montaje.
+    develop:
+      watch:
+        - action: restart
+          path: ./frontend/package-lock.json
 
 volumes:
   postgres:

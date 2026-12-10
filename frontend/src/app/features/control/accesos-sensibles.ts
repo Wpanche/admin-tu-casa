@@ -10,24 +10,30 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const DIAS_POR_DEFECTO = 30;
 
 /** Quién del consejo, la auditoría o la revisoría consultó datos personales, y cuándo. */
 @Component({
   selector: 'tc-accesos-sensibles',
-  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION],
+  imports: [SELECTOR_FECHA, DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION, TABLA_FILTRABLE],
   template: `
     <form [formGroup]="rango" (ngSubmit)="cargar()" class="flex flex-wrap items-center gap-3 pt-4">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Desde</mat-label>
-        <input matInput type="date" formControlName="desde" />
+        <input matInput [matDatepicker]="selectorFecha1" formControlName="desde" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+        <mat-datepicker #selectorFecha1 />
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Hasta</mat-label>
-        <input matInput type="date" formControlName="hasta" />
+        <input matInput [matDatepicker]="selectorFecha2" formControlName="hasta" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+        <mat-datepicker #selectorFecha2 />
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <button mat-stroked-button type="submit">Consultar</button>
@@ -35,18 +41,19 @@ const DIAS_POR_DEFECTO = 30;
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Accesos a datos sensibles" tabindex="0">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por persona o información" />
+    <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Accesos a datos sensibles" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Fecha</th>
-          <th scope="col">Persona</th>
-          <th scope="col">Rol</th>
-          <th scope="col">Información consultada</th>
+          <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+          <th scope="col" tcColumna="persona" [tabla]="tabla">Persona</th>
+          <th scope="col" tcColumna="rol" [tabla]="tabla">Rol</th>
+          <th scope="col" tcColumna="recurso" [tabla]="tabla">Información consultada</th>
         </tr>
       </thead>
       <tbody>
-        @for (a of accesos(); track $index) {
+        @for (a of tabla.filas(); track $index) {
           <tr>
             <td>{{ a.fecha | date: 'dd/MM/yyyy HH:mm' }}</td>
             <td>{{ a.usuarioNombre }}</td>
@@ -54,9 +61,11 @@ const DIAS_POR_DEFECTO = 30;
             <td>{{ a.recurso }}</td>
           </tr>
         } @empty {
-          <tr>
-            <td colspan="4">Sin accesos en el rango.</td>
-          </tr>
+          @if (accesos().length === 0) {
+            <tr>
+              <td colspan="4">Sin accesos en el rango.</td>
+            </tr>
+          }
         }
       </tbody>
     </table>
@@ -69,6 +78,12 @@ export class AccesosSensibles {
 
   protected readonly roles = NOMBRE_ROL;
   protected readonly accesos = signal<AccesoSensible[]>([]);
+  protected readonly tabla = new FiltroTabla<AccesoSensible>(this.accesos, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (a) => a.fecha, filtro: 'ninguno' },
+    { clave: 'persona', titulo: 'Persona', valor: (a) => a.usuarioNombre, filtro: 'texto' },
+    { clave: 'rol', titulo: 'Rol', valor: (a) => NOMBRE_ROL[a.rol] },
+    { clave: 'recurso', titulo: 'Información consultada', valor: (a) => a.recurso },
+  ]);
   protected readonly error = signal('');
   protected readonly rango = inject(NonNullableFormBuilder).group({
     desde: [

@@ -72,6 +72,7 @@ from app.domain.enums import (
     TipoDocumentoGenerado,
 )
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
+from app.domain.texto_enriquecido import texto_enriquecido
 
 _log = logging.getLogger(__name__)
 _MAX_TEXTO = 5000
@@ -107,6 +108,11 @@ def sumar_dias_habiles(desde: date, dias: int) -> date:
         if fecha.weekday() < _SABADO:
             contados += 1
     return fecha
+
+
+def _texto_con_formato(valor: str) -> str:
+    """Hechos, citación, descargos, pruebas, decisión y recurso: HTML limpio del editor."""
+    return texto_enriquecido(valor, "TEXTO_INVALIDO", "El texto", _MAX_TEXTO)
 
 
 def _texto(valor: str | None, obligatorio: bool = True) -> str:
@@ -176,7 +182,9 @@ async def _avisar_reservas_en_restriccion(
         cambio.restriccion_desde,
         cambio.restriccion_hasta,
         unidad_ids=frozenset({proceso.unidad_id}),
-        estados=frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA}),
+        estados=frozenset(
+            {EstadoReserva.PENDIENTE_PAGO, EstadoReserva.APROBADA, EstadoReserva.CONFIRMADA}
+        ),
     )
     zonas = {z.id: z for z in await uow.zonas.listar(proceso.conjunto_id, False)}
     afectadas = [
@@ -350,7 +358,7 @@ async def abrir(
         raise DatosInvalidos("ORIGEN_INVALIDO", "Indica la PQRS solo si el proceso nace de una")
     if pqrs_id is not None and await uow.pqrs.por_id(conjunto_id, pqrs_id) is None:
         raise DatosInvalidos("PQRS_INVALIDA", "La PQRS no existe")
-    texto = _texto(hechos)
+    texto = _texto_con_formato(hechos)
     proceso = await uow.convivencia.crear_proceso(
         NuevoProceso(
             conjunto_id=conjunto_id,
@@ -391,7 +399,9 @@ async def citar(
         _cambio(proceso, estado=EstadoSancion.CITADO_A_DESCARGOS, plazo_descargos=plazo),
         ahora,
     )
-    await _actuar(uow, proceso, TipoActuacion.CITACION, contexto.usuario.id, _texto(texto), ahora)
+    await _actuar(
+        uow, proceso, TipoActuacion.CITACION, contexto.usuario.id, _texto_con_formato(texto), ahora
+    )
     await uow.documentos_generados.encolar_trabajo(
         contexto.conjunto_id, TipoDocumentoGenerado.CITACION_DESCARGOS, proceso.id, True, ahora
     )
@@ -573,7 +583,13 @@ async def presentar_descargos(
         raise Conflicto("PLAZO_VENCIDO", "El plazo para presentar descargos ya venció")
     archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
-        uow, proceso, TipoActuacion.DESCARGOS, contexto.usuario.id, _texto(texto), ahora, archivo_id
+        uow,
+        proceso,
+        TipoActuacion.DESCARGOS,
+        contexto.usuario.id,
+        _texto_con_formato(texto),
+        ahora,
+        archivo_id,
     )
     await _abrir_ronda(uow, notificaciones, proceso, RondaSancion.DECISION, ahora)
     await _auditar(uow, proceso, "DESCARGOS_PRESENTADOS", contexto.usuario.id)
@@ -620,7 +636,13 @@ async def agregar_prueba(
         raise Conflicto("PROCESO_CERRADO", "El proceso ya no admite pruebas")
     archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
-        uow, proceso, TipoActuacion.PRUEBA, contexto.usuario.id, _texto(texto), ahora, archivo_id
+        uow,
+        proceso,
+        TipoActuacion.PRUEBA,
+        contexto.usuario.id,
+        _texto_con_formato(texto),
+        ahora,
+        archivo_id,
     )
     return await expediente(uow, contexto, proceso.id)
 
@@ -736,7 +758,7 @@ async def registrar_decision_asamblea(
         notificaciones,
         proceso,
         sancionar,
-        _texto(texto),
+        _texto_con_formato(texto),
         contexto.usuario.id,
         acta_documento_id,
         hoy,
@@ -944,7 +966,7 @@ async def remitir_a_asamblea(
     _validar_remision(proceso, decision, ahora_local)
     hoy, ahora = ahora_local.date(), ahora_local
     motivo = _texto(decision.motivo)
-    texto = _texto(decision.texto)
+    texto = _texto_con_formato(decision.texto)
     nombre, contenido = acta
     # El acta es el soporte de la decisión: se guarda tal como se recibió.
     archivo = await guardar_archivo(
@@ -1010,7 +1032,13 @@ async def interponer_recurso(
         raise Conflicto("PLAZO_VENCIDO", "El plazo para interponer el recurso ya venció")
     archivo_id = await _adjunto(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     await _actuar(
-        uow, proceso, TipoActuacion.RECURSO, contexto.usuario.id, _texto(texto), ahora, archivo_id
+        uow,
+        proceso,
+        TipoActuacion.RECURSO,
+        contexto.usuario.id,
+        _texto_con_formato(texto),
+        ahora,
+        archivo_id,
     )
     await _abrir_ronda(uow, notificaciones, proceso, RondaSancion.RECURSO, ahora)
     await _auditar(uow, proceso, "RECURSO_INTERPUESTO", contexto.usuario.id)

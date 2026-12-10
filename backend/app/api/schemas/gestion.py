@@ -58,13 +58,13 @@ class ConductaSalida(Esquema):
 class ProcesoEntrada(Esquema):
     unidad_id: UUID
     conducta_id: UUID
-    hechos: str = Field(min_length=1, max_length=5000)
+    hechos: str = Field(min_length=1, max_length=20_000)
     origen: OrigenSancion
     pqrs_id: UUID | None = None
 
 
 class TextoEntrada(Esquema):
-    texto: str = Field(min_length=1, max_length=5000)
+    texto: str = Field(min_length=1, max_length=20_000)
 
 
 class VotoSancionEntrada(Esquema):
@@ -74,7 +74,7 @@ class VotoSancionEntrada(Esquema):
 
 class DecisionAsambleaEntrada(Esquema):
     sancionar: bool
-    texto: str = Field(min_length=1, max_length=5000)
+    texto: str = Field(min_length=1, max_length=20_000)
     acta_documento_id: UUID
 
 

@@ -24,6 +24,37 @@ from app.domain.enums import (
 
 # -- zonas comunes y reservas --------------------------------------------------------------
 
+_MINUTOS_DIA = 24 * 60
+
+
+def _minutos(hora: time) -> int:
+    return hora.hour * 60 + hora.minute
+
+
+def duracion_minutos(inicio: time, fin: time) -> int:
+    """Minutos de una franja. Un fin menor o igual que el inicio es del día siguiente: de 22:00
+    a 2:00 son 4 horas y de 6:00 a 6:00, 24 (una zona abierta todo el día)."""
+    return (_minutos(fin) - _minutos(inicio)) % _MINUTOS_DIA or _MINUTOS_DIA
+
+
+def pasa_medianoche(inicio: time, fin: time) -> bool:
+    return fin <= inicio
+
+
+def fecha_fin(fecha: date, inicio: time, fin: time) -> date:
+    """Día en que termina una franja que empieza en ``fecha``."""
+    return fecha + timedelta(days=1) if pasa_medianoche(inicio, fin) else fecha
+
+
+def dentro_del_horario(apertura: time, cierre: time, inicio: time, fin: time) -> bool:
+    """Si la franja cabe en el horario de la zona, también cuando la zona cierra después de
+    medianoche: con horario de 6:00 a 3:00 caben de 22:00 a 2:00 y de 1:00 a 3:00."""
+    jornada = duracion_minutos(apertura, cierre)
+    if jornada == _MINUTOS_DIA:
+        return True  # abierta todo el día: cualquier franja cabe, la duración la limita max_horas
+    desde_apertura = (_minutos(inicio) - _minutos(apertura)) % _MINUTOS_DIA
+    return desde_apertura + duracion_minutos(inicio, fin) <= jornada
+
 
 @dataclass(frozen=True, slots=True)
 class DatosZona:
@@ -56,9 +87,14 @@ class ZonaComun:
         return self.datos.nombre
 
     @property
-    def nace_pendiente(self) -> bool:
-        """La reserva espera a la administración si requiere aprobación o se paga."""
-        return self.datos.requiere_aprobacion or self.datos.valor_alquiler > 0
+    def estado_inicial(self) -> EstadoReserva:
+        """Con aprobación, espera a la administración; con alquiler y sin aprobación, queda
+        aprobada para pagar de una vez; gratis y sin aprobación, confirmada."""
+        if self.datos.requiere_aprobacion:
+            return EstadoReserva.PENDIENTE_PAGO
+        if self.datos.valor_alquiler > 0:
+            return EstadoReserva.APROBADA
+        return EstadoReserva.CONFIRMADA
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +136,14 @@ class Reserva:
     pagada_en: datetime | None = None
     # Devolución del alquiler si la reserva se canceló después de pagada.
     devolucion: "DevolucionReserva | None" = None
+    # Pago reportado por quien reservó (comprobante de la transferencia), mientras la
+    # administración lo verifica; si lo devolvió, el motivo para corregirlo.
+    pago_reportado_en: datetime | None = None
+    pago_referencia: str | None = None
+    pago_comprobante_id: UUID | None = None
+    pago_devuelto_motivo: str | None = None
+    # Aprobación de la administración: desde aquí corre el plazo para pagar el alquiler.
+    aprobada_en: datetime | None = None
 
     @property
     def pagada(self) -> bool:

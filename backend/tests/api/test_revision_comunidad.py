@@ -71,6 +71,21 @@ async def _resolver(
     )
 
 
+async def _pagar(
+    cliente: httpx.AsyncClient, c: comunidad.Conjunto, reserva_id: str
+) -> httpx.Response:
+    """Aprueba la reserva, el residente reporta el pago y la administración lo confirma."""
+    aprobada = await _resolver(cliente, c, reserva_id)
+    assert aprobada.json()["estado"] == "APROBADA", aprobada.text
+    reportado = await cliente.post(
+        f"/api/v1/reservas/{reserva_id}/pago",
+        headers=c.residente.encabezados(c.id),
+        files={"comprobante": ("pago.pdf", comunidad.PDF, "application/pdf")},
+    )
+    assert reportado.status_code == 200, reportado.text
+    return await _resolver(cliente, c, reserva_id)
+
+
 # --- 1. Recaudo fijo y devolución de la reserva pagada ------------------------------------
 
 
@@ -87,8 +102,9 @@ async def test_reserva_pagada_fija_el_recaudo_y_al_cancelar_registra_la_devoluci
     assert pendiente.json()["pagadaEn"] is None
     reserva_id = pendiente.json()["id"]
 
-    aprobada = await _resolver(cliente, c, reserva_id)
+    aprobada = await _pagar(cliente, c, reserva_id)
     assert aprobada.status_code == 200, aprobada.text
+    assert aprobada.json()["estado"] == "CONFIRMADA"
     assert aprobada.json()["pagadaEn"] is not None
     assert aprobada.json()["devolucion"] is None
 
@@ -186,6 +202,15 @@ async def test_reservas_pendientes_vencen_y_la_unidad_tiene_tope_por_zona(
     assert estados[vigente.json()["id"]][0] == "PENDIENTE_PAGO"
     assert _auditorias(escenario, c.id, "RESERVA_VENCIDA") == 1
     assert _correos(escenario, c.id, "Reserva vencida") == 1
+
+    # Aprobada y sin pagar: el plazo para pagar corre desde la aprobación.
+    assert (await _resolver(cliente, c, vigente.json()["id"])).json()["estado"] == "APROBADA"
+    escenario.consultar(
+        "UPDATE reservas_zona SET aprobada_en = now() - interval '49 hours' WHERE id = %s "
+        "RETURNING id",
+        (vigente.json()["id"],),
+    )
+    assert (await ejecutar_tareas_periodicas(dependencias))["reservasVencidas"] == 1
 
 
 async def test_confirmar_rechaza_la_franja_pasada_y_la_unidad_en_mora(

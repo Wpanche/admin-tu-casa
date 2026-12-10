@@ -26,6 +26,10 @@ import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+
+type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
 const NOMBRE_ESTADO_RUBRO: Record<EstadoRubro, string> = {
   EN_RANGO: 'En rango',
@@ -56,7 +60,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
  */
 @Component({
   selector: 'tc-presupuesto',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -69,6 +73,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
     MatSelectModule,
     MatTabsModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   styles: `
     .tc-resumen {
@@ -185,6 +190,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
               </div>
             </div>
 
+            <tc-barra-tabla [tabla]="tablaEjecucion" etiqueta="Buscar categoría" />
             <div
               class="tc-tabla-contenedor mt-4"
               role="region"
@@ -198,19 +204,19 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Categoría</th>
-                    <th scope="col" class="tc-num">Presupuesto anual</th>
-                    <th scope="col" class="tc-num">A la fecha</th>
-                    <th scope="col" class="tc-num">Pagado</th>
-                    <th scope="col" class="tc-num">Aprobado sin pagar</th>
-                    <th scope="col" class="tc-num">En votación</th>
-                    <th scope="col" class="tc-num">Disponible</th>
-                    <th scope="col">Avance del año</th>
-                    <th scope="col">Estado</th>
+                    <th scope="col" tcColumna="categoria" [tabla]="tablaEjecucion">Categoría</th>
+                    <th scope="col" class="tc-num" tcColumna="anual" [tabla]="tablaEjecucion">Presupuesto anual</th>
+                    <th scope="col" class="tc-num" tcColumna="aLaFecha" [tabla]="tablaEjecucion">A la fecha</th>
+                    <th scope="col" class="tc-num" tcColumna="pagado" [tabla]="tablaEjecucion">Pagado</th>
+                    <th scope="col" class="tc-num" tcColumna="comprometido" [tabla]="tablaEjecucion">Aprobado sin pagar</th>
+                    <th scope="col" class="tc-num" tcColumna="enTramite" [tabla]="tablaEjecucion">En votación</th>
+                    <th scope="col" class="tc-num" tcColumna="disponible" [tabla]="tablaEjecucion">Disponible</th>
+                    <th scope="col" tcColumna="avance" [tabla]="tablaEjecucion">Avance del año</th>
+                    <th scope="col" tcColumna="estado" [tabla]="tablaEjecucion">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (l of e.lineas; track l.categoriaId) {
+                  @for (l of tablaEjecucion.filas(); track l.categoriaId) {
                     <tr>
                       <th scope="row" class="font-normal">{{ l.nombre }}</th>
                       <td class="tc-num">{{ pesos(l.presupuestoAnual) }}</td>
@@ -250,11 +256,13 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                       </td>
                     </tr>
                   } @empty {
-                    <tr>
-                      <td colspan="9" class="tc-vacio">
-                        No hay rubros de gasto para {{ e.anio }}.
-                      </td>
-                    </tr>
+                    @if (e.lineas.length === 0) {
+                      <tr>
+                        <td colspan="9" class="tc-vacio">
+                          No hay rubros de gasto para {{ e.anio }}.
+                        </td>
+                      </tr>
+                    }
                   }
                 </tbody>
               </table>
@@ -267,7 +275,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 incluye todos los conceptos de las cuentas de cobro.
               </p>
               <div
-                class="tc-tabla-contenedor max-w-3xl"
+                class="tc-tabla-contenedor"
                 role="region"
                 aria-label="Cuotas por mes"
                 tabindex="0"
@@ -426,7 +434,9 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                   <form [formGroup]="aprobacion" (ngSubmit)="aprobar()" class="flex flex-col">
                     <mat-form-field>
                       <mat-label>Fecha de la asamblea</mat-label>
-                      <input matInput type="date" formControlName="fechaAsamblea" [max]="hoy" />
+                      <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaAsamblea" [max]="hoy" />
+                      <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                      <mat-datepicker #selectorFecha1 />
                       <mat-error tcErrorCampo></mat-error>
                     </mat-form-field>
                     <mat-form-field>
@@ -493,16 +503,9 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                   Unidades antes de facturar.
                 </p>
               }
-              <mat-form-field subscriptSizing="dynamic" class="w-64">
-                <mat-label>Buscar unidad</mat-label>
-                <input
-                  matInput
-                  [value]="filtroUnidad()"
-                  (input)="filtroUnidad.set($any($event.target).value)"
-                />
-              </mat-form-field>
+              <tc-barra-tabla [tabla]="tablaCuotas" etiqueta="Buscar unidad" />
               <div
-                class="tc-tabla-contenedor mt-2 max-w-4xl"
+                class="tc-tabla-contenedor mt-2"
                 role="region"
                 aria-label="Cuotas por unidad"
                 tabindex="0"
@@ -510,17 +513,17 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 <table class="tc-tabla w-full">
                   <thead>
                     <tr>
-                      <th scope="col">Unidad</th>
-                      <th scope="col" class="tc-num">Coeficiente</th>
-                      <th scope="col" class="tc-num">Ordinaria</th>
-                      <th scope="col" class="tc-num">Fondo</th>
-                      <th scope="col" class="tc-num">Total</th>
-                      <th scope="col" class="tc-num">Hoy</th>
-                      <th scope="col" class="tc-num">Diferencia</th>
+                      <th scope="col" tcColumna="unidad" [tabla]="tablaCuotas">Unidad</th>
+                      <th scope="col" class="tc-num" tcColumna="coeficiente" [tabla]="tablaCuotas">Coeficiente</th>
+                      <th scope="col" class="tc-num" tcColumna="ordinaria" [tabla]="tablaCuotas">Ordinaria</th>
+                      <th scope="col" class="tc-num" tcColumna="fondo" [tabla]="tablaCuotas">Fondo</th>
+                      <th scope="col" class="tc-num" tcColumna="total" [tabla]="tablaCuotas">Total</th>
+                      <th scope="col" class="tc-num" tcColumna="vigente" [tabla]="tablaCuotas">Hoy</th>
+                      <th scope="col" class="tc-num" tcColumna="diferencia" [tabla]="tablaCuotas">Diferencia</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (c of cuotasFiltradas(); track c.unidadId) {
+                    @for (c of tablaCuotas.filas(); track c.unidadId) {
                       <tr>
                         <th scope="row" class="font-normal">{{ c.unidad }}</th>
                         <td class="tc-num">{{ c.coeficiente }}</td>
@@ -531,9 +534,11 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                         <td class="tc-num">{{ diferencia(c) }}</td>
                       </tr>
                     } @empty {
-                      <tr>
-                        <td colspan="7" class="tc-vacio">Sin unidades.</td>
-                      </tr>
+                      @if (s.cuotas.length === 0) {
+                        <tr>
+                          <td colspan="7" class="tc-vacio">Sin unidades.</td>
+                        </tr>
+                      }
                     }
                   </tbody>
                 </table>
@@ -568,7 +573,6 @@ export class Presupuesto {
   protected readonly ejecucion = signal<EjecucionPresupuestal | null>(null);
   protected readonly simulacion = signal<SimulacionCuotas | null>(null);
   protected readonly sinEjecucion = signal('');
-  protected readonly filtroUnidad = signal('');
   protected readonly acta = signal<File | null>(null);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
@@ -578,11 +582,28 @@ export class Presupuesto {
   protected readonly gestion = computed(() => this.sesion.tieneRol(...ROLES_GESTION));
   /** La vista ya cargada (solo se usa dentro de bloques que la exigen). */
   protected readonly v = computed(() => this.vista() as VistaPresupuesto);
-  protected readonly cuotasFiltradas = computed(() => {
-    const texto = this.filtroUnidad().trim().toLowerCase();
-    const cuotas = this.simulacion()?.cuotas ?? [];
-    return texto ? cuotas.filter((c) => c.unidad.toLowerCase().includes(texto)) : cuotas;
-  });
+  private readonly lineas = computed<LineaEjecucion[]>(() => this.ejecucion()?.lineas ?? []);
+  protected readonly tablaEjecucion = new FiltroTabla<LineaEjecucion>(this.lineas, [
+    { clave: 'categoria', titulo: 'Categoría', valor: (l) => l.nombre, filtro: 'texto' },
+    { clave: 'anual', titulo: 'Presupuesto anual', valor: (l) => l.presupuestoAnual, filtro: 'ninguno' },
+    { clave: 'aLaFecha', titulo: 'A la fecha', valor: (l) => l.presupuestoALaFecha, filtro: 'ninguno' },
+    { clave: 'pagado', titulo: 'Pagado', valor: (l) => l.ejecutado, filtro: 'ninguno' },
+    { clave: 'comprometido', titulo: 'Aprobado sin pagar', valor: (l) => l.comprometido, filtro: 'ninguno' },
+    { clave: 'enTramite', titulo: 'En votación', valor: (l) => l.enTramite, filtro: 'ninguno' },
+    { clave: 'disponible', titulo: 'Disponible', valor: (l) => l.disponible, filtro: 'ninguno' },
+    { clave: 'avance', titulo: 'Avance del año', valor: (l) => l.porcentaje, filtro: 'ninguno' },
+    { clave: 'estado', titulo: 'Estado', valor: (l) => NOMBRE_ESTADO_RUBRO[l.estado] },
+  ]);
+  private readonly cuotas = computed<CuotaUnidad[]>(() => this.simulacion()?.cuotas ?? []);
+  protected readonly tablaCuotas = new FiltroTabla<CuotaUnidad>(this.cuotas, [
+    { clave: 'unidad', titulo: 'Unidad', valor: (c) => c.unidad, filtro: 'texto' },
+    { clave: 'coeficiente', titulo: 'Coeficiente', valor: (c) => Number(c.coeficiente), filtro: 'ninguno' },
+    { clave: 'ordinaria', titulo: 'Ordinaria', valor: (c) => c.ordinaria, filtro: 'ninguno' },
+    { clave: 'fondo', titulo: 'Fondo', valor: (c) => c.fondo, filtro: 'ninguno' },
+    { clave: 'total', titulo: 'Total', valor: (c) => c.total, filtro: 'ninguno' },
+    { clave: 'vigente', titulo: 'Hoy', valor: (c) => c.vigente, filtro: 'ninguno' },
+    { clave: 'diferencia', titulo: 'Diferencia', valor: (c) => c.diferencia, filtro: 'ninguno' },
+  ]);
 
   protected readonly ingresos = this.fb.group({
     filas: this.fb.array<ReturnType<Presupuesto['filaIngreso']>>([]),

@@ -1,5 +1,5 @@
 import { DatePipe, LowerCasePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -14,11 +14,12 @@ import {
   NOMBRE_PERIODICIDAD,
 } from '../../shared/etiquetas';
 import { pesos } from '../../shared/formato';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Administración y órganos de control: estado de la suscripción del conjunto y sus facturas. */
 @Component({
   selector: 'tc-suscripcion',
-  imports: [DatePipe, LowerCasePipe, MatButtonModule, MatProgressBarModule],
+  imports: [DatePipe, LowerCasePipe, MatButtonModule, MatProgressBarModule, TABLA_FILTRABLE],
   template: `
     <h1 class="text-2xl">Suscripción a tuCasa</h1>
     @if (cargando()) {
@@ -57,22 +58,23 @@ import { pesos } from '../../shared/formato';
         }
       }
 
-      <div class="overflow-x-auto">
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar factura por número o estado" />
+      <div class="tc-tabla-contenedor" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">N.º</th>
-              <th scope="col">Periodo</th>
-              <th scope="col">Viviendas</th>
-              <th scope="col" class="tc-num">Total</th>
-              <th scope="col" class="tc-num">Saldo</th>
-              <th scope="col">Vence</th>
-              <th scope="col">Estado</th>
+              <th scope="col" tcColumna="numero" [tabla]="tabla">N.º</th>
+              <th scope="col" tcColumna="periodo" [tabla]="tabla">Periodo</th>
+              <th scope="col" tcColumna="viviendas" [tabla]="tabla">Viviendas</th>
+              <th scope="col" class="tc-num" tcColumna="total" [tabla]="tabla">Total</th>
+              <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tabla">Saldo</th>
+              <th scope="col" tcColumna="vence" [tabla]="tabla">Vence</th>
+              <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
               <th scope="col"><span class="sr-only">Descargar</span></th>
             </tr>
           </thead>
           <tbody>
-            @for (f of d.facturas; track f.id) {
+            @for (f of tabla.filas(); track f.id) {
               <tr>
                 <td>{{ f.numero }}</td>
                 <td>
@@ -87,9 +89,11 @@ import { pesos } from '../../shared/formato';
                 <td><button mat-button type="button" (click)="descargar(f)">PDF</button></td>
               </tr>
             } @empty {
-              <tr>
-                <td colspan="8">Sin facturas.</td>
-              </tr>
+              @if (facturas().length === 0) {
+                <tr>
+                  <td colspan="8">Sin facturas.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -106,6 +110,22 @@ export class SuscripcionDelConjunto {
   protected readonly nombresPeriodicidad = NOMBRE_PERIODICIDAD;
   protected readonly nombresEstadoFactura = NOMBRE_ESTADO_FACTURA_SUSCRIPCION;
   protected readonly datos = signal<SuscripcionConjunto | null>(null);
+  protected readonly facturas = computed<readonly FacturaSuscripcion[]>(
+    () => this.datos()?.facturas ?? [],
+  );
+  protected readonly tabla = new FiltroTabla<FacturaSuscripcion>(this.facturas, [
+    { clave: 'numero', titulo: 'N.º', valor: (f) => f.numero, filtro: 'texto' },
+    { clave: 'periodo', titulo: 'Periodo', valor: (f) => f.periodoDesde, filtro: 'ninguno' },
+    { clave: 'viviendas', titulo: 'Viviendas', valor: (f) => f.cantidadViviendas, filtro: 'ninguno' },
+    { clave: 'total', titulo: 'Total', valor: (f) => f.valorTotal, filtro: 'ninguno' },
+    { clave: 'saldo', titulo: 'Saldo', valor: (f) => f.saldo, filtro: 'ninguno' },
+    { clave: 'vence', titulo: 'Vence', valor: (f) => f.fechaVencimiento, filtro: 'ninguno' },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      valor: (f) => NOMBRE_ESTADO_FACTURA_SUSCRIPCION[f.estado],
+    },
+  ]);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
 

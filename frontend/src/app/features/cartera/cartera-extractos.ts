@@ -18,6 +18,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, NOMBRE_FORMATO_EXTRACTO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
 
@@ -36,6 +37,7 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -129,19 +131,20 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
         @if (pendientes().length === 0) {
           <p>Todos los ingresos importados están conciliados.</p>
         } @else {
-          <div class="max-h-96 overflow-auto">
+          <tc-barra-tabla [tabla]="tablaPendientes" etiqueta="Buscar por descripción o referencia" />
+          <div class="tc-tabla-contenedor max-h-96" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Fecha</th>
-                  <th scope="col" class="tc-num">Valor</th>
-                  <th scope="col">Banco</th>
-                  <th scope="col">Descripción</th>
-                  <th scope="col">Referencia</th>
+                  <th scope="col" tcColumna="fecha" [tabla]="tablaPendientes">Fecha</th>
+                  <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tablaPendientes">Valor</th>
+                  <th scope="col" tcColumna="banco" [tabla]="tablaPendientes">Banco</th>
+                  <th scope="col" tcColumna="descripcion" [tabla]="tablaPendientes">Descripción</th>
+                  <th scope="col" tcColumna="referencia" [tabla]="tablaPendientes">Referencia</th>
                 </tr>
               </thead>
               <tbody>
-                @for (m of pendientes(); track m.id) {
+                @for (m of tablaPendientes.filas(); track m.id) {
                   <tr>
                     <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
                     <td class="tc-num">{{ pesos(m.valor) }}</td>
@@ -161,20 +164,21 @@ const FORMATOS = Object.keys(NOMBRE_FORMATO_EXTRACTO) as FormatoExtracto[];
         @if (importaciones().length === 0) {
           <p>Aún no se han importado archivos.</p>
         } @else {
+          <tc-barra-tabla [tabla]="tablaImportaciones" etiqueta="Buscar por banco o formato" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Importaciones" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Banco</th>
-                <th scope="col">Formato</th>
-                <th scope="col">Líneas</th>
-                <th scope="col">Nuevas</th>
-                <th scope="col">Aplicadas</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tablaImportaciones">Fecha</th>
+                <th scope="col" tcColumna="banco" [tabla]="tablaImportaciones">Banco</th>
+                <th scope="col" tcColumna="formato" [tabla]="tablaImportaciones">Formato</th>
+                <th scope="col" tcColumna="lineas" [tabla]="tablaImportaciones">Líneas</th>
+                <th scope="col" tcColumna="nuevas" [tabla]="tablaImportaciones">Nuevas</th>
+                <th scope="col" tcColumna="aplicadas" [tabla]="tablaImportaciones">Aplicadas</th>
               </tr>
             </thead>
             <tbody>
-              @for (i of importaciones(); track i.id) {
+              @for (i of tablaImportaciones.filas(); track i.id) {
                 <tr>
                   <td>{{ i.importadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ i.banco }}</td>
@@ -215,6 +219,21 @@ export class CarteraExtractos implements OnInit {
   protected readonly resultado = signal<ResultadoImportacion | null>(null);
   protected readonly pendientes = signal<MovimientoBancario[]>([]);
   protected readonly importaciones = signal<ImportacionExtracto[]>([]);
+  protected readonly tablaPendientes = new FiltroTabla<MovimientoBancario>(this.pendientes, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (m) => m.fecha, filtro: 'ninguno' },
+    { clave: 'valor', titulo: 'Valor', valor: (m) => m.valor, filtro: 'ninguno' },
+    { clave: 'banco', titulo: 'Banco', valor: (m) => m.banco },
+    { clave: 'descripcion', titulo: 'Descripción', valor: (m) => m.descripcion, filtro: 'texto' },
+    { clave: 'referencia', titulo: 'Referencia', valor: (m) => m.referenciaUnidad ?? m.referencia ?? '', filtro: 'texto' },
+  ]);
+  protected readonly tablaImportaciones = new FiltroTabla<ImportacionExtracto>(this.importaciones, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (i) => i.importadoEn, filtro: 'ninguno' },
+    { clave: 'banco', titulo: 'Banco', valor: (i) => i.banco },
+    { clave: 'formato', titulo: 'Formato', valor: (i) => NOMBRE_FORMATO_EXTRACTO[i.formato] },
+    { clave: 'lineas', titulo: 'Líneas', valor: (i) => i.lineas, filtro: 'ninguno' },
+    { clave: 'nuevas', titulo: 'Nuevas', valor: (i) => i.nuevas, filtro: 'ninguno' },
+    { clave: 'aplicadas', titulo: 'Aplicadas', valor: (i) => i.conciliadas, filtro: 'ninguno' },
+  ]);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
 

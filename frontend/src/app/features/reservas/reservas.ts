@@ -1,3 +1,6 @@
+import { firstValueFrom } from 'rxjs';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { MatTimepickerModule } from '@angular/material/timepicker';
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -5,6 +8,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -15,6 +19,7 @@ import { GestionApi } from '../../core/api/gestion-api';
 import type {
   EstadoReserva,
   FranjaOcupada,
+  LlaveBreB,
   MedioPagoEgreso,
   Reserva,
   ReservaPorteria,
@@ -24,6 +29,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
+import { type DatosPagoReserva, DialogoPagoReserva } from './dialogo-pago-reserva';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
@@ -33,6 +39,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { describirPolitica, estimarDevolucion, textoDevolucion } from './devolucion';
 import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Días que muestra el calendario de ocupación de una zona. */
@@ -51,20 +58,31 @@ interface DiaOcupacion {
 @Component({
   selector: 'tc-reservas',
   imports: [
+    SELECTOR_FECHA,
+    MatTimepickerModule,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
     RouterLink,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
-    <h1 class="text-2xl">Zonas comunes</h1>
+    <header class="tc-encabezado">
+      <div class="tc-encabezado-texto">
+        <h1 class="tc-titulo-pagina">Zonas comunes</h1>
+        <p class="tc-lema">
+          Consulta la disponibilidad de cada zona y reserva el horario que necesitas.
+        </p>
+      </div>
+    </header>
     @if (restricciones().length > 0) {
       <section aria-labelledby="restricciones" class="tc-aviso mb-6 max-w-4xl">
         <h2 id="restricciones" class="m-0 text-base">
@@ -92,8 +110,11 @@ interface DiaOcupacion {
     }
 
     @if (esGuarda()) {
-      <section aria-labelledby="hoy" class="mb-8">
-        <h2 id="hoy" class="text-lg">Reservas de hoy</h2>
+      <section aria-labelledby="hoy" class="tc-panel">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>today</mat-icon></span>
+          <h2 id="hoy">Reservas de hoy</h2>
+        </div>
         <ul class="m-0 max-w-4xl list-none p-0">
           @for (r of delDia(); track r.id) {
             <li class="border-0 border-b border-solid border-[var(--mat-sys-outline-variant)] py-2">
@@ -110,8 +131,11 @@ interface DiaOcupacion {
     }
 
     @if (zonas().length > 0) {
-      <section aria-labelledby="ocupacion" class="mb-8 max-w-4xl">
-        <h2 id="ocupacion" class="text-lg">Disponibilidad</h2>
+      <section aria-labelledby="ocupacion" class="tc-panel max-w-5xl">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>event_available</mat-icon></span>
+          <h2 id="ocupacion">Disponibilidad</h2>
+        </div>
         <mat-form-field class="w-full max-w-sm">
           <mat-label>Zona</mat-label>
           <mat-select [value]="zonaId()" (selectionChange)="zonaId.set($event.value)">
@@ -121,23 +145,30 @@ interface DiaOcupacion {
           </mat-select>
         </mat-form-field>
         @if (zona(); as z) {
-          <p class="m-0 text-sm">
-            Abre de {{ z.horarioApertura.slice(0, 5) }} a {{ z.horarioCierre.slice(0, 5) }} · máximo
-            {{ z.maxHoras }} {{ z.maxHoras === 1 ? 'hora' : 'horas' }} · hasta
-            {{ z.capacidad }} personas · se reserva con hasta {{ z.anticipacionDias }} días de
-            anticipación
-            @if (z.valorAlquiler > 0) {
-              · alquiler {{ pesos(z.valorAlquiler) }}
-            }
-            @if (z.requiereAprobacion || z.valorAlquiler > 0) {
-              · requiere aprobación de la administración
-            }
-            @if (z.esencial) {
-              · zona esencial
-            }
-          </p>
+          <div class="tc-nota">
+            <mat-icon>schedule</mat-icon>
+            <p>
+              Abre de {{ z.horarioApertura.slice(0, 5) }} a {{ z.horarioCierre.slice(0, 5) }}
+              {{ z.horarioCierre <= z.horarioApertura ? 'del día siguiente' : '' }} · máximo
+              {{ z.maxHoras }} {{ z.maxHoras === 1 ? 'hora' : 'horas' }} · hasta
+              {{ z.capacidad }} personas · se reserva con hasta {{ z.anticipacionDias }} días de
+              anticipación
+              @if (z.valorAlquiler > 0) {
+                · alquiler {{ pesos(z.valorAlquiler) }}
+              }
+              @if (z.requiereAprobacion || z.valorAlquiler > 0) {
+                · requiere aprobación de la administración
+              }
+              @if (z.esencial) {
+                · zona esencial
+              }
+            </p>
+          </div>
           @if (z.descripcion) {
-            <p class="mt-1 whitespace-pre-line text-sm">{{ z.descripcion }}</p>
+            <div class="tc-nota">
+              <mat-icon>rule</mat-icon>
+              <p class="whitespace-pre-line">{{ z.descripcion }}</p>
+            </div>
           }
           <ul
             class="mt-2 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-4 lg:grid-cols-7"
@@ -145,18 +176,16 @@ interface DiaOcupacion {
           >
             @for (d of calendario(); track d.fecha) {
               <li
-                class="rounded-lg border border-solid border-[var(--mat-sys-outline-variant)] p-2 text-sm"
+                class="rounded-xl border border-solid border-[var(--mat-sys-outline-variant)] bg-[var(--mat-sys-surface-container-low)] p-3"
               >
                 <strong class="block">{{ d.fecha | date: 'EEE d MMM' }}</strong>
                 @for (f of d.franjas; track $index) {
                   <span class="block" [class.font-medium]="f.propia">
                     {{ f.horaInicio.slice(0, 5) }}–{{ f.horaFin.slice(0, 5) }}
-                    {{
-                      f.propia ? '(tuya)' : f.estado === 'PENDIENTE_PAGO' ? '(por confirmar)' : ''
-                    }}
+                    {{ f.propia ? '(tuya)' : f.estado !== 'CONFIRMADA' ? '(por confirmar)' : '' }}
                   </span>
                 } @empty {
-                  <span class="block">Libre</span>
+                  <span class="tc-pastilla tc-ok mt-1">Libre</span>
                 }
               </li>
             }
@@ -166,8 +195,11 @@ interface DiaOcupacion {
     }
 
     @if (unidades().length > 0 && zona()) {
-      <section aria-labelledby="reservar" class="mb-8 max-w-2xl">
-        <h2 id="reservar" class="text-lg">Reservar {{ zona()?.nombre }}</h2>
+      <section aria-labelledby="reservar" class="tc-panel max-w-3xl">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>edit_calendar</mat-icon></span>
+          <h2 id="reservar">Reservar {{ zona()?.nombre }}</h2>
+        </div>
         <form [formGroup]="formulario" (ngSubmit)="reservar()" class="flex flex-col gap-1">
           @if (unidades().length > 1) {
             <mat-form-field>
@@ -183,17 +215,36 @@ interface DiaOcupacion {
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Fecha</mat-label>
-              <input matInput type="date" formControlName="fecha" [min]="hoy" />
+              <input
+                matInput
+                [matDatepicker]="selectorFecha1"
+                formControlName="fecha"
+                [min]="hoy"
+              />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
-              <input matInput type="time" formControlName="horaInicio" />
+              <input matInput [matTimepicker]="selectorHora1" formControlName="horaInicio" />
+              <mat-timepicker-toggle
+                matIconSuffix
+                [for]="selectorHora1"
+                aria-label="Elegir la hora"
+              />
+              <mat-timepicker #selectorHora1 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
-              <input matInput type="time" formControlName="horaFin" />
+              <input matInput [matTimepicker]="selectorHora2" formControlName="horaFin" />
+              <mat-timepicker-toggle
+                matIconSuffix
+                [for]="selectorHora2"
+                aria-label="Elegir la hora"
+              />
+              <mat-timepicker #selectorHora2 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="w-32">
@@ -218,8 +269,11 @@ interface DiaOcupacion {
     }
 
     @if (esAdmin()) {
-      <section aria-labelledby="devoluciones" class="mb-8 max-w-5xl">
-        <h2 id="devoluciones" class="text-lg">Devoluciones pendientes</h2>
+      <section aria-labelledby="devoluciones" class="tc-panel max-w-5xl">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>currency_exchange</mat-icon></span>
+          <h2 id="devoluciones">Devoluciones pendientes</h2>
+        </div>
         <ul class="m-0 list-none p-0">
           @for (r of devolucionesPendientes(); track r.id) {
             <li
@@ -230,7 +284,7 @@ interface DiaOcupacion {
                 {{ r.fecha | date: 'dd/MM/yyyy' }} · {{ r.unidadEtiqueta }} ({{
                   r.solicitanteNombre
                 }})
-                <span class="block text-sm"
+                <span class="tc-secundario block"
                   >{{ r.devolucion?.porcentaje }} % de {{ pesos(r.valor) }} · cancelada el
                   {{ r.devolucion?.creadaEn | date: 'dd/MM/yyyy HH:mm' }} ·
                   {{ r.devolucion?.motivo }}</span
@@ -272,7 +326,14 @@ interface DiaOcupacion {
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Fecha del pago</mat-label>
-                <input matInput type="date" formControlName="fecha" [max]="hoy" />
+                <input
+                  matInput
+                  [matDatepicker]="selectorFecha2"
+                  formControlName="fecha"
+                  [max]="hoy"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+                <mat-datepicker #selectorFecha2 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
@@ -296,9 +357,10 @@ interface DiaOcupacion {
     }
 
     @if (puedeListar()) {
-      <section aria-labelledby="listado">
-        <div class="flex flex-wrap items-center gap-3">
-          <h2 id="listado" class="m-0 flex-1 text-lg">
+      <section aria-labelledby="listado" class="tc-panel">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono"><mat-icon>event_note</mat-icon></span>
+          <h2 id="listado" class="flex-1">
             {{ veTodas() ? 'Reservas del conjunto' : 'Mis reservas' }}
           </h2>
           <mat-form-field subscriptSizing="dynamic" class="w-56">
@@ -311,25 +373,21 @@ interface DiaOcupacion {
             </mat-select>
           </mat-form-field>
         </div>
-        <div
-          class="tc-tabla-contenedor mt-2 max-w-5xl"
-          role="region"
-          aria-label="Reservas"
-          tabindex="0"
-        >
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por zona, unidad o solicitante" />
+        <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Reservas" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Zona</th>
-                <th scope="col">Fecha</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Valor</th>
-                <th scope="col">Estado</th>
+                <th scope="col" tcColumna="zona" [tabla]="tabla">Zona</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="valor" [tabla]="tabla">Valor</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (r of listado(); track r.id) {
+              @for (r of tabla.filas(); track r.id) {
                 <tr>
                   <td>{{ r.zonaNombre }}</td>
                   <td>
@@ -338,16 +396,16 @@ interface DiaOcupacion {
                     }}
                   </td>
                   <td>
-                    {{ r.unidadEtiqueta }}<br /><span class="text-sm"
+                    {{ r.unidadEtiqueta }}<br /><span class="tc-secundario"
                       >{{ r.solicitanteNombre }} · {{ r.asistentes }} asistentes</span
                     >
                   </td>
                   <td>
                     {{ r.valor > 0 ? pesos(r.valor) : '—' }}
                     @if (r.devolucion; as d) {
-                      <br /><span class="text-sm">{{ textoDevolucion(d) }}</span>
+                      <br /><span class="tc-secundario">{{ textoDevolucion(d) }}</span>
                       @if (d.estado === 'PAGADA') {
-                        <span class="block text-sm"
+                        <span class="tc-secundario block"
                           >{{ medioPago(d.medio) }} del {{ d.fechaPago | date: 'dd/MM/yyyy' }}
                           @if (d.referencia) {
                             · ref. {{ d.referencia }}
@@ -361,11 +419,37 @@ interface DiaOcupacion {
                   </td>
                   <td>
                     {{ estados[r.estado] }}
+                    @if (r.estado === 'APROBADA' && r.pagoReportadoEn) {
+                      <br /><span class="tc-pastilla tc-info mt-1">Pago por verificar</span>
+                      @if (r.pagoReferencia) {
+                        <span class="tc-secundario block"
+                          >Transferencia {{ r.pagoReferencia }}</span
+                        >
+                      }
+                    } @else if (r.estado === 'APROBADA' && r.pagoDevueltoMotivo) {
+                      <br /><span class="tc-pastilla tc-mal mt-1">Pago no verificado</span>
+                      <span class="tc-secundario block">{{ r.pagoDevueltoMotivo }}</span>
+                    }
                     @if (r.motivo) {
-                      <br /><span class="text-sm">{{ r.motivo }}</span>
+                      <br /><span class="tc-secundario">{{ r.motivo }}</span>
                     }
                   </td>
                   <td class="whitespace-nowrap">
+                    @if (puedePagar(r)) {
+                      <button
+                        mat-flat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="pagar(r)"
+                      >
+                        <mat-icon>payments</mat-icon> Pagar
+                      </button>
+                    }
+                    @if (r.pagoReportadoEn) {
+                      <button mat-button type="button" (click)="verComprobante(r)">
+                        <mat-icon>receipt_long</mat-icon> Comprobante
+                      </button>
+                    }
                     @if (esAdmin() && r.estado === 'PENDIENTE_PAGO') {
                       <button
                         mat-flat-button
@@ -375,6 +459,26 @@ interface DiaOcupacion {
                       >
                         Aprobar
                       </button>
+                    }
+                    @if (esAdmin() && r.estado === 'APROBADA' && r.pagoReportadoEn) {
+                      <button
+                        mat-flat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="resolver(r, true)"
+                      >
+                        Confirmar pago
+                      </button>
+                      <button
+                        mat-button
+                        type="button"
+                        [disabled]="ocupado()"
+                        (click)="devolverPago(r)"
+                      >
+                        Devolver pago
+                      </button>
+                    }
+                    @if (esAdmin() && (r.estado === 'PENDIENTE_PAGO' || r.estado === 'APROBADA')) {
                       <button
                         mat-button
                         type="button"
@@ -392,9 +496,11 @@ interface DiaOcupacion {
                   </td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="6">Sin reservas en los próximos 31 días.</td>
-                </tr>
+                @if (listado().length === 0) {
+                  <tr>
+                    <td colspan="6">Sin reservas en los próximos 31 días.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -437,6 +543,27 @@ export class Reservas {
   protected readonly ocupacion = signal<FranjaOcupada[]>([]);
   protected readonly filtroEstado = signal<EstadoReserva | null>(null);
   protected readonly listado = signal<Reserva[]>([]);
+  protected readonly tabla = new FiltroTabla<Reserva>(
+    this.listado,
+    [
+      { clave: 'zona', titulo: 'Zona', valor: (r) => r.zonaNombre },
+      {
+        clave: 'fecha',
+        titulo: 'Fecha',
+        valor: (r) => `${r.fecha}T${r.horaInicio}`,
+        filtro: 'ninguno',
+      },
+      { clave: 'unidad', titulo: 'Unidad', valor: (r) => r.unidadEtiqueta, filtro: 'texto' },
+      {
+        clave: 'valor',
+        titulo: 'Valor',
+        valor: (r) => (r.valor > 0 ? r.valor : null),
+        filtro: 'ninguno',
+      },
+      { clave: 'estado', titulo: 'Estado', valor: (r) => NOMBRE_ESTADO_RESERVA[r.estado] },
+    ],
+    (r) => `${r.solicitanteNombre} ${r.motivo ?? ''}`,
+  );
   protected readonly delDia = signal<ReservaPorteria[]>([]);
   /** Política de devolución del conjunto, para avisar cuánto se devuelve al cancelar. */
   private readonly politica = signal<TramoDevolucion[]>([]);
@@ -549,8 +676,61 @@ export class Reservas {
     }
   }
 
+  /** Quien vive en la unidad paga el alquiler pendiente; si ya lo reportó, espera la revisión. */
+  protected puedePagar(r: Reserva): boolean {
+    return (
+      r.estado === 'APROBADA' &&
+      r.valor > 0 &&
+      !r.pagoReportadoEn &&
+      r.fecha >= this.hoy &&
+      this.unidades().some((u) => u.id === r.unidadId)
+    );
+  }
+
+  protected async pagar(r: Reserva): Promise<void> {
+    let llave: LlaveBreB | null = null;
+    try {
+      llave = await this.api.llavePagoReservas();
+    } catch {
+      // Sin la llave, el diálogo pide pagar como indique la administración.
+    }
+    const ref = this.dialogo.open<DialogoPagoReserva, DatosPagoReserva, Reserva>(
+      DialogoPagoReserva,
+      { data: { reserva: r, llave }, width: '32rem', maxWidth: '95vw', autoFocus: 'dialog' },
+    );
+    const actualizada = await firstValueFrom(ref.afterClosed());
+    if (!actualizada) return;
+    this.avisos.open(
+      'Comprobante enviado. Te avisaremos cuando la administración lo verifique.',
+      'Cerrar',
+      {
+        duration: 6000,
+      },
+    );
+    await this.ejecutar(async () => undefined);
+  }
+
+  protected async verComprobante(r: Reserva): Promise<void> {
+    try {
+      await abrirDescarga(async () => (await this.api.comprobantePagoReserva(r.id)).url);
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
+    }
+  }
+
+  protected async devolverPago(r: Reserva): Promise<void> {
+    const motivo = await pedirTexto(this.dialogo, {
+      titulo: 'Devolver el pago',
+      etiqueta: 'Por qué no se pudo verificar (se envía al residente)',
+      accion: 'Devolver pago',
+      obligatorio: true,
+    });
+    if (motivo === null) return;
+    await this.ejecutar(() => this.api.devolverPagoReserva(r.id, motivo));
+  }
+
   protected cancelable(r: Reserva): boolean {
-    if (r.estado !== 'PENDIENTE_PAGO' && r.estado !== 'CONFIRMADA') return false;
+    if (!['PENDIENTE_PAGO', 'APROBADA', 'CONFIRMADA'].includes(r.estado)) return false;
     if (this.esAdmin()) return true;
     return this.unidades().some((u) => u.id === r.unidadId) && r.fecha >= this.hoy;
   }
@@ -559,6 +739,7 @@ export class Reservas {
     const zona = this.zona();
     if (!zona) return;
     const v = this.formulario.getRawValue();
+    let creada = null as Reserva | null; // se asigna dentro de la acción
     await this.ejecutar(async () => {
       const reserva = await this.api.reservar({
         zonaId: zona.id,
@@ -571,14 +752,21 @@ export class Reservas {
         aceptoReglamento: v.aceptoReglamento,
       });
       this.formulario.reset({ unidadId: v.unidadId, asistentes: 1 });
+      creada = reserva;
       this.avisos.open(
         reserva.estado === 'CONFIRMADA'
           ? 'Reserva confirmada.'
-          : 'Reserva enviada a la administración para aprobación.',
+          : reserva.estado === 'APROBADA'
+            ? 'Reserva apartada. Paga el alquiler y envía el comprobante para confirmarla.'
+            : reserva.valor > 0
+              ? 'Reserva enviada a la administración. Cuando la apruebe, podrás pagarla.'
+              : 'Reserva enviada a la administración para aprobación.',
         'Cerrar',
-        { duration: 5000 },
+        { duration: 6000 },
       );
     });
+    // Con alquiler, el pago se ofrece de una vez: la reserva vence si no se paga a tiempo.
+    if (creada?.estado === 'APROBADA' && creada.valor > 0) await this.pagar(creada);
   }
 
   protected async resolver(r: Reserva, aprobar: boolean): Promise<void> {

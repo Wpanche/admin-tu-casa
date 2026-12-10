@@ -15,8 +15,10 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_POLIZA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../parqueaderos/estado-celda';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {
@@ -26,7 +28,7 @@ export function diasHasta(fecha: string, hoy: string): number {
 /** Contratos con proveedores: documento, vigencia, renovación y alerta de vencimiento. */
 @Component({
   selector: 'tc-contratos',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -35,6 +37,7 @@ export function diasHasta(fecha: string, hoy: string): number {
     MatInputModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     @if (esAdmin()) {
@@ -62,12 +65,16 @@ export function diasHasta(fecha: string, hoy: string): number {
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
-            <input matInput type="date" formControlName="inicio" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="inicio" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Fin</mat-label>
-            <input matInput type="date" formControlName="fin" />
+            <input matInput [matDatepicker]="selectorFecha2" formControlName="fin" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+            <mat-datepicker #selectorFecha2 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -105,20 +112,21 @@ export function diasHasta(fecha: string, hoy: string): number {
         </div>
       </form>
     }
-    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Contratos" tabindex="0">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por proveedor u objeto" />
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Contratos" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Proveedor</th>
-          <th scope="col">Objeto</th>
-          <th scope="col">Vigencia</th>
-          <th scope="col">Valor mensual</th>
-          <th scope="col">Estado</th>
+          <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor</th>
+          <th scope="col" tcColumna="objeto" [tabla]="tabla">Objeto</th>
+          <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+          <th scope="col" tcColumna="valor" [tabla]="tabla">Valor mensual</th>
+          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
       <tbody>
-        @for (c of contratos(); track c.id) {
+        @for (c of tabla.filas(); track c.id) {
           <tr>
             <td>{{ c.proveedorNombre }}</td>
             <td>{{ c.objeto }}</td>
@@ -151,9 +159,11 @@ export function diasHasta(fecha: string, hoy: string): number {
             </td>
           </tr>
         } @empty {
-          <tr>
-            <td colspan="6">Sin contratos registrados.</td>
-          </tr>
+          @if (contratos().length === 0) {
+            <tr>
+              <td colspan="6">Sin contratos registrados.</td>
+            </tr>
+          }
         }
       </tbody>
     </table>
@@ -173,6 +183,14 @@ export class Contratos {
   private readonly hoy = aFechaLocal(new Date());
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly activos = computed(() => this.proveedores().filter((p) => p.activo));
+  protected readonly tabla = new FiltroTabla<Contrato>(this.contratos, [
+    { clave: 'proveedor', titulo: 'Proveedor', valor: (c) => c.proveedorNombre },
+    { clave: 'objeto', titulo: 'Objeto', valor: (c) => c.objeto, filtro: 'texto' },
+    // Vigencia: se ordena por la fecha de fin.
+    { clave: 'vigencia', titulo: 'Vigencia', valor: (c) => c.fin, filtro: 'ninguno' },
+    { clave: 'valor', titulo: 'Valor mensual', valor: (c) => c.valorMensual, filtro: 'ninguno' },
+    { clave: 'estado', titulo: 'Estado', valor: (c) => this.estadoContrato(c) },
+  ]);
   protected readonly documento = signal<File | null>(null);
   protected readonly ocupado = signal(false);
   protected readonly formulario = inject(NonNullableFormBuilder).group({
@@ -188,6 +206,14 @@ export class Contratos {
 
   protected dias(fecha: string): number {
     return diasHasta(fecha, this.hoy);
+  }
+
+  /** El mismo texto de la columna Estado, para buscar y filtrar. */
+  private estadoContrato(c: Contrato): string {
+    const dias = this.dias(c.fin);
+    if (c.terminadoEn) return 'Terminado';
+    if (dias < 0) return c.renovacionAutomatica ? 'Renovado automáticamente' : 'Vencido';
+    return dias <= c.diasAlerta ? `Vence en ${dias} días` : 'Vigente';
   }
 
   protected async crear(): Promise<void> {
@@ -247,13 +273,14 @@ export class Contratos {
  */
 @Component({
   selector: 'tc-polizas',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     @if (esAdmin()) {
@@ -291,12 +318,16 @@ export class Contratos {
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
-            <input matInput type="date" formControlName="inicio" />
+            <input matInput [matDatepicker]="selectorFecha3" formControlName="inicio" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha3" />
+            <mat-datepicker #selectorFecha3 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Vence</mat-label>
-            <input matInput type="date" formControlName="vence" />
+            <input matInput [matDatepicker]="selectorFecha4" formControlName="vence" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha4" />
+            <mat-datepicker #selectorFecha4 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -333,20 +364,21 @@ export class Contratos {
         </p>
       </form>
     }
-    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Pólizas" tabindex="0">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por aseguradora o número" />
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Pólizas" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Tipo</th>
-          <th scope="col">Aseguradora</th>
-          <th scope="col" class="tc-num">Valor asegurado</th>
-          <th scope="col">Vigencia</th>
-          <th scope="col">Estado</th>
+          <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+          <th scope="col" tcColumna="aseguradora" [tabla]="tabla">Aseguradora</th>
+          <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tabla">Valor asegurado</th>
+          <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
       <tbody>
-        @for (p of polizas(); track p.id) {
+        @for (p of tabla.filas(); track p.id) {
           <tr>
             <td>{{ tipos[p.tipo] }}</td>
             <td>
@@ -368,9 +400,11 @@ export class Contratos {
             <td><button mat-button type="button" (click)="descargar(p)">Documento</button></td>
           </tr>
         } @empty {
-          <tr>
-            <td colspan="6">Sin pólizas registradas.</td>
-          </tr>
+          @if (polizas().length === 0) {
+            <tr>
+              <td colspan="6">Sin pólizas registradas.</td>
+            </tr>
+          }
         }
       </tbody>
     </table>
@@ -403,9 +437,29 @@ export class Polizas {
   });
   /** Pólizas que aún no se han renovado: la nueva las reemplaza (mismo tipo, vence después). */
   protected readonly renovables = computed(() => this.polizas().filter((p) => !p.reemplazadaPorId));
+  protected readonly tabla = new FiltroTabla<Poliza>(
+    this.polizas,
+    [
+      { clave: 'tipo', titulo: 'Tipo', valor: (p) => NOMBRE_TIPO_POLIZA[p.tipo] },
+      { clave: 'aseguradora', titulo: 'Aseguradora', valor: (p) => p.aseguradora },
+      { clave: 'valor', titulo: 'Valor asegurado', valor: (p) => p.valorAsegurado, filtro: 'ninguno' },
+      // Vigencia: se ordena por la fecha de vencimiento.
+      { clave: 'vigencia', titulo: 'Vigencia', valor: (p) => p.vence, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => this.estadoPoliza(p) },
+    ],
+    (p) => p.numero,
+  );
 
   protected dias(fecha: string): number {
     return diasHasta(fecha, this.hoy);
+  }
+
+  /** El mismo texto de la columna Estado, para buscar y filtrar. */
+  private estadoPoliza(p: Poliza): string {
+    const dias = this.dias(p.vence);
+    if (p.reemplazadaPorId) return 'Renovada';
+    if (dias < 0) return 'Vencida';
+    return dias <= 60 ? `Vence en ${dias} días` : 'Vigente';
   }
 
   protected async crear(): Promise<void> {

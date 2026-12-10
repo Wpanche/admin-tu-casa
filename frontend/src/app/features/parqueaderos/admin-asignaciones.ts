@@ -14,6 +14,7 @@ import type { Asignacion, Celda, Unidad, Vehiculo } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 export const NOMBRE_ORIGEN_ASIGNACION: Record<Asignacion['origen'], string> = {
   PROPIEDAD: 'Propiedad',
@@ -42,13 +43,10 @@ interface Fila {
     MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-2 pt-4">
-      <mat-form-field subscriptSizing="dynamic" class="w-full sm:w-72">
-        <mat-label>Buscar por celda, zona o vivienda</mat-label>
-        <input matInput type="search" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" />
-      </mat-form-field>
       @if (cargando()) {
         <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
@@ -56,32 +54,31 @@ interface Fila {
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (!cargando() && !error() && filas().length === 0) {
-        <p>
-          No hay celdas privadas ni comunales{{ filtro() ? ' que coincidan con la búsqueda' : '' }}.
-        </p>
+        <p>No hay celdas privadas ni comunales.</p>
       }
       @if (filas().length > 0) {
-        <div class="overflow-x-auto">
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por celda, zona o vivienda" />
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <caption class="sr-only">
               Asignaciones de celdas
             </caption>
             <thead>
               <tr>
-                <th scope="col">Celda</th>
-                <th scope="col">Zona</th>
-                <th scope="col">Vehículo</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Vivienda</th>
-                <th scope="col">Origen</th>
-                <th scope="col">Vigencia</th>
+                <th scope="col" tcColumna="celda" [tabla]="tabla">Celda</th>
+                <th scope="col" tcColumna="zona" [tabla]="tabla">Zona</th>
+                <th scope="col" tcColumna="vehiculo" [tabla]="tabla">Vehículo</th>
+                <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
+                <th scope="col" tcColumna="vivienda" [tabla]="tabla">Vivienda</th>
+                <th scope="col" tcColumna="origen" [tabla]="tabla">Origen</th>
+                <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
                 @if (esAdmin()) {
                   <th scope="col"><span class="sr-only">Acciones</span></th>
                 }
               </tr>
             </thead>
             <tbody>
-              @for (f of filas(); track f.celda.id) {
+              @for (f of tabla.filas(); track f.celda.id) {
                 <tr>
                   <td>
                     {{ f.celda.codigo }}
@@ -222,7 +219,6 @@ export class AdminAsignaciones {
   private readonly celdas = signal<Celda[]>([]);
   private readonly asignaciones = signal<Asignacion[]>([]);
   private readonly unidades = signal<Unidad[]>([]);
-  protected readonly filtro = signal('');
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
@@ -235,19 +231,24 @@ export class AdminAsignaciones {
 
   protected readonly filas = computed<Fila[]>(() => {
     const porCelda = new Map(this.asignaciones().map((a) => [a.parqueaderoId, a]));
-    const filtro = this.filtro().trim().toLowerCase();
     return this.celdas()
       .filter((c) => c.categoria === 'PRIVADO' || c.categoria === 'COMUNAL')
       .map((celda) => ({ celda, asignacion: porCelda.get(celda.id) ?? null }))
-      .filter(
-        (f) =>
-          !filtro ||
-          [f.celda.codigo, f.celda.zona, f.asignacion?.unidadEtiqueta ?? ''].some((t) =>
-            t.toLowerCase().includes(filtro),
-          ),
-      )
       .sort((a, b) => a.celda.codigo.localeCompare(b.celda.codigo, 'es', { numeric: true }));
   });
+  protected readonly tabla = new FiltroTabla<Fila>(
+    this.filas,
+    [
+      { clave: 'celda', titulo: 'Celda', valor: (f) => f.celda.codigo, filtro: 'texto' },
+      { clave: 'zona', titulo: 'Zona', valor: (f) => f.celda.zona },
+      { clave: 'vehiculo', titulo: 'Vehículo', valor: (f) => this.vehiculos[f.celda.tipoVehiculo] },
+      { clave: 'categoria', titulo: 'Categoría', valor: (f) => this.categorias[f.celda.categoria] },
+      { clave: 'vivienda', titulo: 'Vivienda', valor: (f) => f.asignacion?.unidadEtiqueta ?? 'Sin asignar', filtro: 'texto' },
+      { clave: 'origen', titulo: 'Origen', valor: (f) => (f.asignacion ? this.origenes[f.asignacion.origen] : '—') },
+      { clave: 'vigencia', titulo: 'Vigencia', valor: (f) => f.asignacion?.fechaInicio ?? null, filtro: 'ninguno' },
+    ],
+    (f) => `${f.celda.unidadPrivadaEtiqueta ?? ''} ${f.celda.fueraDeServicio ? 'Fuera de servicio' : ''}`,
+  );
   /** Viviendas: unidades activas que no son parqueaderos. */
   protected readonly viviendas = computed(() =>
     this.unidades().filter((u) => u.activa && u.tipo !== 'PARQUEADERO'),

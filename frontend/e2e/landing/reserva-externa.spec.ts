@@ -31,6 +31,7 @@ const VITRINA: VitrinaPublica = {
   vacantes: [],
   licitaciones: [],
   anuncios: [],
+  logoVersion: null,
 };
 
 const OFERTA: OfertaExterna = {

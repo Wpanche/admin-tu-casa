@@ -56,6 +56,7 @@ from app.api.v1 import (
 from app.api.v1 import (
     fraude as fraude_api,
 )
+from app.api.v1 import notificaciones as notificaciones_api
 from app.api.v1 import reservas_externas as reservas_externas_api
 from app.application import domicilios as domicilios_casos
 from app.application import facturacion_electronica as facturacion
@@ -91,6 +92,7 @@ from app.application.notificaciones import (
     AvisosDiferidos,
     despachar_avisos_push,
     purgar_avisos_push,
+    purgar_notificaciones,
     purgar_suscripciones_inactivas,
 )
 from app.application.pagos_cuota import conciliar_pagos_cuota_wompi
@@ -673,6 +675,7 @@ async def ejecutar_tareas_periodicas(dependencias: Dependencias) -> dict[str, in
         "correosDepurados": lambda uow: depurar_correos(uow, ahora),
         "correosDescartados": lambda uow: descartar_correos_inactivos(uow, ahora),
         "avisosPushPurgados": lambda uow: purgar_avisos_push(uow, ahora),
+        "notificacionesPurgadas": lambda uow: purgar_notificaciones(uow, ahora),
         "suscripcionesPushInactivas": purgar_suscripciones_inactivas,
         "informeRecaudo": lambda uow: informe_recaudo(
             uow, dependencias.documentos, dependencias.reloj, hoy
@@ -839,6 +842,7 @@ def _construir(app: FastAPI) -> FastAPI:
         anuncios.publico,
         reservas_externas_api.router,
         reservas_externas_api.publico,
+        notificaciones_api.router,
     ):
         app.include_router(router, prefix="/api/v1")
     return app

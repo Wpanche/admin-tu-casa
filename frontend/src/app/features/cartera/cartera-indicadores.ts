@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,6 +10,9 @@ import type { Indicadores } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from './formato-cartera';
 import { Vacio } from '../../shared/vacio';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type Moroso = Indicadores['morosos'][number];
 
 /** Indicadores del periodo: facturado, recaudado, cartera vencida por edades y unidades en mora. */
 @Component({
@@ -22,6 +25,7 @@ import { Vacio } from '../../shared/vacio';
     MatInputModule,
     MatProgressBarModule,
     Vacio,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -69,18 +73,19 @@ import { Vacio } from '../../shared/vacio';
           @if (d.morosos.length === 0) {
             <tc-vacio icono="verified">No hay unidades en mora.</tc-vacio>
           } @else {
-            <div class="max-h-96 overflow-auto">
+            <tc-barra-tabla [tabla]="tablaMorosos" etiqueta="Buscar unidad" />
+            <div class="tc-tabla-contenedor max-h-96" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Unidad</th>
-                    <th scope="col" class="tc-num">Saldo vencido</th>
-                    <th scope="col">Cuentas vencidas</th>
-                    <th scope="col">Vencimiento más antiguo</th>
+                    <th scope="col" tcColumna="unidad" [tabla]="tablaMorosos">Unidad</th>
+                    <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tablaMorosos">Saldo vencido</th>
+                    <th scope="col" tcColumna="cuentas" [tabla]="tablaMorosos">Cuentas vencidas</th>
+                    <th scope="col" tcColumna="vencimiento" [tabla]="tablaMorosos">Vencimiento más antiguo</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (m of d.morosos; track m.unidadId) {
+                  @for (m of tablaMorosos.filas(); track m.unidadId) {
                     <tr>
                       <td>{{ m.unidadEtiqueta }}</td>
                       <td class="tc-num">{{ pesos(m.saldoVencido) }}</td>
@@ -101,6 +106,13 @@ export class CarteraIndicadores implements OnInit {
   private readonly api = inject(CarteraApi);
   protected periodo = periodoDe(new Date());
   protected readonly datos = signal<Indicadores | null>(null);
+  private readonly morosos = computed<Moroso[]>(() => this.datos()?.morosos ?? []);
+  protected readonly tablaMorosos = new FiltroTabla<Moroso>(this.morosos, [
+    { clave: 'unidad', titulo: 'Unidad', valor: (m) => m.unidadEtiqueta, filtro: 'texto' },
+    { clave: 'saldo', titulo: 'Saldo vencido', valor: (m) => m.saldoVencido, filtro: 'ninguno' },
+    { clave: 'cuentas', titulo: 'Cuentas vencidas', valor: (m) => m.cuentasVencidas, filtro: 'ninguno' },
+    { clave: 'vencimiento', titulo: 'Vencimiento más antiguo', valor: (m) => m.vencimientoMasAntiguo, filtro: 'ninguno' },
+  ]);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly pesos = formatearPesos;

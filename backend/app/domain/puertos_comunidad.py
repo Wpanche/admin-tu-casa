@@ -104,8 +104,11 @@ class RepositorioReservas(Protocol):
         motivo: str | None,
         cuando: datetime,
         pagada_en: datetime | None = None,
+        *,
+        aprobada_en: datetime | None = None,
     ) -> None:
-        """Cambia el estado; ``pagada_en`` fija el recaudo del alquiler (no se borra después)."""
+        """Cambia el estado; ``pagada_en`` fija el recaudo del alquiler y ``aprobada_en`` el
+        inicio del plazo para pagarlo (no se borran después)."""
         ...
 
     async def registrar_devolucion(self, nueva: NuevaDevolucion) -> None:
@@ -115,6 +118,21 @@ class RepositorioReservas(Protocol):
     async def pagar_devolucion(
         self, conjunto_id: UUID, reserva_id: UUID, pago: PagoDevolucion
     ) -> None: ...
+
+    async def reportar_pago(
+        self,
+        conjunto_id: UUID,
+        reserva_id: UUID,
+        referencia: str | None,
+        comprobante_id: UUID,
+        cuando: datetime,
+    ) -> None:
+        """Quien reservó sube el comprobante del alquiler; borra un rechazo anterior."""
+        ...
+
+    async def devolver_pago(self, conjunto_id: UUID, reserva_id: UUID, motivo: str) -> None:
+        """La administración no pudo verificar el comprobante: se puede reportar de nuevo."""
+        ...
 
     async def con_devolucion(
         self, conjunto_id: UUID, estado: EstadoDevolucion | None

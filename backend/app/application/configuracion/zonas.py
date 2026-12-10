@@ -46,6 +46,7 @@ from app.domain.comunidad import (
     DatosZona,
     TramoDevolucion,
     ZonaComun,
+    duracion_minutos,
     errores_tramos,
 )
 from app.domain.entidades import Cambio, Conjunto
@@ -161,11 +162,9 @@ def zona_de(parametro: str, valor: object) -> DatosZona:
     campos = objeto(parametro, valor, _CAMPOS)
     apertura = _hora(f"{parametro}.horarioApertura", campos.get("horarioApertura"))
     cierre = _hora(f"{parametro}.horarioCierre", campos.get("horarioCierre"))
-    if cierre <= apertura:
-        raise invalido(f"{parametro}.horarioCierre", "debe ser posterior a la hora de apertura")
+    # Un cierre menor que la apertura es del día siguiente (de 6:00 a 3:00); igual, 24 horas.
     max_horas = entero(f"{parametro}.maxHoras", campos.get("maxHoras"), 1, 24)
-    jornada = (cierre.hour * 60 + cierre.minute) - (apertura.hour * 60 + apertura.minute)
-    if max_horas * 60 > jornada:
+    if max_horas * 60 > duracion_minutos(apertura, cierre):
         raise invalido(f"{parametro}.maxHoras", "supera las horas en que la zona está abierta")
     esencial = booleano(f"{parametro}.esencial", campos.get("esencial", False))
     bloquear = booleano(f"{parametro}.bloquearSiEnMora", campos.get("bloquearSiEnMora"))

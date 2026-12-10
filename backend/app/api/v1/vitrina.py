@@ -14,7 +14,7 @@ from app.api.schemas.vitrina import (
     VitrinaPublicaSalida,
     VitrinaSalida,
 )
-from app.application import anuncios, licitaciones, vitrina
+from app.application import anuncios, licitaciones, logo_conjunto, vitrina
 
 router = APIRouter(tags=["vitrina"])
 publico = APIRouter(tags=["publico"])
@@ -132,6 +132,22 @@ async def publica(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> VitrinaP
         vista,
         await licitaciones.publicas(uow, vista.conjunto.id, ahora),
         await anuncios.publicos(uow, vista.conjunto.id, ahora),
+        await logo_conjunto.version(uow, vista.conjunto.id),
+    )
+
+
+@publico.get(
+    "/publico/conjuntos/{direccion_web}/logo",
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+    response_class=Response,
+)
+async def logo_publico(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> Response:
+    """Logo de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un día."""
+    leido = await vitrina.logo_publico(uow, deps.almacen, direccion_web)
+    return Response(
+        leido.contenido,
+        media_type=leido.tipo_contenido,
+        headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
     )
 
 

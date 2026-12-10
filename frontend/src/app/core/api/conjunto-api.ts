@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
+import { ErrorApi } from './tipos';
 import type {
   FilasHoja,
   ModalidadParqueadero,
@@ -12,6 +13,7 @@ import type {
   ImportacionAplicada,
   InvitacionGuarda,
   InvitacionResidente,
+  TraspasoPropiedad,
   Miembro,
   Ocupante,
   ResidenciaUnidad,
@@ -30,12 +32,36 @@ export class ConjuntoApi {
     return firstValueFrom(this.http.get<Conjunto>(`${this.base}/conjunto`));
   }
 
+  /** Logo del conjunto activo, o `null` si no tiene. */
+  async logo(): Promise<Blob | null> {
+    try {
+      return await firstValueFrom(
+        this.http.get(`${this.base}/conjunto/logo`, { responseType: 'blob' }),
+      );
+    } catch (error) {
+      if (error instanceof ErrorApi && error.estado === 404) return null;
+      throw error;
+    }
+  }
+
+  cambiarLogo(archivo: File): Promise<void> {
+    const cuerpo = new FormData();
+    cuerpo.append('logo', archivo, archivo.name);
+    return firstValueFrom(this.http.put<void>(`${this.base}/conjunto/logo`, cuerpo));
+  }
+
+  quitarLogo(): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/conjunto/logo`));
+  }
+
   unidades(): Promise<Unidad[]> {
     return firstValueFrom(this.http.get<Unidad[]>(`${this.base}/unidades`));
   }
 
   unidad(unidadId: string): Promise<Unidad> {
-    return firstValueFrom(this.http.get<Unidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}`));
+    return firstValueFrom(
+      this.http.get<Unidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}`),
+    );
   }
 
   miembros(): Promise<Miembro[]> {
@@ -117,23 +143,41 @@ export class ConjuntoApi {
     );
   }
 
+  /** Venta de la unidad: entran los nuevos propietarios y salen los que venden, con su hogar. */
+  traspasarPropiedad(unidadId: string, entrada: TraspasoPropiedad): Promise<Ocupante[]> {
+    return firstValueFrom(
+      this.http.post<Ocupante[]>(
+        `${this.base}/unidades/${encodeURIComponent(unidadId)}/traspaso`,
+        entrada,
+      ),
+    );
+  }
+
   terminarOcupante(membresiaId: string): Promise<void> {
     return firstValueFrom(
-      this.http.post<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/terminar`, null),
+      this.http.post<void>(
+        `${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/terminar`,
+        null,
+      ),
     );
   }
 
   /** Quién vive hoy en la unidad, qué está por confirmar y el historial de residencia. */
   residencia(unidadId: string): Promise<ResidenciaUnidad> {
     return firstValueFrom(
-      this.http.get<ResidenciaUnidad>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/residencia`),
+      this.http.get<ResidenciaUnidad>(
+        `${this.base}/unidades/${encodeURIComponent(unidadId)}/residencia`,
+      ),
     );
   }
 
   /** «Cambiar residencia» del propietario (solo la administración). */
   cambiarResidencia(membresiaId: string, entrada: CambioResidencia): Promise<void> {
     return firstValueFrom(
-      this.http.put<void>(`${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/residencia`, entrada),
+      this.http.put<void>(
+        `${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/residencia`,
+        entrada,
+      ),
     );
   }
 
@@ -151,13 +195,18 @@ export class ConjuntoApi {
 
   estadoCuenta(membresiaId: string): Promise<EstadoCuenta> {
     return firstValueFrom(
-      this.http.get<EstadoCuenta>(`${this.base}/usuarios/${encodeURIComponent(membresiaId)}/cuenta`),
+      this.http.get<EstadoCuenta>(
+        `${this.base}/usuarios/${encodeURIComponent(membresiaId)}/cuenta`,
+      ),
     );
   }
 
   accionSobreMembresia(membresiaId: string, accion: AccionMembresia): Promise<void> {
     return firstValueFrom(
-      this.http.post<void>(`${this.base}/usuarios/${encodeURIComponent(membresiaId)}/${accion}`, null),
+      this.http.post<void>(
+        `${this.base}/usuarios/${encodeURIComponent(membresiaId)}/${accion}`,
+        null,
+      ),
     );
   }
 }

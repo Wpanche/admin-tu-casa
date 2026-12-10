@@ -25,9 +25,13 @@ import { SesionService } from '../core/sesion/sesion.service';
 import { ComercioService } from '../core/sesion/comercio.service';
 import { VigilanciaService } from '../core/sesion/vigilancia.service';
 import { type PreferenciaTema, PREFERENCIAS_TEMA, TemaService } from '../core/tema/tema.service';
+import { ajustarAlturaDeTablas } from '../shared/tabla/altura-tablas';
 import { AlertasResidente } from './alertas-residente';
 import { AvisoSuscripcion } from './aviso-suscripcion';
 import { AvisoNotificaciones } from './aviso-notificaciones';
+import { Campana } from './campana';
+import { BandejaService } from '../core/notificaciones/bandeja.service';
+import { LogoConjuntoService } from '../core/conjunto/logo-conjunto.service';
 import {
   agruparMenu,
   claseGrupo,
@@ -64,6 +68,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
     MatSelectModule,
     MatFormFieldModule,
     AvisoNotificaciones,
+    Campana,
     AvisoSuscripcion,
     AlertasResidente,
     MatTooltipModule,
@@ -95,6 +100,11 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                     <mat-icon>{{ e.icono }}</mat-icon>
                   </span>
                   <span matListItemTitle>{{ e.texto }}</span>
+                  @if (bandeja.pendientesPorRuta().get(e.ruta); as n) {
+                    <span matListItemMeta class="tc-contador-menu"
+                      >{{ n }}<span class="sr-only"> por resolver</span></span
+                    >
+                  }
                 </a>
               }
             }
@@ -116,8 +126,8 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                 (click)="angosta() && menu.close()"
               >
                 <span matListItemIcon class="tc-icono-grupo" [class]="claseGrupo(e.grupo)">
-                    <mat-icon>{{ e.icono }}</mat-icon>
-                  </span>
+                  <mat-icon>{{ e.icono }}</mat-icon>
+                </span>
                 <span matListItemTitle>{{ e.texto }}</span>
               </a>
             }
@@ -128,12 +138,27 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
         <header>
           <mat-toolbar class="tc-barra gap-2">
             @if (angosta()) {
-              <button mat-icon-button type="button" (click)="menu.toggle()" aria-label="Abrir menú" matTooltip="Abrir menú">
+              <button
+                mat-icon-button
+                type="button"
+                (click)="menu.toggle()"
+                aria-label="Abrir menú"
+                matTooltip="Abrir menú"
+              >
                 <mat-icon>menu</mat-icon>
               </button>
             }
-            <span class="inline-flex items-center gap-1 font-medium">
-              <mat-icon aria-hidden="true">home_work</mat-icon>tuCasa
+            <span class="inline-flex min-w-0 items-center gap-2 font-medium">
+              @if (logo.url(); as url) {
+                <img
+                  class="tc-logo-barra"
+                  [src]="url"
+                  [alt]="'Logo de ' + (sesion.conjuntoActivo()?.nombre ?? 'el conjunto')"
+                />
+              } @else {
+                <mat-icon aria-hidden="true">home_work</mat-icon>
+              }
+              tuCasa
             </span>
             <span class="min-w-0 flex-1"></span>
             @if (sesion.conjuntos().length > 1) {
@@ -153,6 +178,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                 c.nombre
               }}</span>
             }
+            <tc-campana />
             <button
               mat-icon-button
               type="button"
@@ -188,7 +214,8 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
               type="button"
               class="shrink-0"
               [matMenuTriggerFor]="cuenta"
-              aria-label="Mi cuenta" matTooltip="Mi cuenta"
+              aria-label="Mi cuenta"
+              matTooltip="Mi cuenta"
             >
               <mat-icon>account_circle</mat-icon>
             </button>
@@ -205,7 +232,13 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
             </mat-menu>
           </mat-toolbar>
         </header>
-        <main #principal id="contenido" tabindex="-1" class="flex-1 p-4 outline-none">
+        <!-- En pantallas anchas el contenido no pasa de 100rem: tablas y textos no se estiran. -->
+        <main
+          #principal
+          id="contenido"
+          tabindex="-1"
+          class="mx-auto box-border w-full max-w-[100rem] flex-1 p-4 outline-none"
+        >
           <tc-aviso-suscripcion />
           <tc-aviso-notificaciones />
           <tc-alertas-residente />
@@ -243,6 +276,28 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
       color: var(--mat-sys-on-surface-variant);
     }
 
+    .tc-logo-barra {
+      flex: none;
+      height: 2.25rem;
+      max-width: 7rem;
+      object-fit: contain;
+      /* Un logo oscuro sigue legible sobre la barra de color. */
+      padding: 0.125rem 0.25rem;
+      border-radius: var(--mat-sys-corner-small);
+      background: #fff;
+    }
+
+    .tc-contador-menu {
+      align-self: center;
+      min-width: 1.5rem;
+      padding: 0 0.4rem;
+      border-radius: 999px;
+      text-align: center;
+      font: var(--mat-sys-label-medium);
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
     .tc-selector-conjunto {
       width: 14rem;
       max-width: 45vw;
@@ -251,6 +306,8 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
 })
 export class Shell {
   protected readonly sesion = inject(SesionService);
+  protected readonly bandeja = inject(BandejaService);
+  protected readonly logo = inject(LogoConjuntoService);
   private readonly vigilancia = inject(VigilanciaService);
   private readonly comercio = inject(ComercioService);
   protected readonly tema = inject(TemaService);
@@ -298,6 +355,13 @@ export class Shell {
   });
 
   constructor() {
+    // Un solo desplazamiento por pantalla: la tabla única llega al borde inferior de la ventana.
+    const destruccion = inject(DestroyRef);
+    afterNextRender(() => {
+      const principal = this.principal().nativeElement;
+      const desplazable = principal.closest<HTMLElement>('mat-sidenav-content');
+      if (desplazable) destruccion.onDestroy(ajustarAlturaDeTablas(desplazable, principal));
+    });
     // Tras cada navegación (no la primera) el foco pasa al título de la nueva página, para que
     // el lector de pantalla la anuncie y el teclado no tenga que recorrer el menú otra vez.
     this.router.events

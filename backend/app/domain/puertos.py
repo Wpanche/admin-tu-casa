@@ -338,6 +338,68 @@ class AvisoInmediato:
     respaldo_correo: bool = True
 
 
+@dataclass(frozen=True, slots=True)
+class Notificacion:
+    """Aviso guardado en la bandeja de la web de una persona (la campana)."""
+
+    id: UUID
+    tipo: str
+    titulo: str
+    cuerpo: str
+    ruta: str
+    creada_en: datetime
+    leida_en: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConteosPendientes:
+    """Trámites del conjunto que esperan una acción (menú y campana)."""
+
+    pqrs_por_responder: int = 0
+    reservas_por_aprobar: int = 0
+    trasteos_por_aprobar: int = 0
+    hallazgos_por_responder: int = 0
+    vehiculos_por_revisar: int = 0
+    anuncios_por_revisar: int = 0
+    pagos_por_revisar: int = 0
+    certificados_por_emitir: int = 0
+    solicitudes_por_votar: int = 0
+
+
+class RepositorioNotificaciones(Protocol):
+    """Bandeja de notificaciones de la web y conteo de trámites pendientes."""
+
+    async def registrar(
+        self, usuario_id: UUID, conjunto_id: UUID | None, aviso: AvisoInmediato, cuando: datetime
+    ) -> None: ...
+
+    async def recientes(
+        self, usuario_id: UUID, conjunto_id: UUID | None, limite: int
+    ) -> Sequence[Notificacion]:
+        """Las más recientes de la persona: las del conjunto indicado y las de la plataforma
+        (sin conjunto). Sin conjunto, todas las suyas."""
+        ...
+
+    async def sin_leer(self, usuario_id: UUID, conjunto_id: UUID | None) -> int: ...
+
+    async def marcar_leida(self, notificacion_id: UUID, usuario_id: UUID, cuando: datetime) -> bool:
+        """Marca una notificación propia; ``False`` si no existe o es de otra persona."""
+        ...
+
+    async def marcar_todas(
+        self, usuario_id: UUID, conjunto_id: UUID | None, cuando: datetime
+    ) -> int: ...
+
+    async def purgar(self, antes_de: datetime) -> int:
+        """Borra las notificaciones creadas antes de la fecha."""
+        ...
+
+    async def pendientes(self, conjunto_id: UUID, usuario_id: UUID) -> ConteosPendientes:
+        """Trámites abiertos del conjunto. ``solicitudes_por_votar`` cuenta solo las que esperan
+        el voto de ``usuario_id``."""
+        ...
+
+
 class CanalAdicional(Protocol):
     """Canal adicional de avisos (por ejemplo WhatsApp). Devuelve si lo entregó."""
 
@@ -439,6 +501,20 @@ class RepositorioConjuntos(Protocol):
     ) -> Conjunto: ...
 
     async def cambiar_etapa(self, conjunto_id: UUID, etapa: EtapaConjunto) -> None: ...
+
+    async def logo(self, conjunto_id: UUID) -> UUID | None:
+        """Archivo del logo del conjunto, si tiene."""
+        ...
+
+    async def fijar_logo(
+        self, conjunto_id: UUID, archivo_id: UUID, usuario_id: UUID, ahora: datetime
+    ) -> UUID | None:
+        """Pone el logo y devuelve el archivo del anterior (para borrarlo), si había."""
+        ...
+
+    async def quitar_logo(self, conjunto_id: UUID) -> UUID | None:
+        """Quita el logo y devuelve su archivo, si había."""
+        ...
 
 
 class RepositorioUnidades(Protocol):
@@ -1681,13 +1757,15 @@ class EventoTiempoReal:
     """Aviso de cambio para las pantallas abiertas (SSE).
 
     Solo lleva el tipo y los identificadores: cada pantalla vuelve a pedir los datos con
-    sus permisos. La audiencia son los roles del conjunto y los residentes de las unidades.
+    sus permisos. La audiencia son los roles del conjunto, los residentes de las unidades y
+    las personas indicadas.
     """
 
     conjunto_id: UUID
     tipo: str
     roles: frozenset[Rol] = frozenset()
     unidad_ids: frozenset[UUID] = frozenset()
+    usuario_ids: frozenset[UUID] = frozenset()
     datos: dict[str, str] | None = None
 
 
@@ -2348,6 +2426,9 @@ class UnidadDeTrabajo(Protocol):
 
     @property
     def avisos_push(self) -> RepositorioAvisosPush: ...
+
+    @property
+    def notificaciones(self) -> RepositorioNotificaciones: ...
 
     @property
     def configuracion_parqueaderos(self) -> RepositorioConfiguracionParqueaderos: ...

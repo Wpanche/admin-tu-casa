@@ -18,6 +18,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './formato-cartera';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Vacio } from '../../shared/vacio';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Cuentas de cobro por periodo: facturación del mes, detalle con intereses, PDF y pagos en efectivo. */
 @Component({
@@ -33,6 +34,7 @@ import { Vacio } from '../../shared/vacio';
     MatProgressBarModule,
     MatTooltipModule,
     Vacio,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-3 pt-4">
@@ -63,21 +65,22 @@ import { Vacio } from '../../shared/vacio';
       @if (cuentas().length === 0 && !cargando()) {
         <tc-vacio icono="receipt_long">No hay cuentas de cobro con estos filtros.</tc-vacio>
       } @else {
-        <div class="max-h-[32rem] overflow-auto">
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por unidad o número" />
+        <div class="tc-tabla-contenedor max-h-[32rem]" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Unidad</th>
-                <th scope="col">Número</th>
-                <th scope="col">Vence</th>
-                <th scope="col" class="tc-num">Total</th>
-                <th scope="col" class="tc-num">Saldo</th>
-                <th scope="col">Estado</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="numero" [tabla]="tabla">Número</th>
+                <th scope="col" tcColumna="vence" [tabla]="tabla">Vence</th>
+                <th scope="col" class="tc-num" tcColumna="total" [tabla]="tabla">Total</th>
+                <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tabla">Saldo</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (c of cuentas(); track c.id) {
+              @for (c of tabla.filas(); track c.id) {
                 <tr>
                   <td>{{ c.unidadEtiqueta }}</td>
                   <td>{{ c.numero }}</td>
@@ -208,6 +211,14 @@ export class CarteraCuentas implements OnInit {
   protected periodo = periodoDe(new Date());
   protected conSaldo = false;
   protected readonly cuentas = signal<CuentaCobro[]>([]);
+  protected readonly tabla = new FiltroTabla<CuentaCobro>(this.cuentas, [
+    { clave: 'unidad', titulo: 'Unidad', valor: (c) => c.unidadEtiqueta, filtro: 'texto' },
+    { clave: 'numero', titulo: 'Número', valor: (c) => c.numero, filtro: 'texto' },
+    { clave: 'vence', titulo: 'Vence', valor: (c) => c.fechaVencimiento, filtro: 'ninguno' },
+    { clave: 'total', titulo: 'Total', valor: (c) => c.valorTotal, filtro: 'ninguno' },
+    { clave: 'saldo', titulo: 'Saldo', valor: (c) => c.saldoPendiente, filtro: 'ninguno' },
+    { clave: 'estado', titulo: 'Estado', valor: (c) => NOMBRE_ESTADO_CUENTA[c.estado] },
+  ]);
   protected readonly detalle = signal<DetalleCuenta | null>(null);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);

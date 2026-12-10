@@ -15,6 +15,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_PERIODICIDAD } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 
 const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];
 
@@ -36,6 +37,7 @@ function vigenteEn(tarifas: readonly Tarifa[], fecha: string): Tarifa | undefine
 @Component({
   selector: 'tc-dialogo-conjunto',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -92,7 +94,9 @@ function vigenteEn(tarifas: readonly Tarifa[], fecha: string): Tarifa | undefine
         }
         <mat-form-field>
           <mat-label>Fecha de inicio</mat-label>
-          <input matInput type="date" formControlName="fechaInicio" [min]="hoy" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaInicio" [min]="hoy" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>

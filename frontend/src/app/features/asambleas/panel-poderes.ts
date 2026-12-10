@@ -10,6 +10,7 @@ import { AsambleasApi } from '../../core/api/asambleas-api';
 import type { DetalleAsamblea, PoderAsamblea, Unidad } from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 import { CampoArchivo } from '../../shared/campo-archivo';
@@ -33,6 +34,7 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
     MatSelectModule,
     Vacio,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     @let d = detalle();
@@ -153,18 +155,19 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
       @if (d.poderes.length === 0) {
         <tc-vacio icono="assignment_ind">No hay poderes vigentes.</tc-vacio>
       } @else {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar unidad, apoderado o documento" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Poderes" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Unidad</th>
-                <th scope="col">Apoderado</th>
-                <th scope="col">Origen</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="apoderado" [tabla]="tabla">Apoderado</th>
+                <th scope="col" tcColumna="origen" [tabla]="tabla">Origen</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (p of d.poderes; track p.id) {
+              @for (p of tabla.filas(); track p.id) {
                 <tr>
                   <td>{{ p.unidad }}</td>
                   <td>
@@ -181,7 +184,7 @@ const DOCUMENTO = /^[0-9A-Za-z-]{3,20}$/;
                     </span>
                   </td>
                   <td>
-                    {{ p.enPapel ? 'En papel' : 'Por ' + (p.otorgadoPor ?? 'el propietario') }}
+                    {{ origen(p) }}
                     <br /><span class="tc-secundario text-sm">{{
                       p.registradoEn | date: 'dd/MM/yyyy HH:mm'
                     }}</span>
@@ -251,6 +254,16 @@ export class PanelPoderes {
   protected readonly archivo = signal<File | null>(null);
 
   protected readonly ocupado = signal(false);
+  protected readonly poderes = computed<readonly PoderAsamblea[]>(() => this.detalle().poderes);
+  protected readonly tabla = new FiltroTabla<PoderAsamblea>(
+    this.poderes,
+    [
+      { clave: 'unidad', titulo: 'Unidad', valor: (p) => p.unidad, filtro: 'texto' },
+      { clave: 'apoderado', titulo: 'Apoderado', valor: (p) => p.apoderadoNombre, filtro: 'texto' },
+      { clave: 'origen', titulo: 'Origen', valor: (p) => this.origen(p) },
+    ],
+    (p) => p.apoderadoDocumento ?? '',
+  );
   protected readonly abierta = computed(() => this.detalle().asamblea.estado === 'CONVOCADA');
   /** Venció el plazo de impugnación (dos meses desde el acta, lo calcula el servidor). */
   protected readonly plazoVencido = computed(() => {
@@ -281,6 +294,10 @@ export class PanelPoderes {
 
   protected etiqueta(u: Unidad): string {
     return `${u.torreBloque} ${u.numero}`.trim();
+  }
+
+  protected origen(p: PoderAsamblea): string {
+    return p.enPapel ? 'En papel' : 'Por ' + (p.otorgadoPor ?? 'el propietario');
   }
 
   protected puedeRevocar(p: PoderAsamblea): boolean {

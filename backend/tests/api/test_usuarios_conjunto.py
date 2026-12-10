@@ -40,7 +40,10 @@ async def test_desactivar_residente_deshabilita_su_cuenta_y_cierra_sesiones(
     )
 
     lista = await cliente.get("/api/v1/usuarios", headers=admin.encabezados(conjunto))
-    assert {m["membresiaId"] for m in lista.json()} >= {str(membresia)}
+    fila = next(m for m in lista.json() if m["membresiaId"] == str(membresia))
+    # La planilla de propietarios cruza cada miembro con su unidad por el identificador.
+    assert fila["unidadId"] == str(unidad)
+    assert fila["tipoResidente"] == "PROPIETARIO"
 
     respuesta = await cliente.post(
         f"/api/v1/usuarios/{membresia}/desactivar", headers=admin.encabezados(conjunto)

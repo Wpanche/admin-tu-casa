@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { MarcaConjunto } from './marca-conjunto';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -74,6 +75,7 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
   selector: 'tc-reserva-externa',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MarcaConjunto,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -92,8 +94,7 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
     <header class="tc-re-barra">
       <div class="tc-re-ancho flex items-center justify-between gap-3">
         <a class="tc-re-marca" [routerLink]="['/c', direccion()]">
-          <mat-icon aria-hidden="true">apartment</mat-icon>
-          {{ vitrina()?.nombre ?? 'Conjunto' }}
+          <tc-marca-conjunto [vitrina]="vitrina()" [direccion]="direccion()" />
         </a>
       </div>
     </header>

@@ -15,6 +15,7 @@ import type {
   EventoDomicilios,
 } from '../../core/api/tipos';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
 import {
   NOMBRE_DIRECCION_EVENTO,
@@ -37,6 +38,7 @@ import { DialogoSecreto } from './domicilios/dialogo-secreto';
     MatProgressBarModule,
     MatSelectModule,
     Vacio,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="tc-titulo-pagina">Apps de domicilios</h1>
@@ -112,21 +114,22 @@ import { DialogoSecreto } from './domicilios/dialogo-secreto';
       @if (eventos().length === 0) {
         <tc-vacio icono="sync_alt">No hay eventos.</tc-vacio>
       } @else {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar evento por app, tipo o error" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Eventos de domicilios" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">App</th>
-                <th scope="col">Dirección</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Intentos</th>
-                <th scope="col">Error</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+                <th scope="col" tcColumna="app" [tabla]="tabla">App</th>
+                <th scope="col" tcColumna="direccion" [tabla]="tabla">Dirección</th>
+                <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+                <th scope="col" tcColumna="intentos" [tabla]="tabla">Intentos</th>
+                <th scope="col" tcColumna="error" [tabla]="tabla">Error</th>
               </tr>
             </thead>
             <tbody>
-              @for (e of eventos(); track e.id) {
+              @for (e of tabla.filas(); track e.id) {
                 <tr>
                   <td>{{ e.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ e.appNombre }}</td>
@@ -162,6 +165,15 @@ export class DomiciliosPlataforma implements OnInit {
 
   protected readonly apps = signal<AppDomicilios[]>([]);
   protected readonly eventos = signal<EventoDomicilios[]>([]);
+  protected readonly tabla = new FiltroTabla<EventoDomicilios>(this.eventos, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (e) => e.creadoEn, filtro: 'ninguno' },
+    { clave: 'app', titulo: 'App', valor: (e) => e.appNombre },
+    { clave: 'direccion', titulo: 'Dirección', valor: (e) => NOMBRE_DIRECCION_EVENTO[e.direccion] },
+    { clave: 'tipo', titulo: 'Tipo', valor: (e) => e.tipo },
+    { clave: 'estado', titulo: 'Estado', valor: (e) => NOMBRE_ESTADO_EVENTO[e.estado] },
+    { clave: 'intentos', titulo: 'Intentos', valor: (e) => e.intentos, filtro: 'ninguno' },
+    { clave: 'error', titulo: 'Error', valor: (e) => e.error ?? '—', filtro: 'texto' },
+  ]);
   protected readonly filtro = signal<string | null>(null);
   protected readonly cargando = signal(true);
   protected readonly ocupado = signal(false);

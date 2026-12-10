@@ -292,5 +292,5 @@ class DescarteSenalEntrada(Esquema):
 
 class ConversionSenalEntrada(Esquema):
     titulo: str = Field(min_length=1, max_length=150)
-    descripcion: str = Field(min_length=1, max_length=5000)
+    descripcion: str = Field(min_length=1, max_length=20_000)
     severidad: SeveridadHallazgo

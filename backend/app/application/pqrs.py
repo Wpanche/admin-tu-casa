@@ -27,6 +27,7 @@ from app.domain.comunidad import MensajePqrs, NuevaPqrs, Pqrs, ResumenPqrs
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
 from app.domain.enums import EstadoPqrs, Rol, TipoPqrs
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
+from app.domain.texto_enriquecido import texto_enriquecido
 
 _MAX_ASUNTO = 150
 _MAX_TEXTO = 5000
@@ -109,7 +110,9 @@ async def radicar(
         creado_por_id=contexto.usuario.id,
         tipo=tipo,
         asunto=" ".join(_texto(asunto, "ASUNTO_INVALIDO", "El asunto", _MAX_ASUNTO).split()),
-        descripcion=_texto(descripcion, "DESCRIPCION_INVALIDA", "La descripción", _MAX_TEXTO),
+        descripcion=texto_enriquecido(
+            descripcion, "DESCRIPCION_INVALIDA", "La descripción", _MAX_TEXTO
+        ),
         evidencia_archivo_id=await _guardar(
             uow, almacen, limpiador, contexto, evidencia, max_bytes
         ),
@@ -224,7 +227,7 @@ async def responder(
         raise AccesoDenegado("SOLO_ADMIN", "Solo la administración da la respuesta oficial")
     if pqrs.estado == EstadoPqrs.CERRADO:
         raise Conflicto("PQRS_CERRADA", "La PQRS está cerrada")
-    texto = _texto(mensaje, "MENSAJE_INVALIDO", "El mensaje", _MAX_TEXTO)
+    texto = texto_enriquecido(mensaje, "MENSAJE_INVALIDO", "El mensaje", _MAX_TEXTO)
     archivo_id = await _guardar(uow, almacen, limpiador, contexto, adjunto, max_bytes)
     # Si quien escribe es a la vez ADMIN y residente de la unidad, actúa como administración.
     await uow.pqrs.agregar_mensaje(

@@ -362,6 +362,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/conjunto/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Logo
+     * @description Logo del conjunto activo para el portal; 404 si no tiene. Se revalida con ETag.
+     */
+    get: operations['logo_api_v1_conjunto_logo_get'];
+    /** Cambiar Logo */
+    put: operations['cambiar_logo_api_v1_conjunto_logo_put'];
+    post?: never;
+    /** Quitar Logo */
+    delete: operations['quitar_logo_api_v1_conjunto_logo_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/unidades': {
     parameters: {
       query?: never;
@@ -758,6 +780,26 @@ export interface paths {
     put?: never;
     /** Invitar Ocupante */
     post: operations['invitar_ocupante_api_v1_unidades__unidad_id__ocupantes_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/unidades/{unidad_id}/traspaso': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Traspasar Propiedad
+     * @description Registra la venta: entran los nuevos propietarios y salen los que venden, con su hogar.
+     */
+    post: operations['traspasar_propiedad_api_v1_unidades__unidad_id__traspaso_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3409,6 +3451,77 @@ export interface paths {
     };
     /** Soporte Devolucion */
     get: operations['soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/pago/llave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Llave Pago Reservas
+     * @description La llave Bre-B del conjunto para pagar el alquiler de una zona, si la tiene habilitada.
+     */
+    get: operations['llave_pago_reservas_api_v1_reservas_pago_llave_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reportar Pago Reserva */
+    post: operations['reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago/devolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Devolver Pago Reserva */
+    post: operations['devolver_pago_reserva_api_v1_reservas__reserva_id__pago_devolucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago/comprobante': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Comprobante Pago Reserva */
+    get: operations['comprobante_pago_reserva_api_v1_reservas__reserva_id__pago_comprobante_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -7205,6 +7318,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/publico/conjuntos/{direccion_web}/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Logo Publico
+     * @description Logo de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un día.
+     */
+    get: operations['logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/publico/conjuntos/{direccion_web}/fotos/{foto_id}': {
     parameters: {
       query?: never;
@@ -7888,6 +8021,77 @@ export interface paths {
     put?: never;
     /** Cancelar Por Externo */
     post: operations['cancelar_por_externo_api_v1_publico_reservas_externas__token__cancelacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notificaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Notificaciones */
+    get: operations['notificaciones_api_v1_notificaciones_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notificaciones/{notificacion_id}/leida': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Marcar Leida */
+    post: operations['marcar_leida_api_v1_notificaciones__notificacion_id__leida_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/notificaciones/leidas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Marcar Todas */
+    post: operations['marcar_todas_api_v1_notificaciones_leidas_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/pendientes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Pendientes
+     * @description Trámites que esperan una acción de la persona en el conjunto activo.
+     */
+    get: operations['pendientes_api_v1_pendientes_get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -8592,6 +8796,13 @@ export interface components {
       /** Endpoint */
       endpoint: string;
     };
+    /** BandejaSalida */
+    BandejaSalida: {
+      /** Sinleer */
+      sinLeer: number;
+      /** Notificaciones */
+      notificaciones: components['schemas']['NotificacionSalida'][];
+    };
     /** Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post */
     Body_adjuntar_a_mascota_api_v1_mascotas__mascota_id__archivos__tipo__post: {
       /** Archivo */
@@ -8635,6 +8846,11 @@ export interface components {
       acta: string;
       /** Observaciones */
       observaciones?: string | null;
+    };
+    /** Body_cambiar_logo_api_v1_conjunto_logo_put */
+    Body_cambiar_logo_api_v1_conjunto_logo_put: {
+      /** Logo */
+      logo: string;
     };
     /** Body_confirmar_importacion_api_v1_unidades_importacion_post */
     Body_confirmar_importacion_api_v1_unidades_importacion_post: {
@@ -9092,6 +9308,13 @@ export interface components {
       valorMulta?: number | null;
       /** Diasrestriccion */
       diasRestriccion?: number | null;
+    };
+    /** Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post */
+    Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post: {
+      /** Comprobante */
+      comprobante: string;
+      /** Referencia */
+      referencia?: string | null;
     };
     /** Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post */
     Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post: {
@@ -10271,6 +10494,11 @@ export interface components {
       /** Viviendas */
       viviendas: number;
     };
+    /** DevolucionPagoEntrada */
+    DevolucionPagoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** DevolucionRadicadoEntrada */
     DevolucionRadicadoEntrada: {
       /** Motivo */
@@ -11083,7 +11311,7 @@ export interface components {
      * EstadoReserva
      * @enum {string}
      */
-    EstadoReserva: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
+    EstadoReserva: 'PENDIENTE_PAGO' | 'APROBADA' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
     /**
      * EstadoReservaExterna
      * @enum {string}
@@ -12500,6 +12728,13 @@ export interface components {
       tipoResidente: components['schemas']['TipoResidente'] | null;
       /** Unidad */
       unidad: string | null;
+      /** Unidadid */
+      unidadId?: string | null;
+      /**
+       * Resideenunidad
+       * @default false
+       */
+      resideEnUnidad: boolean;
       /** Activo */
       activo: boolean;
       /** Cuentaactiva */
@@ -12719,6 +12954,29 @@ export interface components {
       /** Validadaen */
       validadaEn: string | null;
     };
+    /** NotificacionSalida */
+    NotificacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Tipo */
+      tipo: string;
+      /** Titulo */
+      titulo: string;
+      /** Cuerpo */
+      cuerpo: string;
+      /** Ruta */
+      ruta: string;
+      /**
+       * Creadaen
+       * Format: date-time
+       */
+      creadaEn: string;
+      /** Leida */
+      leida: boolean;
+    };
     /** NuevoAnuncioEntrada */
     NuevoAnuncioEntrada: {
       /** Titulo */
@@ -12747,6 +13005,21 @@ export interface components {
        */
       unidadId: string;
       tipo: components['schemas']['TipoAnuncio'];
+    };
+    /** NuevoPropietarioEntrada */
+    NuevoPropietarioEntrada: {
+      /**
+       * Email
+       * Format: email
+       */
+      email: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /**
+       * Resideenunidad
+       * @default true
+       */
+      resideEnUnidad: boolean;
     };
     /** OcupacionSalida */
     OcupacionSalida: {
@@ -12807,6 +13080,10 @@ export interface components {
       tipoResidente: components['schemas']['TipoResidente'] | null;
       /** Unidad */
       unidad: string | null;
+      /** Unidadid */
+      unidadId?: string | null;
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
       /** Activo */
       activo: boolean;
       /** Cuentaactiva */
@@ -12816,8 +13093,6 @@ export interface components {
        * @default false
        */
       correoSuprimido: boolean;
-      /** Resideenunidad */
-      resideEnUnidad: boolean;
       /** Hogardeid */
       hogarDeId: string | null;
       /**
@@ -13299,6 +13574,17 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** PendienteSalida */
+    PendienteSalida: {
+      /** Clave */
+      clave: string;
+      /** Texto */
+      texto: string;
+      /** Cantidad */
+      cantidad: number;
+      /** Ruta */
+      ruta: string;
     };
     /** PerfilEntrada */
     PerfilEntrada: {
@@ -14551,6 +14837,12 @@ export interface components {
       /** Pagadaen */
       pagadaEn: string | null;
       devolucion: components['schemas']['DevolucionSalida'] | null;
+      /** Pagoreportadoen */
+      pagoReportadoEn: string | null;
+      /** Pagoreferencia */
+      pagoReferencia: string | null;
+      /** Pagodevueltomotivo */
+      pagoDevueltoMotivo: string | null;
     };
     /**
      * ResidenciaUnidadSalida
@@ -15869,6 +16161,21 @@ export interface components {
       /** Referencia */
       referencia: string;
     };
+    /**
+     * TraspasoPropiedadEntrada
+     * @description Venta de la unidad: quiénes venden, quiénes compran y desde cuándo.
+     */
+    TraspasoPropiedadEntrada: {
+      /**
+       * Fecha
+       * Format: date
+       */
+      fecha: string;
+      /** Salientes */
+      salientes: string[];
+      /** Nuevos */
+      nuevos: components['schemas']['NuevoPropietarioEntrada'][];
+    };
     /** TrasteoEntrada */
     TrasteoEntrada: {
       /**
@@ -16591,6 +16898,8 @@ export interface components {
       licitaciones: components['schemas']['LicitacionPublicaSalida'][];
       /** Anuncios */
       anuncios: components['schemas']['AnuncioPublicoSalida'][];
+      /** Logoversion */
+      logoVersion: string | null;
     };
     /** VitrinaSalida */
     VitrinaSalida: {
@@ -17614,6 +17923,108 @@ export interface operations {
       };
     };
   };
+  logo_api_v1_conjunto_logo_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'If-None-Match'?: string | null;
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
+        };
+      };
+      /** @description Not Modified */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_logo_api_v1_conjunto_logo_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_cambiar_logo_api_v1_conjunto_logo_put'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_logo_api_v1_conjunto_logo_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   listar_unidades_api_v1_unidades_get: {
     parameters: {
       query?: never;
@@ -18424,6 +18835,43 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OcupanteSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  traspasar_propiedad_api_v1_unidades__unidad_id__traspaso_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        unidad_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TraspasoPropiedadEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupanteSalida'][];
         };
       };
       /** @description Validation Error */
@@ -24352,6 +24800,144 @@ export interface operations {
     };
   };
   soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  llave_pago_reservas_api_v1_reservas_pago_llave_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlaveBreBSalida'] | null;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  devolver_pago_reserva_api_v1_reservas__reserva_id__pago_devolucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DevolucionPagoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  comprobante_pago_reserva_api_v1_reservas__reserva_id__pago_comprobante_get: {
     parameters: {
       query?: never;
       header: {
@@ -32792,6 +33378,38 @@ export interface operations {
       };
     };
   };
+  logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   foto_publica_api_v1_publico_conjuntos__direccion_web__fotos__foto_id__get: {
     parameters: {
       query?: never;
@@ -34346,6 +34964,126 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReservaExternaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  notificaciones_api_v1_notificaciones_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Conjunto-Id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BandejaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  marcar_leida_api_v1_notificaciones__notificacion_id__leida_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        notificacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  marcar_todas_api_v1_notificaciones_leidas_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-Conjunto-Id'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  pendientes_api_v1_pendientes_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendienteSalida'][];
         };
       };
       /** @description Validation Error */
