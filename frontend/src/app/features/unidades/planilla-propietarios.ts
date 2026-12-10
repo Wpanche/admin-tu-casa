@@ -79,7 +79,7 @@ interface Resultado {
     @if (!cargando() && filas().length === 0) {
       <tc-vacio icono="task_alt">Todas las unidades activas tienen propietario.</tc-vacio>
     } @else {
-      <div class="tc-tabla-contenedor overflow-x-auto" role="region" aria-label="Planilla de propietarios" tabindex="0">
+      <div class="tc-tabla-contenedor" role="region" aria-label="Planilla de propietarios" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>

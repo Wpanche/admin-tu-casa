@@ -53,7 +53,7 @@ import { VALIDACION } from '../../shared/validacion';
         </button>
       </form>
     }
-    <div class="tc-tabla-contenedor mt-2 max-w-4xl" role="region" aria-label="Proveedores" tabindex="0">
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Proveedores" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

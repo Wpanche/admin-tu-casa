@@ -61,7 +61,7 @@ interface Fila {
         </p>
       }
       @if (filas().length > 0) {
-        <div class="overflow-x-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <caption class="sr-only">
               Asignaciones de celdas

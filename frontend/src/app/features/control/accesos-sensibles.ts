@@ -35,7 +35,7 @@ const DIAS_POR_DEFECTO = 30;
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <div class="tc-tabla-contenedor mt-4 max-w-5xl" role="region" aria-label="Accesos a datos sensibles" tabindex="0">
+    <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Accesos a datos sensibles" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

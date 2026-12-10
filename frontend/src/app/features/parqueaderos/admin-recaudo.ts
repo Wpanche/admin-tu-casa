@@ -59,7 +59,7 @@ import { guardarArchivo } from '../../shared/descargas';
           @if (r.lineas.length === 0) {
             <p>No hubo cobros en el periodo.</p>
           } @else {
-            <div class="max-h-[32rem] overflow-auto">
+            <div class="tc-tabla-contenedor max-h-[32rem]" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
@@ -117,7 +117,7 @@ import { guardarArchivo } from '../../shared/descargas';
           @if (ts.length === 0) {
             <tc-vacio icono="point_of_sale">No hay turnos de caja desde el inicio del periodo.</tc-vacio>
           } @else {
-            <div class="overflow-x-auto">
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>

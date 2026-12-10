@@ -93,7 +93,7 @@ const MESES_CONSUMO = 6;
     </p>
 
     <div
-      class="tc-tabla-contenedor max-w-5xl"
+      class="tc-tabla-contenedor"
       role="region"
       aria-label="Vigilancia por conjunto"
       tabindex="0"

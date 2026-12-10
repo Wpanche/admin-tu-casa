@@ -60,7 +60,7 @@ import { RequisitosVehiculo } from './requisitos-vehiculo';
         </mat-select>
       </mat-form-field>
     </div>
-    <div class="tc-tabla-contenedor max-w-5xl" role="region" aria-label="Vehículos y mascotas" tabindex="0">
+    <div class="tc-tabla-contenedor" role="region" aria-label="Vehículos y mascotas" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

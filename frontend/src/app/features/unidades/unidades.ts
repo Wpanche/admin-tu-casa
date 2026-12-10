@@ -43,8 +43,8 @@ import { PlanillaPropietarios } from './planilla-propietarios';
     @if (vista() === 'propietarios' && esAdmin() && unidades().length > 0) {
       <tc-planilla-propietarios [unidades]="unidades()" />
     } @else if (unidades().length > 0) {
-      <tc-barra-tabla class="max-w-3xl" [tabla]="tabla" etiqueta="Buscar unidad" />
-      <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Unidades" tabindex="0">
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar unidad" />
+      <div class="tc-tabla-contenedor" role="region" aria-label="Unidades" tabindex="0">
       <table mat-table [dataSource]="tabla.filas()">
         <ng-container matColumnDef="torre">
           <th mat-header-cell *matHeaderCellDef tcColumna="torre" [tabla]="tabla">Torre / bloque</th>

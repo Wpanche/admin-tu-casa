@@ -116,7 +116,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
           @if (f.movimientos.length === 0) {
             <p>El fondo aún no tiene movimientos.</p>
           } @else {
-            <div class="max-h-[32rem] overflow-auto">
+            <div class="tc-tabla-contenedor max-h-[32rem]" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>

@@ -65,7 +65,7 @@ import {
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <div class="tc-tabla-contenedor mt-3 max-w-5xl" role="region" aria-label="Correspondencia" tabindex="0">
+    <div class="tc-tabla-contenedor mt-3" role="region" aria-label="Correspondencia" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>

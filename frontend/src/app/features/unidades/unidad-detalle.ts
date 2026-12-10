@@ -79,7 +79,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
             <button mat-stroked-button type="button" (click)="invitar()">Invitar ocupante</button>
           }
         </div>
-        <div class="overflow-x-auto">
+        <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
@@ -164,7 +164,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
             }
           </ul>
           <h3 class="mt-4 text-base">Historial de residencia</h3>
-          <div class="overflow-x-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>

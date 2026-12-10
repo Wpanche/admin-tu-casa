@@ -69,7 +69,7 @@ import { Vacio } from '../../shared/vacio';
           @if (d.morosos.length === 0) {
             <tc-vacio icono="verified">No hay unidades en mora.</tc-vacio>
           } @else {
-            <div class="max-h-96 overflow-auto">
+            <div class="tc-tabla-contenedor max-h-96" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>

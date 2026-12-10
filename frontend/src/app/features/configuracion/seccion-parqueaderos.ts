@@ -402,7 +402,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
         @if (filas().length === 0) {
           <p class="text-sm">Aún no hay celdas registradas.</p>
         } @else {
-          <div class="overflow-x-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <caption class="sr-only">
                 Celdas del conjunto
@@ -646,7 +646,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     : filasConError(a) + ' con errores. Corrige el archivo y vuelve a cargarlo.'
                 }}
               </p>
-              <div class="max-h-96 overflow-auto">
+              <div class="tc-tabla-contenedor max-h-96" tabindex="0">
                 <table class="tc-tabla w-full">
                   <caption class="sr-only">
                     Vista previa de las celdas del archivo

@@ -55,7 +55,7 @@ import { clasePlazo, textoPlazo } from './plazo';
         </mat-form-field>
       </div>
       <div
-        class="tc-tabla-contenedor mt-2 max-w-5xl"
+        class="tc-tabla-contenedor mt-2"
         role="region"
         aria-label="Solicitudes de los titulares"
         tabindex="0"

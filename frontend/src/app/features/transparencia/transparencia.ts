@@ -165,7 +165,7 @@ function mesAnterior(): string {
               }
             </p>
             @if (d.recaudo.meses.length > 0) {
-              <div class="tc-tabla-contenedor max-w-xl" role="region" aria-label="Recaudo" tabindex="0">
+              <div class="tc-tabla-contenedor" role="region" aria-label="Recaudo" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>

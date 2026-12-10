@@ -61,7 +61,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           </div>
           <details class="mt-2">
             <summary class="cursor-pointer">Ver los datos en tabla</summary>
-            <div class="overflow-x-auto">
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <caption class="sr-only">
                   Uso por hora del día
@@ -92,7 +92,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           @if (r.celdasMasUsadas.length === 0) {
             <p>No hubo ocupaciones en el periodo.</p>
           } @else {
-            <div class="overflow-x-auto">
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
@@ -120,7 +120,7 @@ export function usoDeLas24Horas(uso: readonly UsoHora[]): UsoHora[] {
           @if (r.excesos.length === 0) {
             <p>Ningún visitante excedió el tiempo permitido en el periodo.</p>
           } @else {
-            <div class="overflow-x-auto">
+            <div class="tc-tabla-contenedor" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>

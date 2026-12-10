@@ -201,9 +201,35 @@ body {
   white-space: nowrap;
 }
 
-// Contenedor de tablas anchas: se desplaza la tabla, no la página (WCAG 1.4.10).
-.tc-tabla-contenedor {
-  overflow-x: auto;
+// Contenedor de toda tabla: ocupa el ancho disponible y se desplaza por dentro, en ambos
+// sentidos, con el encabezado fijo; la página no se desplaza a lo ancho (WCAG 1.4.10).
+// Con :where() una utilidad (max-h-96) puede fijar otra altura máxima.
+:where(.tc-tabla-contenedor) {
+  width: 100%;
+  max-height: max(18rem, calc(100dvh - 14rem));
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+
+.tc-tabla-contenedor > table {
+  width: 100%;
+}
+
+.tc-tabla-contenedor thead th,
+.tc-tabla-contenedor th.mat-mdc-header-cell {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+// Al quedar fijo, el encabezado necesita fondo propio y su línea inferior (con bordes
+// colapsados, el borde de la celda se iría con las filas).
+.tc-tabla-contenedor th.mat-mdc-header-cell {
+  background: var(--mat-table-background-color, var(--mat-sys-surface));
+}
+
+.tc-tabla-contenedor .tc-tabla thead th {
+  box-shadow: inset 0 -1px 0 var(--mat-sys-outline-variant);
 }
 
 // Barras de filtros compactas.

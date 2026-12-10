@@ -105,7 +105,7 @@ export function diasHasta(fecha: string, hoy: string): number {
         </div>
       </form>
     }
-    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Contratos" tabindex="0">
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Contratos" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
@@ -333,7 +333,7 @@ export class Contratos {
         </p>
       </form>
     }
-    <div class="tc-tabla-contenedor mt-2 max-w-5xl" role="region" aria-label="Pólizas" tabindex="0">
+    <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Pólizas" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
