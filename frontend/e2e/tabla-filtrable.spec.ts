@@ -64,3 +64,31 @@ test('la tabla de unidades se busca, se filtra por columna y se ordena', async (
   await page.getByLabel('Buscar unidad').fill('torre 9');
   await expect(page.getByText('Ninguna fila coincide con la búsqueda o los filtros.')).toBeVisible();
 });
+
+test('con muchas filas se desplaza solo la tabla, no la página', async ({ page }) => {
+  const muchas: Unidad[] = Array.from({ length: 60 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(620000000000 + i)}`,
+    torreBloque: `Torre ${1 + Math.floor(i / 20)}`,
+    numero: String(101 + i),
+    tipo: 'APARTAMENTO',
+    coeficiente: '1.0000',
+    activa: true,
+  }));
+  for (const alto of [720, 1100]) {
+    await page.setViewportSize({ width: 1280, height: alto });
+    await new Escenario(page, perfil('Admin', ['ADMIN'])).en('GET', '/unidades', () => muchas).iniciar('/unidades');
+    await expect(page.locator('tr[mat-row]')).toHaveCount(60);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const pagina = document.querySelector('mat-sidenav-content')!;
+          const tabla = document.querySelector('.tc-tabla-contenedor')!;
+          return {
+            paginaSeDesplaza: pagina.scrollHeight > pagina.clientHeight + 1,
+            tablaSeDesplaza: tabla.scrollHeight > tabla.clientHeight + 1,
+          };
+        }),
+      )
+      .toEqual({ paginaSeDesplaza: false, tablaSeDesplaza: true });
+  }
+});

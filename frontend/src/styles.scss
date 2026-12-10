@@ -206,7 +206,9 @@ body {
 // Con :where() una utilidad (max-h-96) puede fijar otra altura máxima.
 :where(.tc-tabla-contenedor) {
   width: 100%;
-  max-height: max(18rem, calc(100dvh - 14rem));
+  // El alto lo calcula ajustarAlturaDeTablas() según lo que hay en la pantalla; el valor por
+  // defecto es para tablas fuera del marco de la app (diálogos, páginas públicas).
+  max-height: var(--tc-tabla-alto, max(18rem, calc(100dvh - 14rem)));
   overflow: auto;
   overscroll-behavior-y: contain;
 }
