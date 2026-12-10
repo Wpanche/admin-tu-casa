@@ -12500,6 +12500,13 @@ export interface components {
       tipoResidente: components['schemas']['TipoResidente'] | null;
       /** Unidad */
       unidad: string | null;
+      /** Unidadid */
+      unidadId?: string | null;
+      /**
+       * Resideenunidad
+       * @default false
+       */
+      resideEnUnidad: boolean;
       /** Activo */
       activo: boolean;
       /** Cuentaactiva */
@@ -12807,6 +12814,10 @@ export interface components {
       tipoResidente: components['schemas']['TipoResidente'] | null;
       /** Unidad */
       unidad: string | null;
+      /** Unidadid */
+      unidadId?: string | null;
+      /** Resideenunidad */
+      resideEnUnidad: boolean;
       /** Activo */
       activo: boolean;
       /** Cuentaactiva */
@@ -12816,8 +12827,6 @@ export interface components {
        * @default false
        */
       correoSuprimido: boolean;
-      /** Resideenunidad */
-      resideEnUnidad: boolean;
       /** Hogardeid */
       hogarDeId: string | null;
       /**

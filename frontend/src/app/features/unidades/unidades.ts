@@ -1,4 +1,5 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
@@ -8,13 +9,27 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { Vacio } from '../../shared/vacio';
+import { PlanillaPropietarios } from './planilla-propietarios';
 
 /** Unidades visibles para el usuario (todas para administración y portería; las propias para residentes). */
 @Component({
   selector: 'tc-unidades',
-  imports: [MatTableModule, MatProgressBarModule, RouterLink, Vacio],
+  imports: [MatButtonToggleModule, MatTableModule, MatProgressBarModule, RouterLink, Vacio, PlanillaPropietarios],
   template: `
-    <h1 class="text-2xl">Unidades</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl">Unidades</h1>
+      @if (esAdmin() && unidades().length > 0) {
+        <mat-button-toggle-group
+          aria-label="Vista de unidades"
+          [value]="vista()"
+          (change)="vista.set($event.value)"
+          hideSingleSelectionIndicator
+        >
+          <mat-button-toggle value="listado">Listado</mat-button-toggle>
+          <mat-button-toggle value="propietarios">Propietarios</mat-button-toggle>
+        </mat-button-toggle-group>
+      }
+    </div>
     @if (cargando()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
@@ -24,7 +39,9 @@ import { Vacio } from '../../shared/vacio';
     @if (!cargando() && !error() && unidades().length === 0) {
       <tc-vacio icono="apartment">No hay unidades registradas.</tc-vacio>
     }
-    @if (unidades().length > 0) {
+    @if (vista() === 'propietarios' && esAdmin() && unidades().length > 0) {
+      <tc-planilla-propietarios [unidades]="unidades()" />
+    } @else if (unidades().length > 0) {
       <div class="tc-tabla-contenedor max-w-3xl" role="region" aria-label="Unidades" tabindex="0">
       <table mat-table [dataSource]="unidades()">
         <ng-container matColumnDef="torre">
@@ -57,6 +74,8 @@ export class Unidades {
   private readonly sesion = inject(SesionService);
 
   protected readonly columnas = ['torre', 'numero', 'tipo', 'coeficiente'];
+  protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  protected readonly vista = signal<'listado' | 'propietarios'>('listado');
   protected tipo(unidad: Unidad): string {
     return NOMBRE_TIPO_UNIDAD[unidad.tipo];
   }

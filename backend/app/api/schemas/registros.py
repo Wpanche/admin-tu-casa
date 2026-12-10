@@ -60,7 +60,6 @@ class OcupanteSalida(MiembroSalida):
         m = miembro.membresia
         return cls(
             **MiembroSalida.desde(miembro, suprimidos).model_dump(),
-            reside_en_unidad=m.reside_en_unidad,
             hogar_de_id=m.hogar_de_id,
             fecha_inicio=m.fecha_inicio,
             fecha_fin=m.fecha_fin,

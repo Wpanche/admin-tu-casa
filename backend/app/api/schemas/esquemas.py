@@ -191,6 +191,8 @@ class MiembroSalida(Esquema):
     rol: Rol
     tipo_residente: TipoResidente | None
     unidad: str | None
+    unidad_id: UUID | None = None
+    reside_en_unidad: bool = False
     activo: bool
     cuenta_activa: bool
     # El correo está en la lista de supresión (rebote permanente o queja): no recibe correos.
@@ -208,6 +210,8 @@ class MiembroSalida(Esquema):
             rol=miembro.membresia.rol,
             tipo_residente=miembro.membresia.tipo_residente,
             unidad=miembro.unidad_etiqueta,
+            unidad_id=miembro.membresia.unidad_id,
+            reside_en_unidad=miembro.membresia.reside_en_unidad,
             activo=miembro.membresia.activo,
             cuenta_activa=miembro.usuario.activo,
             correo_suprimido=normalizar_correo(miembro.usuario.email) in suprimidos,
