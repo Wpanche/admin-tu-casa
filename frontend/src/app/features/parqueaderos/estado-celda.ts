@@ -1,8 +1,20 @@
 import type { Acceso, CeldaMapa, EstadoCelda, EstadoPago, MetodoPago } from '../../core/api/tipos';
 
+/**
+ * Estado que se muestra en el mapa. Además de los del servidor, `ASIGNADA`: una celda con
+ * asignación vigente (sorteo o administración) que está vacía. Para portería sigue siendo
+ * LIBRE si el reglamento permite prestarla a visitantes, pero no debe verse como sin dueño.
+ */
+export type EstadoVisible = EstadoCelda | 'ASIGNADA';
+
+export function estadoVisible(c: CeldaMapa): EstadoVisible {
+  return c.estado === 'LIBRE' && c.asignacion ? 'ASIGNADA' : c.estado;
+}
+
 /** Orden de los estados en la leyenda del mapa. */
-export const ESTADOS_CELDA: readonly EstadoCelda[] = [
+export const ESTADOS_CELDA: readonly EstadoVisible[] = [
   'LIBRE',
+  'ASIGNADA',
   'OCUPADA_VISITANTE',
   'PRESTADA',
   'TIEMPO_EXCEDIDO',
@@ -12,8 +24,9 @@ export const ESTADOS_CELDA: readonly EstadoCelda[] = [
   'FUERA_DE_SERVICIO',
 ];
 
-export const NOMBRE_ESTADO_CELDA: Record<EstadoCelda, string> = {
+export const NOMBRE_ESTADO_CELDA: Record<EstadoVisible, string> = {
   LIBRE: 'Libre',
+  ASIGNADA: 'Asignada',
   OCUPADA_VISITANTE: 'Visitante',
   PRESTADA: 'Visitante en celda prestada',
   TIEMPO_EXCEDIDO: 'Tiempo excedido',
@@ -24,8 +37,9 @@ export const NOMBRE_ESTADO_CELDA: Record<EstadoCelda, string> = {
 };
 
 /** Ícono por estado: el color nunca es la única pista. */
-export const ICONO_ESTADO_CELDA: Record<EstadoCelda, string> = {
+export const ICONO_ESTADO_CELDA: Record<EstadoVisible, string> = {
   LIBRE: 'check_circle',
+  ASIGNADA: 'assignment_ind',
   OCUPADA_VISITANTE: 'person',
   PRESTADA: 'handshake',
   TIEMPO_EXCEDIDO: 'timer_off',
@@ -36,8 +50,9 @@ export const ICONO_ESTADO_CELDA: Record<EstadoCelda, string> = {
 };
 
 /** Tono base de cada estado; el fondo se mezcla con la superficie del tema (claro u oscuro). */
-export const COLOR_ESTADO_CELDA: Record<EstadoCelda, string> = {
+export const COLOR_ESTADO_CELDA: Record<EstadoVisible, string> = {
   LIBRE: '#2e7d32',
+  ASIGNADA: '#5d4037',
   OCUPADA_VISITANTE: '#1565c0',
   PRESTADA: '#00838f',
   TIEMPO_EXCEDIDO: '#c62828',
@@ -133,13 +148,13 @@ export function hayCobrosEnCurso(celdas: readonly CeldaMapa[]): boolean {
   return celdas.some((c) => c.enCurso !== null);
 }
 
-/** Cuenta de celdas por estado, para la leyenda. */
-export function contarPorEstado(celdas: readonly CeldaMapa[]): Record<EstadoCelda, number> {
+/** Cuenta de celdas por estado visible, para la leyenda. */
+export function contarPorEstado(celdas: readonly CeldaMapa[]): Record<EstadoVisible, number> {
   const cuenta = Object.fromEntries(ESTADOS_CELDA.map((e) => [e, 0])) as Record<
-    EstadoCelda,
+    EstadoVisible,
     number
   >;
-  for (const c of celdas) cuenta[c.estado] += 1;
+  for (const c of celdas) cuenta[estadoVisible(c)] += 1;
   return cuenta;
 }
 
@@ -164,12 +179,12 @@ export function resumirCambios(
   anteriores: readonly CeldaMapa[],
   nuevas: readonly CeldaMapa[],
 ): string {
-  const previo = new Map(anteriores.map((c) => [c.celda.id, c.estado]));
+  const previo = new Map(anteriores.map((c) => [c.celda.id, estadoVisible(c)]));
   const cambios = nuevas
-    .filter((c) => previo.has(c.celda.id) && previo.get(c.celda.id) !== c.estado)
+    .filter((c) => previo.has(c.celda.id) && previo.get(c.celda.id) !== estadoVisible(c))
     .map((c) => {
       const placa = c.ocupacion?.placa ? ` (${c.ocupacion.placa})` : '';
-      return `${c.celda.codigo}: ${NOMBRE_ESTADO_CELDA[c.estado]}${placa}`;
+      return `${c.celda.codigo}: ${NOMBRE_ESTADO_CELDA[estadoVisible(c)]}${placa}`;
     });
   if (cambios.length === 0) return '';
   const visibles = cambios.slice(0, MAX_CAMBIOS_ANUNCIADOS).join('. ');
