@@ -243,7 +243,7 @@ test.describe('Alineación de vehículos y documentos', () => {
         .en('GET', '/vehiculos/requisitos', () => REQUISITOS)
         .en('GET', `/vehiculos/${VEHICULO_ID}/documentos`, () => []);
       await e.iniciar('/vehiculos-mascotas');
-      await expect(page.getByText('Licencia de tránsito')).toBeVisible();
+      await expect(page.getByText('Licencia de tránsito', { exact: true })).toBeVisible();
 
       // Los dos filtros arrancan a la misma altura y tienen la misma caja.
       const placa = await page
