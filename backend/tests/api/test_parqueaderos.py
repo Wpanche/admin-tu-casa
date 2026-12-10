@@ -575,6 +575,16 @@ async def test_anfitrion_paga_desde_la_app(
     )
     assert cobro.status_code == 200, cobro.text
     assert cobro.json()["enSalida"] is False
+    # «Mis pagos»: el anfitrión ve el cobro pendiente de su visitante; el vecino no.
+    mis_cobros = await cliente.get("/api/v1/parqueaderos/mio/cobros", headers=residente)
+    assert mis_cobros.status_code == 200, mis_cobros.text
+    assert [(x["id"], x["estado"]) for x in mis_cobros.json()] == [
+        (cobro.json()["id"], "PENDIENTE")
+    ]
+    vecino = await cliente.get(
+        "/api/v1/parqueaderos/mio/cobros", headers=c.vecino.encabezados(c.id)
+    )
+    assert vecino.json() == []
     enlace = await cliente.post(
         f"/api/v1/parqueaderos/cobros/{cobro.json()['id']}/enlace", headers=residente
     )
@@ -592,6 +602,8 @@ async def test_anfitrion_paga_desde_la_app(
     )
     assert salida.json()["cerrada"] is True
     assert salida.json()["cobro"]["estado"] == "PAGADO"
+    mis_cobros = await cliente.get("/api/v1/parqueaderos/mio/cobros", headers=residente)
+    assert [x["estado"] for x in mis_cobros.json()] == ["PAGADO"]
 
 
 async def _propietario_ausente_no_usa_la_celda(

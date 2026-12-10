@@ -1,0 +1,205 @@
+import { expect, test } from '@playwright/test';
+import type {
+  Cobro,
+  EstadoCuentaCartera,
+  MediosPagoCuota,
+  PagoCuota,
+} from '../src/app/core/api/tipos';
+import { reserva } from './soporte/datos';
+import { Escenario, UNIDAD_ID, fechaEn, perfil } from './soporte/escenario';
+
+const ESTADO_CUENTA: EstadoCuentaCartera = {
+  unidadId: UNIDAD_ID,
+  unidadEtiqueta: 'Torre 1 101',
+  referenciaPago: 'T1-101',
+  saldoPendiente: 320000,
+  saldoVencido: 0,
+  saldoAFavor: 0,
+  cuentas: [
+    {
+      id: '00000000-0000-4000-8000-000000000c01',
+      unidadId: UNIDAD_ID,
+      unidadEtiqueta: 'Torre 1 101',
+      periodo: '2026-12',
+      numero: '2026-000012',
+      fechaEmision: fechaEn(-5),
+      fechaVencimiento: fechaEn(10),
+      valorCapital: 320000,
+      valorInteresMora: 0,
+      capitalPagado: 0,
+      interesPagado: 0,
+      saldoPendiente: 320000,
+      valorTotal: 320000,
+      estado: 'PENDIENTE',
+    },
+  ],
+};
+
+const MEDIOS: MediosPagoCuota = {
+  canales: ['COMPROBANTE'],
+  llave: null,
+  titular: null,
+  banco: null,
+};
+
+function pagoCuota(cambios: Partial<PagoCuota> = {}): PagoCuota {
+  return {
+    id: '00000000-0000-4000-8000-000000000c11',
+    unidadId: UNIDAD_ID,
+    unidadEtiqueta: 'Torre 1 101',
+    cuentaCobroId: null,
+    registradoPorNombre: 'Ana Residente',
+    monto: 300000,
+    canal: 'COMPROBANTE',
+    metodo: 'TRANSFERENCIA',
+    referencia: 'TRF-1',
+    tieneComprobante: true,
+    estado: 'APROBADO',
+    movimientoBancarioId: null,
+    observacionAdmin: null,
+    fechaPago: fechaEn(-30),
+    resueltoEn: new Date().toISOString(),
+    recibo: 'RC-0001',
+    saldoAFavor: 0,
+    creadoEn: new Date().toISOString(),
+    ...cambios,
+  };
+}
+
+function cobro(cambios: Partial<Cobro> = {}): Cobro {
+  const ahora = new Date().toISOString();
+  return {
+    id: '00000000-0000-4000-8000-000000000c21',
+    consecutivo: '2026-000042',
+    ocupacionId: '00000000-0000-4000-8000-000000000c22',
+    parqueaderoCodigo: 'V-02',
+    unidadVisitadaId: UNIDAD_ID,
+    unidadEtiqueta: 'Torre 1 101',
+    placa: 'DDD444',
+    tipoVehiculo: 'CARRO',
+    entrada: ahora,
+    salida: ahora,
+    minutosTotales: 130,
+    minutosGratis: 30,
+    minutosCobrados: 100,
+    valorCalculado: 6000,
+    valorFinal: 6000,
+    estado: 'PAGADO',
+    motivoExoneracion: null,
+    resueltoEn: ahora,
+    tokenComprobante: '00000000-0000-4000-8000-000000000c23',
+    enSalida: false,
+    ...cambios,
+  };
+}
+
+test.describe('Mis pagos', () => {
+  test('el residente ve lo pendiente, lo que está en verificación y lo pagado, y paga un alquiler', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    const aprobada = reserva({
+      fecha: fechaEn(4),
+      estado: 'APROBADA',
+      valor: 150000,
+      pagoDevueltoMotivo: 'No llegó la transferencia',
+    });
+    const alquileres = [
+      aprobada,
+      reserva({
+        id: '00000000-0000-4000-8000-000000000c31',
+        fecha: fechaEn(-20),
+        estado: 'CONFIRMADA',
+        valor: 80000,
+        pagadaEn: new Date(Date.now() - 25 * 86_400_000).toISOString(),
+      }),
+    ];
+    e.en('GET', `/cartera/unidades/${UNIDAD_ID}/estado-cuenta`, () => ESTADO_CUENTA)
+      .en('GET', '/cartera/medios-pago', () => MEDIOS)
+      .en('GET', '/cartera/pagos', () => [
+        pagoCuota(),
+        pagoCuota({
+          id: '00000000-0000-4000-8000-000000000c12',
+          monto: 20000,
+          estado: 'EN_REVISION',
+          recibo: null,
+          fechaPago: fechaEn(-1),
+        }),
+      ])
+      .en('GET', '/reservas/alquileres', () => alquileres)
+      .en('GET', '/parqueaderos/mio/cobros', () => [
+        cobro({ id: '00000000-0000-4000-8000-000000000c24', estado: 'PENDIENTE', placa: 'EEE555' }),
+        cobro(),
+      ])
+      .en('GET', '/reservas/pago/llave', () => ({
+        llave: '@conjuntoprueba',
+        tipo: 'ALFANUMERICA',
+        banco: 'Banco de pruebas',
+        titular: 'Conjunto de pruebas E2E',
+        nitTitular: null,
+      }))
+      .en('POST', `/reservas/${aprobada.id}/pago`, () => {
+        alquileres[0] = { ...aprobada, pagoReportadoEn: new Date().toISOString() };
+        return alquileres[0];
+      });
+    await e.iniciar('/mis-pagos');
+
+    await expect(page.getByRole('heading', { name: 'Mis pagos', level: 1 })).toBeVisible();
+    // Por pagar: administración + alquiler aprobado + parqueadero del visitante.
+    const resumen = page.getByRole('definition').first();
+    await expect(resumen).toHaveText('$476.000');
+    const porPagar = page.getByRole('region', { name: 'Por pagar' });
+    await expect(porPagar.getByText('Administración · Torre 1 101')).toBeVisible();
+    await expect(
+      porPagar.getByText(
+        'Tienes un pago en revisión: espera la respuesta antes de pagar otra vez.',
+      ),
+    ).toBeVisible();
+    await expect(porPagar.getByText('Parqueadero · visitante EEE555')).toBeVisible();
+    await expect(porPagar.getByText('Pago no verificado: No llegó la transferencia')).toBeVisible();
+
+    const verificacion = page.getByRole('region', { name: 'En verificación' });
+    await expect(verificacion.getByText('Pago de administración · Torre 1 101')).toBeVisible();
+
+    const historial = page.getByRole('region', { name: 'Historial del último año' });
+    await expect(historial.getByText('Alquiler · Salón social')).toBeVisible();
+    await expect(historial.getByText('Parqueadero · visitante DDD444')).toBeVisible();
+    await historial.getByRole('radio', { name: 'Parqueadero de visitantes' }).click();
+    await expect(historial.getByText('Alquiler · Salón social')).toHaveCount(0);
+    await expect(historial.getByText('Parqueadero · visitante DDD444')).toBeVisible();
+
+    // Paga el alquiler desde aquí: pasa a verificación.
+    await porPagar
+      .getByRole('listitem')
+      .filter({ hasText: 'Alquiler · Salón social' })
+      .getByRole('button', { name: 'Pagar' })
+      .click();
+    const dialogo = page.getByRole('dialog', { name: 'Pagar la reserva' });
+    await expect(dialogo.getByText('@conjuntoprueba')).toBeVisible();
+    await dialogo.getByLabel('Comprobante del pago').setInputFiles({
+      name: 'pago.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+    });
+    await dialogo.getByRole('button', { name: 'Enviar comprobante' }).click();
+    await expect(dialogo).toBeHidden();
+    await expect(verificacion.getByText('Alquiler · Salón social')).toBeVisible();
+    await expect(resumen).toHaveText('$326.000');
+  });
+
+  test('sin pendientes muestra que está al día', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    e.en('GET', `/cartera/unidades/${UNIDAD_ID}/estado-cuenta`, () => ({
+      ...ESTADO_CUENTA,
+      saldoPendiente: 0,
+      cuentas: [],
+    }))
+      .en('GET', '/cartera/medios-pago', () => MEDIOS)
+      .en('GET', '/cartera/pagos', () => [])
+      .en('GET', '/reservas/alquileres', () => [])
+      .en('GET', '/parqueaderos/mio/cobros', () => []);
+    await e.iniciar('/mis-pagos');
+    await expect(page.getByText('Estás al día: no tienes pagos pendientes.')).toBeVisible();
+    await expect(page.getByText('No hay pagos registrados en este periodo.')).toBeVisible();
+  });
+});

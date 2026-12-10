@@ -215,6 +215,13 @@ export const routes: Routes = [
             title: 'Mi estado de cuenta · tuCasa',
           },
           {
+            path: 'mis-pagos',
+            canActivate: [rolGuard],
+            data: { roles: ['RESIDENT'] },
+            loadComponent: () => import('./features/pagos/mis-pagos').then((m) => m.MisPagos),
+            title: 'Mis pagos · tuCasa',
+          },
+          {
             path: 'cartera/pagos/:pagoId',
             canActivate: [rolGuard],
             data: { roles: ['RESIDENT'] },

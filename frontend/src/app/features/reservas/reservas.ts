@@ -1,4 +1,3 @@
-import { firstValueFrom } from 'rxjs';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { MatTimepickerModule } from '@angular/material/timepicker';
 import { DatePipe } from '@angular/common';
@@ -19,7 +18,6 @@ import { GestionApi } from '../../core/api/gestion-api';
 import type {
   EstadoReserva,
   FranjaOcupada,
-  LlaveBreB,
   MedioPagoEgreso,
   Reserva,
   ReservaPorteria,
@@ -29,7 +27,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
-import { type DatosPagoReserva, DialogoPagoReserva } from './dialogo-pago-reserva';
+import { pagarReserva } from './dialogo-pago-reserva';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
@@ -688,17 +686,7 @@ export class Reservas {
   }
 
   protected async pagar(r: Reserva): Promise<void> {
-    let llave: LlaveBreB | null = null;
-    try {
-      llave = await this.api.llavePagoReservas();
-    } catch {
-      // Sin la llave, el diálogo pide pagar como indique la administración.
-    }
-    const ref = this.dialogo.open<DialogoPagoReserva, DatosPagoReserva, Reserva>(
-      DialogoPagoReserva,
-      { data: { reserva: r, llave }, width: '32rem', maxWidth: '95vw', autoFocus: 'dialog' },
-    );
-    const actualizada = await firstValueFrom(ref.afterClosed());
+    const actualizada = await pagarReserva(this.dialogo, this.api, r);
     if (!actualizada) return;
     this.avisos.open(
       'Comprobante enviado. Te avisaremos cuando la administración lo verifique.',

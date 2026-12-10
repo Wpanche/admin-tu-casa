@@ -2,7 +2,13 @@ import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import {
+  MAT_DIALOG_DATA,
+  type MatDialog,
+  MatDialogModule,
+  MatDialogRef,
+} from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -171,4 +177,28 @@ export class DialogoPagoReserva {
       this.ocupado.set(false);
     }
   }
+}
+
+/**
+ * Abre el pago de la reserva con la llave Bre-B del conjunto. Devuelve la reserva con el pago
+ * reportado, o `undefined` si la persona cerró sin enviar el comprobante.
+ */
+export async function pagarReserva(
+  dialogo: MatDialog,
+  api: ComunidadApi,
+  reserva: Reserva,
+): Promise<Reserva | undefined> {
+  let llave: LlaveBreB | null = null;
+  try {
+    llave = await api.llavePagoReservas();
+  } catch {
+    // Sin la llave, el diálogo pide pagar como indique la administración.
+  }
+  const ref = dialogo.open<DialogoPagoReserva, DatosPagoReserva, Reserva>(DialogoPagoReserva, {
+    data: { reserva, llave },
+    width: '32rem',
+    maxWidth: '95vw',
+    autoFocus: 'dialog',
+  });
+  return firstValueFrom(ref.afterClosed());
 }

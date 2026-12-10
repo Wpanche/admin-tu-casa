@@ -372,6 +372,17 @@ async def test_residente_reporta_el_pago_del_alquiler_con_comprobante(
     assert cuerpo["pagoReportadoEn"] is not None
     assert cuerpo["pagoReferencia"] == "ABC123"
 
+    # «Mis pagos»: la unidad ve su alquiler con el pago reportado; la otra unidad no lo ve.
+    alquileres = await cliente.get(
+        "/api/v1/reservas/alquileres", headers=c.residente.encabezados(c.id)
+    )
+    assert alquileres.status_code == 200, alquileres.text
+    assert [(r["id"], r["pagoReportadoEn"] is not None) for r in alquileres.json()] == [
+        (reserva, True)
+    ]
+    ajenos = await cliente.get("/api/v1/reservas/alquileres", headers=c.vecino.encabezados(c.id))
+    assert ajenos.json() == []
+
     # La administración ve el comprobante y, si no puede verificarlo, lo devuelve con motivo.
     comprobante = await cliente.get(
         f"/api/v1/reservas/{reserva}/pago/comprobante", headers=c.admin.encabezados(c.id)

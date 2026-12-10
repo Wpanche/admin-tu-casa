@@ -141,6 +141,17 @@ async def politica_devolucion(uow: Uow, contexto: Contexto) -> list[TramoDevoluc
     ]
 
 
+@router.get("/reservas/alquileres", response_model=list[ReservaSalida])
+async def alquileres_de_mis_unidades(
+    uow: Uow, deps: Deps, contexto: Contexto
+) -> list[ReservaSalida]:
+    """Reservas con alquiler de las unidades del usuario, del último año y las próximas."""
+    return [
+        ReservaSalida.desde(r)
+        for r in await reservas.alquileres_de_mis_unidades(uow, contexto, deps.hoy())
+    ]
+
+
 @router.get("/reservas/devoluciones", response_model=list[ReservaSalida])
 async def devoluciones(
     uow: Uow, contexto: Contexto, estado: EstadoDevolucion | None = None
