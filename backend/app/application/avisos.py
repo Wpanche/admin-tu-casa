@@ -225,6 +225,94 @@ class Avisos:
             cuerpo,
         )
 
+    async def cambio_consejo_propuesto(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        destinatarios: Sequence[str],
+        lo_revisa_el_consejo: bool,
+        fecha_asamblea: date,
+        entrantes: Sequence[str],
+        salientes: Sequence[str],
+        votos_necesarios: int,
+    ) -> None:
+        """Al consejo vigente (vota) o a tuCasa (valida el primer consejo)."""
+        personas = (
+            f"Entran: {', '.join(entrantes) or 'nadie'}\nSalen: {', '.join(salientes) or 'nadie'}\n"
+        )
+        if lo_revisa_el_consejo:
+            cuerpo = (
+                f"La administración de {conjunto.nombre} registró el cambio de consejo que "
+                f"eligió la asamblea del {_fecha(fecha_asamblea)}.\n\n{personas}\n"
+                f"Revisa el acta y vota en {self._url}/consejo-administracion\n\n"
+                f"Se aplica con {votos_necesarios} votos a favor (la mayoría del consejo actual)."
+            )
+            asunto = f"[{conjunto.nombre}] Cambio de consejo por aprobar"
+        else:
+            cuerpo = (
+                f"{conjunto.nombre} registró su primer consejo de administración, elegido en la "
+                f"asamblea del {_fecha(fecha_asamblea)}.\n\n{personas}\n"
+                f"Valídalo contra el acta en {self._url}/plataforma/cambios-consejo"
+            )
+            asunto = f"[{conjunto.nombre}] Primer consejo por validar"
+        await self._encolar(
+            uow, conjunto.id, "CAMBIO_CONSEJO_PROPUESTO", destinatarios, asunto, cuerpo
+        )
+
+    async def cambio_consejo_resuelto(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        destinatarios: Sequence[str],
+        aprobado: bool,
+        entrantes: Sequence[str],
+        salientes: Sequence[str],
+        periodo_hasta: date,
+        motivo: str | None,
+    ) -> None:
+        if aprobado:
+            cuerpo = (
+                f"Se aprobó el cambio del consejo de administración de {conjunto.nombre}.\n\n"
+                f"Entran: {', '.join(entrantes) or 'nadie'}\n"
+                f"Salen: {', '.join(salientes) or 'nadie'}\n"
+                f"Periodo hasta: {_fecha(periodo_hasta)}\n\n"
+                f"Consulta el consejo en {self._url}/consejo-administracion"
+            )
+            asunto = f"[{conjunto.nombre}] Nuevo consejo de administración"
+        else:
+            cuerpo = (
+                f"No se aprobó el cambio del consejo de administración de {conjunto.nombre}."
+                f"\n\nMotivo: {motivo or '—'}\n\n"
+                f"La administración puede corregirlo y registrarlo de nuevo en "
+                f"{self._url}/consejo-administracion"
+            )
+            asunto = f"[{conjunto.nombre}] Cambio de consejo rechazado"
+        await self._encolar(
+            uow, conjunto.id, "CAMBIO_CONSEJO_RESUELTO", destinatarios, asunto, cuerpo
+        )
+
+    async def periodo_consejo_vencido(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        destinatarios: Sequence[str],
+        periodo_hasta: date,
+    ) -> None:
+        cuerpo = (
+            f"El periodo del consejo de administración de {conjunto.nombre} venció el "
+            f"{_fecha(periodo_hasta)}. El consejo actual sigue hasta que se registre el nuevo.\n\n"
+            "Cuando la asamblea elija el consejo, registra el cambio con el acta en "
+            f"{self._url}/consejo-administracion"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "PERIODO_CONSEJO_VENCIDO",
+            destinatarios,
+            f"[{conjunto.nombre}] Venció el periodo del consejo",
+            cuerpo,
+        )
+
     async def vencimiento_mascota(
         self,
         uow: UnidadDeTrabajo,

@@ -69,8 +69,8 @@ const COMUNES_CONJUNTO: Record<string, TextoPaso> = {
   CONSEJO: {
     titulo: 'Registrar el consejo de administración',
     descripcion:
-      'tuCasa lo registra con el acta de la asamblea. Debe haber al menos un consejero distinto del ' +
-      'administrador para aprobar el paso a operación.',
+      'La administración lo registra con el acta de la asamblea y tuCasa lo valida. Debe haber al ' +
+      'menos un consejero distinto del administrador para aprobar el paso a operación.',
   },
   REVISOR_FISCAL: {
     titulo: 'Registrar el revisor fiscal',
@@ -97,6 +97,11 @@ export const TEXTOS_CONJUNTO_ADMIN: Record<string, TextoPaso> = {
     accion: 'Ir a unidades',
     ruta: ['/unidades'],
   },
+  CONSEJO: {
+    ...COMUNES_CONJUNTO['CONSEJO'],
+    accion: 'Ir a miembros del consejo',
+    ruta: ['/consejo-administracion'],
+  },
   RECAUDO: { ...COMUNES_CONJUNTO['RECAUDO'], accion: 'Ir a recaudo' },
   OPERACION: {
     ...COMUNES_CONJUNTO['OPERACION'],
@@ -117,7 +122,8 @@ export const TEXTOS_CONJUNTO_PLATAFORMA: Record<string, TextoPaso> = {
   CONSEJO: {
     ...COMUNES_CONJUNTO['CONSEJO'],
     descripcion:
-      'Regístralo más abajo, con el acta de la asamblea. Debe haber al menos un consejero distinto del administrador.',
+      'La administración lo registra con el acta y tú lo validas en «Cambios de consejo». También puedes ' +
+      'registrarlo más abajo. Debe haber al menos un consejero distinto del administrador.',
   },
   REVISOR_FISCAL: {
     ...COMUNES_CONJUNTO['REVISOR_FISCAL'],

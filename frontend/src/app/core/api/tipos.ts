@@ -449,3 +449,10 @@ export type EnlacePagoExterno = Esquema<'EnlacePagoExternoSalida'>;
 export type EstadoReservaExterna = Esquema<'EstadoReservaExterna'>;
 export type EstadoPagoExterno = Esquema<'EstadoPagoExterno'>;
 export type RecursoExterno = Esquema<'RecursoExterno'>;
+
+export type VistaConsejo = Esquema<'ConsejoSalida'>;
+export type CambioConsejo = Esquema<'CambioConsejoSalida'>;
+export type PersonaCambioConsejo = Esquema<'PersonaCambioSalida'>;
+export type Consejero = Esquema<'ConsejeroSalida'>;
+export type VotoCambioConsejo = Esquema<'VotoCambioConsejo'>;
+export type EstadoCambioConsejo = Esquema<'EstadoCambioConsejo'>;

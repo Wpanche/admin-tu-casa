@@ -107,7 +107,8 @@ async def test_los_pasos_del_conjunto_siguen_su_configuracion(
         "RECAUDO": "PENDIENTE",
         "OPERACION": "PENDIENTE",
     }
-    assert _paso(inicial, "CONSEJO")["responsable"] == "TUCASA"
+    assert _paso(inicial, "CONSEJO")["responsable"] == "ADMINISTRADOR"
+    assert _paso(inicial, "REVISOR_FISCAL")["responsable"] == "TUCASA"
 
     una = escenario.unidad(conjunto, "101", Decimal("60.0000"))
     escenario.unidad(conjunto, "102", Decimal("40.0000"))
