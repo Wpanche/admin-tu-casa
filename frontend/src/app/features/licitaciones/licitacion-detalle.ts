@@ -22,10 +22,13 @@ import { abrirDescarga } from '../../shared/descargas';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { NOMBRE_DECISION } from '../transparencia/etiquetas-transparencia';
 import { CLASE_ESTADO_LICITACION, NOMBRE_ESTADO_LICITACION } from './etiquetas-licitaciones';
+
+type Invitacion = DetalleLicitacion['invitaciones'][number];
 
 /** Lo que exige elegir una propuesta: las mismas reglas que valida el backend. */
 interface Requisitos {
@@ -50,6 +53,7 @@ interface Requisitos {
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <p><a routerLink="/licitaciones">← Licitaciones</a></p>
@@ -175,26 +179,29 @@ interface Requisitos {
 
       <section aria-labelledby="invitados" class="mb-6 max-w-4xl">
         <h2 id="invitados" class="text-lg">Invitados</h2>
+        <tc-barra-tabla [tabla]="tablaInvitados" etiqueta="Buscar proveedor, NIT o correo" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Invitados" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Proveedor</th>
-                <th scope="col">Correo</th>
-                <th scope="col">Invitado</th>
+                <th scope="col" tcColumna="proveedor" [tabla]="tablaInvitados">Proveedor</th>
+                <th scope="col" tcColumna="correo" [tabla]="tablaInvitados">Correo</th>
+                <th scope="col" tcColumna="invitado" [tabla]="tablaInvitados">Invitado</th>
               </tr>
             </thead>
             <tbody>
-              @for (i of d.invitaciones; track i.id) {
+              @for (i of tablaInvitados.filas(); track i.id) {
                 <tr>
                   <td>{{ i.proveedorNombre }} · NIT {{ i.proveedorNit }}</td>
                   <td>{{ i.correo }}</td>
                   <td>{{ i.creadaEn | date: 'dd/MM/yyyy HH:mm' }}</td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="3">Todavía no hay proveedores invitados.</td>
-                </tr>
+                @if (invitaciones().length === 0) {
+                  <tr>
+                    <td colspan="3">Todavía no hay proveedores invitados.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -204,19 +211,20 @@ interface Requisitos {
       @if (d.cerrada) {
         <section aria-labelledby="propuestas" class="mb-6 max-w-5xl">
           <h2 id="propuestas" class="text-lg">Propuestas</h2>
+          <tc-barra-tabla [tabla]="tablaPropuestas" etiqueta="Buscar proveedor o propuesta" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Propuestas" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Proveedor</th>
-                  <th scope="col" class="tc-num">Valor</th>
-                  <th scope="col" class="tc-num">Plazo</th>
-                  <th scope="col">Propuesta</th>
+                  <th scope="col" tcColumna="proveedor" [tabla]="tablaPropuestas">Proveedor</th>
+                  <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tablaPropuestas">Valor</th>
+                  <th scope="col" class="tc-num" tcColumna="plazo" [tabla]="tablaPropuestas">Plazo</th>
+                  <th scope="col" tcColumna="propuesta" [tabla]="tablaPropuestas">Propuesta</th>
                   <th scope="col"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
-                @for (p of d.propuestas; track p.id) {
+                @for (p of tablaPropuestas.filas(); track p.id) {
                   <tr [class.tc-elegida]="p.id === l.propuestaId">
                     <td>
                       {{ p.proveedorNombre }}
@@ -239,9 +247,11 @@ interface Requisitos {
                     </td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="5">No llegaron propuestas.</td>
-                  </tr>
+                  @if (propuestas().length === 0) {
+                    <tr>
+                      <td colspan="5">No llegaron propuestas.</td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
@@ -360,6 +370,28 @@ export class LicitacionDetalle {
   protected readonly decisiones = NOMBRE_DECISION;
   protected readonly pesos = formatearPesos;
   protected readonly detalle = signal<DetalleLicitacion | null>(null);
+  protected readonly invitaciones = computed<readonly Invitacion[]>(
+    () => this.detalle()?.invitaciones ?? [],
+  );
+  protected readonly propuestas = computed<readonly PropuestaLicitacion[]>(
+    () => this.detalle()?.propuestas ?? [],
+  );
+  protected readonly tablaInvitados = new FiltroTabla<Invitacion>(this.invitaciones, [
+    {
+      clave: 'proveedor',
+      titulo: 'Proveedor',
+      valor: (i) => `${i.proveedorNombre} · NIT ${i.proveedorNit}`,
+      filtro: 'texto',
+    },
+    { clave: 'correo', titulo: 'Correo', valor: (i) => i.correo, filtro: 'texto' },
+    { clave: 'invitado', titulo: 'Invitado', valor: (i) => i.creadaEn, filtro: 'ninguno' },
+  ]);
+  protected readonly tablaPropuestas = new FiltroTabla<PropuestaLicitacion>(this.propuestas, [
+    { clave: 'proveedor', titulo: 'Proveedor', valor: (p) => p.proveedorNombre, filtro: 'texto' },
+    { clave: 'valor', titulo: 'Valor', valor: (p) => Number(p.valor), filtro: 'ninguno' },
+    { clave: 'plazo', titulo: 'Plazo', valor: (p) => p.plazoDias, filtro: 'ninguno' },
+    { clave: 'propuesta', titulo: 'Propuesta', valor: (p) => p.descripcion, filtro: 'texto' },
+  ]);
   protected readonly proveedores = signal<Proveedor[]>([]);
   protected readonly elegida = signal<PropuestaLicitacion | null>(null);
   protected readonly cargando = signal(false);

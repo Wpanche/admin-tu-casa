@@ -265,7 +265,7 @@ test.describe('Vigilancia antifraude con IA', () => {
     await expect(page.getByText('La IA no encontró nada en 1 casos')).toBeVisible();
     await page.getByLabel('Motivo', { exact: true }).fill('Piloto aprobado');
     await page.getByLabel('Tope mensual (USD)').fill('25.00');
-    await page.getByLabel('Frecuencia').click();
+    await page.getByRole('combobox', { name: 'Frecuencia' }).click();
     await page.getByRole('option', { name: 'Semanal' }).click();
     await page.getByRole('button', { name: 'Encender' }).click();
     await expect(page.getByText('0.049500 / 25.00')).toBeVisible();

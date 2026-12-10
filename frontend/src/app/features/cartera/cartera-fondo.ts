@@ -15,6 +15,9 @@ import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_MOVIMIENTO_FONDO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type MovimientoFondo = Fondo['movimientos'][number];
 
 /** Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. */
 const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'AJUSTE'];
@@ -22,7 +25,7 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
 /** Fondo de imprevistos (Ley 675, art. 35): saldo, movimientos y registro de usos con su soporte. */
 @Component({
   selector: 'tc-cartera-fondo',
-  imports: [
+  imports: [TABLA_FILTRABLE,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -116,19 +119,20 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
           @if (f.movimientos.length === 0) {
             <p>El fondo aún no tiene movimientos.</p>
           } @else {
+            <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por descripción o tipo" />
             <div class="tc-tabla-contenedor max-h-[32rem]" tabindex="0">
               <table class="tc-tabla w-full">
                 <thead>
                   <tr>
-                    <th scope="col">Fecha</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col" class="tc-num">Valor</th>
-                    <th scope="col">Descripción</th>
-                    <th scope="col">Soporte</th>
+                    <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+                    <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+                    <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tabla">Valor</th>
+                    <th scope="col" tcColumna="descripcion" [tabla]="tabla">Descripción</th>
+                    <th scope="col" tcColumna="soporte" [tabla]="tabla">Soporte</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (m of f.movimientos; track m.id) {
+                  @for (m of tabla.filas(); track m.id) {
                     <tr>
                       <td>{{ m.fecha | date: 'dd/MM/yyyy' }}</td>
                       <td>{{ nombres[m.tipo] }}</td>
@@ -154,6 +158,14 @@ export class CarteraFondo implements OnInit {
   protected readonly nombres = NOMBRE_MOVIMIENTO_FONDO;
   protected readonly pesos = formatearPesos;
   protected readonly fondo = signal<Fondo | null>(null);
+  private readonly movimientos = computed<MovimientoFondo[]>(() => this.fondo()?.movimientos ?? []);
+  protected readonly tabla = new FiltroTabla<MovimientoFondo>(this.movimientos, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (m) => m.fecha, filtro: 'ninguno' },
+    { clave: 'tipo', titulo: 'Tipo', valor: (m) => NOMBRE_MOVIMIENTO_FONDO[m.tipo] },
+    { clave: 'valor', titulo: 'Valor', valor: (m) => m.valor, filtro: 'ninguno' },
+    { clave: 'descripcion', titulo: 'Descripción', valor: (m) => m.descripcion, filtro: 'texto' },
+    { clave: 'soporte', titulo: 'Soporte', valor: (m) => (m.tieneSoporte ? 'Sí' : 'No') },
+  ]);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
   private readonly soporte = signal<File | null>(null);

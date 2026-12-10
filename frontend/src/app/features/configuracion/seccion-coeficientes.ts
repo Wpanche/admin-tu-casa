@@ -18,6 +18,7 @@ import { aDiezmilesimas, CIEN_POR_CIENTO, formatearCoeficiente } from '../../sha
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
 import { AyudaCoeficiente } from './ayuda-coeficiente';
 import { DialogoUnidad } from './dialogo-unidad';
@@ -59,6 +60,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
     MatTooltipModule,
     Vacio,
     AyudaCoeficiente,
+    TABLA_FILTRABLE,
   ],
   template: `
     <section class="pt-4" aria-labelledby="suma-titulo">
@@ -90,12 +92,13 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
         Aún no hay unidades. Agrégalas una por una o cárgalas desde Excel.
       </tc-vacio>
     } @else {
+      <tc-barra-tabla class="mt-4" [tabla]="tabla" etiqueta="Buscar unidad" />
       <div class="tc-tabla-contenedor mt-4" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Unidad</th>
-              <th scope="col">Tipo</th>
+              <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+              <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
               <th scope="col">Coeficiente (%)</th>
               <th scope="col">Activa</th>
               @if (!soloLectura()) {
@@ -104,7 +107,7 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
             </tr>
           </thead>
           <tbody>
-            @for (u of unidades(); track u.id) {
+            @for (u of tabla.filas(); track u.id) {
               <tr [class.tc-inactivo]="!activaDe(u)">
                 <td>{{ u.torreBloque }} {{ u.numero }}</td>
                 <td>{{ tipos[u.tipo] }}</td>
@@ -228,6 +231,11 @@ export class SeccionCoeficientes {
   protected readonly listaTipos = Object.entries(NOMBRE_TIPO_UNIDAD) as [TipoUnidad, string][];
   protected readonly aDiezmilesimas = aDiezmilesimas;
   protected readonly unidades = signal<Unidad[]>([]);
+  /** Coeficiente y «Activa» son celdas editables: solo se busca y filtra por unidad y tipo. */
+  protected readonly tabla = new FiltroTabla<Unidad>(this.unidades, [
+    { clave: 'unidad', titulo: 'Unidad', valor: (u) => `${u.torreBloque} ${u.numero}`, filtro: 'texto' },
+    { clave: 'tipo', titulo: 'Tipo', valor: (u) => this.tipos[u.tipo] },
+  ]);
   protected readonly torres = signal<Torre[]>([]);
   protected readonly borrador = signal<Borrador>(BORRADOR_VACIO);
   protected readonly cargando = signal(false);

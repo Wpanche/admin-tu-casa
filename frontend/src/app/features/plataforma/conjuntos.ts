@@ -7,13 +7,14 @@ import { RouterLink } from '@angular/router';
 import { PlataformaApi } from '../../core/api/plataforma-api';
 import type { Conjunto } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { DialogoConjunto } from './dialogo-conjunto';
 import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
 
 /** SUPER_ADMIN: conjuntos de la plataforma. */
 @Component({
   selector: 'tc-conjuntos',
-  imports: [MatTableModule, MatButtonModule, MatProgressBarModule, RouterLink],
+  imports: [MatTableModule, MatButtonModule, MatProgressBarModule, RouterLink, TABLA_FILTRABLE],
   template: `
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-2xl">Conjuntos</h1>
@@ -29,23 +30,24 @@ import { DialogoInvitarAdministrador } from './dialogo-invitar-administrador';
       <p>Aún no hay conjuntos registrados.</p>
     }
     @if (conjuntos().length > 0) {
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar conjunto por nombre, NIT o ciudad" />
       <div class="tc-tabla-contenedor" role="region" aria-label="Conjuntos" tabindex="0">
-      <table mat-table [dataSource]="conjuntos()">
+      <table mat-table [dataSource]="tabla.filas()">
         <ng-container matColumnDef="nombre">
-          <th mat-header-cell *matHeaderCellDef>Nombre</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="nombre" [tabla]="tabla">Nombre</th>
           <td mat-cell *matCellDef="let c">{{ c.nombre }}</td>
         </ng-container>
         <ng-container matColumnDef="nit">
-          <th mat-header-cell *matHeaderCellDef>NIT</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="nit" [tabla]="tabla">NIT</th>
           <td mat-cell *matCellDef="let c">{{ c.nit }}</td>
         </ng-container>
         <ng-container matColumnDef="ciudad">
-          <th mat-header-cell *matHeaderCellDef>Ciudad</th>
+          <th mat-header-cell *matHeaderCellDef tcColumna="ciudad" [tabla]="tabla">Ciudad</th>
           <td mat-cell *matCellDef="let c">{{ c.ciudad }}</td>
         </ng-container>
         <ng-container matColumnDef="etapa">
-          <th mat-header-cell *matHeaderCellDef>Etapa</th>
-          <td mat-cell *matCellDef="let c">{{ c.etapa === 'EN_OPERACION' ? 'En operación' : 'Configuración inicial' }}</td>
+          <th mat-header-cell *matHeaderCellDef tcColumna="etapa" [tabla]="tabla">Etapa</th>
+          <td mat-cell *matCellDef="let c">{{ nombreEtapa(c) }}</td>
         </ng-container>
         <ng-container matColumnDef="acciones">
           <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
@@ -67,8 +69,18 @@ export class Conjuntos implements OnInit {
 
   protected readonly columnas = ['nombre', 'nit', 'ciudad', 'etapa', 'acciones'];
   protected readonly conjuntos = signal<Conjunto[]>([]);
+  protected readonly tabla = new FiltroTabla<Conjunto>(this.conjuntos, [
+    { clave: 'nombre', titulo: 'Nombre', valor: (c) => c.nombre, filtro: 'texto' },
+    { clave: 'nit', titulo: 'NIT', valor: (c) => c.nit, filtro: 'texto' },
+    { clave: 'ciudad', titulo: 'Ciudad', valor: (c) => c.ciudad },
+    { clave: 'etapa', titulo: 'Etapa', valor: (c) => this.nombreEtapa(c) },
+  ]);
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
+
+  protected nombreEtapa(conjunto: Conjunto): string {
+    return conjunto.etapa === 'EN_OPERACION' ? 'En operación' : 'Configuración inicial';
+  }
 
   async ngOnInit(): Promise<void> {
     await this.cargar();

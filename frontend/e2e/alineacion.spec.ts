@@ -807,7 +807,7 @@ test.describe('Alineación de filas con campos', () => {
       await page.getByLabel('Descripción de la foto').waitFor();
       expect(await desalineados(page), 'fotos').toEqual([]);
       await page.getByRole('tab', { name: 'Empleos' }).click();
-      await page.getByLabel('Cargo').waitFor();
+      await page.getByRole('textbox', { name: 'Cargo' }).waitFor();
       expect(await desalineados(page), 'empleos').toEqual([]);
       const desborde = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

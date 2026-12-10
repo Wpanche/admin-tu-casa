@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
 import type { TasaReferencia } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
@@ -28,6 +29,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
     MatInputModule,
     MatProgressBarModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Tasas de referencia</h1>
@@ -82,20 +84,21 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
       @if (tasas().length === 0) {
         <p>Aún no hay tasas registradas. Sin una tasa vigente no se liquidan intereses de mora.</p>
       } @else {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por fuente" />
         <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Vigencia</th>
-                <th scope="col">Bancario corriente E.A.</th>
-                <th scope="col">Usura E.A.</th>
-                <th scope="col">Tope mensual</th>
-                <th scope="col">Fuente</th>
-                <th scope="col">Registro</th>
+                <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+                <th scope="col" tcColumna="bancario" [tabla]="tabla">Bancario corriente E.A.</th>
+                <th scope="col" tcColumna="usura" [tabla]="tabla">Usura E.A.</th>
+                <th scope="col" tcColumna="tope" [tabla]="tabla">Tope mensual</th>
+                <th scope="col" tcColumna="fuente" [tabla]="tabla">Fuente</th>
+                <th scope="col" tcColumna="registro" [tabla]="tabla">Registro</th>
               </tr>
             </thead>
             <tbody>
-              @for (t of tasas(); track t.id) {
+              @for (t of tabla.filas(); track t.id) {
                 <tr>
                   <td>
                     {{ t.vigenteDesde | date: 'dd/MM/yyyy' }} –
@@ -122,6 +125,19 @@ export class TasasReferencia implements OnInit {
   private readonly api = inject(CarteraApi);
   private readonly aviso = inject(MatSnackBar);
   protected readonly tasas = signal<TasaReferencia[]>([]);
+  protected readonly tabla = new FiltroTabla<TasaReferencia>(this.tasas, [
+    { clave: 'vigencia', titulo: 'Vigencia', valor: (t) => t.vigenteDesde, filtro: 'ninguno' },
+    {
+      clave: 'bancario',
+      titulo: 'Bancario corriente E.A.',
+      valor: (t) => Number(t.interesBancarioCorrienteEa),
+      filtro: 'ninguno',
+    },
+    { clave: 'usura', titulo: 'Usura E.A.', valor: (t) => Number(t.tasaUsuraEa), filtro: 'ninguno' },
+    { clave: 'tope', titulo: 'Tope mensual', valor: (t) => Number(t.topeMensualPh), filtro: 'ninguno' },
+    { clave: 'fuente', titulo: 'Fuente', valor: (t) => t.fuente, filtro: 'texto' },
+    { clave: 'registro', titulo: 'Registro', valor: (t) => (t.automatica ? 'Automático' : 'Manual') },
+  ]);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly formulario = inject(NonNullableFormBuilder).group({

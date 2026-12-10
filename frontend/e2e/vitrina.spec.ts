@@ -127,7 +127,7 @@ test.describe('Página pública del conjunto', () => {
     await e.iniciar('/pagina-publica');
     await page.getByRole('tab', { name: 'Empleos' }).click();
 
-    await page.getByLabel('Cargo').fill(VACANTE.cargo);
+    await page.getByRole('textbox', { name: 'Cargo' }).fill(VACANTE.cargo);
     await page.getByRole('combobox', { name: 'Tipo de contrato' }).click();
     await page.getByRole('option', { name: 'Término fijo' }).click();
     await page.getByLabel('Salario mensual (opcional)').fill('1800000');

@@ -15,6 +15,7 @@ import type {
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { DialogoCierreDuplicado, NOMBRE_RESOLUCION_DUPLICADO } from './dialogo-cierre-duplicado';
 import { formatearPesos, NOMBRE_METODO_PAGO } from './residente-formato';
 
@@ -30,7 +31,7 @@ const NOMBRE_CAUSA: Record<CausaPagoDuplicado, string> = {
  */
 @Component({
   selector: 'tc-admin-pagos-duplicados',
-  imports: [DatePipe, MatButtonModule, MatButtonToggleModule, MatProgressBarModule],
+  imports: [DatePipe, MatButtonModule, MatButtonToggleModule, MatProgressBarModule, TABLA_FILTRABLE],
   template: `
     <div class="flex flex-col gap-2 pt-4">
       <p class="m-0 max-w-3xl text-sm">
@@ -57,21 +58,22 @@ const NOMBRE_CAUSA: Record<CausaPagoDuplicado, string> = {
         <p>{{ filtro() === 'ABIERTO' ? 'No hay pagos duplicados por cerrar.' : 'No hay pagos duplicados.' }}</p>
       }
       @if (duplicados().length > 0) {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por cobro, unidad o transacción" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Pagos duplicados" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Detectado</th>
-                <th scope="col">Cobro</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Valor</th>
-                <th scope="col">Pago</th>
-                <th scope="col">Estado</th>
+                <th scope="col" tcColumna="detectado" [tabla]="tabla">Detectado</th>
+                <th scope="col" tcColumna="cobro" [tabla]="tabla">Cobro</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="valor" [tabla]="tabla">Valor</th>
+                <th scope="col" tcColumna="pago" [tabla]="tabla">Pago</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (d of duplicados(); track d.id) {
+              @for (d of tabla.filas(); track d.id) {
                 <tr>
                   <td>{{ d.detectadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ d.cobroConsecutivo }}</td>
@@ -129,6 +131,22 @@ export class AdminPagosDuplicados {
   protected readonly resoluciones = NOMBRE_RESOLUCION_DUPLICADO;
   protected readonly filtro = signal<EstadoPagoDuplicado | 'TODOS'>('ABIERTO');
   protected readonly duplicados = signal<PagoDuplicado[]>([]);
+  protected readonly tabla = new FiltroTabla<PagoDuplicado>(
+    this.duplicados,
+    [
+      { clave: 'detectado', titulo: 'Detectado', valor: (d) => d.detectadoEn, filtro: 'ninguno' },
+      { clave: 'cobro', titulo: 'Cobro', valor: (d) => d.cobroConsecutivo, filtro: 'texto' },
+      { clave: 'unidad', titulo: 'Unidad', valor: (d) => d.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'valor', titulo: 'Valor', valor: (d) => d.monto, filtro: 'ninguno' },
+      { clave: 'pago', titulo: 'Pago', valor: (d) => this.metodos[d.metodo] },
+      {
+        clave: 'estado',
+        titulo: 'Estado',
+        valor: (d) => (d.estado === 'CERRADO' && d.resolucion ? this.resoluciones[d.resolucion] : 'Por cerrar'),
+      },
+    ],
+    (d) => [d.wompiTransaccionId, this.causas[d.causa], d.cerradoPorNombre, d.motivo].filter(Boolean).join(' '),
+  );
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');

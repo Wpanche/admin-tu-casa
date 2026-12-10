@@ -1,10 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -22,20 +20,20 @@ import {
   NOMBRE_ESTADO_VEHICULO,
 } from './dialogo-documentos-vehiculo';
 import { RequisitosVehiculo } from './requisitos-vehiculo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Administración y portería: vehículos del conjunto; administración: vencimientos de mascotas. */
 @Component({
   selector: 'tc-vehiculos-mascotas',
   imports: [
     DatePipe,
-    FormsModule,
     RouterLink,
     MatButtonModule,
     MatFormFieldModule,
-    MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
     RequisitosVehiculo,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Vehículos y mascotas</h1>
@@ -45,12 +43,8 @@ import { RequisitosVehiculo } from './requisitos-vehiculo';
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    <div class="tc-filtros-vehiculos">
-      <mat-form-field class="w-full sm:w-72">
-        <mat-label>Buscar placa</mat-label>
-        <input matInput [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" />
-      </mat-form-field>
-      <mat-form-field class="w-full sm:w-56">
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar placa o unidad">
+      <mat-form-field appearance="outline" class="w-full sm:w-56">
         <mat-label>Estado</mat-label>
         <mat-select [value]="estado()" (valueChange)="estado.set($event)">
           <mat-option value="">Todos</mat-option>
@@ -59,23 +53,23 @@ import { RequisitosVehiculo } from './requisitos-vehiculo';
           }
         </mat-select>
       </mat-form-field>
-    </div>
+    </tc-barra-tabla>
     <div class="tc-tabla-contenedor" role="region" aria-label="Vehículos y mascotas" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Placa</th>
-          <th scope="col">Tipo</th>
-          <th scope="col">Marca y color</th>
-          <th scope="col">Unidad</th>
-          <th scope="col">Estado</th>
+          <th scope="col" tcColumna="placa" [tabla]="tabla">Placa</th>
+          <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+          <th scope="col" tcColumna="marca" [tabla]="tabla">Marca y color</th>
+          <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           @if (esAdmin()) {
             <th scope="col"><span class="sr-only">Acciones</span></th>
           }
         </tr>
       </thead>
       <tbody>
-        @for (v of filtrados(); track v.id) {
+        @for (v of tabla.filas(); track v.id) {
           <tr>
             <td><strong>{{ v.placa }}</strong></td>
             <td>{{ tipos[v.tipo] }}</td>
@@ -91,7 +85,9 @@ import { RequisitosVehiculo } from './requisitos-vehiculo';
             }
           </tr>
         } @empty {
-          <tr><td [attr.colspan]="esAdmin() ? 6 : 5">Sin vehículos.</td></tr>
+          @if (filtrados().length === 0) {
+            <tr><td [attr.colspan]="esAdmin() ? 6 : 5">Sin vehículos.</td></tr>
+          }
         }
       </tbody>
     </table>
@@ -116,14 +112,6 @@ import { RequisitosVehiculo } from './requisitos-vehiculo';
       </ul>
     }
   `,
-  styles: `
-    .tc-filtros-vehiculos {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 1rem;
-      align-items: flex-start;
-    }
-  `,
 })
 export class VehiculosMascotas {
   private readonly registros = inject(RegistrosApi);
@@ -138,16 +126,22 @@ export class VehiculosMascotas {
   protected readonly estados = NOMBRE_ESTADO_VEHICULO;
   protected readonly clasesEstado = CLASE_ESTADO_VEHICULO;
   protected readonly listaEstados: EstadoVehiculo[] = ['PENDIENTE', 'APROBADO', 'RECHAZADO'];
-  protected readonly filtro = signal('');
   protected readonly estado = signal<EstadoVehiculo | ''>('');
   protected readonly cargando = signal(false);
   protected readonly error = signal('');
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  /** El estado se elige en la barra (pendientes por revisar es lo más usado); lo demás, en la tabla. */
   protected readonly filtrados = computed(() => {
-    const texto = this.filtro().replace(/[\s-]/g, '').toUpperCase();
     const estado = this.estado();
-    return this.vehiculos().filter((v) => v.placa.includes(texto) && (!estado || v.estado === estado));
+    return this.vehiculos().filter((v) => !estado || v.estado === estado);
   });
+  protected readonly tabla = new FiltroTabla<Vehiculo>(this.filtrados, [
+    { clave: 'placa', titulo: 'Placa', valor: (v) => v.placa, filtro: 'texto' },
+    { clave: 'tipo', titulo: 'Tipo', valor: (v) => this.tipos[v.tipo] },
+    { clave: 'marca', titulo: 'Marca y color', valor: (v) => v.marcaColor ?? '—', filtro: 'texto' },
+    { clave: 'unidad', titulo: 'Unidad', valor: (v) => this.etiquetaUnidad(v.unidadId), filtro: 'texto' },
+    { clave: 'estado', titulo: 'Estado', valor: (v) => this.estados[v.estado] },
+  ]);
 
   constructor() {
     effect(() => {

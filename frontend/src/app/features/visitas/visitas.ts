@@ -16,6 +16,7 @@ import { NOMBRE_ESTADO_VISITA } from '../../shared/etiquetas';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
 import { DialogoQr } from './dialogo-qr';
 import { unidadesHabitadas } from './unidades-propias';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 
@@ -36,6 +37,7 @@ const HORAS_SUGERIDAS = 4;
     MatSelectModule,
     VALIDACION,
     Vacio,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Mis visitas</h1>
@@ -109,19 +111,20 @@ const HORAS_SUGERIDAS = 4;
         @if (cargando()) {
           <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
         }
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar visitante" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Historial" tabindex="0">
         <table class="tc-tabla w-full">
           <thead>
             <tr>
-              <th scope="col">Visitante</th>
-              <th scope="col">Unidad</th>
-              <th scope="col">Vigencia</th>
-              <th scope="col">Estado</th>
+              <th scope="col" tcColumna="visitante" [tabla]="tabla">Visitante</th>
+              <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+              <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+              <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
               <th scope="col"><span class="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
-            @for (v of historial(); track v.id) {
+            @for (v of tabla.filas(); track v.id) {
               <tr>
                 <td>{{ v.nombreVisitante ?? 'Datos anonimizados' }}</td>
                 <td>{{ v.unidadEtiqueta }}</td>
@@ -135,7 +138,9 @@ const HORAS_SUGERIDAS = 4;
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="5">Aún no hay visitas.</td></tr>
+              @if (historial().length === 0) {
+                <tr><td colspan="5">Aún no hay visitas.</td></tr>
+              }
             }
           </tbody>
         </table>
@@ -154,6 +159,22 @@ export class Visitas {
   protected readonly historialPorUnidad = signal<Visita[]>([]);
   protected readonly historial = computed(() =>
     [...this.historialPorUnidad()].sort((a, b) => b.creadaEn.localeCompare(a.creadaEn)),
+  );
+  protected readonly tabla = new FiltroTabla<Visita>(
+    this.historial,
+    [
+      {
+        clave: 'visitante',
+        titulo: 'Visitante',
+        valor: (v) => v.nombreVisitante ?? 'Datos anonimizados',
+        filtro: 'texto',
+      },
+      { clave: 'unidad', titulo: 'Unidad', valor: (v) => v.unidadEtiqueta },
+      // Vigencia: se ordena por el inicio.
+      { clave: 'vigencia', titulo: 'Vigencia', valor: (v) => v.fechaInicio, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (v) => NOMBRE_ESTADO_VISITA[v.estado] },
+    ],
+    (v) => `${v.documentoVisitante ?? ''} ${v.placaVehiculo ?? ''}`,
   );
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);

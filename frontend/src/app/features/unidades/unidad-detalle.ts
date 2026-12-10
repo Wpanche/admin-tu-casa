@@ -44,6 +44,7 @@ import { confirmar } from '../../shared/dialogo-confirmacion';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
 import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /** Una unidad: sus ocupantes, quién vive en ella (con el historial), sus vehículos y sus mascotas. */
 @Component({
@@ -61,6 +62,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
     MatSelectModule,
     MatSlideToggleModule,
     MatTooltipModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <a mat-button routerLink="/unidades"><mat-icon>arrow_back</mat-icon> Unidades</a>
@@ -171,19 +173,22 @@ import { MatTooltipModule } from '@angular/material/tooltip';
             }
           </ul>
           <h3 class="mt-4 text-base">Historial de residencia</h3>
+          @if (r.historial.length > 0) {
+            <tc-barra-tabla [tabla]="tablaHistorial" etiqueta="Buscar persona o motivo" />
+          }
           <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Persona</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Desde</th>
-                  <th scope="col">Hasta</th>
-                  <th scope="col">Motivo</th>
+                  <th scope="col" tcColumna="persona" [tabla]="tablaHistorial">Persona</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tablaHistorial">Estado</th>
+                  <th scope="col" tcColumna="desde" [tabla]="tablaHistorial">Desde</th>
+                  <th scope="col" tcColumna="hasta" [tabla]="tablaHistorial">Hasta</th>
+                  <th scope="col" tcColumna="motivo" [tabla]="tablaHistorial">Motivo</th>
                 </tr>
               </thead>
               <tbody>
-                @for (p of r.historial; track p.id) {
+                @for (p of tablaHistorial.filas(); track p.id) {
                   <tr>
                     <td>{{ p.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ tiposResidente[p.tipoResidente] }}</span></td>
                     <td>{{ p.reside ? 'Vive en la unidad' : 'No reside' }}</td>
@@ -192,9 +197,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
                     <td>{{ motivo(p) }}</td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="5">Sin cambios de residencia registrados.</td>
-                  </tr>
+                  @if (r.historial.length === 0) {
+                    <tr>
+                      <td colspan="5">Sin cambios de residencia registrados.</td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
@@ -340,6 +347,18 @@ export class UnidadDetalle {
   protected readonly ocupantes = signal<Ocupante[]>([]);
   /** Solo para la administración y los propietarios de la unidad. */
   protected readonly residencia = signal<ResidenciaUnidad | null>(null);
+  private readonly historial = computed<PeriodoResidencia[]>(() => this.residencia()?.historial ?? []);
+  protected readonly tablaHistorial = new FiltroTabla<PeriodoResidencia>(
+    this.historial,
+    [
+      { clave: 'persona', titulo: 'Persona', valor: (p) => p.nombreCompleto, filtro: 'texto' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => (p.reside ? 'Vive en la unidad' : 'No reside') },
+      { clave: 'desde', titulo: 'Desde', valor: (p) => p.desde, filtro: 'ninguno' },
+      { clave: 'hasta', titulo: 'Hasta', valor: (p) => p.hasta, filtro: 'ninguno' },
+      { clave: 'motivo', titulo: 'Motivo', valor: (p) => this.motivo(p) },
+    ],
+    (p) => this.tiposResidente[p.tipoResidente],
+  );
   protected readonly vehiculos = signal<Vehiculo[]>([]);
   protected readonly mascotas = signal<Mascota[]>([]);
   protected readonly cargando = signal(false);

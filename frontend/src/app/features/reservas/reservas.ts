@@ -33,6 +33,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { describirPolitica, estimarDevolucion, textoDevolucion } from './devolucion';
 import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
 
 /** Días que muestra el calendario de ocupación de una zona. */
@@ -62,6 +63,7 @@ interface DiaOcupacion {
     MatSelectModule,
     RouterLink,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Zonas comunes</h1>
@@ -311,6 +313,7 @@ interface DiaOcupacion {
             </mat-select>
           </mat-form-field>
         </div>
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por zona, unidad o solicitante" />
         <div
           class="tc-tabla-contenedor mt-2"
           role="region"
@@ -320,16 +323,16 @@ interface DiaOcupacion {
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Zona</th>
-                <th scope="col">Fecha</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Valor</th>
-                <th scope="col">Estado</th>
+                <th scope="col" tcColumna="zona" [tabla]="tabla">Zona</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="valor" [tabla]="tabla">Valor</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (r of listado(); track r.id) {
+              @for (r of tabla.filas(); track r.id) {
                 <tr>
                   <td>{{ r.zonaNombre }}</td>
                   <td>
@@ -392,9 +395,11 @@ interface DiaOcupacion {
                   </td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="6">Sin reservas en los próximos 31 días.</td>
-                </tr>
+                @if (listado().length === 0) {
+                  <tr>
+                    <td colspan="6">Sin reservas en los próximos 31 días.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -437,6 +442,17 @@ export class Reservas {
   protected readonly ocupacion = signal<FranjaOcupada[]>([]);
   protected readonly filtroEstado = signal<EstadoReserva | null>(null);
   protected readonly listado = signal<Reserva[]>([]);
+  protected readonly tabla = new FiltroTabla<Reserva>(
+    this.listado,
+    [
+      { clave: 'zona', titulo: 'Zona', valor: (r) => r.zonaNombre },
+      { clave: 'fecha', titulo: 'Fecha', valor: (r) => `${r.fecha}T${r.horaInicio}`, filtro: 'ninguno' },
+      { clave: 'unidad', titulo: 'Unidad', valor: (r) => r.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'valor', titulo: 'Valor', valor: (r) => (r.valor > 0 ? r.valor : null), filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (r) => NOMBRE_ESTADO_RESERVA[r.estado] },
+    ],
+    (r) => `${r.solicitanteNombre} ${r.motivo ?? ''}`,
+  );
   protected readonly delDia = signal<ReservaPorteria[]>([]);
   /** Política de devolución del conjunto, para avisar cuánto se devuelve al cancelar. */
   private readonly politica = signal<TramoDevolucion[]>([]);
