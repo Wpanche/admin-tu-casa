@@ -145,6 +145,10 @@ class ReservaSalida(Esquema):
     # Recaudo del alquiler y su devolución, si la reserva se canceló después de pagada.
     pagada_en: datetime | None
     devolucion: DevolucionSalida | None
+    # Pago del alquiler reportado por quien reservó, mientras la administración lo verifica.
+    pago_reportado_en: datetime | None
+    pago_referencia: str | None
+    pago_devuelto_motivo: str | None
 
     @classmethod
     def desde(cls, r: Reserva) -> "ReservaSalida":
@@ -166,6 +170,9 @@ class ReservaSalida(Esquema):
             creada_en=r.creada_en,
             pagada_en=r.pagada_en,
             devolucion=DevolucionSalida.desde(r.devolucion) if r.devolucion else None,
+            pago_reportado_en=r.pago_reportado_en,
+            pago_referencia=r.pago_referencia,
+            pago_devuelto_motivo=r.pago_devuelto_motivo,
         )
 
 
@@ -213,6 +220,10 @@ class ResolucionReservaEntrada(Esquema):
 
 class CancelacionEntrada(Esquema):
     motivo: str | None = Field(default=None, max_length=1000)
+
+
+class DevolucionPagoEntrada(Esquema):
+    motivo: str = Field(min_length=1, max_length=1000)
 
 
 # -- comunicados ---------------------------------------------------------------------------

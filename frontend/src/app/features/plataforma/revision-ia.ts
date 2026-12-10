@@ -30,6 +30,7 @@ import {
 } from '../control/etiquetas-fraude';
 import { VALIDACION } from '../../shared/validacion';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const DOLARES = /^\d{1,8}(\.\d{1,2})?$/;
 
@@ -64,6 +65,7 @@ const MESES_CONSUMO = 6;
 @Component({
   selector: 'tc-revision-ia',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -242,12 +244,16 @@ const MESES_CONSUMO = 6;
             <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
               <mat-form-field>
                 <mat-label>Desde</mat-label>
-                <input matInput type="date" formControlName="desde" [max]="ayer" />
+                <input matInput [matDatepicker]="selectorFecha1" formControlName="desde" [max]="ayer" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                <mat-datepicker #selectorFecha1 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Hasta</mat-label>
-                <input matInput type="date" formControlName="hasta" [max]="ayer" />
+                <input matInput [matDatepicker]="selectorFecha2" formControlName="hasta" [max]="ayer" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+                <mat-datepicker #selectorFecha2 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>

@@ -12,23 +12,28 @@ import { NOMBRE_ROL } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const DIAS_POR_DEFECTO = 30;
 
 /** Quién del consejo, la auditoría o la revisoría consultó datos personales, y cuándo. */
 @Component({
   selector: 'tc-accesos-sensibles',
-  imports: [DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION, TABLA_FILTRABLE],
+  imports: [SELECTOR_FECHA, DatePipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, VALIDACION, TABLA_FILTRABLE],
   template: `
     <form [formGroup]="rango" (ngSubmit)="cargar()" class="flex flex-wrap items-center gap-3 pt-4">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Desde</mat-label>
-        <input matInput type="date" formControlName="desde" />
+        <input matInput [matDatepicker]="selectorFecha1" formControlName="desde" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+        <mat-datepicker #selectorFecha1 />
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Hasta</mat-label>
-        <input matInput type="date" formControlName="hasta" />
+        <input matInput [matDatepicker]="selectorFecha2" formControlName="hasta" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+        <mat-datepicker #selectorFecha2 />
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <button mat-stroked-button type="submit">Consultar</button>

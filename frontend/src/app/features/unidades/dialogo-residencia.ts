@@ -11,6 +11,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { rangoFechaEfectiva } from './residencia';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 export interface DatosDialogoResidencia {
   readonly propietario: Ocupante;
@@ -22,6 +23,7 @@ export interface DatosDialogoResidencia {
 @Component({
   selector: 'tc-dialogo-residencia',
   imports: [
+    SELECTOR_FECHA,
     ReactiveFormsModule,
     MatDialogModule,
     MatButtonModule,
@@ -50,7 +52,9 @@ export interface DatosDialogoResidencia {
         </mat-radio-group>
         <mat-form-field>
           <mat-label>Fecha efectiva</mat-label>
-          <input matInput type="date" formControlName="fechaEfectiva" [max]="rango.max" [min]="rango.min ?? ''" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaEfectiva" [max]="rango.max" [min]="rango.min ?? ''" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-hint>Desde cuándo aplica. No puede ser futura.</mat-hint>
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>

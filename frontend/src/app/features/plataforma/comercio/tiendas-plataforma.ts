@@ -32,6 +32,7 @@ import {
   NOMBRE_ESTADO_TIENDA,
 } from '../../comercio/etiquetas-comercio';
 import { FormularioTienda } from './formulario-tienda';
+import { SELECTOR_FECHA } from '../../../shared/selectores-fecha';
 
 const MESES_ESTADISTICAS = 6;
 
@@ -42,6 +43,7 @@ const MESES_ESTADISTICAS = 6;
 @Component({
   selector: 'tc-tiendas-plataforma',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -163,7 +165,9 @@ const MESES_ESTADISTICAS = 6;
             </mat-form-field>
             <mat-form-field class="min-w-40">
               <mat-label>Desde</mat-label>
-              <input matInput type="date" formControlName="desde" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="desde" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <button mat-stroked-button type="submit" [disabled]="ocupado()">Crear pauta</button>

@@ -3459,6 +3459,77 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/reservas/pago/llave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Llave Pago Reservas
+     * @description La llave Bre-B del conjunto para pagar el alquiler de una zona, si la tiene habilitada.
+     */
+    get: operations['llave_pago_reservas_api_v1_reservas_pago_llave_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reportar Pago Reserva */
+    post: operations['reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago/devolucion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Devolver Pago Reserva */
+    post: operations['devolver_pago_reserva_api_v1_reservas__reserva_id__pago_devolucion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/reservas/{reserva_id}/pago/comprobante': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Comprobante Pago Reserva */
+    get: operations['comprobante_pago_reserva_api_v1_reservas__reserva_id__pago_comprobante_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/reservas/{reserva_id}': {
     parameters: {
       query?: never;
@@ -9238,6 +9309,13 @@ export interface components {
       /** Diasrestriccion */
       diasRestriccion?: number | null;
     };
+    /** Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post */
+    Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post: {
+      /** Comprobante */
+      comprobante: string;
+      /** Referencia */
+      referencia?: string | null;
+    };
     /** Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post */
     Body_responder_hallazgo_api_v1_auditoria_hallazgos__hallazgo_id__respuestas_post: {
       /** Mensaje */
@@ -10416,6 +10494,11 @@ export interface components {
       /** Viviendas */
       viviendas: number;
     };
+    /** DevolucionPagoEntrada */
+    DevolucionPagoEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** DevolucionRadicadoEntrada */
     DevolucionRadicadoEntrada: {
       /** Motivo */
@@ -11228,7 +11311,7 @@ export interface components {
      * EstadoReserva
      * @enum {string}
      */
-    EstadoReserva: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
+    EstadoReserva: 'PENDIENTE_PAGO' | 'APROBADA' | 'CONFIRMADA' | 'RECHAZADA' | 'CANCELADA';
     /**
      * EstadoReservaExterna
      * @enum {string}
@@ -14754,6 +14837,12 @@ export interface components {
       /** Pagadaen */
       pagadaEn: string | null;
       devolucion: components['schemas']['DevolucionSalida'] | null;
+      /** Pagoreportadoen */
+      pagoReportadoEn: string | null;
+      /** Pagoreferencia */
+      pagoReferencia: string | null;
+      /** Pagodevueltomotivo */
+      pagoDevueltoMotivo: string | null;
     };
     /**
      * ResidenciaUnidadSalida
@@ -24711,6 +24800,144 @@ export interface operations {
     };
   };
   soporte_devolucion_api_v1_reservas__reserva_id__devolucion_soporte_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  llave_pago_reservas_api_v1_reservas_pago_llave_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LlaveBreBSalida'] | null;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_reportar_pago_reserva_api_v1_reservas__reserva_id__pago_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  devolver_pago_reserva_api_v1_reservas__reserva_id__pago_devolucion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        reserva_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DevolucionPagoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReservaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  comprobante_pago_reserva_api_v1_reservas__reserva_id__pago_comprobante_get: {
     parameters: {
       query?: never;
       header: {

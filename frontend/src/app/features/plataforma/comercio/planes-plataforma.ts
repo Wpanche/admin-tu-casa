@@ -13,11 +13,13 @@ import { pesos } from '../../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
+import { SELECTOR_FECHA } from '../../../shared/selectores-fecha';
 
 /** Planes de publicidad: radio de cobertura, valor mensual y descuento por pago anual. */
 @Component({
   selector: 'tc-planes-plataforma',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -62,7 +64,9 @@ import { VALIDACION } from '../../../shared/validacion';
             </mat-form-field>
             <mat-form-field class="min-w-40">
               <mat-label>Vigente desde</mat-label>
-              <input matInput type="date" formControlName="vigenteDesde" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>

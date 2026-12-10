@@ -5,6 +5,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { Periodo } from '../../core/api/parqueaderos-api';
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const DIAS_POR_DEFECTO = 30;
 
@@ -16,32 +17,36 @@ export function periodoDeDias(desde: string, hasta: string): Periodo {
 /** Selector de rango de fechas (por defecto, los últimos 30 días) que emite el periodo elegido. */
 @Component({
   selector: 'tc-admin-periodo',
-  imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [SELECTOR_FECHA, FormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
   template: `
     <form class="flex flex-wrap items-center gap-3" (ngSubmit)="emitir()" aria-label="Periodo">
       <mat-form-field subscriptSizing="dynamic" class="w-full sm:w-44">
         <mat-label>Desde</mat-label>
         <input
           matInput
-          type="date"
+          [matDatepicker]="selectorFecha1"
           name="desde"
           required
           [max]="hasta()"
           [ngModel]="desde()"
           (ngModelChange)="desde.set($event)"
         />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+        <mat-datepicker #selectorFecha1 />
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="w-full sm:w-44">
         <mat-label>Hasta</mat-label>
         <input
           matInput
-          type="date"
+          [matDatepicker]="selectorFecha2"
           name="hasta"
           required
           [min]="desde()"
           [ngModel]="hasta()"
           (ngModelChange)="hasta.set($event)"
         />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+        <mat-datepicker #selectorFecha2 />
       </mat-form-field>
       <button
         mat-stroked-button

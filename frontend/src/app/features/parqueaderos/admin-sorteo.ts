@@ -32,6 +32,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_MOTIVO_FUERA_SORTEO, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 type ResultadoSorteo = Sorteo['resultado'][number];
 
@@ -44,6 +45,7 @@ type ResultadoSorteo = Sorteo['resultado'][number];
 @Component({
   selector: 'tc-admin-sorteo',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -110,13 +112,15 @@ type ResultadoSorteo = Sorteo['resultado'][number];
             <mat-label>Vigente hasta</mat-label>
             <input
               matInput
-              type="date"
+              [matDatepicker]="selectorFecha1"
               name="vigencia"
               required
               [min]="manana"
               [ngModel]="vigencia()"
               (ngModelChange)="vigencia.set($event)"
             />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
           </mat-form-field>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <fieldset class="m-0 rounded-lg border border-solid p-3">

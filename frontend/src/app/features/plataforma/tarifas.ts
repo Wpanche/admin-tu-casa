@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../parqueaderos/residente-formato';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,2})?$/;
 const NIT = /^[0-9]{6,12}(-[0-9])?$/;
@@ -23,6 +24,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
 @Component({
   selector: 'tc-tarifas',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -81,7 +83,9 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           </mat-form-field>
           <mat-form-field>
             <mat-label>Vigente desde</mat-label>
-            <input matInput type="date" formControlName="vigenteDesde" [min]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" [min]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>

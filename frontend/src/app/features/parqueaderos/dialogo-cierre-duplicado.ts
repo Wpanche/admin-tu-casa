@@ -13,6 +13,7 @@ import type {
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from './residente-formato';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 export const NOMBRE_RESOLUCION_DUPLICADO: Record<ResolucionPagoDuplicado, string> = {
   DEVUELTO: 'Devuelto a quien pagó',
@@ -24,6 +25,7 @@ export const NOMBRE_RESOLUCION_DUPLICADO: Record<ResolucionPagoDuplicado, string
 @Component({
   selector: 'tc-dialogo-cierre-duplicado',
   imports: [
+    SELECTOR_FECHA,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -58,7 +60,9 @@ export const NOMBRE_RESOLUCION_DUPLICADO: Record<ResolucionPagoDuplicado, string
         </mat-form-field>
         <mat-form-field class="w-full sm:w-56">
           <mat-label>Fecha de la resolución</mat-label>
-          <input matInput type="date" formControlName="fechaResolucion" [max]="hoy" />
+          <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaResolucion" [max]="hoy" />
+          <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+          <mat-datepicker #selectorFecha1 />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
       </mat-dialog-content>

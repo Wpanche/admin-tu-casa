@@ -24,6 +24,7 @@ import { diasHasta } from './contratos-polizas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 /**
  * Activos (ascensores, bombas, extintores…), planes de mantenimiento preventivo y su bitácora
@@ -31,7 +32,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
  */
 @Component({
   selector: 'tc-planes',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -134,7 +135,9 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Próxima fecha</mat-label>
-            <input matInput type="date" formControlName="proximaFecha" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="proximaFecha" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -211,7 +214,9 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             <div class="flex flex-wrap gap-3">
               <mat-form-field class="flex-1">
                 <mat-label>Fecha de ejecución</mat-label>
-                <input matInput type="date" formControlName="fecha" [max]="hoy" />
+                <input matInput [matDatepicker]="selectorFecha2" formControlName="fecha" [max]="hoy" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+                <mat-datepicker #selectorFecha2 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field class="flex-1">
@@ -227,7 +232,9 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               @if (exigeCertificado(p)) {
                 <mat-form-field class="flex-1">
                   <mat-label>Certificado vence</mat-label>
-                  <input matInput type="date" formControlName="certificadoVence" />
+                  <input matInput [matDatepicker]="selectorFecha3" formControlName="certificadoVence" />
+                  <mat-datepicker-toggle matIconSuffix [for]="selectorFecha3" />
+                  <mat-datepicker #selectorFecha3 />
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
               }

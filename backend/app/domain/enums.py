@@ -477,7 +477,10 @@ class TipoDocumentoGenerado(StrEnum):
 
 
 class EstadoReserva(StrEnum):
+    # Espera la aprobación de la administración (el nombre es histórico).
     PENDIENTE_PAGO = "PENDIENTE_PAGO"
+    # Aprobada; espera el pago del alquiler y su verificación.
+    APROBADA = "APROBADA"
     CONFIRMADA = "CONFIRMADA"
     RECHAZADA = "RECHAZADA"
     CANCELADA = "CANCELADA"

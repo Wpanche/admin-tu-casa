@@ -232,7 +232,13 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
             </mat-menu>
           </mat-toolbar>
         </header>
-        <main #principal id="contenido" tabindex="-1" class="flex-1 p-4 outline-none">
+        <!-- En pantallas anchas el contenido no pasa de 100rem: tablas y textos no se estiran. -->
+        <main
+          #principal
+          id="contenido"
+          tabindex="-1"
+          class="mx-auto box-border w-full max-w-[100rem] flex-1 p-4 outline-none"
+        >
           <tc-aviso-suscripcion />
           <tc-aviso-notificaciones />
           <tc-alertas-residente />

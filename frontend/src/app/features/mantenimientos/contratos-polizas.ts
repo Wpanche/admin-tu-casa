@@ -18,6 +18,7 @@ import { pesos } from '../parqueaderos/estado-celda';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {
@@ -27,7 +28,7 @@ export function diasHasta(fecha: string, hoy: string): number {
 /** Contratos con proveedores: documento, vigencia, renovación y alerta de vencimiento. */
 @Component({
   selector: 'tc-contratos',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -64,12 +65,16 @@ export function diasHasta(fecha: string, hoy: string): number {
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
-            <input matInput type="date" formControlName="inicio" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="inicio" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Fin</mat-label>
-            <input matInput type="date" formControlName="fin" />
+            <input matInput [matDatepicker]="selectorFecha2" formControlName="fin" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+            <mat-datepicker #selectorFecha2 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -268,7 +273,7 @@ export class Contratos {
  */
 @Component({
   selector: 'tc-polizas',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -313,12 +318,16 @@ export class Contratos {
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Inicio</mat-label>
-            <input matInput type="date" formControlName="inicio" />
+            <input matInput [matDatepicker]="selectorFecha3" formControlName="inicio" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha3" />
+            <mat-datepicker #selectorFecha3 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Vence</mat-label>
-            <input matInput type="date" formControlName="vence" />
+            <input matInput [matDatepicker]="selectorFecha4" formControlName="vence" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha4" />
+            <mat-datepicker #selectorFecha4 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">

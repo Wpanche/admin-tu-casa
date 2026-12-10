@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -13,7 +14,7 @@ import { ComunidadApi } from '../../core/api/comunidad-api';
 import type { EstadoPqrs, Pqrs, ResumenPqrs, TipoPqrs } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
-import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
+import { CLASE_ESTADO_PQRS, NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
@@ -38,12 +39,20 @@ import { EditorTexto } from '../../shared/editor';
     MatButtonToggleModule,
     MatFormFieldModule,
     MatInputModule,
+    MatIconModule,
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
   ],
   template: `
-    <h1 class="text-2xl">PQRS</h1>
+    <header class="tc-encabezado">
+      <div class="tc-encabezado-texto">
+        <h1 class="tc-titulo-pagina">PQRS</h1>
+        <p class="tc-lema">
+          Peticiones, quejas, reclamos y sugerencias, con su seguimiento hasta la respuesta.
+        </p>
+      </div>
+    </header>
     @if (cargando()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
@@ -52,26 +61,26 @@ import { EditorTexto } from '../../shared/editor';
     }
 
     @if (resumen(); as r) {
-      <dl class="mb-6 grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Resumen de PQRS">
-        <div>
-          <dt class="text-sm">Abiertas</dt>
-          <dd class="m-0 text-2xl font-medium">{{ r.abiertas }}</dd>
+      <dl class="tc-kpis" aria-label="Resumen de PQRS">
+        <div class="tc-kpi">
+          <dt>Abiertas</dt>
+          <dd>{{ r.abiertas }}</dd>
         </div>
-        <div>
-          <dt class="text-sm">En proceso</dt>
-          <dd class="m-0 text-2xl font-medium">{{ r.enProceso }}</dd>
+        <div class="tc-kpi">
+          <dt>En proceso</dt>
+          <dd>{{ r.enProceso }}</dd>
         </div>
-        <div>
-          <dt class="text-sm">Resueltas</dt>
-          <dd class="m-0 text-2xl font-medium">{{ r.resueltas }}</dd>
+        <div class="tc-kpi">
+          <dt>Resueltas</dt>
+          <dd>{{ r.resueltas }}</dd>
         </div>
-        <div>
-          <dt class="text-sm">Cerradas</dt>
-          <dd class="m-0 text-2xl font-medium">{{ r.cerradas }}</dd>
+        <div class="tc-kpi">
+          <dt>Cerradas</dt>
+          <dd>{{ r.cerradas }}</dd>
         </div>
-        <div>
-          <dt class="text-sm">Primera respuesta</dt>
-          <dd class="m-0 text-2xl font-medium">
+        <div class="tc-kpi">
+          <dt>Primera respuesta</dt>
+          <dd>
             {{
               r.horasPromedioRespuesta === null
                 ? '—'
@@ -83,8 +92,11 @@ import { EditorTexto } from '../../shared/editor';
     }
 
     @if (unidades().length > 0) {
-      <section aria-labelledby="radicar" class="mb-8 max-w-2xl">
-        <h2 id="radicar" class="text-lg">Radicar una PQRS</h2>
+      <section aria-labelledby="radicar" class="tc-panel max-w-3xl">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>edit_note</mat-icon></span>
+          <h2 id="radicar">Radicar una PQRS</h2>
+        </div>
         <form [formGroup]="formulario" (ngSubmit)="radicar()" class="flex flex-col gap-1">
           <div class="flex flex-wrap items-center gap-3">
             @if (unidades().length > 1) {
@@ -130,9 +142,10 @@ import { EditorTexto } from '../../shared/editor';
     }
 
     @if (veListado()) {
-      <section aria-labelledby="listado">
-        <div class="flex flex-wrap items-center gap-3">
-          <h2 id="listado" class="m-0 flex-1 text-lg">
+      <section aria-labelledby="listado" class="tc-panel">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>support_agent</mat-icon></span>
+          <h2 id="listado">
             {{ veTodas() ? 'PQRS del conjunto' : 'Mis PQRS' }}
           </h2>
           <mat-form-field subscriptSizing="dynamic" class="w-48">
@@ -172,10 +185,14 @@ import { EditorTexto } from '../../shared/editor';
                   <td>{{ tipos[p.tipo] }}</td>
                   <td>{{ p.asunto }}</td>
                   <td>
-                    {{ p.unidadEtiqueta }}<br /><span class="text-sm">{{ p.creadoPorNombre }}</span>
+                    {{ p.unidadEtiqueta }}<br /><span class="tc-secundario">{{
+                      p.creadoPorNombre
+                    }}</span>
                   </td>
                   <td>{{ p.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
-                  <td>{{ estados[p.estado] }}</td>
+                  <td>
+                    <span [class]="claseEstado[p.estado]">{{ estados[p.estado] }}</span>
+                  </td>
                 </tr>
               } @empty {
                 @if (listado().length === 0) {
@@ -199,6 +216,7 @@ export class PqrsListado {
 
   protected readonly tipos = NOMBRE_TIPO_PQRS;
   protected readonly estados = NOMBRE_ESTADO_PQRS;
+  protected readonly claseEstado = CLASE_ESTADO_PQRS;
   protected readonly listaTipos = Object.keys(NOMBRE_TIPO_PQRS) as TipoPqrs[];
   protected readonly listaEstados = Object.keys(NOMBRE_ESTADO_PQRS) as EstadoPqrs[];
   protected readonly unidades = unidadesPropias();

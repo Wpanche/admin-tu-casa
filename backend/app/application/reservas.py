@@ -43,6 +43,9 @@ from app.domain.comunidad import (
     TramoDevolucion,
     ZonaComun,
     calcular_devolucion,
+    dentro_del_horario,
+    duracion_minutos,
+    pasa_medianoche,
 )
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia
 from app.domain.enums import (
@@ -54,6 +57,7 @@ from app.domain.enums import (
     TipoResidente,
 )
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, UnidadDeTrabajo
+from app.domain.reservas_externas import validar_referencia_transferencia
 
 _log = logging.getLogger(__name__)
 _MAX_TEXTO = 1000
@@ -61,7 +65,9 @@ _MAX_REFERENCIA = 200
 # Cancelación de la administración: no es imputable al residente, se devuelve todo.
 _DEVOLUCION_COMPLETA = (TramoDevolucion(horas_minimas=0, porcentaje=100),)
 _MAX_RANGO_DIAS = 62
-ESTADOS_ACTIVOS = frozenset({EstadoReserva.PENDIENTE_PAGO, EstadoReserva.CONFIRMADA})
+ESTADOS_ACTIVOS = frozenset(
+    {EstadoReserva.PENDIENTE_PAGO, EstadoReserva.APROBADA, EstadoReserva.CONFIRMADA}
+)
 MENSAJE_MORA = "Tu unidad presenta saldo vencido; ponte al día para reservar"
 
 
@@ -89,10 +95,6 @@ def _texto(valor: str | None) -> str | None:
     return limpio
 
 
-def _minutos(hora: time) -> int:
-    return hora.hour * 60 + hora.minute
-
-
 def validar_franja(
     zona: ZonaComun,
     fecha: date,
@@ -101,11 +103,12 @@ def validar_franja(
     asistentes: int,
     ahora: datetime,
 ) -> None:
-    """Horario, duración, anticipación y capacidad de la zona (residentes y externos)."""
+    """Horario, duración, anticipación y capacidad de la zona (residentes y externos). Una hora
+    final menor que la inicial termina al día siguiente (de 22:00 a 2:00)."""
     d = zona.datos
     hoy = ahora.date()
-    if hora_fin <= hora_inicio:
-        raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
+    if hora_fin == hora_inicio:
+        raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser distinta de la inicial")
     if fecha < hoy or (fecha == hoy and hora_inicio <= ahora.time()):
         raise DatosInvalidos("FECHA_PASADA", "La franja elegida ya pasó")
     if fecha > hoy + timedelta(days=d.anticipacion_dias):
@@ -113,13 +116,16 @@ def validar_franja(
             "ANTICIPACION_EXCEDIDA",
             f"{d.nombre} se reserva con máximo {d.anticipacion_dias} días de anticipación",
         )
-    if hora_inicio < d.horario_apertura or hora_fin > d.horario_cierre:
+    if not dentro_del_horario(d.horario_apertura, d.horario_cierre, hora_inicio, hora_fin):
+        siguiente = (
+            " del día siguiente" if pasa_medianoche(d.horario_apertura, d.horario_cierre) else ""
+        )
         raise DatosInvalidos(
             "FUERA_DE_HORARIO",
             f"{d.nombre} se puede reservar entre {d.horario_apertura:%H:%M} y "
-            f"{d.horario_cierre:%H:%M}",
+            f"{d.horario_cierre:%H:%M}{siguiente}",
         )
-    if _minutos(hora_fin) - _minutos(hora_inicio) > d.max_horas * 60:
+    if duracion_minutos(hora_inicio, hora_fin) > d.max_horas * 60:
         raise DatosInvalidos(
             "DURACION_EXCEDIDA", f"{d.nombre} se reserva por máximo {d.max_horas} horas"
         )
@@ -228,7 +234,7 @@ async def reservar(
         asistentes=nueva.asistentes,
         observaciones=_texto(nueva.observaciones),
         valor=zona.datos.valor_alquiler,
-        estado=EstadoReserva.PENDIENTE_PAGO if zona.nace_pendiente else EstadoReserva.CONFIRMADA,
+        estado=zona.estado_inicial,
     )
     _validar_franja(zona, nueva, ahora)
     await _exigir_uso_permitido(uow, zona, nueva.unidad_id, nueva.fecha, ahora.date())
@@ -352,20 +358,30 @@ async def resolver(
     motivo: str | None,
     ahora: datetime,
 ) -> Reserva:
-    """La administración confirma (aprobación o pago recibido) o rechaza con motivo.
+    """La administración decide en dos momentos, o rechaza con motivo en cualquiera:
 
-    ``ahora`` va en la zona horaria del conjunto. Una franja que ya empezó no se confirma, y al
-    confirmar se vuelven a validar la mora y la restricción por sanción (pudieron cambiar desde
-    que se pidió). Si la reserva tiene alquiler, la confirmación fija la fecha del recaudo.
+    - Por aprobar (``PENDIENTE_PAGO``): aprueba el uso. Con alquiler queda APROBADA y se habilita
+      el pago; sin alquiler queda confirmada.
+    - Aprobada: confirma solo cuando verificó el comprobante que reportó quien reservó (el dinero
+      entró a las cuentas del conjunto). No hay confirmación sin pago: no se recibe efectivo.
+
+    ``ahora`` va en la zona horaria del conjunto. Una franja que ya empezó no se aprueba ni se
+    confirma, y se vuelven a validar la mora y la restricción por sanción (pudieron cambiar).
     """
     if not contexto.tiene_rol(Rol.ADMIN):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
     reserva = await _reserva(uow, contexto, reserva_id)
-    if reserva.estado != EstadoReserva.PENDIENTE_PAGO:
+    if reserva.estado not in {EstadoReserva.PENDIENTE_PAGO, EstadoReserva.APROBADA}:
         raise Conflicto("RESERVA_YA_RESUELTA", "La reserva ya fue resuelta")
     detalle = _texto(motivo)
     if not aprobar and detalle is None:
         raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica el motivo del rechazo")
+    confirma_pago = aprobar and reserva.estado == EstadoReserva.APROBADA
+    if confirma_pago and reserva.pago_reportado_en is None:
+        raise Conflicto(
+            "PAGO_SIN_VERIFICAR",
+            "La reserva se confirma cuando quien reservó envíe el comprobante y verifiques el pago",
+        )
     if aprobar:
         inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
         if inicio <= ahora:
@@ -374,17 +390,35 @@ async def resolver(
         if zona is None:
             raise NoEncontrado("ZONA_NO_ENCONTRADA", "La zona común no existe")
         await _exigir_uso_permitido(uow, zona, reserva.unidad_id, reserva.fecha, ahora.date())
-    estado = EstadoReserva.CONFIRMADA if aprobar else EstadoReserva.RECHAZADA
-    pagada_en = ahora if aprobar and reserva.valor > 0 else None
+    if not aprobar:
+        estado = EstadoReserva.RECHAZADA
+    elif reserva.estado == EstadoReserva.PENDIENTE_PAGO and reserva.valor > 0:
+        estado = EstadoReserva.APROBADA
+    else:
+        estado = EstadoReserva.CONFIRMADA
+    pagada_en = ahora if confirma_pago else None
     await uow.reservas.resolver(
-        contexto.conjunto_id, reserva.id, estado, contexto.usuario.id, detalle, ahora, pagada_en
+        contexto.conjunto_id,
+        reserva.id,
+        estado,
+        contexto.usuario.id,
+        detalle,
+        ahora,
+        pagada_en,
+        aprobada_en=ahora if estado == EstadoReserva.APROBADA else None,
     )
     datos: dict[str, object] = {"motivo": detalle} if detalle else {}
     if pagada_en is not None:
         datos["valorRecaudado"] = reserva.valor
+        datos["comprobante"] = str(reserva.pago_comprobante_id)
+    accion = {
+        EstadoReserva.APROBADA: "RESERVA_APROBADA",
+        EstadoReserva.CONFIRMADA: "RESERVA_CONFIRMADA",
+        EstadoReserva.RECHAZADA: "RESERVA_RECHAZADA",
+    }[estado]
     await uow.auditoria.registrar(
         EventoAuditoria(
-            accion="RESERVA_CONFIRMADA" if aprobar else "RESERVA_RECHAZADA",
+            accion=accion,
             entidad="reserva_zona",
             entidad_id=str(reserva.id),
             usuario_id=contexto.usuario.id,
@@ -396,19 +430,154 @@ async def resolver(
         f"{reserva.zona_nombre} el {reserva.fecha:%d/%m/%Y} de {reserva.hora_inicio:%H:%M} a "
         f"{reserva.hora_fin:%H:%M}"
     )
+    titulo, cuerpo = {
+        EstadoReserva.APROBADA: (
+            "Reserva aprobada: ya puedes pagar",
+            f"{franja}. Paga {_pesos(reserva.valor)} y envía el comprobante para confirmarla.",
+        ),
+        EstadoReserva.CONFIRMADA: ("Reserva confirmada", franja),
+        EstadoReserva.RECHAZADA: ("Reserva rechazada", f"{franja}. Motivo: {detalle}"),
+    }[estado]
     await _avisar_solicitante(
         uow,
         notificaciones,
         reserva,
         AvisoInmediato(
             tipo="RESERVA_RESUELTA",
-            titulo="Reserva confirmada" if aprobar else "Reserva rechazada",
-            cuerpo=franja if aprobar else f"{franja}. Motivo: {detalle}",
+            titulo=titulo,
+            cuerpo=cuerpo,
             ruta="/zonas-comunes",
             etiqueta=f"reserva-{reserva.id}",
         ),
     )
     return await _reserva(uow, contexto, reserva.id)
+
+
+async def reportar_pago(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    reserva_id: UUID,
+    referencia: str | None,
+    comprobante: tuple[str, bytes],
+    max_bytes: int,
+    ahora: datetime,
+) -> Reserva:
+    """Quien reservó reporta que pagó el alquiler (transferencia a la llave Bre-B del conjunto
+    u otro medio) con el comprobante. La reserva sigue pendiente hasta que la administración lo
+    verifica y la confirma; mientras tanto no vence por la espera, solo si la franja empieza.
+    ``ahora`` va en la zona horaria del conjunto."""
+    reserva = await _reserva(uow, contexto, reserva_id)
+    if reserva.unidad_id not in contexto.unidad_ids:
+        raise AccesoDenegado("NO_ES_TU_RESERVA", "Solo la unidad que reservó reporta el pago")
+    if reserva.estado == EstadoReserva.PENDIENTE_PAGO:
+        raise Conflicto(
+            "RESERVA_SIN_APROBAR", "Podrás pagar cuando la administración apruebe la reserva"
+        )
+    if reserva.estado != EstadoReserva.APROBADA or reserva.valor <= 0:
+        raise Conflicto("SIN_PAGO_PENDIENTE", "Esta reserva no tiene un pago pendiente")
+    inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
+    if inicio <= ahora:
+        raise Conflicto("FRANJA_PASADA", "La franja de la reserva ya empezó o pasó")
+    limpia = (
+        validar_referencia_transferencia(referencia) if referencia and referencia.strip() else None
+    )
+    nombre, contenido = comprobante
+    archivo = await guardar_archivo(
+        uow,
+        almacen,
+        contexto.conjunto_id,
+        contexto.usuario.id,
+        "comprobantes",
+        nombre,
+        contenido,
+        PDF_O_IMAGEN,
+        max_bytes,
+        # Comprobante de pago (soporte contable): se guarda tal como se recibió.
+        conservar_original=True,
+    )
+    await uow.reservas.reportar_pago(contexto.conjunto_id, reserva.id, limpia, archivo.id, ahora)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_PAGO_REPORTADO",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"valor": reserva.valor, "referencia": limpia, "comprobante": str(archivo.id)},
+        )
+    )
+    await _avisar_admin(
+        uow,
+        notificaciones,
+        contexto.conjunto_id,
+        AvisoInmediato(
+            tipo="RESERVA_PAGO_REPORTADO",
+            titulo=f"Pago de reserva por verificar: {reserva.zona_nombre}",
+            cuerpo=f"{reserva.unidad_etiqueta} reportó el pago de {_pesos(reserva.valor)} por la "
+            f"reserva del {reserva.fecha:%d/%m/%Y} de {reserva.hora_inicio:%H:%M} a "
+            f"{reserva.hora_fin:%H:%M}.",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
+    return await _reserva(uow, contexto, reserva.id)
+
+
+async def devolver_pago(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    contexto: ContextoConjunto,
+    reserva_id: UUID,
+    motivo: str,
+) -> Reserva:
+    """La administración no pudo verificar el comprobante (no llegó la transferencia, el
+    valor no coincide): la reserva sigue pendiente y quien reservó puede reportarlo de nuevo."""
+    if not contexto.tiene_rol(Rol.ADMIN):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
+    reserva = await _reserva(uow, contexto, reserva_id)
+    if reserva.estado != EstadoReserva.APROBADA or reserva.pago_reportado_en is None:
+        raise Conflicto("SIN_PAGO_REPORTADO", "La reserva no tiene un pago por verificar")
+    detalle = _texto(motivo)
+    if detalle is None:
+        raise DatosInvalidos("MOTIVO_REQUERIDO", "Indica por qué no se pudo verificar el pago")
+    await uow.reservas.devolver_pago(contexto.conjunto_id, reserva.id, detalle)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="RESERVA_PAGO_DEVUELTO",
+            entidad="reserva_zona",
+            entidad_id=str(reserva.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={"motivo": detalle, "comprobante": str(reserva.pago_comprobante_id)},
+        )
+    )
+    await _avisar_solicitante(
+        uow,
+        notificaciones,
+        reserva,
+        AvisoInmediato(
+            tipo="RESERVA_PAGO_DEVUELTO",
+            titulo=f"Revisa el pago de tu reserva: {reserva.zona_nombre}",
+            cuerpo=f"La administración no pudo verificar el pago de la reserva del "
+            f"{reserva.fecha:%d/%m/%Y}. Motivo: {detalle}",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
+    return await _reserva(uow, contexto, reserva.id)
+
+
+async def comprobante_pago(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, reserva_id: UUID
+) -> str:
+    reserva = await _reserva(uow, contexto, reserva_id, bloquear=False)
+    if reserva.pago_comprobante_id is None:
+        raise NoEncontrado("ARCHIVO_NO_ENCONTRADO", "La reserva no tiene comprobante de pago")
+    return await url_de(
+        almacen, await uow.archivos.por_id(contexto.conjunto_id, reserva.pago_comprobante_id)
+    )
 
 
 def _detalle_calculo(

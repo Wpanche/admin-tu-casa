@@ -30,6 +30,7 @@ import {
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
   'BORRADOR',
@@ -42,6 +43,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
 @Component({
   selector: 'tc-egreso-detalle',
   imports: [
+    SELECTOR_FECHA,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -219,7 +221,9 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
             <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
               <mat-form-field>
                 <mat-label>Fecha del pago</mat-label>
-                <input matInput type="date" formControlName="fechaPago" />
+                <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaPago" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                <mat-datepicker #selectorFecha1 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>

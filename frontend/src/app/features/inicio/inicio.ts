@@ -46,7 +46,10 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       margin: 0;
       padding: 0;
       list-style: none;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tc-indicador-ancho-min)), 1fr));
+      grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, var(--tc-indicador-ancho-min)), 1fr)
+      );
     }
 
     .tc-grilla-atajos {
@@ -170,8 +173,16 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
 
     .tc-cifra {
       font: var(--mat-sys-headline-medium);
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.02em;
+      margin-top: 0.25rem;
+    }
+
+    /* Rótulo del indicador: legible y distinto del detalle que va debajo de la cifra. */
+    .tc-indicador-rotulo {
+      font: var(--mat-sys-title-small);
+      color: var(--mat-sys-on-surface-variant);
     }
   `,
   template: `
@@ -197,7 +208,8 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
           <p class="m-0">
             <strong>El conjunto está en configuración inicial.</strong>
             @if (pasosPendientes()) {
-              Faltan {{ pasosPendientes() }} {{ pasosPendientes() === 1 ? 'paso obligatorio' : 'pasos obligatorios' }}
+              Faltan {{ pasosPendientes() }}
+              {{ pasosPendientes() === 1 ? 'paso obligatorio' : 'pasos obligatorios' }}
               para pasar a operación.
             } @else {
               Los pasos obligatorios están completos: ya puedes enviarlo al consejo.
@@ -219,8 +231,10 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
             <li>
               <a routerLink="/pqrs" class="tc-indicador">
                 <span class="flex items-center gap-2">
-                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>support_agent</mat-icon></span>
-                  <span class="tc-secundario">PQRS abiertas</span>
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"
+                    ><mat-icon>support_agent</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">PQRS abiertas</span>
                 </span>
                 <span class="tc-cifra">{{ t.pqrsAbiertas }}</span>
                 @if (t.pqrsHorasPromedioRespuesta !== null) {
@@ -232,16 +246,20 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
             </li>
             <li class="tc-indicador">
               <span class="flex items-center gap-2">
-                  <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"><mat-icon>login</mat-icon></span>
-                  <span class="tc-secundario">Accesos de hoy</span>
-                </span>
+                <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"
+                  ><mat-icon>login</mat-icon></span
+                >
+                <span class="tc-indicador-rotulo">Accesos de hoy</span>
+              </span>
               <span class="tc-cifra">{{ t.accesosHoy }}</span>
             </li>
             <li>
               <a routerLink="/zonas-comunes" class="tc-indicador">
                 <span class="flex items-center gap-2">
-                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>event_available</mat-icon></span>
-                  <span class="tc-secundario">Reservas por aprobar</span>
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"
+                    ><mat-icon>event_available</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">Reservas por aprobar</span>
                 </span>
                 <span class="tc-cifra">{{ t.reservasPendientes }}</span>
               </a>
@@ -249,8 +267,10 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
             <li>
               <a routerLink="/convivencia" class="tc-indicador">
                 <span class="flex items-center gap-2">
-                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"><mat-icon>balance</mat-icon></span>
-                  <span class="tc-secundario">Procesos de convivencia activos</span>
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"
+                    ><mat-icon>balance</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">Procesos de convivencia activos</span>
                 </span>
                 <span class="tc-cifra">{{ t.procesosConvivenciaActivos }}</span>
               </a>
@@ -258,10 +278,17 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
             <li>
               <a routerLink="/mantenimientos" class="tc-indicador">
                 <span class="flex items-center gap-2">
-                  <span class="tc-icono-grupo tc-grupo-administracion" [class.tc-urgente]="urgentes(t) > 0" aria-hidden="true"><mat-icon>event_busy</mat-icon></span>
-                  <span class="tc-secundario">Vencimientos</span>
+                  <span
+                    class="tc-icono-grupo tc-grupo-administracion"
+                    [class.tc-urgente]="urgentes(t) > 0"
+                    aria-hidden="true"
+                    ><mat-icon>event_busy</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">Vencimientos</span>
                 </span>
-                <span class="tc-cifra" [class.tc-error]="urgentes(t) > 0">{{ vencimientos(t) }}</span>
+                <span class="tc-cifra" [class.tc-error]="urgentes(t) > 0">{{
+                  vencimientos(t)
+                }}</span>
                 @if (t.polizasVencidas > 0) {
                   <span class="tc-error text-sm">{{
                     contar(t.polizasVencidas, 'póliza vencida', 'pólizas vencidas')
@@ -269,12 +296,20 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
                 }
                 @if (t.mantenimientosVencidos > 0) {
                   <span class="tc-error text-sm">{{
-                    contar(t.mantenimientosVencidos, 'mantenimiento vencido', 'mantenimientos vencidos')
+                    contar(
+                      t.mantenimientosVencidos,
+                      'mantenimiento vencido',
+                      'mantenimientos vencidos'
+                    )
                   }}</span>
                 }
                 @if (t.polizasPorVencer > 0) {
                   <span class="tc-secundario">{{
-                    contar(t.polizasPorVencer, 'póliza vence en 30 días', 'pólizas vencen en 30 días')
+                    contar(
+                      t.polizasPorVencer,
+                      'póliza vence en 30 días',
+                      'pólizas vencen en 30 días'
+                    )
                   }}</span>
                 }
                 @if (t.contratosPorVencer > 0) {
@@ -370,7 +405,9 @@ export class Inicio {
   protected readonly nombreRol = NOMBRE_ROL;
   protected readonly contar = contar;
   protected readonly claseGrupo = claseGrupo;
-  protected readonly hoy = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full' }).format(new Date());
+  protected readonly hoy = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full' }).format(
+    new Date(),
+  );
   /** Saludo según la hora local y el primer nombre del usuario. */
   protected readonly saludo = computed(() => {
     const hora = new Date().getHours();
@@ -426,8 +463,13 @@ export class Inicio {
       this.conjunto.set(conjunto);
       this.cobertura.set(cobertura);
       this.tablero.set(tablero);
-      const pasos = esAdmin && conjunto.etapa === 'CONFIGURACION_INICIAL' ? await this.configuracion.primerosPasos().catch(() => null) : null;
-      this.pasosPendientes.set(pasos ? pasos.pasos.filter((p) => p.obligatorio && p.estado !== 'HECHO').length : null);
+      const pasos =
+        esAdmin && conjunto.etapa === 'CONFIGURACION_INICIAL'
+          ? await this.configuracion.primerosPasos().catch(() => null)
+          : null;
+      this.pasosPendientes.set(
+        pasos ? pasos.pasos.filter((p) => p.obligatorio && p.estado !== 'HECHO').length : null,
+      );
     } catch (error) {
       this.error.set(mensajeDeError(error));
     } finally {

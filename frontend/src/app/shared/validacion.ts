@@ -8,6 +8,21 @@ import { MAT_FORM_FIELD } from '@angular/material/form-field';
  */
 export function mensajeDeValidacion(errores: ValidationErrors | null): string {
   if (!errores) return '';
+  // Antes que `required`: una fecha u hora mal escrita deja el valor vacío, pero el problema
+  // es el formato, no que falte.
+  if (errores['matDatepickerParse'])
+    return 'Escribe la fecha como 31/12/2026 o elígela en el calendario.';
+  if (errores['matTimepickerParse'])
+    return 'Escribe la hora como 6:30 p. m. o 18:30, o elígela en la lista.';
+  if (errores['matDatepickerMin'])
+    return `La fecha no puede ser anterior al ${diaLegible(errores['matDatepickerMin'].min)}.`;
+  if (errores['matDatepickerMax'])
+    return `La fecha no puede ser posterior al ${diaLegible(errores['matDatepickerMax'].max)}.`;
+  if (errores['matDatepickerFilter']) return 'Esa fecha no está disponible.';
+  if (errores['matTimepickerMin'])
+    return `La hora no puede ser anterior a las ${errores['matTimepickerMin'].min}.`;
+  if (errores['matTimepickerMax'])
+    return `La hora no puede ser posterior a las ${errores['matTimepickerMax'].max}.`;
   if (errores['required']) return 'Este campo es obligatorio.';
   if (errores['email']) return 'Escribe un correo válido, con @ y un dominio.';
   if (errores['minlength']) {
@@ -22,6 +37,12 @@ export function mensajeDeValidacion(errores: ValidationErrors | null): string {
   // Validadores propios: si traen un mensaje (`{ clave: 'texto' }`), se muestra tal cual.
   const propio = Object.values(errores).find((v) => typeof v === 'string');
   return typeof propio === 'string' ? propio : 'Revisa este campo.';
+}
+
+/** `2026-12-31` → `31/12/2026`, para los mensajes de rango de fechas. */
+function diaLegible(valor: unknown): string {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(valor));
+  return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : String(valor);
 }
 
 const CORREO_CON_DOMINIO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;

@@ -24,6 +24,8 @@ import { DialogoTrasteoPorteria } from './dialogo-trasteo-porteria';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
+import { MatTimepickerModule } from '@angular/material/timepicker';
 
 const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 
@@ -34,6 +36,8 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
 @Component({
   selector: 'tc-trasteos',
   imports: [
+    MatTimepickerModule,
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -105,17 +109,23 @@ const DOCUMENTO = /^[A-Za-z0-9.\- ]{3,30}$/;
           <div class="flex flex-wrap gap-3">
             <mat-form-field class="flex-1">
               <mat-label>Fecha</mat-label>
-              <input matInput type="date" formControlName="fecha" [min]="hoy" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="fecha" [min]="hoy" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Desde</mat-label>
-              <input matInput type="time" formControlName="horaInicio" />
+              <input matInput [matTimepicker]="selectorHora1" formControlName="horaInicio" />
+              <mat-timepicker-toggle matIconSuffix [for]="selectorHora1" aria-label="Elegir la hora" />
+              <mat-timepicker #selectorHora1 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="flex-1">
               <mat-label>Hasta</mat-label>
-              <input matInput type="time" formControlName="horaFin" />
+              <input matInput [matTimepicker]="selectorHora2" formControlName="horaFin" />
+              <mat-timepicker-toggle matIconSuffix [for]="selectorHora2" aria-label="Elegir la hora" />
+              <mat-timepicker #selectorHora2 interval="30m" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </div>

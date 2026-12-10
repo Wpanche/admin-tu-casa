@@ -188,7 +188,8 @@ export const NOMBRE_ESTADO_LLAMADA: Record<EstadoLlamada, string> = {
 };
 
 export const NOMBRE_ESTADO_RESERVA: Record<EstadoReserva, string> = {
-  PENDIENTE_PAGO: 'Pendiente de aprobación',
+  PENDIENTE_PAGO: 'Por aprobar',
+  APROBADA: 'Aprobada · por pagar',
   CONFIRMADA: 'Confirmada',
   RECHAZADA: 'Rechazada',
   CANCELADA: 'Cancelada',
@@ -219,6 +220,14 @@ export const NOMBRE_ESTADO_PQRS: Record<EstadoPqrs, string> = {
   EN_PROCESO: 'En proceso',
   RESUELTO: 'Resuelta',
   CERRADO: 'Cerrada',
+};
+
+/** Color de la pastilla de estado de una PQRS (clases de `styles.scss`). */
+export const CLASE_ESTADO_PQRS: Record<EstadoPqrs, string> = {
+  ABIERTO: 'tc-pastilla tc-espera',
+  EN_PROCESO: 'tc-pastilla tc-info',
+  RESUELTO: 'tc-pastilla tc-ok',
+  CERRADO: 'tc-pastilla',
 };
 
 export const NOMBRE_ORGANO: Record<OrganoDecisor, string> = {

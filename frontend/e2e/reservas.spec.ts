@@ -77,6 +77,124 @@ test.describe('Zonas comunes y reservas', () => {
     await expect(page.getByRole('cell', { name: 'Confirmada' })).toBeVisible();
   });
 
+  test('el residente paga el alquiler aprobado con la llave Bre-B y envía el comprobante', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    const creadas: ReturnType<typeof reserva>[] = [];
+    e.en('GET', '/zonas-comunes', () => [{ ...ZONA, valorAlquiler: 150000 }])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => creadas)
+      .en('POST', '/reservas', () => {
+        const nueva = reserva({ fecha: fechaEn(2), estado: 'APROBADA', valor: 150000 });
+        creadas.push(nueva);
+        return nueva;
+      })
+      .en('GET', '/reservas/pago/llave', () => ({
+        llave: '@conjuntoprueba',
+        tipo: 'ALFANUMERICA',
+        banco: 'Banco de pruebas',
+        titular: 'Conjunto de pruebas E2E',
+        nitTitular: null,
+      }))
+      .en('POST', `/reservas/${reserva().id}/pago`, () => {
+        creadas[0] = {
+          ...creadas[0],
+          pagoReportadoEn: new Date().toISOString(),
+          pagoReferencia: 'M123456',
+        };
+        return creadas[0];
+      });
+    await e.iniciar('/zonas-comunes');
+    await page.getByLabel('Fecha').fill(fechaEn(2));
+    await page.getByLabel('Desde').fill('10:00');
+    await page.getByLabel('Hasta').fill('12:00');
+    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    await page.getByRole('button', { name: 'Reservar' }).click();
+
+    // Al apartar una zona con alquiler se ofrece el pago de una vez, con la llave del conjunto.
+    const dialogo = page.getByRole('dialog', { name: 'Pagar la reserva' });
+    await expect(dialogo.getByText('@conjuntoprueba')).toBeVisible();
+    await expect(dialogo.getByText('$150.000')).toBeVisible();
+    // Sin comprobante no se envía.
+    await dialogo.getByRole('button', { name: 'Enviar comprobante' }).click();
+    await expect(dialogo.getByRole('alert')).toContainText('Adjunta el comprobante');
+    expect(e.enviadas('POST', `/reservas/${reserva().id}/pago`)).toHaveLength(0);
+
+    await dialogo.getByLabel('Comprobante del pago').setInputFiles({
+      name: 'pago.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+    });
+    await dialogo.getByLabel('Número de la transferencia (opcional)').fill('M123456');
+    await dialogo.getByRole('button', { name: 'Enviar comprobante' }).click();
+
+    await expect(dialogo).toBeHidden();
+    await expect(page.getByText('Pago por verificar')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pagar' })).toHaveCount(0);
+    expect(e.enviadas('POST', `/reservas/${reserva().id}/pago`)[0].cuerpo).toMatchObject({
+      referencia: 'M123456',
+    });
+  });
+
+  test('la administración aprueba primero y confirma solo con el pago reportado', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let r = reserva({ estado: 'PENDIENTE_PAGO', valor: 150000 });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [r])
+      .en('POST', `/reservas/${r.id}/resolucion`, () => {
+        r = { ...r, estado: 'APROBADA' };
+        return r;
+      });
+    await e.iniciar('/zonas-comunes');
+    await expect(page.getByRole('cell', { name: 'Por aprobar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirmar pago' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Aprobar' }).click();
+
+    // Aprobada y sin comprobante: espera el pago; no hay cómo confirmarla todavía.
+    await expect(page.getByRole('cell', { name: 'Aprobada · por pagar' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Aprobar' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirmar pago' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Rechazar' })).toBeVisible();
+  });
+
+  test('la administración devuelve un comprobante que no pudo verificar', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let pendiente = reserva({
+      estado: 'APROBADA',
+      valor: 150000,
+      pagoReportadoEn: new Date().toISOString(),
+      pagoReferencia: 'M123456',
+    });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [pendiente])
+      .en('POST', `/reservas/${pendiente.id}/pago/devolucion`, () => {
+        pendiente = {
+          ...pendiente,
+          pagoReportadoEn: null,
+          pagoReferencia: null,
+          pagoDevueltoMotivo: 'No llegó la transferencia',
+        };
+        return pendiente;
+      });
+    await e.iniciar('/zonas-comunes');
+    await expect(page.getByText('Pago por verificar')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirmar pago' })).toBeVisible();
+    await page.getByRole('button', { name: 'Devolver pago' }).click();
+    await page
+      .getByLabel('Por qué no se pudo verificar (se envía al residente)')
+      .fill('No llegó la transferencia');
+    await page.getByRole('dialog').getByRole('button', { name: 'Devolver pago' }).click();
+    await expect(page.getByText('Pago no verificado')).toBeVisible();
+    expect(e.enviadas('POST', `/reservas/${pendiente.id}/pago/devolucion`)[0].cuerpo).toEqual({
+      motivo: 'No llegó la transferencia',
+    });
+  });
+
   test('la administración rechaza una reserva pendiente con motivo', async ({ page }) => {
     const e = new Escenario(page, perfil('Admin', ['ADMIN']));
     let pendiente = reserva({ estado: 'PENDIENTE_PAGO', valor: 150000 });
@@ -217,7 +335,9 @@ test.describe('Zonas comunes y reservas', () => {
     await expect(pendientes).toContainText(/\$\s?75\.000/);
     await pendientes.getByRole('button', { name: 'Marcar pagada' }).click();
     const formulario = page.getByRole('form', { name: 'Pago de la devolución' });
-    await expect(formulario.getByLabel('Fecha del pago')).toHaveValue(fechaEn(0));
+    // El selector muestra la fecha como se escribe en Colombia: 31/12/2026.
+    const [anio, mes, dia] = fechaEn(0).split('-');
+    await expect(formulario.getByLabel('Fecha del pago')).toHaveValue(`${dia}/${mes}/${anio}`);
     await formulario.getByLabel('Referencia').fill('TRF-987');
     await formulario.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(page.getByText('Devolución registrada como pagada.')).toBeVisible();

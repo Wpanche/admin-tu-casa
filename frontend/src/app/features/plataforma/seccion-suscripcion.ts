@@ -32,6 +32,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { pesos } from '../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 const TIPOS_CONDICION = Object.keys(NOMBRE_TIPO_CONDICION) as TipoCondicion[];
 const PERIODICIDADES = Object.keys(NOMBRE_PERIODICIDAD) as Periodicidad[];
@@ -45,6 +46,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
 @Component({
   selector: 'tc-seccion-suscripcion',
   imports: [
+    SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -140,7 +142,9 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
           >
             <mat-form-field>
               <mat-label>Último día de «{{ nombresCondicion[c.tipo] }}»</mat-label>
-              <input matInput type="date" formControlName="vigenteHasta" [min]="hoy" />
+              <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteHasta" [min]="hoy" />
+              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+              <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <button mat-flat-button type="submit" [disabled]="ocupado()">Terminar condición</button>
@@ -172,12 +176,16 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Desde</mat-label>
-                <input matInput type="date" formControlName="vigenteDesde" [min]="hoy" />
+                <input matInput [matDatepicker]="selectorFecha2" formControlName="vigenteDesde" [min]="hoy" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha2" />
+                <mat-datepicker #selectorFecha2 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Hasta (opcional)</mat-label>
-                <input matInput type="date" formControlName="vigenteHasta" [min]="hoy" />
+                <input matInput [matDatepicker]="selectorFecha3" formControlName="vigenteHasta" [min]="hoy" />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha3" />
+                <mat-datepicker #selectorFecha3 />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
@@ -314,7 +322,9 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                   </mat-form-field>
                   <mat-form-field>
                     <mat-label>Fecha del pago</mat-label>
-                    <input matInput type="date" formControlName="fechaPago" [max]="hoy" />
+                    <input matInput [matDatepicker]="selectorFecha4" formControlName="fechaPago" [max]="hoy" />
+                    <mat-datepicker-toggle matIconSuffix [for]="selectorFecha4" />
+                    <mat-datepicker #selectorFecha4 />
                     <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                 </div>
@@ -361,7 +371,9 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha de inicio</mat-label>
-            <input matInput type="date" formControlName="fechaInicio" [min]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha5" formControlName="fechaInicio" [min]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha5" />
+            <mat-datepicker #selectorFecha5 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <button mat-flat-button type="submit" [disabled]="ocupado()">Crear suscripción</button>

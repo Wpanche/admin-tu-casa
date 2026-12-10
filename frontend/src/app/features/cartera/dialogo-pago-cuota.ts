@@ -24,6 +24,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_METODO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;
@@ -54,6 +55,7 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
 @Component({
   selector: 'tc-dialogo-pago-cuota',
   imports: [
+    SELECTOR_FECHA,
     CampoArchivo,
     ReactiveFormsModule,
     MatDialogModule,
@@ -119,7 +121,9 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
           </mat-form-field>
           <mat-form-field>
             <mat-label>Fecha del pago</mat-label>
-            <input matInput type="date" formControlName="fechaPago" [max]="hoy" />
+            <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaPago" [max]="hoy" />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+            <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           @if (canal() === 'COMPROBANTE') {

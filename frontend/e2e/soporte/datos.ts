@@ -50,6 +50,9 @@ export function reserva(cambios: Partial<Reserva> = {}): Reserva {
     creadaEn: new Date().toISOString(),
     pagadaEn: null,
     devolucion: null,
+    pagoReportadoEn: null,
+    pagoReferencia: null,
+    pagoDevueltoMotivo: null,
     ...cambios,
   };
 }

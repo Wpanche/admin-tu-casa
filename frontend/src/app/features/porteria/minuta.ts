@@ -18,11 +18,12 @@ import { NOMBRE_CATEGORIA_MINUTA, NOMBRE_METODO, NOMBRE_TIPO_ACCESO } from '../.
 import { aFechaLocal, rangoDelDia } from '../../shared/fechas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { SELECTOR_FECHA } from '../../shared/selectores-fecha';
 
 /** Minuta digital de portería (solo se agregan entradas) y registro de accesos, con filtros. */
 @Component({
   selector: 'tc-minuta',
-  imports: [CampoArchivo, 
+  imports: [SELECTOR_FECHA, CampoArchivo, 
     DatePipe,
     FormsModule,
     MatButtonModule,
@@ -39,7 +40,9 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     <div class="flex flex-wrap items-center gap-3">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Día</mat-label>
-        <input matInput type="date" [ngModel]="dia()" (ngModelChange)="dia.set($event)" />
+        <input matInput [matDatepicker]="selectorFecha1" [ngModel]="dia()" (ngModelChange)="dia.set($event)" />
+        <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+        <mat-datepicker #selectorFecha1 />
       </mat-form-field>
       <mat-form-field subscriptSizing="dynamic" class="w-56">
         <mat-label>Categoría</mat-label>
