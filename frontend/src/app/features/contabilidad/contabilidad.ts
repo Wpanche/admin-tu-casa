@@ -30,6 +30,7 @@ import {
 } from '../transparencia/etiquetas-transparencia';
 import { corregirAdquiriente } from './dialogo-adquiriente';
 import { VALIDACION } from '../../shared/validacion';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
   COBRO_PARQUEADERO: 'Parqueadero de visitantes',
@@ -51,6 +52,7 @@ function mesAnterior(): string {
 @Component({
   selector: 'tc-contabilidad',
   imports: [
+    TABLA_FILTRABLE,
     ClipboardModule,
     DatePipe,
     ReactiveFormsModule,
@@ -101,20 +103,21 @@ function mesAnterior(): string {
               Contabilidad. Si falta alguno, la exportación indica cuál.
             </p>
           }
+          <tc-barra-tabla [tabla]="tablaExportaciones" etiqueta="Buscar por periodo, formato o huella" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Contabilidad" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Periodo</th>
-                <th scope="col">Formato</th>
-                <th scope="col" class="text-right">Registros</th>
-                <th scope="col">Generada</th>
-                <th scope="col">Huella SHA-256</th>
+                <th scope="col" tcColumna="periodo" [tabla]="tablaExportaciones">Periodo</th>
+                <th scope="col" tcColumna="formato" [tabla]="tablaExportaciones">Formato</th>
+                <th scope="col" class="text-right" tcColumna="registros" [tabla]="tablaExportaciones">Registros</th>
+                <th scope="col" tcColumna="generada" [tabla]="tablaExportaciones">Generada</th>
+                <th scope="col" tcColumna="huella" [tabla]="tablaExportaciones">Huella SHA-256</th>
                 <th scope="col"></th>
               </tr>
             </thead>
             <tbody>
-              @for (x of exportaciones(); track x.id) {
+              @for (x of tablaExportaciones.filas(); track x.id) {
                 <tr>
                   <td>{{ x.periodo }}</td>
                   <td>{{ nombreFormato[x.formato] }}</td>
@@ -130,9 +133,11 @@ function mesAnterior(): string {
                   </td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="6">Sin exportaciones.</td>
-                </tr>
+                @if (exportaciones().length === 0) {
+                  <tr>
+                    <td colspan="6">Sin exportaciones.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -159,22 +164,23 @@ function mesAnterior(): string {
               }
             </mat-select>
           </mat-form-field>
+          <tc-barra-tabla [tabla]="tablaFacturas" etiqueta="Buscar por concepto, adquiriente o número" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Facturas electrónicas" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Concepto</th>
-                <th scope="col">Adquiriente</th>
-                <th scope="col" class="text-right tc-num">Total</th>
-                <th scope="col">Factura</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tablaFacturas">Fecha</th>
+                <th scope="col" tcColumna="concepto" [tabla]="tablaFacturas">Concepto</th>
+                <th scope="col" tcColumna="adquiriente" [tabla]="tablaFacturas">Adquiriente</th>
+                <th scope="col" class="text-right tc-num" tcColumna="total" [tabla]="tablaFacturas">Total</th>
+                <th scope="col" tcColumna="factura" [tabla]="tablaFacturas">Factura</th>
                 @if (esAdmin()) {
                   <th scope="col"></th>
                 }
               </tr>
             </thead>
             <tbody>
-              @for (f of facturas(); track f.id) {
+              @for (f of tablaFacturas.filas(); track f.id) {
                 <tr>
                   <td>{{ f.creadaEn | date: 'dd/MM/yyyy' }}</td>
                   <td>
@@ -280,9 +286,11 @@ function mesAnterior(): string {
                   }
                 </tr>
               } @empty {
-                <tr>
-                  <td [attr.colspan]="esAdmin() ? 6 : 5">Sin ingresos gravados registrados.</td>
-                </tr>
+                @if (facturas().length === 0) {
+                  <tr>
+                    <td [attr.colspan]="esAdmin() ? 6 : 5">Sin ingresos gravados registrados.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -315,6 +323,37 @@ export class Contabilidad {
   protected readonly exportaciones = signal<Exportacion[]>([]);
   protected readonly facturas = signal<FacturaElectronica[]>([]);
   protected readonly estadoFactura = signal<EstadoFactura | null>(null);
+  protected readonly tablaExportaciones = new FiltroTabla<Exportacion>(
+    this.exportaciones,
+    [
+      { clave: 'periodo', titulo: 'Periodo', valor: (x) => x.periodo },
+      { clave: 'formato', titulo: 'Formato', valor: (x) => NOMBRE_FORMATO_CONTABLE[x.formato] },
+      { clave: 'registros', titulo: 'Registros', valor: (x) => x.registros, filtro: 'ninguno' },
+      { clave: 'generada', titulo: 'Generada', valor: (x) => x.generadaEn, filtro: 'ninguno' },
+      { clave: 'huella', titulo: 'Huella SHA-256', valor: (x) => x.hashSha256, filtro: 'texto' },
+    ],
+    (x) => x.generadaPorNombre ?? '',
+  );
+  protected readonly tablaFacturas = new FiltroTabla<FacturaElectronica>(
+    this.facturas,
+    [
+      { clave: 'fecha', titulo: 'Fecha', valor: (f) => f.creadaEn, filtro: 'ninguno' },
+      { clave: 'concepto', titulo: 'Concepto', valor: (f) => f.descripcion, filtro: 'texto' },
+      { clave: 'adquiriente', titulo: 'Adquiriente', valor: (f) => f.adquirienteNombre ?? 'Consumidor final', filtro: 'texto' },
+      { clave: 'total', titulo: 'Total', valor: (f) => f.total, filtro: 'ninguno' },
+      { clave: 'factura', titulo: 'Factura', valor: (f) => NOMBRE_ESTADO_FACTURA[f.estado] },
+    ],
+    (f) =>
+      [
+        NOMBRE_ORIGEN_FACTURA[f.origen],
+        f.adquirienteDocumento,
+        f.numero,
+        f.cufe,
+        f.notaCredito?.numero,
+      ]
+        .filter(Boolean)
+        .join(' '),
+  );
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({

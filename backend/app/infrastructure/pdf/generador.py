@@ -11,7 +11,10 @@ from pathlib import Path
 
 import segno
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from markupsafe import Markup
 from weasyprint import HTML
+
+from app.domain.texto_enriquecido import es_html, limpiar_html
 
 _DIRECTORIO = Path(__file__).resolve().parent / "plantillas"
 
@@ -50,6 +53,16 @@ def _porcentaje(valor: object) -> str:
     return "—"
 
 
+def _enriquecido(valor: object) -> Markup:
+    """Texto con formato del editor (se vuelve a limpiar al imprimirlo) o texto plano escapado,
+    que conserva sus saltos de línea con la clase ``texto``."""
+    if not isinstance(valor, str) or not valor.strip():
+        return Markup("—")
+    if es_html(valor):
+        return Markup(f'<div class="enriquecido">{limpiar_html(valor)}</div>')  # noqa: S704
+    return Markup('<div class="texto">{}</div>').format(valor)
+
+
 def _qr(valor: object) -> str:
     return segno.make(str(valor), error="m").svg_data_uri(scale=4, border=1)
 
@@ -65,6 +78,7 @@ class GeneradorPdfWeasyprint:
         self._entorno.filters["fecha"] = partial(_fecha, zona=zona)
         self._entorno.filters["porcentaje"] = _porcentaje
         self._entorno.filters["qr"] = _qr
+        self._entorno.filters["enriquecido"] = _enriquecido
         self._base = directorio.as_uri()
 
     def generar(self, plantilla: str, datos: dict[str, object]) -> bytes:

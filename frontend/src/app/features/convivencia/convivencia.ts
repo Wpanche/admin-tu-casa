@@ -20,6 +20,8 @@ import {
 } from '../../shared/etiquetas';
 import { pesos } from '../parqueaderos/estado-celda';
 import { VALIDACION } from '../../shared/validacion';
+import { EditorTexto } from '../../shared/editor';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /**
  * Procesos de convivencia (debido proceso, Ley 675 art. 59 y Ley 1801). La administración los
@@ -28,6 +30,8 @@ import { VALIDACION } from '../../shared/validacion';
 @Component({
   selector: 'tc-convivencia',
   imports: [
+    TABLA_FILTRABLE,
+    EditorTexto,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -91,15 +95,14 @@ import { VALIDACION } from '../../shared/validacion';
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
-            <mat-form-field>
-              <mat-label>Hechos</mat-label>
-              <textarea matInput formControlName="hechos" rows="4" maxlength="5000"></textarea>
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
+            <tc-editor-texto
+              formControlName="hechos"
+              etiqueta="Hechos"
+              [maximo]="5000"
+              [filas]="4"
+            />
             <div>
-              <button mat-flat-button type="submit" [disabled]="ocupado()">
-                Abrir proceso
-              </button>
+              <button mat-flat-button type="submit" [disabled]="ocupado()">Abrir proceso</button>
             </div>
           </form>
         }
@@ -118,39 +121,42 @@ import { VALIDACION } from '../../shared/validacion';
         </mat-select>
       </mat-form-field>
     </div>
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por radicado, unidad o conducta" />
     <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Procesos" tabindex="0">
-    <table class="tc-tabla w-full">
-      <thead>
-        <tr>
-          <th scope="col">Radicado</th>
-          <th scope="col">Unidad</th>
-          <th scope="col">Conducta</th>
-          <th scope="col">Abierto</th>
-          <th scope="col">Estado</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (p of listado(); track p.id) {
+      <table class="tc-tabla w-full">
+        <thead>
           <tr>
-            <td>
-              <a [routerLink]="['/convivencia', p.id]" class="font-mono">{{ p.radicado }}</a>
-            </td>
-            <td>{{ p.unidadEtiqueta }}</td>
-            <td>
-              {{ p.conducta }}<br /><span class="text-sm"
-                >{{ p.articulo }} · {{ organos[p.organoDecisor] }}</span
-              >
-            </td>
-            <td>{{ p.abiertoEn | date: 'dd/MM/yyyy' }}</td>
-            <td>{{ estados[p.estado] }}</td>
+            <th scope="col" tcColumna="radicado" [tabla]="tabla">Radicado</th>
+            <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+            <th scope="col" tcColumna="conducta" [tabla]="tabla">Conducta</th>
+            <th scope="col" tcColumna="abierto" [tabla]="tabla">Abierto</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           </tr>
-        } @empty {
-          <tr>
-            <td colspan="5">Sin procesos.</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (p of tabla.filas(); track p.id) {
+            <tr>
+              <td>
+                <a [routerLink]="['/convivencia', p.id]" class="font-mono">{{ p.radicado }}</a>
+              </td>
+              <td>{{ p.unidadEtiqueta }}</td>
+              <td>
+                {{ p.conducta }}<br /><span class="text-sm"
+                  >{{ p.articulo }} · {{ organos[p.organoDecisor] }}</span
+                >
+              </td>
+              <td>{{ p.abiertoEn | date: 'dd/MM/yyyy' }}</td>
+              <td>{{ estados[p.estado] }}</td>
+            </tr>
+          } @empty {
+            @if (listado().length === 0) {
+              <tr>
+                <td colspan="5">Sin procesos.</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
     </div>
   `,
 })
@@ -170,6 +176,17 @@ export class Convivencia {
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly filtroEstado = signal<EstadoSancion | null>(null);
   protected readonly listado = signal<Proceso[]>([]);
+  protected readonly tabla = new FiltroTabla<Proceso>(
+    this.listado,
+    [
+      { clave: 'radicado', titulo: 'Radicado', valor: (p) => p.radicado, filtro: 'texto' },
+      { clave: 'unidad', titulo: 'Unidad', valor: (p) => p.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'conducta', titulo: 'Conducta', valor: (p) => p.conducta },
+      { clave: 'abierto', titulo: 'Abierto', valor: (p) => p.abiertoEn, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => NOMBRE_ESTADO_SANCION[p.estado] },
+    ],
+    (p) => `${p.articulo} ${NOMBRE_ORGANO[p.organoDecisor]}`,
+  );
   protected readonly conductas = signal<Conducta[]>([]);
   protected readonly unidades = signal<Unidad[]>([]);
   protected readonly cargando = signal(false);
@@ -180,7 +197,7 @@ export class Convivencia {
     unidadId: ['', Validators.required],
     conductaId: ['', Validators.required],
     origen: ['ADMIN' as OrigenSancion, Validators.required],
-    hechos: ['', [Validators.required, Validators.maxLength(5000)]],
+    hechos: ['', Validators.required],
   });
   private readonly conductaId = signal('');
   protected readonly conducta = computed(

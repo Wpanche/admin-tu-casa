@@ -11,6 +11,7 @@ import { SesionService } from '../../core/sesion/sesion.service';
 import { CompromisoSorteo, NOMBRE_ESTADO_COMPROMISO } from '../../shared/compromiso-sorteo';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
 
 /**
@@ -20,7 +21,7 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
  */
 @Component({
   selector: 'tc-auditores-propietarios',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, CompromisoSorteo],
+  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, CompromisoSorteo, TABLA_FILTRABLE],
   template: `
     <div class="flex max-w-5xl flex-col gap-4 pt-4">
       @if (error()) {
@@ -148,18 +149,19 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
       @if (esControl()) {
         <section aria-labelledby="sorteos">
           <h2 id="sorteos" class="text-lg">Turnos sorteados</h2>
+          <tc-barra-tabla [tabla]="tablaTurnos" etiqueta="Buscar por periodo o auditor" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Turnos sorteados" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Periodo</th>
-                <th scope="col">Auditor</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Sorteo</th>
+                <th scope="col" tcColumna="periodo" [tabla]="tablaTurnos">Periodo</th>
+                <th scope="col" tcColumna="auditor" [tabla]="tablaTurnos">Auditor</th>
+                <th scope="col" tcColumna="estado" [tabla]="tablaTurnos">Estado</th>
+                <th scope="col" tcColumna="sorteo" [tabla]="tablaTurnos">Sorteo</th>
               </tr>
             </thead>
             <tbody>
-              @for (t of turnos(); track t.id) {
+              @for (t of tablaTurnos.filas(); track t.id) {
                 <tr>
                   <td>{{ t.periodo }}</td>
                   <td>{{ t.auditorNombre }}</td>
@@ -171,34 +173,39 @@ import { NOMBRE_ESTADO_TURNO } from '../transparencia/etiquetas-transparencia';
                   </td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="4">Aún no hay sorteos.</td>
-                </tr>
+                @if (turnos().length === 0) {
+                  <tr>
+                    <td colspan="4">Aún no hay sorteos.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
           </div>
           <h2 class="mt-4 text-lg">Propietarios inscritos</h2>
+          <tc-barra-tabla [tabla]="tablaInscripciones" etiqueta="Buscar propietario o unidad" />
           <div class="tc-tabla-contenedor" role="region" aria-label="Propietarios inscritos" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Propietario</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Inscrito</th>
+                <th scope="col" tcColumna="propietario" [tabla]="tablaInscripciones">Propietario</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tablaInscripciones">Unidad</th>
+                <th scope="col" tcColumna="inscrito" [tabla]="tablaInscripciones">Inscrito</th>
               </tr>
             </thead>
             <tbody>
-              @for (i of inscripciones(); track i.id) {
+              @for (i of tablaInscripciones.filas(); track i.id) {
                 <tr>
                   <td>{{ i.usuarioNombre }}</td>
                   <td>{{ i.unidadEtiqueta }}</td>
                   <td>{{ i.inscritaEn | date: 'dd/MM/yyyy' }}</td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="3">Ningún propietario inscrito.</td>
-                </tr>
+                @if (inscripciones().length === 0) {
+                  <tr>
+                    <td colspan="3">Ningún propietario inscrito.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -234,6 +241,21 @@ export class AuditoresPropietarios {
   protected readonly unidad = signal<string | null>(null);
   protected readonly inscripciones = signal<Inscripcion[]>([]);
   protected readonly turnos = signal<TurnoAuditoria[]>([]);
+  protected readonly tablaTurnos = new FiltroTabla<TurnoAuditoria>(
+    this.turnos,
+    [
+      { clave: 'periodo', titulo: 'Periodo', valor: (t) => t.periodo },
+      { clave: 'auditor', titulo: 'Auditor', valor: (t) => t.auditorNombre, filtro: 'texto' },
+      { clave: 'estado', titulo: 'Estado', valor: (t) => NOMBRE_ESTADO_TURNO[t.estado] },
+      { clave: 'sorteo', titulo: 'Sorteo', valor: (t) => t.sorteadoEn, filtro: 'ninguno' },
+    ],
+    (t) => t.semilla ?? '',
+  );
+  protected readonly tablaInscripciones = new FiltroTabla<Inscripcion>(this.inscripciones, [
+    { clave: 'propietario', titulo: 'Propietario', valor: (i) => i.usuarioNombre, filtro: 'texto' },
+    { clave: 'unidad', titulo: 'Unidad', valor: (i) => i.unidadEtiqueta, filtro: 'texto' },
+    { clave: 'inscrito', titulo: 'Inscrito', valor: (i) => i.inscritaEn, filtro: 'ninguno' },
+  ]);
   protected readonly miInscripcion = computed(
     () => this.inscripciones().find((i) => i.usuarioId === this.usuarioId()) ?? null,
   );

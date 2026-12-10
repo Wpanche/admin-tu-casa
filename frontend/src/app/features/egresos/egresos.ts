@@ -27,6 +27,7 @@ import {
 } from '../transparencia/etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;
@@ -44,6 +45,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     MatProgressBarModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Egresos</h1>
@@ -140,20 +142,21 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           </mat-select>
         </mat-form-field>
       </div>
+      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por número, proveedor o concepto" />
       <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Egresos registrados" tabindex="0">
       <table class="tc-tabla w-full">
         <thead>
           <tr>
-            <th scope="col">Número</th>
-            <th scope="col">Fecha</th>
-            <th scope="col">Proveedor y concepto</th>
-            <th scope="col">Categoría</th>
-            <th scope="col" class="text-right tc-num">Valor</th>
-            <th scope="col">Estado</th>
+            <th scope="col" tcColumna="numero" [tabla]="tabla">Número</th>
+            <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+            <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor y concepto</th>
+            <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
+            <th scope="col" class="text-right tc-num" tcColumna="valor" [tabla]="tabla">Valor</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           </tr>
         </thead>
         <tbody>
-          @for (e of egresos(); track e.id) {
+          @for (e of tabla.filas(); track e.id) {
             <tr>
               <td>
                 <a [routerLink]="['/egresos', e.id]" class="font-mono"
@@ -174,9 +177,11 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               </td>
             </tr>
           } @empty {
-            <tr>
-              <td colspan="6">Sin egresos.</td>
-            </tr>
+            @if (egresos().length === 0) {
+              <tr>
+                <td colspan="6">Sin egresos.</td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -201,6 +206,18 @@ export class Egresos {
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly filtro = signal<EstadoEgreso | null>(null);
   protected readonly egresos = signal<Egreso[]>([]);
+  protected readonly tabla = new FiltroTabla<Egreso>(
+    this.egresos,
+    [
+      { clave: 'numero', titulo: 'Número', valor: (e) => `${e.anio}-${e.numero}`, filtro: 'texto' },
+      { clave: 'fecha', titulo: 'Fecha', valor: (e) => e.fecha, filtro: 'ninguno' },
+      { clave: 'proveedor', titulo: 'Proveedor', valor: (e) => e.proveedorNombre, filtro: 'texto' },
+      { clave: 'categoria', titulo: 'Categoría', valor: (e) => e.categoriaNombre },
+      { clave: 'valor', titulo: 'Valor', valor: (e) => e.valor, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (e) => NOMBRE_ESTADO_EGRESO[e.estado] },
+    ],
+    (e) => `${e.descripcion} ${e.urgente ? 'Pago urgente' : ''}`,
+  );
   protected readonly categorias = signal<CategoriaEgreso[]>([]);
   protected readonly proveedores = signal<Proveedor[]>([]);
   protected readonly soporte = signal<File | null>(null);

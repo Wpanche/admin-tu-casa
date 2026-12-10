@@ -16,6 +16,7 @@ import { TransparenciaApi } from '../../core/api/transparencia-api';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaHoraLocal, desdeFechaHoraLocal } from '../../shared/fechas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CLASE_ESTADO_LICITACION, NOMBRE_ESTADO_LICITACION } from './etiquetas-licitaciones';
 import { RegistrosProveedor } from './registros-proveedor';
@@ -40,6 +41,7 @@ import { RegistrosProveedor } from './registros-proveedor';
     MatTabsModule,
     VALIDACION,
     RegistrosProveedor,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Licitaciones y proveedores</h1>
@@ -105,6 +107,7 @@ import { RegistrosProveedor } from './registros-proveedor';
             </section>
           }
 
+          <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar licitación" />
           <div
             class="tc-tabla-contenedor mt-4"
             role="region"
@@ -114,16 +117,16 @@ import { RegistrosProveedor } from './registros-proveedor';
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Licitación</th>
-                  <th scope="col">Categoría</th>
-                  <th scope="col">Cierra</th>
-                  <th scope="col" class="tc-num">Invitados</th>
-                  <th scope="col" class="tc-num">Propuestas</th>
-                  <th scope="col">Estado</th>
+                  <th scope="col" tcColumna="titulo" [tabla]="tabla">Licitación</th>
+                  <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
+                  <th scope="col" tcColumna="cierra" [tabla]="tabla">Cierra</th>
+                  <th scope="col" class="tc-num" tcColumna="invitados" [tabla]="tabla">Invitados</th>
+                  <th scope="col" class="tc-num" tcColumna="propuestas" [tabla]="tabla">Propuestas</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                 </tr>
               </thead>
               <tbody>
-                @for (l of licitaciones(); track l.id) {
+                @for (l of tabla.filas(); track l.id) {
                   <tr>
                     <td>
                       <a [routerLink]="['/licitaciones', l.id]">{{ l.titulo }}</a>
@@ -139,9 +142,11 @@ import { RegistrosProveedor } from './registros-proveedor';
                     </td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="6">Todavía no hay licitaciones.</td>
-                  </tr>
+                  @if (licitaciones().length === 0) {
+                    <tr>
+                      <td colspan="6">Todavía no hay licitaciones.</td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
@@ -167,6 +172,14 @@ export class Licitaciones {
   protected readonly claseEstado = CLASE_ESTADO_LICITACION;
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly licitaciones = signal<ResumenLicitacion[]>([]);
+  protected readonly tabla = new FiltroTabla<ResumenLicitacion>(this.licitaciones, [
+    { clave: 'titulo', titulo: 'Licitación', valor: (l) => l.titulo, filtro: 'texto' },
+    { clave: 'categoria', titulo: 'Categoría', valor: (l) => l.categoriaNombre },
+    { clave: 'cierra', titulo: 'Cierra', valor: (l) => l.cierraEn, filtro: 'ninguno' },
+    { clave: 'invitados', titulo: 'Invitados', valor: (l) => l.invitados, filtro: 'ninguno' },
+    { clave: 'propuestas', titulo: 'Propuestas', valor: (l) => l.recibidas, filtro: 'ninguno' },
+    { clave: 'estado', titulo: 'Estado', valor: (l) => NOMBRE_ESTADO_LICITACION[l.estado] },
+  ]);
   protected readonly categorias = signal<CategoriaEgreso[]>([]);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);

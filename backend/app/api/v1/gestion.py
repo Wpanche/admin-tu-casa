@@ -134,7 +134,7 @@ async def descargos(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    texto: Annotated[str, Form(min_length=1, max_length=5000)],
+    texto: Annotated[str, Form(min_length=1, max_length=20_000)],
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> ExpedienteSalida:
     resultado = await convivencia.presentar_descargos(
@@ -169,7 +169,7 @@ async def prueba(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    texto: Annotated[str, Form(min_length=1, max_length=5000)],
+    texto: Annotated[str, Form(min_length=1, max_length=20_000)],
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> ExpedienteSalida:
     resultado = await convivencia.agregar_prueba(
@@ -229,7 +229,7 @@ async def recurso(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    texto: Annotated[str, Form(min_length=1, max_length=5000)],
+    texto: Annotated[str, Form(min_length=1, max_length=20_000)],
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> ExpedienteSalida:
     resultado = await convivencia.interponer_recurso(
@@ -280,7 +280,7 @@ async def remitir_a_asamblea(
     sancionar: Annotated[bool, Form()],
     fecha_asamblea: Annotated[date, Form(alias="fechaAsamblea")],
     motivo: Annotated[str, Form(min_length=1, max_length=5000)],
-    texto: Annotated[str, Form(min_length=1, max_length=5000)],
+    texto: Annotated[str, Form(min_length=1, max_length=20_000)],
     acta: Annotated[UploadFile, File()],
     valor_multa: Annotated[int | None, Form(alias="valorMulta", ge=0)] = None,
     dias_restriccion: Annotated[int | None, Form(alias="diasRestriccion", ge=0, le=365)] = None,

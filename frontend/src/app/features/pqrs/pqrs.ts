@@ -17,6 +17,8 @@ import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { unidadesPropias } from '../visitas/unidades-propias';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { EditorTexto } from '../../shared/editor';
 
 /**
  * PQRS: el residente radica peticiones, quejas, reclamos o sugerencias con evidencia opcional;
@@ -24,7 +26,10 @@ import { CampoArchivo } from '../../shared/campo-archivo';
  */
 @Component({
   selector: 'tc-pqrs',
-  imports: [CampoArchivo, 
+  imports: [
+    TABLA_FILTRABLE,
+    EditorTexto,
+    CampoArchivo,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -104,11 +109,12 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             <input matInput formControlName="asunto" maxlength="200" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
-          <mat-form-field>
-            <mat-label>Descripción</mat-label>
-            <textarea matInput formControlName="descripcion" rows="4" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="descripcion"
+            etiqueta="Descripción"
+            [maximo]="5000"
+            [filas]="4"
+          />
           <div class="flex flex-wrap items-center gap-3">
             <tc-campo-archivo
               class="basis-full"
@@ -117,9 +123,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               [(archivo)]="evidencia"
             />
             <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Radicar
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Radicar</button>
           </div>
         </form>
       </section>
@@ -141,37 +145,47 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             </mat-select>
           </mat-form-field>
         </div>
-        <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Solicitudes PQRS" tabindex="0">
-        <table class="tc-tabla w-full">
-          <thead>
-            <tr>
-              <th scope="col">Radicado</th>
-              <th scope="col">Asunto</th>
-              <th scope="col">Unidad</th>
-              <th scope="col">Radicada</th>
-              <th scope="col">Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (p of listado(); track p.id) {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por radicado, asunto o unidad" />
+        <div
+          class="tc-tabla-contenedor mt-2"
+          role="region"
+          aria-label="Solicitudes PQRS"
+          tabindex="0"
+        >
+          <table class="tc-tabla w-full">
+            <thead>
               <tr>
-                <td>
-                  <a [routerLink]="['/pqrs', p.id]" class="font-mono">{{ p.radicado }}</a>
-                </td>
-                <td>{{ tipos[p.tipo] }}: {{ p.asunto }}</td>
-                <td>
-                  {{ p.unidadEtiqueta }}<br /><span class="text-sm">{{ p.creadoPorNombre }}</span>
-                </td>
-                <td>{{ p.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
-                <td>{{ estados[p.estado] }}</td>
+                <th scope="col" tcColumna="radicado" [tabla]="tabla">Radicado</th>
+                <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+                <th scope="col" tcColumna="asunto" [tabla]="tabla">Asunto</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="radicada" [tabla]="tabla">Radicada</th>
+                <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
               </tr>
-            } @empty {
-              <tr>
-                <td colspan="5">Sin PQRS.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (p of tabla.filas(); track p.id) {
+                <tr>
+                  <td>
+                    <a [routerLink]="['/pqrs', p.id]" class="font-mono">{{ p.radicado }}</a>
+                  </td>
+                  <td>{{ tipos[p.tipo] }}</td>
+                  <td>{{ p.asunto }}</td>
+                  <td>
+                    {{ p.unidadEtiqueta }}<br /><span class="text-sm">{{ p.creadoPorNombre }}</span>
+                  </td>
+                  <td>{{ p.creadoEn | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ estados[p.estado] }}</td>
+                </tr>
+              } @empty {
+                @if (listado().length === 0) {
+                  <tr>
+                    <td colspan="6">Sin PQRS.</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
         </div>
       </section>
     }
@@ -195,6 +209,18 @@ export class PqrsListado {
   );
   protected readonly filtroEstado = signal<EstadoPqrs | null>(null);
   protected readonly listado = signal<Pqrs[]>([]);
+  protected readonly tabla = new FiltroTabla<Pqrs>(
+    this.listado,
+    [
+      { clave: 'radicado', titulo: 'Radicado', valor: (p) => p.radicado, filtro: 'texto' },
+      { clave: 'tipo', titulo: 'Tipo', valor: (p) => NOMBRE_TIPO_PQRS[p.tipo] },
+      { clave: 'asunto', titulo: 'Asunto', valor: (p) => p.asunto, filtro: 'texto' },
+      { clave: 'unidad', titulo: 'Unidad', valor: (p) => p.unidadEtiqueta, filtro: 'texto' },
+      { clave: 'radicada', titulo: 'Radicada', valor: (p) => p.creadoEn, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (p) => NOMBRE_ESTADO_PQRS[p.estado] },
+    ],
+    (p) => p.creadoPorNombre,
+  );
   protected readonly resumen = signal<ResumenPqrs | null>(null);
   protected readonly cargando = signal(false);
   protected readonly ocupado = signal(false);
@@ -205,7 +231,7 @@ export class PqrsListado {
     unidadId: ['', Validators.required],
     tipo: ['PETICION' as TipoPqrs, Validators.required],
     asunto: ['', [Validators.required, Validators.maxLength(200)]],
-    descripcion: ['', [Validators.required, Validators.maxLength(5000)]],
+    descripcion: ['', Validators.required],
   });
 
   constructor() {

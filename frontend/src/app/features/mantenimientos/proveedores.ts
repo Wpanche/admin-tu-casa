@@ -9,6 +9,7 @@ import { GestionApi } from '../../core/api/gestion-api';
 import type { Proveedor } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 
 /** Directorio de proveedores del conjunto. */
@@ -21,6 +22,7 @@ import { VALIDACION } from '../../shared/validacion';
     MatFormFieldModule,
     MatInputModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     @if (esAdmin()) {
@@ -53,21 +55,22 @@ import { VALIDACION } from '../../shared/validacion';
         </button>
       </form>
     }
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar proveedor o NIT" />
     <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Proveedores" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Proveedor</th>
-          <th scope="col">NIT</th>
-          <th scope="col">Contacto</th>
-          <th scope="col">Estado</th>
+          <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor</th>
+          <th scope="col" tcColumna="nit" [tabla]="tabla">NIT</th>
+          <th scope="col" tcColumna="contacto" [tabla]="tabla">Contacto</th>
+          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
           @if (esAdmin()) {
             <th scope="col"><span class="sr-only">Acciones</span></th>
           }
         </tr>
       </thead>
       <tbody>
-        @for (p of proveedores(); track p.id) {
+        @for (p of tabla.filas(); track p.id) {
           <tr>
             <td>{{ p.nombre }}</td>
             <td class="font-mono">{{ p.nit }}</td>
@@ -78,9 +81,11 @@ import { VALIDACION } from '../../shared/validacion';
             }
           </tr>
         } @empty {
-          <tr>
-            <td colspan="5">Sin proveedores registrados.</td>
-          </tr>
+          @if (proveedores().length === 0) {
+            <tr>
+              <td colspan="5">Sin proveedores registrados.</td>
+            </tr>
+          }
         }
       </tbody>
     </table>
@@ -90,6 +95,13 @@ import { VALIDACION } from '../../shared/validacion';
 export class Proveedores {
   readonly proveedores = input.required<Proveedor[]>();
   readonly cambio = output<void>();
+
+  protected readonly tabla = new FiltroTabla<Proveedor>(this.proveedores, [
+    { clave: 'proveedor', titulo: 'Proveedor', valor: (p) => p.nombre, filtro: 'texto' },
+    { clave: 'nit', titulo: 'NIT', valor: (p) => p.nit, filtro: 'texto' },
+    { clave: 'contacto', titulo: 'Contacto', valor: (p) => p.contacto, filtro: 'texto' },
+    { clave: 'estado', titulo: 'Estado', valor: (p) => (p.activo ? 'Activo' : 'Inactivo') },
+  ]);
 
   private readonly api = inject(GestionApi);
   private readonly sesion = inject(SesionService);

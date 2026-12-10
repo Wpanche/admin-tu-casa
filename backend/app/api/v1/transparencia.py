@@ -379,7 +379,7 @@ async def responder_hallazgo(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    mensaje: Annotated[str, Form(min_length=1, max_length=5000)],
+    mensaje: Annotated[str, Form(min_length=1, max_length=20_000)],
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> DetalleHallazgoSalida:
     archivo = (

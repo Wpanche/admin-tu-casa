@@ -226,7 +226,7 @@ async def publicar(
     deps: Deps,
     contexto: Contexto,
     titulo: Annotated[str, Form(min_length=1, max_length=150)],
-    contenido: Annotated[str, Form(min_length=1, max_length=10_000)],
+    contenido: Annotated[str, Form(min_length=1, max_length=40_000)],
     categoria: Annotated[CategoriaComunicado, Form()],
     fijado: Annotated[bool, Form()] = False,
     adjunto: Annotated[UploadFile | None, File()] = None,
@@ -282,7 +282,7 @@ async def radicar(
     unidad_id: Annotated[UUID, Form(alias="unidadId")],
     tipo: Annotated[TipoPqrs, Form()],
     asunto: Annotated[str, Form(min_length=1, max_length=150)],
-    descripcion: Annotated[str, Form(min_length=1, max_length=5000)],
+    descripcion: Annotated[str, Form(min_length=1, max_length=20_000)],
     evidencia: Annotated[UploadFile | None, File()] = None,
 ) -> PqrsSalida:
     radicada = await pqrs.radicar(
@@ -326,7 +326,7 @@ async def responder_pqrs(
     uow: Uow,
     deps: Deps,
     contexto: Contexto,
-    mensaje: Annotated[str, Form(min_length=1, max_length=5000)],
+    mensaje: Annotated[str, Form(min_length=1, max_length=20_000)],
     respuesta_oficial: Annotated[bool, Form(alias="respuestaOficial")] = False,
     adjunto: Annotated[UploadFile | None, File()] = None,
 ) -> DetallePqrsSalida:

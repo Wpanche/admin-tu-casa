@@ -28,6 +28,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { NOMBRE_ESTADO_EGRESO } from '../transparencia/etiquetas-transparencia';
 import { abrirDialogoEgreso } from './dialogo-egreso';
@@ -62,6 +63,7 @@ const VIGENCIA_ENLACE_DIAS = 90;
     FormularioRadicacion,
     Vacio,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Facturas y cuentas de cobro</h1>
@@ -95,6 +97,7 @@ const VIGENCIA_ENLACE_DIAS = 90;
             >No hay documentos {{ filtro() ? 'en este estado' : 'radicados' }}.</tc-vacio
           >
         } @else {
+          <tc-barra-tabla [tabla]="tablaRadicados" etiqueta="Buscar por radicado, proveedor o número" />
           <div
             class="tc-tabla-contenedor mt-3"
             role="region"
@@ -104,16 +107,16 @@ const VIGENCIA_ENLACE_DIAS = 90;
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
-                  <th scope="col">Radicado</th>
-                  <th scope="col">Proveedor y documento</th>
-                  <th scope="col" class="tc-num">Valor</th>
-                  <th scope="col">Vence</th>
-                  <th scope="col">Estado</th>
+                  <th scope="col" tcColumna="radicado" [tabla]="tablaRadicados">Radicado</th>
+                  <th scope="col" tcColumna="proveedor" [tabla]="tablaRadicados">Proveedor y documento</th>
+                  <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tablaRadicados">Valor</th>
+                  <th scope="col" tcColumna="vence" [tabla]="tablaRadicados">Vence</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tablaRadicados">Estado</th>
                   <th scope="col"><span class="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
-                @for (r of radicados(); track r.id) {
+                @for (r of tablaRadicados.filas(); track r.id) {
                   <tr>
                     <td>
                       <span class="font-medium">{{ r.rotulo }}</span>
@@ -275,6 +278,7 @@ const VIGENCIA_ENLACE_DIAS = 90;
             @if (enlaces().length === 0) {
               <tc-vacio icono="link_off">Ningún proveedor tiene un enlace vigente.</tc-vacio>
             } @else {
+              <tc-barra-tabla [tabla]="tablaEnlaces" etiqueta="Buscar proveedor o correo" />
               <div
                 class="tc-tabla-contenedor mt-3"
                 role="region"
@@ -284,14 +288,14 @@ const VIGENCIA_ENLACE_DIAS = 90;
                 <table class="tc-tabla w-full">
                   <thead>
                     <tr>
-                      <th scope="col">Proveedor</th>
-                      <th scope="col">Enviado a</th>
-                      <th scope="col">Vence</th>
+                      <th scope="col" tcColumna="proveedor" [tabla]="tablaEnlaces">Proveedor</th>
+                      <th scope="col" tcColumna="correo" [tabla]="tablaEnlaces">Enviado a</th>
+                      <th scope="col" tcColumna="vence" [tabla]="tablaEnlaces">Vence</th>
                       <th scope="col"><span class="sr-only">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (e of enlaces(); track e.id) {
+                    @for (e of tablaEnlaces.filas(); track e.id) {
                       <tr>
                         <td>{{ e.proveedorNombre }}</td>
                         <td>{{ e.correo ?? '—' }}</td>
@@ -348,6 +352,32 @@ export class Radicacion {
   protected readonly proveedores = signal<Proveedor[]>([]);
   protected readonly categorias = signal<CategoriaEgreso[]>([]);
   protected readonly enlaces = signal<EnlaceRadicacion[]>([]);
+  protected readonly tablaRadicados = new FiltroTabla<Radicado>(
+    this.radicados,
+    [
+      { clave: 'radicado', titulo: 'Radicado', valor: (r) => r.rotulo, filtro: 'texto' },
+      { clave: 'proveedor', titulo: 'Proveedor', valor: (r) => r.proveedorNombre, filtro: 'texto' },
+      { clave: 'valor', titulo: 'Valor', valor: (r) => r.valor, filtro: 'ninguno' },
+      { clave: 'vence', titulo: 'Vence', valor: (r) => r.fechaVencimiento, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (r) => NOMBRE_ESTADO_RADICADO[r.estado] },
+    ],
+    (r) =>
+      [
+        r.radicadoPor ?? 'Por el proveedor',
+        NOMBRE_TIPO_DOCUMENTO[r.tipo],
+        r.numero,
+        r.concepto,
+        r.egresoRotulo,
+        r.motivoDevolucion,
+      ]
+        .filter(Boolean)
+        .join(' '),
+  );
+  protected readonly tablaEnlaces = new FiltroTabla<EnlaceRadicacion>(this.enlaces, [
+    { clave: 'proveedor', titulo: 'Proveedor', valor: (e) => e.proveedorNombre, filtro: 'texto' },
+    { clave: 'correo', titulo: 'Enviado a', valor: (e) => e.correo ?? '—', filtro: 'texto' },
+    { clave: 'vence', titulo: 'Vence', valor: (e) => e.venceEn, filtro: 'ninguno' },
+  ]);
   protected readonly enlaceNuevo = signal('');
   private readonly hoy = aFechaLocal(new Date());
 

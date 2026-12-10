@@ -17,6 +17,7 @@ import type {
 } from '../../core/api/tipos';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { Vacio } from '../../shared/vacio';
 import {
@@ -43,6 +44,7 @@ import {
     MatSelectModule,
     Vacio,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     @let d = detalle();
@@ -90,21 +92,22 @@ import {
       @if (presentes().length === 0) {
         <tc-vacio icono="person_off">No hay unidades presentes.</tc-vacio>
       } @else {
+        <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar unidad o asistente" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Unidades presentes" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Unidad</th>
-                <th scope="col">Asiste</th>
-                <th scope="col" class="tc-num">Coeficiente</th>
-                <th scope="col">Llegó</th>
+                <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad</th>
+                <th scope="col" tcColumna="asiste" [tabla]="tabla">Asiste</th>
+                <th scope="col" class="tc-num" tcColumna="coeficiente" [tabla]="tabla">Coeficiente</th>
+                <th scope="col" tcColumna="llegada" [tabla]="tabla">Llegó</th>
                 @if (esAdmin()) {
                   <th scope="col"><span class="sr-only">Acciones</span></th>
                 }
               </tr>
             </thead>
             <tbody>
-              @for (a of presentes(); track a.id) {
+              @for (a of tabla.filas(); track a.id) {
                 <tr>
                   <td>{{ a.unidad }}</td>
                   <td>
@@ -179,6 +182,20 @@ export class PanelAsistencia {
 
   protected readonly presentes = computed(() =>
     this.detalle().asistencias.filter((a) => a.retiroEn === null),
+  );
+  protected readonly tabla = new FiltroTabla<AsistenciaAsamblea>(
+    this.presentes,
+    [
+      { clave: 'unidad', titulo: 'Unidad', valor: (a) => a.unidad, filtro: 'texto' },
+      {
+        clave: 'asiste',
+        titulo: 'Asiste',
+        valor: (a) => `${NOMBRE_REPRESENTACION[a.representacion]} · ${NOMBRE_ORIGEN[a.origen]}`,
+      },
+      { clave: 'coeficiente', titulo: 'Coeficiente', valor: (a) => Number(a.coeficiente), filtro: 'ninguno' },
+      { clave: 'llegada', titulo: 'Llegó', valor: (a) => a.llegadaEn, filtro: 'ninguno' },
+    ],
+    (a) => a.asistente ?? '',
   );
   protected readonly retiros = computed(() =>
     this.detalle().asistencias.filter((a) => a.retiroEn !== null),

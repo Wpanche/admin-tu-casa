@@ -17,11 +17,15 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_PQRS, NOMBRE_TIPO_PQRS } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { EditorTexto, VistaTexto } from '../../shared/editor';
 
 /** Detalle de una PQRS: hilo de mensajes, respuesta oficial de la administración y cierre. */
 @Component({
   selector: 'tc-pqrs-detalle',
-  imports: [CampoArchivo, 
+  imports: [
+    EditorTexto,
+    VistaTexto,
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -50,7 +54,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
         {{ d.pqrs.creadoEn | date: 'dd/MM/yyyy HH:mm' }} ·
         <strong>{{ estados[d.pqrs.estado] }}</strong>
       </p>
-      <p class="max-w-3xl whitespace-pre-line">{{ d.pqrs.descripcion }}</p>
+      <tc-vista-texto class="mb-4 max-w-3xl" [texto]="d.pqrs.descripcion" />
       @if (d.pqrs.tieneEvidencia) {
         <button mat-stroked-button type="button" (click)="descargar(null)">
           <mat-icon>attach_file</mat-icon> Evidencia
@@ -74,7 +78,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
                 · <strong>Respuesta oficial</strong>
               }
             </p>
-            <p class="mb-0 mt-1 whitespace-pre-line">{{ m.mensaje }}</p>
+            <tc-vista-texto class="mt-1" [texto]="m.mensaje" />
             @if (m.tieneAdjunto) {
               <button mat-button type="button" (click)="descargar(m.id)">
                 <mat-icon>attach_file</mat-icon> Adjunto
@@ -92,11 +96,12 @@ import { CampoArchivo } from '../../shared/campo-archivo';
           (ngSubmit)="responder()"
           class="mt-4 flex max-w-3xl flex-col gap-1"
         >
-          <mat-form-field>
-            <mat-label>{{ esAdmin() ? 'Respuesta' : 'Agregar un comentario' }}</mat-label>
-            <textarea matInput formControlName="mensaje" rows="3" maxlength="5000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
+          <tc-editor-texto
+            formControlName="mensaje"
+            [etiqueta]="esAdmin() ? 'Respuesta' : 'Agregar un comentario'"
+            [maximo]="5000"
+            [filas]="3"
+          />
           <div class="flex flex-wrap items-center gap-3">
             @if (esAdmin()) {
               <mat-checkbox formControlName="respuestaOficial"
@@ -110,9 +115,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
               [(archivo)]="adjunto"
             />
             <span class="flex-1"></span>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">
-              Enviar
-            </button>
+            <button mat-flat-button type="submit" [disabled]="ocupado()">Enviar</button>
           </div>
         </form>
       }
@@ -153,7 +156,7 @@ export class PqrsDetalle {
   });
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
-    mensaje: ['', [Validators.required, Validators.maxLength(5000)]],
+    mensaje: ['', Validators.required],
     respuestaOficial: [false],
   });
 
@@ -197,8 +200,11 @@ export class PqrsDetalle {
   }
 
   protected async descargar(mensajeId: string | null): Promise<void> {
-    await this.ejecutar(async () =>
-      await abrirDescarga(async () => (await this.api.evidenciaPqrs(this.pqrsId(), mensajeId)).url),
+    await this.ejecutar(
+      async () =>
+        await abrirDescarga(
+          async () => (await this.api.evidenciaPqrs(this.pqrsId(), mensajeId)).url,
+        ),
     );
   }
 

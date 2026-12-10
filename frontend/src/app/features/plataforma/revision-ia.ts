@@ -29,6 +29,7 @@ import {
   NOMBRE_FRECUENCIA,
 } from '../control/etiquetas-fraude';
 import { VALIDACION } from '../../shared/validacion';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const DOLARES = /^\d{1,8}(\.\d{1,2})?$/;
 
@@ -45,6 +46,11 @@ const PARAMETROS: readonly [keyof ParametrosRevision, string][] = [
   ['pctSobrecosto', '% sobre el contrato, otros meses o el presupuesto (sobrecosto)'],
   ['minCotizaciones', 'Cotizaciones mínimas de un contrato grande'],
 ];
+
+interface FilaConjunto {
+  readonly conjunto: Conjunto;
+  readonly habilitacion: HabilitacionIA | null;
+}
 
 /** Meses de consumo que se muestran para facturar el complemento. */
 const MESES_CONSUMO = 6;
@@ -66,6 +72,7 @@ const MESES_CONSUMO = 6;
     MatInputModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h1 class="text-2xl">Vigilancia antifraude con IA</h1>
@@ -92,6 +99,7 @@ const MESES_CONSUMO = 6;
       tuCasa.
     </p>
 
+    <tc-barra-tabla [tabla]="tablaConjuntos" etiqueta="Buscar conjunto" />
     <div
       class="tc-tabla-contenedor"
       role="region"
@@ -101,24 +109,24 @@ const MESES_CONSUMO = 6;
       <table class="tc-tabla w-full">
         <thead>
           <tr>
-            <th scope="col">Conjunto</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Frecuencia</th>
-            <th scope="col">Costo del mes / tope (USD)</th>
+            <th scope="col" tcColumna="conjunto" [tabla]="tablaConjuntos">Conjunto</th>
+            <th scope="col" tcColumna="estado" [tabla]="tablaConjuntos">Estado</th>
+            <th scope="col" tcColumna="frecuencia" [tabla]="tablaConjuntos">Frecuencia</th>
+            <th scope="col" tcColumna="costo" [tabla]="tablaConjuntos">Costo del mes / tope (USD)</th>
             <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (f of filas(); track f.conjunto.id) {
+          @for (f of tablaConjuntos.filas(); track f.conjunto.id) {
             <tr>
               <td>{{ f.conjunto.nombre }}</td>
               <td>
                 @if (f.habilitacion; as h) {
                   <span class="tc-pastilla" [class.tc-ok]="h.habilitada && !pausada(h)">
-                    {{ h.habilitada ? (pausada(h) ? 'Pausada por tope' : 'Encendida') : 'Apagada' }}
+                    {{ estadoVigilancia(f) }}
                   </span>
                 } @else {
-                  Nunca encendida
+                  {{ estadoVigilancia(f) }}
                 }
               </td>
               <td>{{ f.habilitacion ? frecuencia[f.habilitacion.frecuencia] : '—' }}</td>
@@ -136,9 +144,11 @@ const MESES_CONSUMO = 6;
               </td>
             </tr>
           } @empty {
-            <tr>
-              <td colspan="5">No hay conjuntos.</td>
-            </tr>
+            @if (filas().length === 0) {
+              <tr>
+                <td colspan="5">No hay conjuntos.</td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -250,21 +260,22 @@ const MESES_CONSUMO = 6;
         }
 
         <h3 class="mt-4 text-base">Revisiones</h3>
+        <tc-barra-tabla [tabla]="tablaRevisiones" etiqueta="Buscar revisión por estado o error" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Revisiones" tabindex="0">
           <table class="tc-tabla w-full">
             <thead>
               <tr>
-                <th scope="col">Periodo</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Registros</th>
-                <th scope="col">Soportes leídos</th>
-                <th scope="col">Tokens (entrada / salida)</th>
-                <th scope="col">Costo (USD)</th>
-                <th scope="col">Señales</th>
+                <th scope="col" tcColumna="periodo" [tabla]="tablaRevisiones">Periodo</th>
+                <th scope="col" tcColumna="estado" [tabla]="tablaRevisiones">Estado</th>
+                <th scope="col" tcColumna="registros" [tabla]="tablaRevisiones">Registros</th>
+                <th scope="col" tcColumna="soportes" [tabla]="tablaRevisiones">Soportes leídos</th>
+                <th scope="col" tcColumna="tokens" [tabla]="tablaRevisiones">Tokens (entrada / salida)</th>
+                <th scope="col" tcColumna="costo" [tabla]="tablaRevisiones">Costo (USD)</th>
+                <th scope="col" tcColumna="senales" [tabla]="tablaRevisiones">Señales</th>
               </tr>
             </thead>
             <tbody>
-              @for (r of revisiones(); track r.id) {
+              @for (r of tablaRevisiones.filas(); track r.id) {
                 <tr>
                   <td>
                     {{ r.periodoDesde | date: 'dd/MM/yyyy' }} a
@@ -301,28 +312,31 @@ const MESES_CONSUMO = 6;
                   <td>{{ r.senales }}</td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="7">Sin revisiones.</td>
-                </tr>
+                @if (revisiones().length === 0) {
+                  <tr>
+                    <td colspan="7">Sin revisiones.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
         </div>
 
         <h3 class="mt-4 text-base">Bitácora</h3>
+        <tc-barra-tabla [tabla]="tablaBitacora" etiqueta="Buscar en la bitácora" />
         <div class="tc-tabla-contenedor" role="region" aria-label="Bitácora" tabindex="0">
           <table class="tc-tabla w-full" data-testid="bitacora-vigilancia">
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Acción</th>
-                <th scope="col">Motivo</th>
-                <th scope="col">Tope (USD)</th>
-                <th scope="col">Registró</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tablaBitacora">Fecha</th>
+                <th scope="col" tcColumna="accion" [tabla]="tablaBitacora">Acción</th>
+                <th scope="col" tcColumna="motivo" [tabla]="tablaBitacora">Motivo</th>
+                <th scope="col" tcColumna="tope" [tabla]="tablaBitacora">Tope (USD)</th>
+                <th scope="col" tcColumna="registro" [tabla]="tablaBitacora">Registró</th>
               </tr>
             </thead>
             <tbody>
-              @for (b of bitacora(); track b.id) {
+              @for (b of tablaBitacora.filas(); track b.id) {
                 <tr>
                   <td>{{ b.registradaEn | date: 'dd/MM/yyyy HH:mm' }}</td>
                   <td>{{ accion[b.accion] }}</td>
@@ -337,9 +351,11 @@ const MESES_CONSUMO = 6;
                   <td>{{ b.registradaPorNombre ?? 'tuCasa (automático)' }}</td>
                 </tr>
               } @empty {
-                <tr>
-                  <td colspan="5">Sin cambios registrados.</td>
-                </tr>
+                @if (bitacora().length === 0) {
+                  <tr>
+                    <td colspan="5">Sin cambios registrados.</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -350,20 +366,21 @@ const MESES_CONSUMO = 6;
     <section aria-labelledby="consumo-ia" class="mt-6 max-w-5xl">
       <h2 id="consumo-ia" class="text-lg">Consumo por conjunto</h2>
       <p class="m-0 text-sm">Últimos {{ mesesConsumo }} meses, para facturar el complemento.</p>
+      <tc-barra-tabla [tabla]="tablaConsumo" etiqueta="Buscar por mes o conjunto" />
       <div class="tc-tabla-contenedor" role="region" aria-label="Consumo por conjunto" tabindex="0">
         <table class="tc-tabla w-full" data-testid="consumo-ia">
           <thead>
             <tr>
-              <th scope="col">Mes</th>
-              <th scope="col">Conjunto</th>
-              <th scope="col">Revisiones</th>
-              <th scope="col">Soportes leídos</th>
-              <th scope="col">Tokens (entrada / salida)</th>
-              <th scope="col">Costo (USD)</th>
+              <th scope="col" tcColumna="mes" [tabla]="tablaConsumo">Mes</th>
+              <th scope="col" tcColumna="conjunto" [tabla]="tablaConsumo">Conjunto</th>
+              <th scope="col" tcColumna="revisiones" [tabla]="tablaConsumo">Revisiones</th>
+              <th scope="col" tcColumna="soportes" [tabla]="tablaConsumo">Soportes leídos</th>
+              <th scope="col" tcColumna="tokens" [tabla]="tablaConsumo">Tokens (entrada / salida)</th>
+              <th scope="col" tcColumna="costo" [tabla]="tablaConsumo">Costo (USD)</th>
             </tr>
           </thead>
           <tbody>
-            @for (m of consumo(); track m.conjuntoId + m.mes) {
+            @for (m of tablaConsumo.filas(); track m.conjuntoId + m.mes) {
               <tr>
                 <td>{{ m.mes }}</td>
                 <td>{{ m.conjuntoNombre }}</td>
@@ -373,9 +390,11 @@ const MESES_CONSUMO = 6;
                 <td>{{ m.costoUsd }}</td>
               </tr>
             } @empty {
-              <tr>
-                <td colspan="6">Sin consumo en el periodo.</td>
-              </tr>
+              @if (consumo().length === 0) {
+                <tr>
+                  <td colspan="6">Sin consumo en el periodo.</td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -409,13 +428,71 @@ export class RevisionIA implements OnInit {
   protected readonly ocupado = signal(false);
   protected readonly error = signal('');
 
-  protected readonly filas = computed(() => {
+  protected readonly filas = computed<FilaConjunto[]>(() => {
     const porConjunto = new Map(this.habilitaciones().map((h) => [h.conjuntoId, h]));
     return this.conjuntos().map((conjunto) => ({
       conjunto,
       habilitacion: porConjunto.get(conjunto.id) ?? null,
     }));
   });
+  protected readonly tablaConjuntos = new FiltroTabla<FilaConjunto>(this.filas, [
+    { clave: 'conjunto', titulo: 'Conjunto', valor: (f) => f.conjunto.nombre, filtro: 'texto' },
+    { clave: 'estado', titulo: 'Estado', valor: (f) => this.estadoVigilancia(f) },
+    {
+      clave: 'frecuencia',
+      titulo: 'Frecuencia',
+      valor: (f) => (f.habilitacion ? NOMBRE_FRECUENCIA[f.habilitacion.frecuencia] : '—'),
+    },
+    {
+      clave: 'costo',
+      titulo: 'Costo del mes / tope (USD)',
+      valor: (f) => (f.habilitacion ? Number(f.habilitacion.costoMesUsd) : null),
+      filtro: 'ninguno',
+    },
+  ]);
+  protected readonly tablaRevisiones = new FiltroTabla<Revision>(
+    this.revisiones,
+    [
+      { clave: 'periodo', titulo: 'Periodo', valor: (r) => r.periodoDesde, filtro: 'ninguno' },
+      { clave: 'estado', titulo: 'Estado', valor: (r) => NOMBRE_ESTADO_REVISION[r.estado] },
+      { clave: 'registros', titulo: 'Registros', valor: (r) => r.registrosRevisados, filtro: 'ninguno' },
+      { clave: 'soportes', titulo: 'Soportes leídos', valor: (r) => r.documentosLeidos, filtro: 'ninguno' },
+      { clave: 'tokens', titulo: 'Tokens (entrada / salida)', valor: (r) => r.tokensEntrada, filtro: 'ninguno' },
+      { clave: 'costo', titulo: 'Costo (USD)', valor: (r) => Number(r.costoEstimadoUsd), filtro: 'ninguno' },
+      { clave: 'senales', titulo: 'Señales', valor: (r) => r.senales, filtro: 'ninguno' },
+    ],
+    (r) => `${r.manual ? 'Manual' : ''} ${r.error ?? ''}`,
+  );
+  protected readonly tablaBitacora = new FiltroTabla<EntradaBitacoraVigilancia>(this.bitacora, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (b) => b.registradaEn, filtro: 'ninguno' },
+    { clave: 'accion', titulo: 'Acción', valor: (b) => NOMBRE_ACCION_VIGILANCIA[b.accion] },
+    {
+      clave: 'motivo',
+      titulo: 'Motivo',
+      valor: (b) =>
+        b.accion === 'PAUSADA_POR_TOPE' ? `Consumo de ${b.mes}: ${b.costoMesUsd} USD` : b.motivo,
+      filtro: 'texto',
+    },
+    {
+      clave: 'tope',
+      titulo: 'Tope (USD)',
+      valor: (b) => (b.limiteMensualUsd === null ? null : Number(b.limiteMensualUsd)),
+      filtro: 'ninguno',
+    },
+    {
+      clave: 'registro',
+      titulo: 'Registró',
+      valor: (b) => b.registradaPorNombre ?? 'tuCasa (automático)',
+    },
+  ]);
+  protected readonly tablaConsumo = new FiltroTabla<ConsumoMensualIA>(this.consumo, [
+    { clave: 'mes', titulo: 'Mes', valor: (m) => m.mes },
+    { clave: 'conjunto', titulo: 'Conjunto', valor: (m) => m.conjuntoNombre },
+    { clave: 'revisiones', titulo: 'Revisiones', valor: (m) => m.revisiones, filtro: 'ninguno' },
+    { clave: 'soportes', titulo: 'Soportes leídos', valor: (m) => m.documentosLeidos, filtro: 'ninguno' },
+    { clave: 'tokens', titulo: 'Tokens (entrada / salida)', valor: (m) => m.tokensEntrada, filtro: 'ninguno' },
+    { clave: 'costo', titulo: 'Costo (USD)', valor: (m) => Number(m.costoUsd), filtro: 'ninguno' },
+  ]);
   protected readonly habilitacionSeleccionada = computed(() => {
     const id = this.seleccionado()?.id;
     return this.habilitaciones().find((h) => h.conjuntoId === id) ?? null;
@@ -468,6 +545,12 @@ export class RevisionIA implements OnInit {
     ]);
     this.habilitaciones.set(habilitaciones);
     this.consumo.set(consumo);
+  }
+
+  protected estadoVigilancia(f: FilaConjunto): string {
+    const h = f.habilitacion;
+    if (!h) return 'Nunca encendida';
+    return h.habilitada ? (this.pausada(h) ? 'Pausada por tope' : 'Encendida') : 'Apagada';
   }
 
   /** Encendida, pero con el consumo del mes en el tope: las revisiones están en pausa. */

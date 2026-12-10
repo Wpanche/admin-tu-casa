@@ -60,7 +60,7 @@ test.describe('Facturación electrónica con Factus', () => {
     await expect(page.getByText('FAK24: Rechazo: NIT del adquiriente inválido')).toBeVisible();
 
     await page.getByRole('button', { name: 'Corregir y reenviar' }).click();
-    await page.getByLabel('Adquiriente').click();
+    await page.getByRole('dialog').getByLabel('Adquiriente').click();
     await page.getByRole('option', { name: 'Persona jurídica (NIT)' }).click();
     await page.getByLabel('NIT').fill('900.123.456-8');
     await page.getByLabel('Razón social').fill('Eventos del Norte SAS');

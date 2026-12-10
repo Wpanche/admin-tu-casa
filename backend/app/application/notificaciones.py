@@ -31,6 +31,7 @@ from app.domain.puertos import (
     Transacciones,
     UnidadDeTrabajo,
 )
+from app.domain.texto_enriquecido import a_texto
 
 _log = logging.getLogger(__name__)
 
@@ -381,5 +382,6 @@ _MAX_EXTRACTO = 140
 
 
 def extracto(texto: str, maximo: int = _MAX_EXTRACTO) -> str:
-    """Primeros caracteres de un texto para el cuerpo de una notificación."""
+    """Primeros caracteres de un texto para el cuerpo de una notificación (sin formato HTML)."""
+    texto = " ".join(a_texto(texto).split())
     return texto if len(texto) <= maximo else f"{texto[: maximo - 3]}..."

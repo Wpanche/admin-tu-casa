@@ -21,6 +21,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { diasHasta } from './contratos-polizas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 
@@ -39,6 +40,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     MatInputModule,
     MatSelectModule,
     VALIDACION,
+    TABLA_FILTRABLE,
   ],
   template: `
     <h3 class="mt-4 text-base">Activos</h3>
@@ -150,19 +152,20 @@ import { CampoArchivo } from '../../shared/campo-archivo';
         </div>
       </form>
     }
+    <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por activo o actividad" />
     <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Planes de mantenimiento" tabindex="0">
     <table class="tc-tabla w-full">
       <thead>
         <tr>
-          <th scope="col">Activo</th>
-          <th scope="col">Actividad</th>
-          <th scope="col">Frecuencia</th>
-          <th scope="col">Próxima</th>
+          <th scope="col" tcColumna="activo" [tabla]="tabla">Activo</th>
+          <th scope="col" tcColumna="actividad" [tabla]="tabla">Actividad</th>
+          <th scope="col" tcColumna="frecuencia" [tabla]="tabla">Frecuencia</th>
+          <th scope="col" tcColumna="proxima" [tabla]="tabla">Próxima</th>
           <th scope="col"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
       <tbody>
-        @for (p of planes(); track p.id) {
+        @for (p of tabla.filas(); track p.id) {
           <tr>
             <td>{{ p.activoNombre }}</td>
             <td>
@@ -190,9 +193,11 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             </td>
           </tr>
         } @empty {
-          <tr>
-            <td colspan="5">Sin planes de mantenimiento.</td>
-          </tr>
+          @if (planes().length === 0) {
+            <tr>
+              <td colspan="5">Sin planes de mantenimiento.</td>
+            </tr>
+          }
         }
       </tbody>
     </table>
@@ -304,6 +309,16 @@ export class Planes {
   protected readonly activosEnUso = computed(() => this.activos().filter((a) => a.activo));
   protected readonly proveedoresActivos = computed(() =>
     this.proveedores().filter((p) => p.activo),
+  );
+  protected readonly tabla = new FiltroTabla<PlanMantenimiento>(
+    this.planes,
+    [
+      { clave: 'activo', titulo: 'Activo', valor: (p) => p.activoNombre },
+      { clave: 'actividad', titulo: 'Actividad', valor: (p) => p.actividad, filtro: 'texto' },
+      { clave: 'frecuencia', titulo: 'Frecuencia', valor: (p) => p.frecuenciaDias, filtro: 'ninguno' },
+      { clave: 'proxima', titulo: 'Próxima', valor: (p) => p.proximaFecha, filtro: 'ninguno' },
+    ],
+    (p) => p.proveedorNombre ?? '',
   );
   protected readonly activoEditado = signal<ActivoMantenimiento | null>(null);
   protected readonly planEditado = signal<PlanMantenimiento | null>(null);

@@ -99,9 +99,11 @@ function enfocarPrimerInvalido(formulario: HTMLElement): void {
     '.ng-invalid[formControlName], .ng-invalid[formControl], .ng-invalid[ngModel]',
   );
   if (!invalido) return;
+  // El editor de texto con formato tiene una barra antes del área editable: el foco va al área.
   const destino = invalido.matches(ENFOCABLE)
     ? invalido
-    : invalido.querySelector<HTMLElement>(ENFOCABLE);
+    : (invalido.querySelector<HTMLElement>('[contenteditable="true"]') ??
+      invalido.querySelector<HTMLElement>(ENFOCABLE));
   destino?.focus();
 }
 

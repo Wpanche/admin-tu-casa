@@ -42,6 +42,7 @@ import {
 import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 
 const PREFIJO = 'parqueaderos.';
 const TARIFA = 'parqueaderos.tarifa.';
@@ -196,6 +197,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
     MatSelectModule,
     VALIDACION,
     MatTooltipModule,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex max-w-4xl flex-col gap-2 pt-4">
@@ -402,6 +404,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
         @if (filas().length === 0) {
           <p class="text-sm">Aún no hay celdas registradas.</p>
         } @else {
+          <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por código, zona o unidad" />
           <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <caption class="sr-only">
@@ -409,19 +412,19 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Código</th>
-                  <th scope="col">Zona</th>
-                  <th scope="col">Vehículo</th>
-                  <th scope="col">Categoría</th>
-                  <th scope="col">Unidad privada</th>
-                  <th scope="col">Estado</th>
+                  <th scope="col" tcColumna="codigo" [tabla]="tabla">Código</th>
+                  <th scope="col" tcColumna="zona" [tabla]="tabla">Zona</th>
+                  <th scope="col" tcColumna="vehiculo" [tabla]="tabla">Vehículo</th>
+                  <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
+                  <th scope="col" tcColumna="unidad" [tabla]="tabla">Unidad privada</th>
+                  <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
                   @if (!bloqueado()) {
                     <th scope="col"><span class="sr-only">Acciones</span></th>
                   }
                 </tr>
               </thead>
               <tbody>
-                @for (f of filas(); track f.clave) {
+                @for (f of tabla.filas(); track f.clave) {
                   <tr [class.tc-inactivo]="!f.valor.activo">
                     <td>{{ f.valor.codigo }}</td>
                     <td>{{ f.valor.zona }}</td>
@@ -434,19 +437,9 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                     </td>
                     <td>{{ etiquetaDe(f.valor.unidadPrivadaId) }}</td>
                     <td>
-                      @if (f.pendiente) {
-                        <span class="tc-pastilla">En aprobación</span>
-                      } @else if (f.id === null) {
-                        <span class="tc-pastilla tc-ok">Nueva (borrador)</span>
-                      } @else if (f.modificada) {
-                        <span class="tc-pastilla tc-ok">{{
-                          f.valor.activo ? 'Modificada' : 'Por retirar'
-                        }}</span>
-                      } @else if (!f.valor.activo) {
-                        <span class="tc-pastilla">Retirada</span>
-                      } @else {
-                        <span class="tc-pastilla">Activa</span>
-                      }
+                      <span class="tc-pastilla" [class.tc-ok]="!f.pendiente && f.modificada">{{
+                        estadoDe(f)
+                      }}</span>
                     </td>
                     @if (!bloqueado()) {
                       <td class="whitespace-nowrap">
@@ -866,6 +859,18 @@ export class SeccionParqueaderos {
       })),
     ];
   });
+  protected readonly tabla = new FiltroTabla<FilaCelda>(
+    this.filas,
+    [
+      { clave: 'codigo', titulo: 'Código', valor: (f) => f.valor.codigo, filtro: 'texto' },
+      { clave: 'zona', titulo: 'Zona', valor: (f) => f.valor.zona },
+      { clave: 'vehiculo', titulo: 'Vehículo', valor: (f) => this.nombresVehiculo[f.valor.tipoVehiculo] },
+      { clave: 'categoria', titulo: 'Categoría', valor: (f) => this.nombresCategoria[f.valor.categoria] },
+      { clave: 'unidad', titulo: 'Unidad privada', valor: (f) => this.etiquetaDe(f.valor.unidadPrivadaId), filtro: 'texto' },
+      { clave: 'estado', titulo: 'Estado', valor: (f) => this.estadoDe(f) },
+    ],
+    (f) => (f.valor.reservableExternos ? 'Externos' : ''),
+  );
   protected readonly hayBorradorCeldas = computed(
     () => Object.keys(this.borrador().editadas).length > 0 || this.borrador().nuevas.length > 0,
   );
@@ -939,6 +944,13 @@ export class SeccionParqueaderos {
 
   protected etiqueta(regla: Regla): string {
     return this.parametros().find((p) => p.parametro === `${PREFIJO}${regla}`)?.etiqueta ?? regla;
+  }
+
+  protected estadoDe(fila: FilaCelda): string {
+    if (fila.pendiente) return 'En aprobación';
+    if (fila.id === null) return 'Nueva (borrador)';
+    if (fila.modificada) return fila.valor.activo ? 'Modificada' : 'Por retirar';
+    return fila.valor.activo ? 'Activa' : 'Retirada';
   }
 
   protected etiquetaDe(unidadId: string | null): string {

@@ -31,6 +31,9 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_MOTIVO_FUERA_SORTEO, NOMBRE_TIPO_VEHICULO } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
+import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+
+type ResultadoSorteo = Sorteo['resultado'][number];
 
 /**
  * Sorteo de celdas comunales con compromiso previo. La administración elige las celdas; los
@@ -49,6 +52,7 @@ import { aFechaLocal } from '../../shared/fechas';
     MatInputModule,
     MatProgressBarModule,
     CompromisoSorteo,
+    TABLA_FILTRABLE,
   ],
   template: `
     <div class="flex flex-col gap-2 pt-4">
@@ -207,15 +211,15 @@ import { aFechaLocal } from '../../shared/fechas';
             </caption>
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Vigente hasta</th>
-                <th scope="col">Celdas</th>
-                <th scope="col">Participantes</th>
+                <th scope="col" tcColumna="fecha" [tabla]="tablaSorteos">Fecha</th>
+                <th scope="col" tcColumna="vigencia" [tabla]="tablaSorteos">Vigente hasta</th>
+                <th scope="col" tcColumna="celdas" [tabla]="tablaSorteos">Celdas</th>
+                <th scope="col" tcColumna="participantes" [tabla]="tablaSorteos">Participantes</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (s of sorteos(); track s.id) {
+              @for (s of tablaSorteos.filas(); track s.id) {
                 <tr>
                   <td>
                     {{ s.fecha | date: 'dd/MM/yyyy HH:mm' }}
@@ -321,6 +325,7 @@ import { aFechaLocal } from '../../shared/fechas';
           } @else {
             <p class="m-0 text-sm">Sorteo anterior al compromiso previo: no tiene hash publicado.</p>
           }
+          <tc-barra-tabla [tabla]="tablaResultado" etiqueta="Buscar por vivienda, vehículo o celda" />
           <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <caption class="sr-only">
@@ -328,12 +333,12 @@ import { aFechaLocal } from '../../shared/fechas';
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">{{ d.porVehiculo ? 'Unidad y vehículo' : 'Vivienda' }}</th>
-                  <th scope="col">Celda</th>
+                  <th scope="col" tcColumna="participante" [tabla]="tablaResultado">{{ d.porVehiculo ? 'Unidad y vehículo' : 'Vivienda' }}</th>
+                  <th scope="col" tcColumna="celda" [tabla]="tablaResultado">Celda</th>
                 </tr>
               </thead>
               <tbody>
-                @for (r of d.resultado; track r.parqueaderoId) {
+                @for (r of tablaResultado.filas(); track r.parqueaderoId) {
                   <tr>
                     <td>{{ r.unidadEtiqueta || r.unidadId }}</td>
                     <td>{{ r.parqueaderoCodigo || r.parqueaderoId }}</td>
@@ -388,6 +393,13 @@ export class AdminSorteo {
   protected readonly manana = aFechaLocal(new Date(Date.now() + 86_400_000));
 
   protected readonly sorteos = signal<Sorteo[]>([]);
+  /** Solo ordena: las columnas son fechas y cantidades, no hay nada que buscar. */
+  protected readonly tablaSorteos = new FiltroTabla<Sorteo>(this.sorteos, [
+    { clave: 'fecha', titulo: 'Fecha', valor: (s) => s.fecha, filtro: 'ninguno' },
+    { clave: 'vigencia', titulo: 'Vigente hasta', valor: (s) => s.vigenciaHasta, filtro: 'ninguno' },
+    { clave: 'celdas', titulo: 'Celdas', valor: (s) => s.celdas.length, filtro: 'ninguno' },
+    { clave: 'participantes', titulo: 'Participantes', valor: (s) => s.participantes.length, filtro: 'ninguno' },
+  ]);
   private readonly compromisos = signal<Compromiso[]>([]);
   protected readonly publicado = computed(
     () => this.compromisos().find((c) => c.estado === 'PUBLICADO') ?? null,
@@ -399,6 +411,16 @@ export class AdminSorteo {
   private readonly asignaciones = signal<Asignacion[]>([]);
   private readonly inscritos = signal<InscritoSorteo[]>([]);
   protected readonly detalle = signal<Sorteo | null>(null);
+  private readonly resultado = computed<ResultadoSorteo[]>(() => this.detalle()?.resultado ?? []);
+  protected readonly tablaResultado = new FiltroTabla<ResultadoSorteo>(this.resultado, [
+    {
+      clave: 'participante',
+      titulo: 'Participante',
+      valor: (r) => r.unidadEtiqueta || r.unidadId,
+      filtro: 'texto',
+    },
+    { clave: 'celda', titulo: 'Celda', valor: (r) => r.parqueaderoCodigo || r.parqueaderoId, filtro: 'texto' },
+  ]);
   protected readonly vigencia = signal('');
   protected readonly celdasElegidas = signal<ReadonlySet<string>>(new Set());
   protected readonly cargando = signal(false);
