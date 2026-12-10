@@ -86,6 +86,24 @@ services:
         - import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)
       interval: 5s
       retries: 30
+    # Con `docker compose up --watch`: el código copia los cambios y reinicia el contenedor
+    # (que aplica las migraciones al arrancar); un cambio de dependencias reconstruye la imagen.
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - __pycache__/
+        - action: sync+restart
+          path: ./backend/migrations
+          target: /app/migrations
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+        - action: rebuild
+          path: ./backend/Dockerfile
 
   # Angular de desarrollo con recarga en caliente sobre el código de frontend/.
   # frontend/proxy.conf.mjs reenvía /api al servicio "api" y arma /config.json con estas
@@ -116,6 +134,12 @@ services:
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
+    # Con `docker compose up --watch`: si cambia package-lock.json, reinicia el contenedor y su
+    # comando reinstala node_modules antes de volver a servir. El código ya llega por el montaje.
+    develop:
+      watch:
+        - action: restart
+          path: ./frontend/package-lock.json
 
 volumes:
   postgres:
