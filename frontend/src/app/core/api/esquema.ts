@@ -362,6 +362,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/conjunto/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Logo
+     * @description Logo del conjunto activo para el portal; 404 si no tiene. Se revalida con ETag.
+     */
+    get: operations['logo_api_v1_conjunto_logo_get'];
+    /** Cambiar Logo */
+    put: operations['cambiar_logo_api_v1_conjunto_logo_put'];
+    post?: never;
+    /** Quitar Logo */
+    delete: operations['quitar_logo_api_v1_conjunto_logo_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/unidades': {
     parameters: {
       query?: never;
@@ -7225,6 +7247,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/publico/conjuntos/{direccion_web}/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Logo Publico
+     * @description Logo de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un día.
+     */
+    get: operations['logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/publico/conjuntos/{direccion_web}/fotos/{foto_id}': {
     parameters: {
       query?: never;
@@ -8733,6 +8775,11 @@ export interface components {
       acta: string;
       /** Observaciones */
       observaciones?: string | null;
+    };
+    /** Body_cambiar_logo_api_v1_conjunto_logo_put */
+    Body_cambiar_logo_api_v1_conjunto_logo_put: {
+      /** Logo */
+      logo: string;
     };
     /** Body_confirmar_importacion_api_v1_unidades_importacion_post */
     Body_confirmar_importacion_api_v1_unidades_importacion_post: {
@@ -16762,6 +16809,8 @@ export interface components {
       licitaciones: components['schemas']['LicitacionPublicaSalida'][];
       /** Anuncios */
       anuncios: components['schemas']['AnuncioPublicoSalida'][];
+      /** Logoversion */
+      logoVersion: string | null;
     };
     /** VitrinaSalida */
     VitrinaSalida: {
@@ -17773,6 +17822,108 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ConjuntoSalida'];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  logo_api_v1_conjunto_logo_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'If-None-Match'?: string | null;
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
+        };
+      };
+      /** @description Not Modified */
+      304: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_logo_api_v1_conjunto_logo_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_cambiar_logo_api_v1_conjunto_logo_put'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_logo_api_v1_conjunto_logo_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {
@@ -32987,6 +33138,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['VitrinaPublicaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
         };
       };
       /** @description Validation Error */

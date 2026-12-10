@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { MarcaConjunto } from './marca-conjunto';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -54,6 +55,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
   selector: 'tc-pagina-conjunto',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MarcaConjunto,
     DatePipe,
     MatButtonModule,
     MatIconModule,
@@ -66,8 +68,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
     <header class="tc-pc-barra">
       <div class="tc-pc-ancho flex items-center justify-between gap-3">
         <span class="tc-pc-marca">
-          <mat-icon aria-hidden="true">apartment</mat-icon>
-          {{ vitrina()?.nombre ?? 'Conjunto' }}
+          <tc-marca-conjunto [vitrina]="vitrina()" [direccion]="direccion()" />
         </span>
         @if (vitrina(); as v) {
           <nav class="flex flex-wrap justify-end" aria-label="Secciones">
@@ -111,6 +112,13 @@ const CONTRATOS: Record<TipoContrato, string> = {
       } @else if (vitrina(); as v) {
         <section class="tc-pc-heroe" aria-labelledby="titulo-conjunto">
           <div class="tc-pc-ancho">
+            @if (v.logoVersion) {
+              <img
+                class="tc-pc-logo"
+                [src]="api.urlLogo(direccion(), v.logoVersion)"
+                [alt]="'Logo de ' + v.nombre"
+              />
+            }
             <h1 id="titulo-conjunto" class="tc-pc-titulo">{{ v.nombre }}</h1>
             <p class="tc-pc-ubicacion">
               <mat-icon aria-hidden="true">location_on</mat-icon>
@@ -442,6 +450,13 @@ const CONTRATOS: Record<TipoContrato, string> = {
         ),
         var(--mat-sys-surface-container-low);
     }
+    .tc-pc-logo {
+      display: block;
+      max-height: 6rem;
+      max-width: min(16rem, 60%);
+      margin-bottom: 1rem;
+      object-fit: contain;
+    }
     .tc-pc-titulo {
       margin: 0 0 0.75rem;
       font: var(--mat-sys-display-small);
@@ -655,7 +670,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
   `,
 })
 export class PaginaConjunto implements OnInit {
-  private readonly api = inject(PublicoApi);
+  protected readonly api = inject(PublicoApi);
   private readonly titulo = inject(Title);
 
   /** Dirección web del conjunto (parámetro de la ruta). */

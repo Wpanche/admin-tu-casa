@@ -113,6 +113,11 @@ export class PublicoApi {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/fotos/${encodeURIComponent(fotoId)}`;
   }
 
+  /** URL del logo del conjunto; la versión cambia con la imagen, así la caché no la retiene. */
+  urlLogo(direccionWeb: string, version: string): string {
+    return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/logo?v=${encodeURIComponent(version)}`;
+  }
+
   /** URL de una foto de un anuncio de arriendo o venta aprobado. */
   urlFotoAnuncio(direccionWeb: string, anuncioId: string, fotoId: string): string {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/anuncios/${encodeURIComponent(anuncioId)}/fotos/${encodeURIComponent(fotoId)}`;

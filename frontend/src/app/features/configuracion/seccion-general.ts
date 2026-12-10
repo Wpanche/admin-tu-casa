@@ -16,6 +16,7 @@ import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/t
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { correoConDominio, VALIDACION } from '../../shared/validacion';
+import { SeccionLogo } from './seccion-logo';
 
 type Campo = 'nombre' | 'nit' | 'direccion' | 'ciudad' | 'telefono' | 'email_administracion';
 
@@ -65,8 +66,16 @@ function formato(patron: RegExp, mensaje: string): ValidatorFn {
 /** Datos generales del conjunto: nombre, NIT, dirección y contacto. */
 @Component({
   selector: 'tc-seccion-general',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule, VALIDACION],
+  imports: [
+    ReactiveFormsModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatButtonModule,
+    VALIDACION,
+    SeccionLogo,
+  ],
   template: `
+    <tc-seccion-logo class="mb-4 block" [soloLectura]="soloLectura()" />
     <form [formGroup]="formulario" (ngSubmit)="proponer()" class="tc-general">
       @for (grupo of grupos; track grupo.titulo) {
         <fieldset class="tc-general-grupo">
@@ -178,7 +187,12 @@ export class SeccionGeneral {
     () => this.configuracion().secciones.find((s) => s.seccion === 'GENERAL')?.parametros ?? [],
   );
   protected readonly pendientes = computed(
-    () => new Set(this.parametros().filter((p) => p.pendiente).map((p) => p.parametro.replace('general.', ''))),
+    () =>
+      new Set(
+        this.parametros()
+          .filter((p) => p.pendiente)
+          .map((p) => p.parametro.replace('general.', '')),
+      ),
   );
 
   constructor() {
@@ -187,7 +201,8 @@ export class SeccionGeneral {
         const campo = p.parametro.replace('general.', '') as Campo;
         const control = this.formulario.controls[campo];
         control.setValue(p.valor === null ? '' : String(p.valor));
-        if (this.soloLectura() || p.pendiente || this.configuracion().solicitudOperacion) control.disable();
+        if (this.soloLectura() || p.pendiente || this.configuracion().solicitudOperacion)
+          control.disable();
         else control.enable();
       }
     });
@@ -205,7 +220,8 @@ export class SeccionGeneral {
       if (control.disabled) continue;
       const nuevo = control.value.trim();
       const anterior = p.valor === null ? '' : String(p.valor);
-      if (nuevo !== anterior) cambios.push({ parametro: p.parametro, valor: nuevo === '' ? null : nuevo });
+      if (nuevo !== anterior)
+        cambios.push({ parametro: p.parametro, valor: nuevo === '' ? null : nuevo });
     }
     if (cambios.length === 0) {
       this.error.set('No hay cambios para guardar.');

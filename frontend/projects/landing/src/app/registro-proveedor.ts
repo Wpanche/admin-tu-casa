@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } from '@angular/core';
+import { MarcaConjunto } from './marca-conjunto';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -25,6 +26,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
   selector: 'tc-registro-proveedor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MarcaConjunto,
     CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
@@ -42,8 +44,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
     <header class="tc-rp-barra">
       <div class="tc-rp-ancho flex items-center justify-between gap-3">
         <a class="tc-rp-marca" [routerLink]="['/c', direccion()]">
-          <mat-icon aria-hidden="true">apartment</mat-icon>
-          {{ vitrina()?.nombre ?? 'Conjunto' }}
+          <tc-marca-conjunto [vitrina]="vitrina()" [direccion]="direccion()" />
         </a>
       </div>
     </header>
