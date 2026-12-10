@@ -55,10 +55,10 @@ test('la tabla de unidades se busca, se filtra por columna y se ordena', async (
   const coeficiente = page.getByRole('columnheader', { name: /Coeficiente/ });
   await coeficiente.getByRole('button', { name: 'Ordenar por Coeficiente' }).click();
   await expect(coeficiente).toHaveAttribute('aria-sort', 'ascending');
-  await expect(filas.last()).toContainText('10.0000');
+  await expect(filas.last()).toContainText('10,00 %');
   await coeficiente.getByRole('button', { name: 'Ordenar por Coeficiente' }).click();
   await expect(coeficiente).toHaveAttribute('aria-sort', 'descending');
-  await expect(filas.first()).toContainText('10.0000');
+  await expect(filas.first()).toContainText('10,00 %');
 
   // Sin coincidencias: aviso y la tabla vacía.
   await page.getByLabel('Buscar unidad').fill('torre 9');

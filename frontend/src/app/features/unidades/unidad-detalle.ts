@@ -45,6 +45,7 @@ import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-reside
 import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { coeficienteLegible } from '../../shared/coeficientes';
 
 /** Una unidad: sus ocupantes, quién vive en ella (con el historial), sus vehículos y sus mascotas. */
 @Component({
@@ -74,7 +75,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
     }
     @if (unidad(); as u) {
       <h1 class="text-2xl">{{ u.torreBloque }} {{ u.numero }}</h1>
-      <p>{{ tiposUnidad[u.tipo] }} · coeficiente {{ u.coeficiente }} %</p>
+      <p>{{ tiposUnidad[u.tipo] }} · coeficiente {{ coeficiente(u.coeficiente) }}</p>
 
       <section class="mt-4" aria-labelledby="ocupantes">
         <div class="flex items-center justify-between gap-2">
@@ -331,6 +332,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
   `,
 })
 export class UnidadDetalle {
+  protected readonly coeficiente = coeficienteLegible;
   readonly unidadId = input.required<string>();
 
   private readonly conjuntoApi = inject(ConjuntoApi);

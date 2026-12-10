@@ -10,6 +10,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { guardarArchivo } from '../../shared/descargas';
+import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes';
 
 const ACCION: Record<string, string> = {
   CREAR: 'Nueva',
@@ -77,7 +78,8 @@ const ACCION: Record<string, string> = {
       }
       @if (a.filas.length > 0) {
         <p>
-          Suma actual {{ a.sumaActual }} % → con el archivo {{ a.sumaProyectada }} %.
+          Suma actual {{ exacto(a.sumaActual) }} → con el archivo
+          {{ exacto(a.sumaProyectada) }}.
           @if (enOperacion() && a.sumaProyectada !== '100.0000') {
             <span class="tc-error">En operación debe quedar en 100 %.</span>
           }
@@ -99,7 +101,7 @@ const ACCION: Record<string, string> = {
                   <td>{{ f.linea }}</td>
                   <td>{{ f.torre }} {{ f.numero }}</td>
                   <td>{{ f.tipo }}</td>
-                  <td>{{ f.coeficiente }}</td>
+                  <td>{{ coeficiente(f.coeficiente) }}</td>
                   <td [class.tc-error]="f.accion === 'ERROR'">
                     {{ accion[f.accion] }}
                     @for (e of f.errores; track e) {
@@ -119,6 +121,8 @@ const ACCION: Record<string, string> = {
   `,
 })
 export class ImportacionUnidades {
+  protected readonly coeficiente = coeficienteLegible;
+  protected readonly exacto = coeficienteExacto;
   readonly enOperacion = input(false);
   readonly aplicada = output<Solicitud | null>();
 

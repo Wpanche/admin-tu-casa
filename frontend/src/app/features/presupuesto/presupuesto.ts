@@ -9,7 +9,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import { PresupuestoApi } from '../../core/api/presupuesto-api';
 import { ErrorApi } from '../../core/api/tipos';
 import type {
@@ -18,6 +20,7 @@ import type {
   EstadoRubro,
   Presupuesto as VistaPresupuesto,
   SimulacionCuotas,
+  VersionPresupuesto,
 } from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { abrirDescarga } from '../../shared/descargas';
@@ -28,6 +31,9 @@ import { formatearPesos } from '../cartera/formato-cartera';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes';
+import { pedirTexto } from '../../shared/dialogo-texto';
+import { planAplicarCuota } from './aplicar-cuota';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
@@ -147,6 +153,16 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
             }
             · cuota ordinaria de {{ pesos(aprobado.proyecto.cuotaMensual) }} al mes.
           </span>
+          @if (puedeAplicar(v, aprobado)) {
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="ocupado()"
+              (click)="aplicarCuota(aprobado)"
+            >
+              <mat-icon>published_with_changes</mat-icon> Aplicar a la cuota
+            </button>
+          }
           <button mat-button type="button" (click)="descargarActa(aprobado.version)">
             Ver acta
           </button>
@@ -422,7 +438,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
               @if (v().cuotaVigente !== null && v().cuotaVigente !== b.cuotaMensual) {
                 <p class="tc-aviso mt-3 text-sm">
                   La cuota que se factura hoy es distinta. Cuando la asamblea apruebe el
-                  presupuesto, actualízala en Configuración › Cartera.
+                  presupuesto, usa «Aplicar a la cuota» para enviarla al consejo.
                 </p>
               }
 
@@ -499,7 +515,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
             @if (simulacion(); as s) {
               @if (coeficientesDescuadrados(s)) {
                 <p class="tc-alerta">
-                  Los coeficientes suman {{ s.sumaCoeficientes }} y deben sumar 100: corrígelos en
+                  Los coeficientes suman {{ exacto(s.sumaCoeficientes) }} y deben sumar 100 %: corrígelos en
                   Unidades antes de facturar.
                 </p>
               }
@@ -526,7 +542,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                     @for (c of tablaCuotas.filas(); track c.unidadId) {
                       <tr>
                         <th scope="row" class="font-normal">{{ c.unidad }}</th>
-                        <td class="tc-num">{{ c.coeficiente }}</td>
+                        <td class="tc-num">{{ coeficiente(c.coeficiente) }}</td>
                         <td class="tc-num">{{ pesos(c.ordinaria) }}</td>
                         <td class="tc-num">{{ pesos(c.fondo) }}</td>
                         <td class="tc-num font-semibold">{{ pesos(c.total) }}</td>
@@ -551,7 +567,11 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
   `,
 })
 export class Presupuesto {
+  protected readonly coeficiente = coeficienteLegible;
+  protected readonly exacto = coeficienteExacto;
   private readonly api = inject(PresupuestoApi);
+  private readonly configuracionApi = inject(ConfiguracionApi);
+  private readonly dialogo = inject(MatDialog);
   private readonly sesion = inject(SesionService);
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -628,6 +648,71 @@ export class Presupuesto {
       nombre: [nombre, [Validators.required, Validators.maxLength(100)]],
       valor: [valor, [Validators.required, Validators.min(1)]],
     });
+  }
+
+  /**
+   * La administración lleva a la facturación la cuota del presupuesto aprobado del año en curso
+   * cuando es distinta de la que se factura hoy.
+   */
+  protected puedeAplicar(vista: VistaPresupuesto, aprobado: VersionPresupuesto): boolean {
+    return (
+      this.esAdmin() &&
+      vista.anio === this.anioActual &&
+      vista.versiones[0]?.version === aprobado.version &&
+      vista.cuotaVigente !== aprobado.proyecto.cuotaMensual
+    );
+  }
+
+  /** Crea la solicitud de cambio de la cuota (en operación la aprueba el consejo). */
+  protected async aplicarCuota(aprobado: VersionPresupuesto): Promise<void> {
+    this.ocupado.set(true);
+    this.error.set('');
+    try {
+      const configuracion = await this.configuracionApi.configuracion();
+      const plan = planAplicarCuota(
+        configuracion,
+        aprobado.proyecto.cuotaMensual,
+        aprobado.proyecto.porcentajeFondo,
+      );
+      if ('error' in plan) {
+        this.avisos.open(plan.error, 'Cerrar', AVISO_ERROR);
+        return;
+      }
+      const enOperacion = configuracion.etapa === 'EN_OPERACION';
+      const cuota = this.pesos(aprobado.proyecto.cuotaMensual);
+      const motivo = await pedirTexto(this.dialogo, {
+        titulo: 'Aplicar la cuota del presupuesto',
+        descripcion:
+          (plan.crea
+            ? `Se crea el concepto «${plan.concepto}» por coeficiente con ${cuota} al mes`
+            : `«${plan.concepto}» pasa a ${cuota} al mes, repartidos por coeficiente`) +
+          (plan.cambios.length > 1 ? ', y se ajusta el porcentaje del fondo de imprevistos' : '') +
+          (enOperacion
+            ? '. El consejo debe aprobar el cambio; rige desde la siguiente facturación.'
+            : '. Rige desde la siguiente facturación.'),
+        etiqueta: 'Motivo del cambio',
+        inicial:
+          `Presupuesto ${this.anio()} aprobado por la asamblea del ` +
+          `${aprobado.fechaAsamblea.split('-').reverse().join('/')}` +
+          (aprobado.version > 1 ? ` (versión ${aprobado.version})` : '') +
+          '.',
+        accion: enOperacion ? 'Enviar al consejo' : 'Aplicar',
+      });
+      if (motivo === null) return;
+      await this.configuracionApi.proponer(motivo, plan.cambios);
+      this.avisos.open(
+        enOperacion
+          ? 'Solicitud enviada al consejo. La cuota cambia cuando la aprueben.'
+          : 'Cuota actualizada.',
+        'Cerrar',
+        { duration: 6000 },
+      );
+      await this.cargar(this.anio());
+    } catch (error) {
+      this.avisos.open(mensajeDeError(error), 'Cerrar', AVISO_ERROR);
+    } finally {
+      this.ocupado.set(false);
+    }
   }
 
   private async cargar(anio: number): Promise<void> {

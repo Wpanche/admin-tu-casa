@@ -71,7 +71,7 @@ test('las unidades se cargan con la plantilla de Excel', async ({ page }) => {
     mimeType: TIPO_XLSX,
     buffer: LIBRO,
   });
-  await expect(page.getByText('Suma actual 0.0000 % → con el archivo 100.0000 %.')).toBeVisible();
+  await expect(page.getByText('Suma actual 0,00 % → con el archivo 100,00 %.')).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Nueva' })).toBeVisible();
   expect(e.llamadas.some((l) => l.ruta === '/unidades/importacion/vista-previa')).toBe(true);
 });

@@ -12,6 +12,7 @@ const ANIO = new Date().getFullYear();
 const VIGILANCIA = '00000000-0000-4000-8000-000000000801';
 const ASEO = '00000000-0000-4000-8000-000000000802';
 const MES = new Date().getMonth() + 1;
+const CONCEPTO = 'cartera.concepto.00000000-0000-4000-8000-000000000803';
 
 function proyecto(ingresos: ProyectoPresupuesto['ingresos'] = []): ProyectoPresupuesto {
   const totalGastos = 60_000_000;
@@ -127,6 +128,38 @@ test.describe('Presupuesto y ejecución presupuestal', () => {
         });
         return actual;
       })
+      .en('GET', '/configuracion', () => ({
+        etapa: 'EN_OPERACION',
+        sumaCoeficientes: '100.0000',
+        coeficientesCompletos: true,
+        solicitudOperacion: null,
+        secciones: [
+          {
+            seccion: 'CARTERA',
+            parametros: [
+              {
+                parametro: CONCEPTO,
+                etiqueta: 'Administración',
+                pendiente: false,
+                valor: {
+                  nombre: 'Administración',
+                  tipo: 'ORDINARIA',
+                  porCoeficiente: true,
+                  valorBase: 4_500_000,
+                  activo: true,
+                },
+              },
+              {
+                parametro: 'cartera.porcentaje_fondo_imprevistos',
+                etiqueta: 'Fondo de imprevistos',
+                pendiente: false,
+                valor: '1.00',
+              },
+            ],
+          },
+        ],
+      }))
+      .en('POST', '/configuracion/cambios', () => ({}))
       .en('POST', `/presupuestos/${ANIO}/aprobaciones`, () => {
         actual = vista({
           borrador: actual.borrador,
@@ -176,6 +209,19 @@ test.describe('Presupuesto y ejecución presupuestal', () => {
     await expect(page.getByText('Versión 1 · asamblea del')).toBeVisible();
     const [aprobacion] = e.enviadas('POST', `/presupuestos/${ANIO}/aprobaciones`);
     expect(aprobacion.cuerpo).toMatchObject({ fechaAsamblea: fechaEn(0), acta: 'acta.pdf' });
+
+    // Con el presupuesto aprobado, la administración envía la cuota nueva al consejo.
+    await page.getByRole('button', { name: 'Aplicar a la cuota' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Aplicar la cuota del presupuesto' });
+    await expect(dialogo.getByText('«Administración» pasa a $4.800.000 al mes')).toBeVisible();
+    await expect(dialogo.getByLabel('Motivo del cambio')).toHaveValue(
+      new RegExp(`^Presupuesto ${ANIO} aprobado por la asamblea del`),
+    );
+    await dialogo.getByRole('button', { name: 'Enviar al consejo' }).click();
+    await expect(page.getByText('Solicitud enviada al consejo.')).toBeVisible();
+    expect(e.enviadas('POST', '/configuracion/cambios')[0].cuerpo).toMatchObject({
+      cambios: [{ parametro: CONCEPTO, valor: { valorBase: 4_800_000, porCoeficiente: true } }],
+    });
 
     await page.getByRole('tab', { name: 'Cuotas por unidad' }).click();
     const unidad = page.getByRole('row', { name: /Torre 1 101/ });

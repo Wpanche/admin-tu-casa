@@ -13,6 +13,8 @@ export interface DatosDialogoTexto {
   readonly descripcion?: string;
   readonly accion: string;
   readonly obligatorio?: boolean;
+  /** Texto con el que arranca el campo (la persona lo puede cambiar). */
+  readonly inicial?: string;
 }
 
 /** Pide un texto corto al usuario (motivo de un cambio, comentario de un voto). */
@@ -44,7 +46,7 @@ export class DialogoTexto {
   private readonly ref = inject<MatDialogRef<DialogoTexto, string>>(MatDialogRef);
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     texto: [
-      '',
+      this.datos.inicial ?? '',
       this.datos.obligatorio === false ? [Validators.maxLength(1000)] : [Validators.required, Validators.maxLength(1000)],
     ],
   });
