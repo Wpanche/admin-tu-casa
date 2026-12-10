@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -50,7 +49,6 @@ import { coeficienteLegible } from '../../shared/coeficientes';
     DatePipe,
     RouterLink,
     MatButtonModule,
-    MatCardModule,
     MatIconModule,
     MatProgressBarModule,
     MatSlideToggleModule,
@@ -66,151 +64,183 @@ import { coeficienteLegible } from '../../shared/coeficientes';
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (unidad(); as u) {
-      <h1 class="text-2xl">{{ u.torreBloque }} {{ u.numero }}</h1>
-      <p>{{ tiposUnidad[u.tipo] }} · coeficiente {{ coeficiente(u.coeficiente) }}</p>
+      <header class="tc-encabezado">
+        <div class="tc-encabezado-texto">
+          <h1 class="tc-titulo-pagina">{{ u.torreBloque }} · {{ u.numero }}</h1>
+          <p class="tc-lema">{{ tiposUnidad[u.tipo] }} · coeficiente {{ coeficiente(u.coeficiente) }}</p>
+        </div>
+      </header>
 
-      <section class="mt-4" aria-labelledby="ocupantes">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="ocupantes" class="text-lg">Ocupantes</h2>
-          <div class="flex flex-wrap gap-2">
+      <section class="tc-panel" aria-labelledby="ocupantes">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>group</mat-icon></span>
+          <h2 id="ocupantes">Ocupantes</h2>
+          <div class="tc-acciones">
             @if (esAdmin() && propietariosVigentes() > 0) {
               <button mat-stroked-button type="button" (click)="traspasar()">Traspasar propiedad</button>
             }
             @if (tiposInvitables().length > 0) {
-              <button mat-stroked-button type="button" (click)="invitar()">Invitar ocupante</button>
+              <button mat-flat-button type="button" (click)="invitar()">
+                <mat-icon>person_add</mat-icon> Invitar ocupante
+              </button>
             }
           </div>
         </div>
-        <div class="tc-tabla-contenedor" tabindex="0">
-          <table class="tc-tabla w-full">
-            <thead>
-              <tr>
-                <th scope="col">Nombre</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Periodo</th>
-                <th scope="col">Ve finanzas</th>
-                <th scope="col"><span class="sr-only">Acciones</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (o of ocupantes(); track o.membresiaId) {
+        @if (ocupantes().length === 0) {
+          <p class="tc-nota m-0">La unidad no tiene ocupantes registrados.</p>
+        } @else {
+          <div class="tc-tabla-contenedor" tabindex="0">
+            <table class="tc-tabla w-full">
+              <thead>
                 <tr>
-                  <td>{{ o.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ o.email }}</span></td>
-                  <td>
-                    {{ tiposResidente[o.tipoResidente!] }}
-                    @if (o.tipoResidente === 'PROPIETARIO' && !o.resideEnUnidad) {
-                      (no reside)
-                    }
-                    @if (periodoPorConfirmar(o.membresiaId)) {
-                      <span class="tc-pastilla tc-espera">Residencia por confirmar</span>
-                    }
-                    @if (o.hogarDeId) {
-                      <br /><span class="text-sm opacity-70">Hogar de {{ nombreTitular(o.hogarDeId) }}</span>
-                    }
-                  </td>
-                  <td>
-                    {{ o.fechaInicio | date: 'dd/MM/yyyy' }}
-                    @if (o.fechaFin) {
-                      – {{ o.fechaFin | date: 'dd/MM/yyyy' }}
-                    }
-                  </td>
-                  <td>
-                    @if (o.tipoResidente === 'FAMILIAR') {
-                      <mat-slide-toggle
-                        [checked]="o.veFinanzas"
-                        [disabled]="!esTitularDe(o)"
-                        (change)="cambiarVeFinanzas(o, $event.checked)"
-                        [aria-label]="'Ver información financiera: ' + o.nombreCompleto"
-                      />
-                    }
-                  </td>
-                  <td class="whitespace-nowrap">
-                    @if (esAdmin() && o.tipoResidente === 'PROPIETARIO') {
-                      <button mat-button type="button" (click)="cambiarResidencia(o)">Cambiar residencia</button>
-                    }
-                    @if (puedeTerminar(o)) {
-                      <button mat-button type="button" (click)="terminar(o)">
-                        {{ o.tipoResidente === 'ARRENDATARIO' ? 'Terminar arriendo' : 'Retirar' }}
-                      </button>
-                    }
-                  </td>
+                  <th scope="col">Nombre</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Desde</th>
+                  @if (hayFamiliares()) {
+                    <th scope="col">Ve finanzas</th>
+                  }
+                  <th scope="col"><span class="sr-only">Acciones</span></th>
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (o of ocupantes(); track o.membresiaId) {
+                  <tr>
+                    <td>
+                      {{ o.nombreCompleto }}
+                      <span class="tc-secundario block">{{ o.email }}</span>
+                    </td>
+                    <td>
+                      {{ tiposResidente[o.tipoResidente!] }}
+                      @if (o.tipoResidente === 'PROPIETARIO' && !o.resideEnUnidad) {
+                        <span class="tc-secundario">(no reside)</span>
+                      }
+                      @if (periodoPorConfirmar(o.membresiaId)) {
+                        <span class="tc-pastilla tc-espera">Residencia por confirmar</span>
+                      }
+                      @if (o.hogarDeId) {
+                        <span class="tc-secundario block">Hogar de {{ nombreTitular(o.hogarDeId) }}</span>
+                      }
+                    </td>
+                    <td class="whitespace-nowrap">
+                      {{ o.fechaInicio | date: 'dd/MM/yyyy' }}
+                      @if (o.fechaFin) {
+                        – {{ o.fechaFin | date: 'dd/MM/yyyy' }}
+                      }
+                    </td>
+                    @if (hayFamiliares()) {
+                      <td>
+                        @if (o.tipoResidente === 'FAMILIAR') {
+                          <mat-slide-toggle
+                            [checked]="o.veFinanzas"
+                            [disabled]="!esTitularDe(o)"
+                            (change)="cambiarVeFinanzas(o, $event.checked)"
+                            [aria-label]="'Ver información financiera: ' + o.nombreCompleto"
+                          />
+                        }
+                      </td>
+                    }
+                    <td class="whitespace-nowrap text-right">
+                      @if (esAdmin() && o.tipoResidente === 'PROPIETARIO') {
+                        <button mat-button type="button" (click)="cambiarResidencia(o)">Cambiar residencia</button>
+                      }
+                      @if (puedeTerminar(o)) {
+                        <button mat-button type="button" (click)="terminar(o)">
+                          {{ o.tipoResidente === 'ARRENDATARIO' ? 'Terminar arriendo' : 'Retirar' }}
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </section>
 
       @if (residencia(); as r) {
-        <section class="mt-6" aria-labelledby="residencia">
-          <h2 id="residencia" class="text-lg">Residencia</h2>
+        <section class="tc-panel" aria-labelledby="residencia">
+          <div class="tc-panel-cabecera">
+            <span class="tc-panel-icono" aria-hidden="true"><mat-icon>home</mat-icon></span>
+            <h2 id="residencia">Residencia</h2>
+          </div>
           @for (p of r.porConfirmar; track p.id) {
-            <div class="tc-aviso mb-2 flex flex-wrap items-center justify-between gap-2" role="note">
+            <div class="tc-nota tc-nota-atencion mb-3 flex flex-wrap items-center justify-between gap-2" role="note">
               <span>Terminó el arriendo: confirma si {{ p.nombreCompleto }} vuelve a vivir en la unidad.</span>
               @if (esAdmin() && ocupantePorMembresia(p.membresiaId); as o) {
                 <button mat-stroked-button type="button" (click)="cambiarResidencia(o)">Confirmar residencia</button>
               }
             </div>
           }
-          <h3 class="text-base">Viven ahora</h3>
-          <ul class="m-0 list-none p-0">
-            @for (o of r.residentes; track o.membresiaId) {
-              <li>
-                {{ o.nombreCompleto }} · {{ tiposResidente[o.tipoResidente!] }}
-                @if (o.hogarDeId) {
-                  <span class="text-sm opacity-70">(hogar de {{ nombreTitular(o.hogarDeId) }})</span>
-                }
-              </li>
-            } @empty {
-              <li>Nadie figura como residente.</li>
-            }
-          </ul>
-          <h3 class="mt-4 text-base">Historial de residencia</h3>
-          @if (r.historial.length > 0) {
-            <tc-barra-tabla [tabla]="tablaHistorial" etiqueta="Buscar persona o motivo" />
+          @if (r.residentes.length === 0) {
+            <p class="m-0">Nadie figura como residente.</p>
+          } @else {
+            <p class="m-0">
+              <span class="tc-rotulo">Viven ahora:</span>
+              @for (o of r.residentes; track o.membresiaId; let ultimo = $last) {
+                {{ o.nombreCompleto }}
+                <span class="tc-secundario"
+                  >({{ tiposResidente[o.tipoResidente!]
+                  }}{{ o.hogarDeId ? ', hogar de ' + nombreTitular(o.hogarDeId) : '' }})</span
+                >{{ ultimo ? '' : ',' }}
+              }
+            </p>
           }
-          <div class="tc-tabla-contenedor" tabindex="0">
-            <table class="tc-tabla w-full">
-              <thead>
-                <tr>
-                  <th scope="col" tcColumna="persona" [tabla]="tablaHistorial">Persona</th>
-                  <th scope="col" tcColumna="estado" [tabla]="tablaHistorial">Estado</th>
-                  <th scope="col" tcColumna="desde" [tabla]="tablaHistorial">Desde</th>
-                  <th scope="col" tcColumna="hasta" [tabla]="tablaHistorial">Hasta</th>
-                  <th scope="col" tcColumna="motivo" [tabla]="tablaHistorial">Motivo</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (p of tablaHistorial.filas(); track p.id) {
-                  <tr>
-                    <td>{{ p.nombreCompleto }}<br /><span class="text-sm opacity-70">{{ tiposResidente[p.tipoResidente] }}</span></td>
-                    <td>{{ p.reside ? 'Vive en la unidad' : 'No reside' }}</td>
-                    <td>{{ p.desde | date: 'dd/MM/yyyy' }}</td>
-                    <td>{{ p.hasta ? (p.hasta | date: 'dd/MM/yyyy') : 'Vigente' }}</td>
-                    <td>{{ motivo(p) }}</td>
-                  </tr>
-                } @empty {
-                  @if (r.historial.length === 0) {
+          <details class="tc-plegable mt-3">
+            <summary>Historial de residencia ({{ r.historial.length }})</summary>
+            <div class="mt-3">
+              @if (r.historial.length > 0) {
+                <tc-barra-tabla [tabla]="tablaHistorial" etiqueta="Buscar persona o motivo" />
+              }
+              <div class="tc-tabla-contenedor" tabindex="0">
+                <table class="tc-tabla w-full">
+                  <thead>
                     <tr>
-                      <td colspan="5">Sin cambios de residencia registrados.</td>
+                      <th scope="col" tcColumna="persona" [tabla]="tablaHistorial">Persona</th>
+                      <th scope="col" tcColumna="estado" [tabla]="tablaHistorial">Estado</th>
+                      <th scope="col" tcColumna="desde" [tabla]="tablaHistorial">Desde</th>
+                      <th scope="col" tcColumna="hasta" [tabla]="tablaHistorial">Hasta</th>
+                      <th scope="col" tcColumna="motivo" [tabla]="tablaHistorial">Motivo</th>
                     </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    @for (p of tablaHistorial.filas(); track p.id) {
+                      <tr>
+                        <td>
+                          {{ p.nombreCompleto }}
+                          <span class="tc-secundario block">{{ tiposResidente[p.tipoResidente] }}</span>
+                        </td>
+                        <td>{{ p.reside ? 'Vive en la unidad' : 'No reside' }}</td>
+                        <td>{{ p.desde | date: 'dd/MM/yyyy' }}</td>
+                        <td>{{ p.hasta ? (p.hasta | date: 'dd/MM/yyyy') : 'Vigente' }}</td>
+                        <td>{{ motivo(p) }}</td>
+                      </tr>
+                    } @empty {
+                      @if (r.historial.length === 0) {
+                        <tr>
+                          <td colspan="5">Sin cambios de residencia registrados.</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
         </section>
       }
 
-      <section class="mt-6" aria-labelledby="vehiculos">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="vehiculos" class="text-lg">Vehículos</h2>
+      <section class="tc-panel" aria-labelledby="vehiculos">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>directions_car</mat-icon></span>
+          <h2 id="vehiculos">Vehículos</h2>
           @if (puedeRegistrarVehiculo()) {
-            <button mat-stroked-button type="button" (click)="registrarVehiculo()">Registrar vehículo</button>
+            <button mat-flat-button type="button" (click)="registrarVehiculo()">
+              <mat-icon>add</mat-icon> Registrar vehículo
+            </button>
           }
         </div>
         @if (vehiculos().length > 0) {
-          <div class="overflow-x-auto">
+          <div class="tc-tabla-contenedor" tabindex="0">
             <table class="tc-tabla w-full">
               <thead>
                 <tr>
@@ -259,72 +289,152 @@ import { coeficienteLegible } from '../../shared/coeficientes';
             </table>
           </div>
           @if (puedeRegistrarVehiculo()) {
-            <p class="mb-0 mt-2 text-sm" role="note">
+            <p class="tc-nota mb-0 mt-3" role="note">
               Activa «En el sorteo» en los vehículos que pidan celda: solo participan los aprobados y
               cada unidad inscribe hasta el cupo de cada tipo que fijan la administración y el consejo.
             </p>
           }
         } @else {
-          <p>Sin vehículos registrados.</p>
+          <p class="tc-nota m-0">Sin vehículos registrados.</p>
         }
         @if (!puedeRegistrarVehiculo() && puedeEditar()) {
-          <p class="mt-2 text-sm" role="note">
+          <p class="tc-nota mb-0 mt-3" role="note">
             El registro de vehículos es para quien vive en la unidad: si no vives en ella, quien la
             habita registra los suyos.
           </p>
         }
       </section>
 
-      <section class="mt-6" aria-labelledby="mascotas">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="mascotas" class="text-lg">Mascotas</h2>
+      <section class="tc-panel" aria-labelledby="mascotas">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>pets</mat-icon></span>
+          <h2 id="mascotas">Mascotas</h2>
           @if (puedeEditar()) {
-            <button mat-stroked-button type="button" (click)="editarMascota(null)">Registrar mascota</button>
+            <button mat-flat-button type="button" (click)="editarMascota(null)">
+              <mat-icon>add</mat-icon> Registrar mascota
+            </button>
           }
         </div>
-        <div class="grid gap-3 md:grid-cols-2">
-          @for (m of mascotas(); track m.id) {
-            <mat-card appearance="outlined">
-              <mat-card-header>
-                <mat-card-title>{{ m.nombre }}</mat-card-title>
-                <mat-card-subtitle>
-                  {{ m.especie }}{{ m.raza ? ' · ' + m.raza : '' }}
+        @if (mascotas().length === 0) {
+          <p class="tc-nota m-0">Sin mascotas registradas.</p>
+        } @else {
+          <ul class="tc-mascotas">
+            @for (m of mascotas(); track m.id) {
+              <li class="tc-mascota">
+                <div class="tc-mascota-datos">
+                  <p class="tc-mascota-nombre">{{ m.nombre }}</p>
+                  <p class="tc-secundario">
+                    {{ m.especie }}{{ m.raza ? ' · ' + m.raza : '' }}
+                    @if (m.potencialmentePeligrosa) {
+                      · potencialmente peligrosa
+                    }
+                  </p>
+                  <p>Vacunas vigentes hasta {{ (m.vacunasVigentesHasta | date: 'dd/MM/yyyy') ?? '—' }}</p>
                   @if (m.potencialmentePeligrosa) {
-                    · potencialmente peligrosa
+                    <p>Póliza vence {{ (m.polizaVence | date: 'dd/MM/yyyy') ?? '—' }}</p>
                   }
-                </mat-card-subtitle>
-              </mat-card-header>
-              <mat-card-content>
-                <p class="m-0">Vacunas vigentes hasta: {{ (m.vacunasVigentesHasta | date: 'dd/MM/yyyy') ?? '—' }}</p>
-                @if (m.potencialmentePeligrosa) {
-                  <p class="m-0">Póliza vence: {{ (m.polizaVence | date: 'dd/MM/yyyy') ?? '—' }}</p>
-                }
-                <div class="mt-2 flex flex-wrap gap-2">
-                  @for (adj of adjuntos(m); track adj.tipo) {
+                </div>
+                @for (adj of adjuntos(m); track adj.tipo) {
+                  <div class="tc-adjunto">
+                    <span class="tc-adjunto-nombre">{{ adj.nombre }}</span>
                     @if (adj.archivo) {
-                      <button mat-button type="button" (click)="descargar(m, adj.tipo)">Ver {{ adj.nombre }}</button>
+                      <button
+                        mat-button
+                        type="button"
+                        (click)="descargar(m, adj.tipo)"
+                        [attr.aria-label]="'Ver ' + adj.nombre + ' de ' + m.nombre"
+                      >
+                        <mat-icon>visibility</mat-icon> Ver
+                      </button>
+                    } @else {
+                      <span class="tc-secundario">Sin cargar</span>
                     }
                     @if (puedeEditar()) {
-                      <label class="tc-archivo inline-flex cursor-pointer items-center gap-1 rounded px-1 text-sm">
-                        <mat-icon>upload</mat-icon> {{ adj.archivo ? 'Reemplazar' : 'Subir' }} {{ adj.nombre }}
+                      <label class="tc-archivo inline-flex cursor-pointer items-center gap-1">
+                        <mat-icon>upload</mat-icon> {{ adj.archivo ? 'Reemplazar' : 'Subir' }}
+                        <span class="sr-only">{{ adj.nombre }} de {{ m.nombre }}</span>
                         <input type="file" class="sr-only" accept="application/pdf,image/jpeg,image/png" (change)="adjuntar(m, adj.tipo, $event)" />
                       </label>
                     }
-                  }
-                </div>
-              </mat-card-content>
-              @if (puedeEditar()) {
-                <mat-card-actions align="end">
-                  <button mat-button type="button" (click)="editarMascota(m)">Editar</button>
-                  <button mat-button type="button" (click)="retirarMascota(m)">Retirar</button>
-                </mat-card-actions>
-              }
-            </mat-card>
-          } @empty {
-            <p>Sin mascotas registradas.</p>
-          }
-        </div>
+                  </div>
+                }
+                @if (puedeEditar()) {
+                  <div class="tc-mascota-pie">
+                    <button mat-button type="button" (click)="editarMascota(m)">Editar</button>
+                    <button mat-button type="button" (click)="retirarMascota(m)">Retirar</button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        }
       </section>
+    }
+  `,
+  styles: `
+    .tc-rotulo {
+      font-weight: 600;
+    }
+    .tc-plegable > summary {
+      cursor: pointer;
+      width: fit-content;
+      font: var(--mat-sys-title-small);
+      color: var(--mat-sys-primary);
+    }
+    .tc-mascotas {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .tc-mascota {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 1rem 1rem 0.5rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 0.75rem;
+    }
+    .tc-adjunto {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.5rem;
+    }
+    .tc-adjunto-nombre {
+      flex: 1 1 auto;
+      font: var(--mat-sys-body-medium);
+    }
+    .tc-adjunto-nombre::first-letter {
+      text-transform: uppercase;
+    }
+    .tc-mascota-pie {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.25rem;
+      margin-top: auto;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+    .tc-mascota-datos p {
+      margin: 0;
+    }
+    .tc-mascota-nombre {
+      font: var(--mat-sys-title-medium);
+      font-weight: 650;
+    }
+    .tc-archivo {
+      color: var(--mat-sys-primary);
+      font: var(--mat-sys-label-large);
+      padding: 0 0.75rem;
+      min-height: 2.5rem;
+      border-radius: 1.25rem;
+    }
+    .tc-archivo:focus-within {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
     }
   `,
 })
@@ -363,6 +473,10 @@ export class UnidadDetalle {
   protected readonly error = signal('');
 
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  /** «Ve finanzas» solo aplica a los familiares: sin ellos la columna sobra. */
+  protected readonly hayFamiliares = computed(() =>
+    this.ocupantes().some((o) => o.tipoResidente === 'FAMILIAR'),
+  );
   protected readonly estadosVehiculo = NOMBRE_ESTADO_VEHICULO;
   protected readonly clasesEstadoVehiculo = CLASE_ESTADO_VEHICULO;
   private readonly usuarioId = computed(() => this.sesion.perfil()?.usuario.id ?? null);

@@ -13,6 +13,7 @@ test.describe('Residencia en la ficha de la unidad', () => {
       'Terminó el arriendo: confirma si Pedro Propietario vuelve a vivir en la unidad.',
     );
     await expect(seccion).toContainText('Nadie figura como residente.');
+    await seccion.getByText('Historial de residencia (2)').click();
     const historial = seccion.getByRole('table');
     await expect(historial.getByRole('row')).toHaveCount(3);
     await expect(historial).toContainText('Arriendo de la unidad');
