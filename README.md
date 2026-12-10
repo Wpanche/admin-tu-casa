@@ -2406,6 +2406,11 @@ Los puertos de la máquina se cambian en `.env` (`POSTGRES_PUERTO`, `LOCALSTACK_
 - **Inicio de sesión:** Cognito no tiene emulador. Con los marcadores de `.env.example` todo levanta y las páginas públicas funcionan (por ejemplo `/verificar/<código>`), pero para entrar hay que poner en `.env` el `UserPoolId` y el `ClienteWebId` del stack `identity` de `dev`. El primer superadministrador se crea con `docker compose exec api python -m app.cli crear-super-admin --email … --nombre …`.
 - **Notificaciones push:** genera un par VAPID propio con `docker compose run --rm api python -m app.cli llaves-vapid` y reemplaza los marcadores de `.env`.
 - **Correos:** en local quedan en la cola de la base (`DESPACHAR_CORREOS=false`).
+- **Mantener el entorno al día mientras programas:** `docker compose up -d --watch` (o `docker compose watch` con el entorno ya arriba) vigila los archivos según la sección `develop.watch` del compose:
+  - `api`: un cambio en `backend/app` o `backend/migrations` se copia al contenedor y lo reinicia (al arrancar aplica las migraciones); un cambio en `pyproject.toml`, `uv.lock` o el `Dockerfile` reconstruye la imagen.
+  - `frontend`: un cambio en `package-lock.json` reinicia el contenedor, que reinstala `node_modules` antes de volver a servir. El resto del código ya se recarga solo por el montaje.
+
+  Sin `--watch`, después de cambiar el backend o las dependencias hay que correr `docker compose up -d --build`.
 - **Cambios en el `.env`:** se aplican con `docker compose up -d` (recrea los servicios afectados). Para empezar de cero, `docker compose down -v` borra la base, el bucket y `node_modules`.
 - **Recarga en caliente en macOS o Windows:** si `ng serve` no detecta los cambios en el volumen montado, agrega `--poll 2000` al comando del servicio `frontend`.
 

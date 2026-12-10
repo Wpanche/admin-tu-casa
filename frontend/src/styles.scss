@@ -811,32 +811,87 @@ main h2 {
   }
 }
 
-/* Texto con formato (editor y vista): Tailwind quita márgenes y viñetas; aquí se devuelven. */
+/*
+ * Texto con formato (editor y vista). Tailwind quita márgenes y viñetas; aquí se arma una tipografía
+ * de lectura: medida cómoda, ritmo vertical, títulos, citas, tablas y enlaces externos marcados.
+ */
 .tc-texto-enriquecido,
 .tc-editor .ProseMirror {
+  font: var(--mat-sys-body-large);
+  line-height: 1.65;
+  color: var(--mat-sys-on-surface);
   overflow-wrap: anywhere;
 
-  p,
-  ul,
-  ol,
-  blockquote,
-  h3,
-  h4 {
-    margin: 0 0 0.75em;
+  > * {
+    margin: 0 0 0.85em;
   }
 
   > :last-child {
     margin-bottom: 0;
   }
 
+  h2,
+  h3,
+  h4 {
+    margin: 1.4em 0 0.5em;
+    color: var(--mat-sys-on-surface);
+    text-wrap: balance;
+  }
+
+  > :is(h2, h3, h4):first-child {
+    margin-top: 0;
+  }
+
+  h2 {
+    font: var(--mat-sys-headline-small);
+  }
+
+  h3 {
+    font: var(--mat-sys-title-large);
+  }
+
+  h4 {
+    font: var(--mat-sys-title-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  mark {
+    padding: 0.05em 0.2em;
+    border-radius: 0.2em;
+    /* Amarillo de resaltador, translúcido para que funcione en modo claro y oscuro. */
+    background: color-mix(in srgb, #ffd600 45%, transparent);
+    color: inherit;
+    box-decoration-break: clone;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.5em;
+  }
+
   ul {
     list-style: disc;
-    padding-left: 1.5em;
   }
 
   ol {
     list-style: decimal;
-    padding-left: 1.5em;
+  }
+
+  li {
+    margin: 0.25em 0;
+    padding-left: 0.25em;
+  }
+
+  li::marker {
+    color: var(--mat-sys-primary);
   }
 
   li > p {
@@ -844,21 +899,106 @@ main h2 {
   }
 
   blockquote {
-    border-left: 3px solid var(--mat-sys-outline-variant);
-    padding-left: 1em;
+    padding: 0.75em 1em;
+    border-left: 4px solid var(--mat-sys-primary);
+    border-radius: 0 var(--mat-sys-corner-small) var(--mat-sys-corner-small) 0;
+    background: var(--mat-sys-surface-container);
     color: var(--mat-sys-on-surface-variant);
+
+    > :last-child {
+      margin-bottom: 0;
+    }
   }
 
-  h3 {
-    font: var(--mat-sys-title-medium);
-  }
-
-  h4 {
-    font: var(--mat-sys-title-small);
+  hr {
+    height: 1px;
+    margin: 1.5em 0;
+    border: 0;
+    background: var(--mat-sys-outline-variant);
   }
 
   a {
     color: var(--mat-sys-primary);
     text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+
+    &:hover {
+      text-decoration-thickness: 2px;
+    }
   }
+
+  /* Los enlaces siempre abren en otra pestaña: se avisa con la flecha (y en voz, con su texto). */
+  a[target='_blank']::after {
+    content: '\2197' / ' (abre en otra pestaña)';
+    margin-left: 0.15em;
+    font-size: 0.8em;
+  }
+
+  .tc-alinear-centro {
+    text-align: center;
+  }
+
+  .tc-alinear-derecha {
+    text-align: right;
+  }
+
+  .tc-alinear-justificado {
+    text-align: justify;
+  }
+
+  .tc-texto-tabla,
+  .tableWrapper {
+    max-width: 100%;
+    margin: 0 0 0.85em;
+    overflow-x: auto;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-small);
+  }
+
+  table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font: var(--mat-sys-body-medium);
+    line-height: 1.5;
+  }
+
+  th,
+  td {
+    min-width: 6rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    text-align: left;
+    vertical-align: top;
+
+    > p {
+      margin: 0;
+    }
+  }
+
+  th + th,
+  td + td,
+  th + td,
+  td + th {
+    border-left: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  th {
+    background: var(--mat-sys-surface-container-high);
+    font-weight: 600;
+  }
+
+  tr:last-child > :is(th, td) {
+    border-bottom: 0;
+  }
+
+  tr:nth-child(even) > td {
+    background: var(--mat-sys-surface-container-lowest);
+  }
+}
+
+/* Medida de lectura de una publicación (no aplica dentro del editor, que ocupa su ancho). */
+.tc-texto-enriquecido.tc-lectura {
+  max-width: 72ch;
 }
