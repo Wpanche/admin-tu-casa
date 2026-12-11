@@ -11594,6 +11594,10 @@ export interface components {
       saldoAFavor: number;
       /** Cuentas */
       cuentas: components['schemas']['CuentaCobroSalida'][];
+      /** Diaemision */
+      diaEmision: number;
+      /** Dialimitepago */
+      diaLimitePago: number;
     };
     /**
      * EstadoCuentaCobro

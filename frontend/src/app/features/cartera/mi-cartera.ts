@@ -18,7 +18,9 @@ import type {
 import { abrirDescarga } from '../../shared/descargas';
 import { mensajeDeError } from '../../shared/errores';
 import { unidadesPropias } from '../visitas/unidades-propias';
+import { AvisoDiaPago, calendarioCuota } from './calendario-cuota';
 import { pagarCuota } from './dialogo-pago-cuota';
+import { aFechaLocal } from '../../shared/fechas';
 import {
   formatearPesos,
   NOMBRE_CANAL,
@@ -39,6 +41,7 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
 @Component({
   selector: 'tc-mi-cartera',
   imports: [
+    AvisoDiaPago,
     DatePipe,
     MatButtonModule,
     MatCardModule,
@@ -87,6 +90,9 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
           <p class="m-0 text-2xl font-medium">{{ pesos(e.saldoAFavor) }}</p>
         </div>
       </section>
+      @if (calendario(); as c) {
+        <tc-aviso-dia-pago [calendario]="c" />
+      }
       <p class="max-w-3xl">
         Referencia de pago de tu unidad: <strong>{{ e.referenciaPago }}</strong>. Úsala en las
         transferencias y en el recaudo del banco para que el pago se aplique solo.
@@ -284,6 +290,11 @@ export class MiCartera {
   protected readonly unidades = unidadesPropias();
   protected readonly unidadId = signal<string | null>(null);
   protected readonly estado = signal<EstadoCuentaCartera | null>(null);
+  protected readonly calendario = computed(() => {
+    const e = this.estado();
+    if (!e) return null;
+    return calendarioCuota(e.diaEmision, e.diaLimitePago, e.cuentas, aFechaLocal(new Date()));
+  });
   protected readonly medios = signal<MediosPagoCuota | null>(null);
   protected readonly pagos = signal<PagoCuota[]>([]);
   protected readonly certificados = signal<Certificado[]>([]);

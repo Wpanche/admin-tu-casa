@@ -22,6 +22,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_RESERVA } from '../../shared/etiquetas';
 import { aFechaLocal } from '../../shared/fechas';
+import { AvisoDiaPago, calendarioCuota } from '../cartera/calendario-cuota';
 import { pesos } from '../../shared/formato';
 import { pagarCuota } from '../cartera/dialogo-pago-cuota';
 import { NOMBRE_ESTADO_PAGO } from '../cartera/formato-cartera';
@@ -95,6 +96,7 @@ const TEXTO_ACCION: Record<Accion['tipo'], string> = {
 @Component({
   selector: 'tc-mis-pagos',
   imports: [
+    AvisoDiaPago,
     DatePipe,
     MatButtonModule,
     MatButtonToggleModule,
@@ -135,6 +137,10 @@ const TEXTO_ACCION: Record<Accion['tipo'], string> = {
           <dd class="tc-valor">{{ pesos(totalPagado()) }}</dd>
         </div>
       </dl>
+
+      @if (calendario(); as c) {
+        <tc-aviso-dia-pago [calendario]="c" />
+      }
 
       <section aria-labelledby="por-pagar" class="tc-panel">
         <div class="tc-panel-cabecera">
@@ -365,6 +371,14 @@ export class MisPagos {
     };
   });
 
+  /** Fecha de pago de la administración; el calendario es el mismo para todo el conjunto. */
+  protected readonly calendario = computed(() => {
+    const carteras = this.carteras();
+    if (carteras.length === 0) return null;
+    const { diaEmision, diaLimitePago } = carteras[0].estado;
+    const cuentas = carteras.flatMap((c) => c.estado.cuentas);
+    return calendarioCuota(diaEmision, diaLimitePago, cuentas, this.hoy);
+  });
   protected readonly porPagar = computed(() => this.movimientos().porPagar);
   protected readonly enVerificacion = computed(() => this.movimientos().enVerificacion);
   protected readonly historialFiltrado = computed(() => {

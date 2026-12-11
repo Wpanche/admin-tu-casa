@@ -15,6 +15,8 @@ const ESTADO_CUENTA: EstadoCuentaCartera = {
   saldoPendiente: 320000,
   saldoVencido: 0,
   saldoAFavor: 0,
+  diaEmision: 1,
+  diaLimitePago: 10,
   cuentas: [
     {
       id: '00000000-0000-4000-8000-000000000c01',
@@ -148,6 +150,12 @@ test.describe('Mis pagos', () => {
     // Por pagar: administración + alquiler aprobado + parqueadero del visitante.
     const resumen = page.getByRole('definition').first();
     await expect(resumen).toHaveText('$476.000');
+    // La fecha de pago: la de la cuenta pendiente y la regla del conjunto.
+    const diaPago = page.getByRole('region', { name: 'Fecha de pago de la administración' });
+    await expect(diaPago).toContainText(/Paga hasta el \d+ de \p{L}+ de \d{4}/u);
+    await expect(diaPago).toContainText(
+      'La cuota se paga hasta el día 10 de cada mes. La cuenta de cobro llega el día 1.',
+    );
     const porPagar = page.getByRole('region', { name: 'Por pagar' });
     await expect(porPagar.getByText('Administración · Torre 1 101')).toBeVisible();
     await expect(
@@ -187,6 +195,51 @@ test.describe('Mis pagos', () => {
     await expect(resumen).toHaveText('$326.000');
   });
 
+  test('el residente paga la administración por llave Bre-B siguiendo los pasos', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    e.en('GET', `/cartera/unidades/${UNIDAD_ID}/estado-cuenta`, () => ESTADO_CUENTA)
+      .en('GET', '/cartera/medios-pago', () => ({
+        canales: ['LLAVE_BRE_B', 'COMPROBANTE'],
+        llave: '@conjuntoprueba',
+        titular: 'Conjunto de pruebas',
+        banco: 'Banco de pruebas',
+      }))
+      .en('GET', '/cartera/pagos', () => [])
+      .en('GET', '/reservas/alquileres', () => [])
+      .en('GET', '/parqueaderos/mio/cobros', () => [])
+      .en('POST', '/cartera/pagos/llave', () => pagoCuota({ estado: 'EN_REVISION' }));
+    await e.iniciar('/mis-pagos');
+
+    await page
+      .getByRole('region', { name: 'Por pagar' })
+      .getByRole('button', { name: 'Pagar' })
+      .click();
+    const dialogo = page.getByRole('dialog', { name: 'Pagar la administración' });
+    await expect(dialogo.getByText('$320.000').first()).toBeVisible();
+    await dialogo.getByRole('button', { name: /Transferir desde la app de mi banco/ }).click();
+
+    // Pasos numerados, cada dato con su botón para copiar.
+    const pasos = dialogo.getByRole('list', { name: 'Pasos para transferir' });
+    await expect(pasos.getByRole('listitem')).toHaveCount(5);
+    await expect(pasos.getByText('@conjuntoprueba')).toBeVisible();
+    await expect(pasos.getByText('T1-101')).toBeVisible();
+    await expect(
+      dialogo.getByRole('button', { name: 'Copiar la llave @conjuntoprueba' }),
+    ).toBeVisible();
+
+    // Avisar que pagó: el valor y la fecha ya vienen llenos.
+    await dialogo.getByRole('button', { name: 'Ya hice la transferencia' }).click();
+    await expect(dialogo.getByText(/Pagaste \$320\.000 hoy, \d+ de/)).toBeVisible();
+    await dialogo.getByRole('button', { name: 'Avisar que ya pagué' }).click();
+    await expect(dialogo).toBeHidden();
+    await expect(
+      page.getByText('Pago registrado. La administración lo revisa y te envía el recibo.'),
+    ).toBeVisible();
+    expect(e.enviadas('POST', '/cartera/pagos/llave')).toHaveLength(1);
+  });
+
   test('sin pendientes muestra que está al día', async ({ page }) => {
     const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
     e.en('GET', `/cartera/unidades/${UNIDAD_ID}/estado-cuenta`, () => ({
@@ -200,6 +253,10 @@ test.describe('Mis pagos', () => {
       .en('GET', '/parqueaderos/mio/cobros', () => []);
     await e.iniciar('/mis-pagos');
     await expect(page.getByText('Estás al día: no tienes pagos pendientes.')).toBeVisible();
+    // Aunque esté al día, sabe hasta cuándo pagar la próxima cuota.
+    await expect(
+      page.getByRole('region', { name: 'Fecha de pago de la administración' }),
+    ).toContainText('La cuota se paga hasta el día 10 de cada mes.');
     await expect(page.getByText('No hay pagos registrados en este periodo.')).toBeVisible();
   });
 });

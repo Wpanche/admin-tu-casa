@@ -701,6 +701,9 @@ class EstadoCuentaUnidad:
     saldo_vencido: int
     saldo_a_favor: int
     cuentas: list[CuentaCobro]
+    # Calendario de la cuota: día del mes en que se emite la cuenta y día límite para pagarla.
+    dia_emision: int
+    dia_limite_pago: int
 
 
 async def estado_de_cuenta_unidad(
@@ -715,6 +718,7 @@ async def estado_de_cuenta_unidad(
     desde = await periodo_visible_desde(uow, contexto, unidad_id)
     if desde is not None:
         cuentas = [c for c in cuentas if c.periodo >= desde]
+    configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
     return EstadoCuentaUnidad(
         unidad_id=unidad_id,
         unidad_etiqueta=f"{unidad.torre_bloque} {unidad.numero}".strip(),
@@ -723,6 +727,8 @@ async def estado_de_cuenta_unidad(
         saldo_vencido=sum(c.saldo_pendiente for c in cuentas if c.fecha_vencimiento < hoy),
         saldo_a_favor=await saldo_a_favor(uow, conjunto_id, unidad_id),
         cuentas=sorted(cuentas, key=lambda c: c.periodo, reverse=True),
+        dia_emision=configuracion.dia_emision,
+        dia_limite_pago=configuracion.dia_limite_pago,
     )
 
 

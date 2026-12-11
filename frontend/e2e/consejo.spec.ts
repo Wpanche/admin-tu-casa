@@ -439,6 +439,8 @@ test('el consejo revisa por secciones la configuración para pasar a operación 
   await expect(page).toHaveURL(/seccion=solicitudes/);
   await expect(page.getByRole('heading', { name: 'Votos del consejo' })).toBeVisible();
   await expect(page.getByText(/1 de 2 aprobaron/)).toBeVisible();
+  await expect(page.getByRole('timer', { name: /Tiempo para votar: \d+ d/ })).toBeVisible();
+  await page.screenshot({});
   await expect(page.getByRole('progressbar', { name: 'Consejeros que aprobaron' })).toHaveAttribute(
     'aria-valuenow',
     '1',

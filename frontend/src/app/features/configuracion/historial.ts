@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -9,12 +10,14 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ESTADO_SOLICITUD, NOMBRE_TIPO_SOLICITUD } from '../../shared/etiquetas';
 import { DetalleSolicitud } from './detalle-solicitud';
 import { Vacio } from '../../shared/vacio';
+import { tiempoRestante } from '../../shared/tiempo-restante';
 
 /** Solicitudes de cambio del conjunto, filtrables por estado, con su detalle. */
 @Component({
   selector: 'tc-historial',
   imports: [
     DatePipe,
+    MatIconModule,
     MatFormFieldModule,
     MatSelectModule,
     MatProgressBarModule,
@@ -66,6 +69,11 @@ import { Vacio } from '../../shared/vacio';
       border: 2px solid var(--mat-sys-primary);
       background: var(--mat-sys-surface-container-low);
     }
+    .tc-icono-chico {
+      width: 1rem;
+      height: 1rem;
+      font-size: 1rem;
+    }
     .tc-historial-motivo {
       display: -webkit-box;
       -webkit-box-orient: vertical;
@@ -112,6 +120,12 @@ import { Vacio } from '../../shared/vacio';
                 </span>
                 <span class="tc-historial-motivo">{{ s.motivo }}</span>
                 <span class="tc-secundario text-sm">{{ tipos[s.tipo] }}</span>
+                @if (s.estado === 'PENDIENTE' && s.expiraEn) {
+                  <span class="flex items-center gap-1 text-sm">
+                    <mat-icon class="tc-icono-chico" aria-hidden="true">timer</mat-icon>
+                    Quedan {{ restante(s.expiraEn) }}
+                  </span>
+                }
               </button>
             </li>
           }
@@ -144,6 +158,8 @@ export class Historial {
   protected readonly error = signal('');
 
   constructor() {
+    const reloj = setInterval(() => this.ahora.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
     effect(() => this.estado.set(this.estadoInicial()));
     effect(() => {
       this.version();
@@ -164,6 +180,12 @@ export class Historial {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  private readonly ahora = signal(Date.now());
+
+  protected restante(expira: string): string {
+    return tiempoRestante(new Date(expira).getTime() - this.ahora(), true);
   }
 
   protected clase(s: Solicitud): string {
