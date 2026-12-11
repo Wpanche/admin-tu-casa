@@ -29,7 +29,9 @@ export class VisitasApi {
   }
 
   cancelar(id: string): Promise<void> {
-    return firstValueFrom(this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/cancelar`, {}));
+    return firstValueFrom(
+      this.http.post<void>(`${this.base}/${encodeURIComponent(id)}/cancelar`, {}),
+    );
   }
 
   responder(id: string, aprobar: boolean): Promise<Visita> {

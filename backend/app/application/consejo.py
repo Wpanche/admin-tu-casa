@@ -20,6 +20,7 @@ from app.application.archivos import SOLO_PDF, guardar_archivo, url_de
 from app.application.avisos import Avisos
 from app.application.configuracion.motor import MotorConfiguracion
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
+from app.domain.asambleas import resultado_eleccion
 from app.domain.consejo import (
     CambioConsejo,
     EstadoCambioConsejo,
@@ -36,7 +37,13 @@ from app.domain.entidades import (
     MiembroConjunto,
     Usuario,
 )
-from app.domain.enums import CategoriaDocumento, Rol, TipoResidente
+from app.domain.enums import (
+    CategoriaDocumento,
+    EstadoAsamblea,
+    EstadoVotacion,
+    Rol,
+    TipoResidente,
+)
 from app.domain.puertos import AlmacenArchivos, ProveedorIdentidad, UnidadDeTrabajo
 
 CorreosSuperAdmin = Callable[[], Awaitable[Sequence[str]]]
@@ -46,6 +53,8 @@ MAX_DIAS_PERIODO = 5 * 366
 MAX_PERSONAS = 30
 LARGO_MOTIVO = (3, 500)
 HISTORIAL = 5
+# Elecciones recientes que la administración puede usar para registrar el cambio.
+ELECCIONES_RECIENTES = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +66,29 @@ class PersonaCambio:
 
 
 @dataclass(frozen=True, slots=True)
+class EleccionConsejo:
+    """Resultado de la elección del consejo en una asamblea cerrada."""
+
+    votacion_id: UUID
+    asamblea_id: UUID
+    asamblea_titulo: str
+    fecha: datetime
+    puestos: int
+    # Usuarios elegidos, de más a menos votos.
+    elegidos: tuple[PersonaCambio, ...]
+    # Empatados en el último puesto que no caben todos: la asamblea desempató en el salón.
+    empatados: tuple[PersonaCambio, ...]
+    sin_quorum: bool
+
+
+@dataclass(frozen=True, slots=True)
 class DetalleCambio:
     cambio: CambioConsejo
     conjunto_nombre: str
     entrantes: tuple[PersonaCambio, ...]
     salientes: tuple[PersonaCambio, ...]
     consejeros_vigentes: int
+    eleccion: EleccionConsejo | None = None
 
     @property
     def votos_necesarios(self) -> int:
@@ -80,6 +106,8 @@ class VistaConsejo:
     historial: Sequence[DetalleCambio]
     puede_votar: bool
     ya_voto: bool
+    # Elecciones recientes en asamblea (solo para la administración).
+    elecciones: Sequence[EleccionConsejo] = ()
 
 
 # -- utilidades ------------------------------------------------------------------------------
@@ -116,7 +144,9 @@ async def _consejeros(uow: UnidadDeTrabajo, conjunto_id: UUID) -> Sequence[Miemb
     return await uow.membresias.buscar(conjunto_id, rol=Rol.CONSEJO)
 
 
-async def _propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> dict[UUID, PersonaCambio]:
+async def propietarios_activos(
+    uow: UnidadDeTrabajo, conjunto_id: UUID
+) -> dict[UUID, PersonaCambio]:
     """Propietarios activos por usuario, con todas sus unidades."""
     unidades: dict[UUID, list[str]] = {}
     nombres: dict[UUID, str] = {}
@@ -134,11 +164,76 @@ async def _propietarios(uow: UnidadDeTrabajo, conjunto_id: UUID) -> dict[UUID, P
     }
 
 
+async def _eleccion(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    votacion_id: UUID,
+    propietarios: dict[UUID, PersonaCambio] | None = None,
+) -> EleccionConsejo | None:
+    """La elección cerrada de una asamblea cerrada, con sus elegidos."""
+    asamblea_id = await uow.asambleas.asamblea_de_votacion(conjunto_id, votacion_id)
+    if asamblea_id is None:
+        return None
+    asamblea = await uow.asambleas.por_id(conjunto_id, asamblea_id)
+    votacion = await uow.asambleas.votacion(asamblea_id, votacion_id)
+    if (
+        asamblea is None
+        or votacion is None
+        or not votacion.es_eleccion
+        or votacion.estado != EstadoVotacion.CERRADA
+    ):
+        return None
+    if propietarios is None:
+        propietarios = await propietarios_activos(uow, conjunto_id)
+    resultado = resultado_eleccion(votacion)
+
+    def persona(opcion: int) -> PersonaCambio:
+        usuario_id = votacion.candidatos[opcion]
+        return propietarios.get(usuario_id) or PersonaCambio(
+            usuario_id, votacion.opciones[opcion], None
+        )
+
+    return EleccionConsejo(
+        votacion_id=votacion.id,
+        asamblea_id=asamblea.id,
+        asamblea_titulo=asamblea.datos.titulo,
+        fecha=asamblea.datos.fecha_hora,
+        puestos=votacion.puestos or 0,
+        elegidos=tuple(persona(i) for i in resultado.elegidos),
+        empatados=tuple(persona(i) for i in resultado.empatados),
+        sin_quorum=votacion.sin_quorum_al_cierre,
+    )
+
+
+async def _elecciones_recientes(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, propietarios: dict[UUID, PersonaCambio]
+) -> list[EleccionConsejo]:
+    asambleas = sorted(
+        (
+            a
+            for a in await uow.asambleas.listar(conjunto_id)
+            if a.elige_consejo and a.estado == EstadoAsamblea.CERRADA
+        ),
+        key=lambda a: a.datos.fecha_hora,
+        reverse=True,
+    )
+    elecciones: list[EleccionConsejo] = []
+    for asamblea in asambleas:
+        for votacion in await uow.asambleas.votaciones(asamblea.id):
+            if votacion.es_eleccion:
+                eleccion = await _eleccion(uow, conjunto_id, votacion.id, propietarios)
+                if eleccion is not None:
+                    elecciones.append(eleccion)
+        if len(elecciones) >= ELECCIONES_RECIENTES:
+            break
+    return elecciones[:ELECCIONES_RECIENTES]
+
+
 async def _detalle(
     uow: UnidadDeTrabajo, cambio: CambioConsejo, conjunto: Conjunto | None = None
 ) -> DetalleCambio:
     conjunto = conjunto or await _conjunto(uow, cambio.conjunto_id)
-    propietarios = await _propietarios(uow, cambio.conjunto_id)
+    propietarios = await propietarios_activos(uow, cambio.conjunto_id)
     entrantes = []
     for usuario_id in cambio.entrantes:
         persona = propietarios.get(usuario_id)
@@ -160,6 +255,9 @@ async def _detalle(
         entrantes=tuple(entrantes),
         salientes=tuple(salientes),
         consejeros_vigentes=len(await _consejeros(uow, cambio.conjunto_id)),
+        eleccion=await _eleccion(uow, cambio.conjunto_id, cambio.eleccion_id, propietarios)
+        if cambio.eleccion_id
+        else None,
     )
 
 
@@ -185,16 +283,15 @@ async def consultar(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date)
     conjunto = await _conjunto(uow, contexto.conjunto_id)
     miembros = await _consejeros(uow, contexto.conjunto_id)
     candidatos: Sequence[PersonaCambio] = []
+    elecciones: Sequence[EleccionConsejo] = []
     if contexto.tiene_rol(Rol.ADMIN):
         en_consejo = {m.usuario.id for m in miembros}
+        propietarios = await propietarios_activos(uow, contexto.conjunto_id)
         candidatos = sorted(
-            (
-                p
-                for p in (await _propietarios(uow, contexto.conjunto_id)).values()
-                if p.id not in en_consejo
-            ),
+            (p for p in propietarios.values() if p.id not in en_consejo),
             key=lambda p: p.nombre_completo.lower(),
         )
+        elecciones = await _elecciones_recientes(uow, contexto.conjunto_id, propietarios)
     ultimo = await uow.cambios_consejo.ultimo_aprobado(contexto.conjunto_id)
     pendiente = await uow.cambios_consejo.pendiente(contexto.conjunto_id)
     recientes = await uow.cambios_consejo.de_conjunto(contexto.conjunto_id, HISTORIAL + 1)
@@ -215,6 +312,7 @@ async def consultar(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date)
         and es_consejero,
         ya_voto=pendiente is not None
         and any(v.usuario_id == contexto.usuario.id for v in pendiente.votos),
+        elecciones=elecciones,
     )
 
 
@@ -277,11 +375,20 @@ async def proponer(
     max_bytes: int,
     hoy: date,
     ahora: datetime,
+    eleccion_id: UUID | None = None,
 ) -> DetalleCambio:
-    """La administración registra el consejo que eligió la asamblea, con el acta."""
+    """La administración registra el consejo que eligió la asamblea, con el acta.
+
+    Con ``eleccion_id`` cita la elección hecha en tuCasa: el consejo saliente (o tuCasa) ve
+    su resultado al aprobar el cambio.
+    """
     _exigir_admin(contexto)
     conjunto_id = contexto.conjunto_id
     _validar_fechas(fecha_asamblea, periodo_hasta, hoy)
+    if eleccion_id is not None and await _eleccion(uow, conjunto_id, eleccion_id) is None:
+        raise NoEncontrado(
+            "ELECCION_NO_ENCONTRADA", "La elección no existe o todavía no se ha cerrado"
+        )
     entran = tuple(dict.fromkeys(entrantes))
     salen = tuple(dict.fromkeys(salientes))
     if not entran and not salen:
@@ -296,7 +403,7 @@ async def proponer(
     consejeros = await _consejeros(uow, conjunto_id)
     membresias_consejo = {m.membresia.id for m in consejeros}
     usuarios_consejo = {m.usuario.id for m in consejeros}
-    propietarios = await _propietarios(uow, conjunto_id)
+    propietarios = await propietarios_activos(uow, conjunto_id)
     for usuario_id in entran:
         if usuario_id not in propietarios:
             raise Conflicto(
@@ -345,6 +452,7 @@ async def proponer(
             revisa=revisa,
             propuesto_por_id=contexto.usuario.id,
             propuesto_en=ahora,
+            eleccion_id=eleccion_id,
         )
     )
     await _auditar(
@@ -413,7 +521,7 @@ async def _aplicar(
     ahora: datetime,
 ) -> None:
     """Salen los que salen y entran los que entran, con el acta del cambio."""
-    propietarios = await _propietarios(uow, cambio.conjunto_id)
+    propietarios = await propietarios_activos(uow, cambio.conjunto_id)
     for usuario_id in cambio.entrantes:
         if usuario_id not in propietarios:
             raise Conflicto(

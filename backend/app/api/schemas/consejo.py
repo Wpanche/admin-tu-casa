@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.api.schemas.base import Esquema
-from app.application.consejo import DetalleCambio, PersonaCambio, VistaConsejo
+from app.application.consejo import DetalleCambio, EleccionConsejo, PersonaCambio, VistaConsejo
 from app.domain.consejo import (
     EstadoCambioConsejo,
     RevisorCambioConsejo,
@@ -24,6 +24,32 @@ class PersonaCambioSalida(Esquema):
     @classmethod
     def desde(cls, persona: PersonaCambio) -> "PersonaCambioSalida":
         return cls(id=persona.id, nombre_completo=persona.nombre_completo, unidad=persona.unidad)
+
+
+class EleccionConsejoSalida(Esquema):
+    votacion_id: UUID
+    asamblea_id: UUID
+    asamblea_titulo: str
+    fecha: datetime
+    puestos: int
+    # Usuarios elegidos, de más a menos votos.
+    elegidos: list[PersonaCambioSalida]
+    # Empatados en el último puesto que no cabían todos: la asamblea desempató.
+    empatados: list[PersonaCambioSalida]
+    sin_quorum: bool
+
+    @classmethod
+    def desde(cls, e: EleccionConsejo) -> "EleccionConsejoSalida":
+        return cls(
+            votacion_id=e.votacion_id,
+            asamblea_id=e.asamblea_id,
+            asamblea_titulo=e.asamblea_titulo,
+            fecha=e.fecha,
+            puestos=e.puestos,
+            elegidos=[PersonaCambioSalida.desde(p) for p in e.elegidos],
+            empatados=[PersonaCambioSalida.desde(p) for p in e.empatados],
+            sin_quorum=e.sin_quorum,
+        )
 
 
 class ConsejeroSalida(Esquema):
@@ -76,6 +102,8 @@ class CambioConsejoSalida(Esquema):
     votos: list[VotoConsejeroSalida]
     consejeros_vigentes: int
     votos_necesarios: int
+    # Elección de la asamblea de la que sale el cambio, si se hizo en tuCasa.
+    eleccion: EleccionConsejoSalida | None = None
 
     @classmethod
     def desde(cls, detalle: DetalleCambio) -> "CambioConsejoSalida":
@@ -96,6 +124,7 @@ class CambioConsejoSalida(Esquema):
             votos=[VotoConsejeroSalida.desde(v) for v in c.votos],
             consejeros_vigentes=detalle.consejeros_vigentes,
             votos_necesarios=detalle.votos_necesarios,
+            eleccion=EleccionConsejoSalida.desde(detalle.eleccion) if detalle.eleccion else None,
         )
 
 
@@ -108,6 +137,8 @@ class ConsejoSalida(Esquema):
     historial: list[CambioConsejoSalida]
     puede_votar: bool
     ya_voto: bool
+    # Elecciones recientes en asamblea, para registrar el cambio (solo la administración).
+    elecciones: list[EleccionConsejoSalida]
 
     @classmethod
     def desde(cls, vista: VistaConsejo) -> "ConsejoSalida":
@@ -120,6 +151,7 @@ class ConsejoSalida(Esquema):
             historial=[CambioConsejoSalida.desde(d) for d in vista.historial],
             puede_votar=vista.puede_votar,
             ya_voto=vista.ya_voto,
+            elecciones=[EleccionConsejoSalida.desde(e) for e in vista.elecciones],
         )
 
 

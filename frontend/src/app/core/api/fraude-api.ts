@@ -80,7 +80,9 @@ export class FraudeApi {
 
   /** 404 si la vigilancia está apagada en el conjunto activo. */
   disponibilidad(): Promise<DisponibilidadSenales> {
-    return firstValueFrom(this.http.get<DisponibilidadSenales>(`${this.api}/senales/disponibilidad`));
+    return firstValueFrom(
+      this.http.get<DisponibilidadSenales>(`${this.api}/senales/disponibilidad`),
+    );
   }
 
   senales(estado: EstadoSenal | null): Promise<SenalRiesgo[]> {

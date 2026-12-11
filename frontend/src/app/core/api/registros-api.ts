@@ -39,32 +39,48 @@ export class RegistrosApi {
 
   vehiculosPorEstado(estado: EstadoVehiculo): Promise<Vehiculo[]> {
     return firstValueFrom(
-      this.http.get<Vehiculo[]>(`${this.base}/vehiculos`, { params: new HttpParams().set('estado', estado) }),
+      this.http.get<Vehiculo[]>(`${this.base}/vehiculos`, {
+        params: new HttpParams().set('estado', estado),
+      }),
     );
   }
 
   requisitosVehiculo(tipo?: TipoVehiculo): Promise<RequisitoVehiculo[]> {
     const params = tipo ? new HttpParams().set('tipo', tipo) : undefined;
-    return firstValueFrom(this.http.get<RequisitoVehiculo[]>(`${this.base}/vehiculos/requisitos`, { params }));
+    return firstValueFrom(
+      this.http.get<RequisitoVehiculo[]>(`${this.base}/vehiculos/requisitos`, { params }),
+    );
   }
 
   crearRequisitoVehiculo(entrada: RequisitoVehiculoEntrada): Promise<RequisitoVehiculo> {
-    return firstValueFrom(this.http.post<RequisitoVehiculo>(`${this.base}/vehiculos/requisitos`, entrada));
+    return firstValueFrom(
+      this.http.post<RequisitoVehiculo>(`${this.base}/vehiculos/requisitos`, entrada),
+    );
   }
 
-  actualizarRequisitoVehiculo(id: string, cambio: RequisitoVehiculoCambio): Promise<RequisitoVehiculo> {
+  actualizarRequisitoVehiculo(
+    id: string,
+    cambio: RequisitoVehiculoCambio,
+  ): Promise<RequisitoVehiculo> {
     return firstValueFrom(
-      this.http.put<RequisitoVehiculo>(`${this.base}/vehiculos/requisitos/${encodeURIComponent(id)}`, cambio),
+      this.http.put<RequisitoVehiculo>(
+        `${this.base}/vehiculos/requisitos/${encodeURIComponent(id)}`,
+        cambio,
+      ),
     );
   }
 
   retirarRequisitoVehiculo(id: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.base}/vehiculos/requisitos/${encodeURIComponent(id)}`));
+    return firstValueFrom(
+      this.http.delete<void>(`${this.base}/vehiculos/requisitos/${encodeURIComponent(id)}`),
+    );
   }
 
   documentosVehiculo(vehiculoId: string): Promise<DocumentoVehiculo[]> {
     return firstValueFrom(
-      this.http.get<DocumentoVehiculo[]>(`${this.base}/vehiculos/${encodeURIComponent(vehiculoId)}/documentos`),
+      this.http.get<DocumentoVehiculo[]>(
+        `${this.base}/vehiculos/${encodeURIComponent(vehiculoId)}/documentos`,
+      ),
     );
   }
 
@@ -79,7 +95,10 @@ export class RegistrosApi {
     if (venceEn) datos.append('venceEn', venceEn);
     datos.append('archivo', archivo);
     return firstValueFrom(
-      this.http.post<DocumentoVehiculo>(`${this.base}/vehiculos/${encodeURIComponent(vehiculoId)}/documentos`, datos),
+      this.http.post<DocumentoVehiculo>(
+        `${this.base}/vehiculos/${encodeURIComponent(vehiculoId)}/documentos`,
+        datos,
+      ),
     );
   }
 
@@ -100,30 +119,42 @@ export class RegistrosApi {
   }
 
   aprobarVehiculo(id: string): Promise<Vehiculo> {
-    return firstValueFrom(this.http.post<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/aprobacion`, {}));
+    return firstValueFrom(
+      this.http.post<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/aprobacion`, {}),
+    );
   }
 
   rechazarVehiculo(id: string, motivo: string): Promise<Vehiculo> {
     return firstValueFrom(
-      this.http.post<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/rechazo`, { motivo }),
+      this.http.post<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/rechazo`, {
+        motivo,
+      }),
     );
   }
 
   registrarVehiculo(unidadId: string, entrada: VehiculoEntrada): Promise<Vehiculo> {
     return firstValueFrom(
-      this.http.post<Vehiculo>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/vehiculos`, entrada),
+      this.http.post<Vehiculo>(
+        `${this.base}/unidades/${encodeURIComponent(unidadId)}/vehiculos`,
+        entrada,
+      ),
     );
   }
 
   /** Inscribe o retira el vehículo del sorteo de parqueaderos (README 6.33). */
   solicitarParqueadero(id: string, solicita: boolean): Promise<Vehiculo> {
     return firstValueFrom(
-      this.http.put<Vehiculo>(`${this.base}/vehiculos/${encodeURIComponent(id)}/solicitud-parqueadero`, { solicita }),
+      this.http.put<Vehiculo>(
+        `${this.base}/vehiculos/${encodeURIComponent(id)}/solicitud-parqueadero`,
+        { solicita },
+      ),
     );
   }
 
   retirarVehiculo(id: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.base}/vehiculos/${encodeURIComponent(id)}`));
+    return firstValueFrom(
+      this.http.delete<void>(`${this.base}/vehiculos/${encodeURIComponent(id)}`),
+    );
   }
 
   mascotas(unidadId?: string): Promise<Mascota[]> {
@@ -138,23 +169,33 @@ export class RegistrosApi {
 
   registrarMascota(unidadId: string, entrada: MascotaEntrada): Promise<Mascota> {
     return firstValueFrom(
-      this.http.post<Mascota>(`${this.base}/unidades/${encodeURIComponent(unidadId)}/mascotas`, entrada),
+      this.http.post<Mascota>(
+        `${this.base}/unidades/${encodeURIComponent(unidadId)}/mascotas`,
+        entrada,
+      ),
     );
   }
 
   actualizarMascota(id: string, entrada: MascotaEntrada): Promise<Mascota> {
-    return firstValueFrom(this.http.put<Mascota>(`${this.base}/mascotas/${encodeURIComponent(id)}`, entrada));
+    return firstValueFrom(
+      this.http.put<Mascota>(`${this.base}/mascotas/${encodeURIComponent(id)}`, entrada),
+    );
   }
 
   retirarMascota(id: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.base}/mascotas/${encodeURIComponent(id)}`));
+    return firstValueFrom(
+      this.http.delete<void>(`${this.base}/mascotas/${encodeURIComponent(id)}`),
+    );
   }
 
   adjuntarAMascota(id: string, tipo: TipoAdjuntoMascota, archivo: File): Promise<Mascota> {
     const datos = new FormData();
     datos.append('archivo', archivo);
     return firstValueFrom(
-      this.http.post<Mascota>(`${this.base}/mascotas/${encodeURIComponent(id)}/archivos/${tipo}`, datos),
+      this.http.post<Mascota>(
+        `${this.base}/mascotas/${encodeURIComponent(id)}/archivos/${tipo}`,
+        datos,
+      ),
     );
   }
 
@@ -184,11 +225,15 @@ export class RegistrosApi {
   }
 
   actualizarDocumento(id: string, entrada: DocumentoEdicion): Promise<Documento> {
-    return firstValueFrom(this.http.put<Documento>(`${this.base}/documentos/${encodeURIComponent(id)}`, entrada));
+    return firstValueFrom(
+      this.http.put<Documento>(`${this.base}/documentos/${encodeURIComponent(id)}`, entrada),
+    );
   }
 
   retirarDocumento(id: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`${this.base}/documentos/${encodeURIComponent(id)}`));
+    return firstValueFrom(
+      this.http.delete<void>(`${this.base}/documentos/${encodeURIComponent(id)}`),
+    );
   }
 
   descargaDocumento(id: string): Promise<Descarga> {

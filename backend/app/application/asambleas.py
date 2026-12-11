@@ -40,6 +40,7 @@ from uuid import UUID
 
 from app.application import accesos_sensibles
 from app.application.archivos import PDF_O_IMAGEN, SOLO_PDF, guardar_archivo, url_de
+from app.application.consejo import PersonaCambio, propietarios_activos
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.asambleas import (
@@ -49,13 +50,16 @@ from app.domain.asambleas import (
     DatosAsamblea,
     NuevaAsamblea,
     NuevaAsistencia,
+    NuevaPostulacion,
     NuevaVotacion,
     NuevoPoder,
     NuevoVoto,
     Poder,
+    Postulacion,
     Quorum,
     ReglamentoAsambleas,
     Resultado,
+    ResultadoEleccion,
     UnidadAsamblea,
     Votacion,
     Voto,
@@ -65,6 +69,7 @@ from app.domain.asambleas import (
     peso_de,
     quorum,
     resultado,
+    resultado_eleccion,
 )
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Usuario
 from app.domain.enums import (
@@ -81,6 +86,7 @@ from app.domain.enums import (
     SistemaVotacion,
     TipoAsamblea,
     TipoResidente,
+    TipoVotacion,
 )
 from app.domain.puertos import (
     AlmacenArchivos,
@@ -113,6 +119,9 @@ _MAX_OPCIONES = 10
 _MAX_MOTIVO = 1000
 _MAX_NOMBRE = 200
 _MAX_PODERES = 100
+_MAX_PRESENTACION = 500
+_MAX_PUESTOS = 15
+_MAX_CANDIDATOS = 40
 _DOCUMENTO_MIN = 3
 _DOCUMENTO_MAX = 20
 _log = logging.getLogger(__name__)
@@ -147,8 +156,11 @@ class MiUnidad:
 class VotacionConResultado:
     votacion: Votacion
     resultado: Resultado
-    # Opción con que votó cada una de mis unidades (unidad → opción).
-    mis_votos: dict[UUID, int]
+    # Opciones con que votó cada una de mis unidades (unidad → opciones; una en las
+    # votaciones de decisión).
+    mis_votos: dict[UUID, tuple[int, ...]]
+    # Solo en la elección del consejo.
+    eleccion: ResultadoEleccion | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +182,13 @@ class DetalleAsamblea:
     escaneos: Mapping[UUID, EstadoEscaneoPoder | None]
     # Desde cuándo las copias escaneadas solo las descarga la administración.
     escaneos_solo_admin_desde: datetime | None
+    # Elección del consejo: postulaciones vigentes y si el usuario puede postularse.
+    postulaciones: Sequence[Postulacion] = ()
+    puede_postularse: bool = False
+    mi_postulacion_id: UUID | None = None
+    # Propietarios que la mesa puede postular (solo la administración, con postulaciones
+    # abiertas).
+    elegibles: Sequence[PersonaCambio] = ()
 
 
 # -- utilidades ------------------------------------------------------------------------------
@@ -672,15 +691,16 @@ async def detalle(
             if votacion.estado == EstadoVotacion.CERRADA
             else (actual.peso_presente(sistema), actual.peso_total(sistema))
         )
+        mis_votos: dict[UUID, tuple[int, ...]] = {}
+        for v in votos:
+            if v.votacion_id == votacion.id and v.unidad_id in mis_ids:
+                mis_votos[v.unidad_id] = tuple(sorted((*mis_votos.get(v.unidad_id, ()), v.opcion)))
         votaciones.append(
             VotacionConResultado(
                 votacion=votacion,
                 resultado=resultado(votacion, presente, total),
-                mis_votos={
-                    v.unidad_id: v.opcion
-                    for v in votos
-                    if v.votacion_id == votacion.id and v.unidad_id in mis_ids
-                },
+                mis_votos=mis_votos,
+                eleccion=resultado_eleccion(votacion) if votacion.es_eleccion else None,
             )
         )
     visibles = (
@@ -693,6 +713,20 @@ async def detalle(
         ]
     )
     segunda = await uow.asambleas.segunda_de(contexto.conjunto_id, asamblea.id)
+    postulaciones = await uow.asambleas.postulaciones(asamblea.id) if asamblea.elige_consejo else ()
+    mia = next((p for p in postulaciones if p.usuario_id == contexto.usuario.id), None)
+    abiertas = _postulaciones_abiertas(asamblea, [v.votacion for v in votaciones])
+    elegibles: list[PersonaCambio] = []
+    if abiertas and contexto.tiene_rol(Rol.ADMIN):
+        postulados = {p.usuario_id for p in postulaciones}
+        elegibles = sorted(
+            (
+                p
+                for p in (await propietarios_activos(uow, contexto.conjunto_id)).values()
+                if p.id not in postulados
+            ),
+            key=lambda p: p.nombre_completo.lower(),
+        )
     return DetalleAsamblea(
         asamblea=asamblea,
         quorum=actual,
@@ -706,6 +740,10 @@ async def detalle(
         segunda_convocatoria_id=segunda.id if segunda else None,
         escaneos={p.id: estado_escaneo(p, asamblea, ahora) for p in visibles},
         escaneos_solo_admin_desde=fin_plazo_impugnacion(asamblea),
+        postulaciones=postulaciones,
+        puede_postularse=mia is None and contexto.es_propietario and abiertas,
+        mi_postulacion_id=mia.id if mia else None,
+        elegibles=elegibles,
     )
 
 
@@ -1477,24 +1515,42 @@ async def _emitir(
     asamblea: Asamblea,
     votacion: Votacion,
     asistencia: Asistencia,
-    opcion: int,
+    opciones: Sequence[int],
     usuario_id: UUID | None,
     ahora: datetime,
 ) -> None:
-    await uow.asambleas.votar(
-        NuevoVoto(
-            conjunto_id=contexto.conjunto_id,
-            asamblea_id=asamblea.id,
-            votacion_id=votacion.id,
-            unidad_id=asistencia.unidad_id,
-            opcion=opcion,
-            peso=peso_de(asamblea.datos.sistema_votacion, asistencia.coeficiente),
-            asistencia_id=asistencia.id,
-            usuario_id=usuario_id,
-            registrado_por_id=contexto.usuario.id,
-            emitido_en=ahora,
+    """Un voto por opción marcada (en la elección, uno por postulante), con el mismo peso."""
+    for opcion in opciones:
+        await uow.asambleas.votar(
+            NuevoVoto(
+                conjunto_id=contexto.conjunto_id,
+                asamblea_id=asamblea.id,
+                votacion_id=votacion.id,
+                unidad_id=asistencia.unidad_id,
+                opcion=opcion,
+                peso=peso_de(asamblea.datos.sistema_votacion, asistencia.coeficiente),
+                asistencia_id=asistencia.id,
+                usuario_id=usuario_id,
+                registrado_por_id=contexto.usuario.id,
+                emitido_en=ahora,
+            )
         )
-    )
+
+
+def _opciones_validas(votacion: Votacion, opciones: Sequence[int]) -> tuple[int, ...]:
+    marcadas = tuple(sorted(set(opciones)))
+    if not marcadas:
+        raise DatosInvalidos("OPCION_REQUERIDA", "Elige una opción")
+    if any(not 0 <= o < len(votacion.opciones) for o in marcadas):
+        raise DatosInvalidos("OPCION_INVALIDA", "La opción no existe en esta votación")
+    if len(marcadas) > votacion.maximo_opciones:
+        raise DatosInvalidos(
+            "DEMASIADAS_OPCIONES",
+            f"Marca hasta {votacion.maximo_opciones} postulantes"
+            if votacion.es_eleccion
+            else "Elige una sola opción",
+        )
+    return marcadas
 
 
 async def _abierta_para_votar(
@@ -1502,16 +1558,14 @@ async def _abierta_para_votar(
     contexto: ContextoConjunto,
     asamblea_id: UUID,
     votacion_id: UUID,
-    opcion: int,
-) -> tuple[Asamblea, Votacion]:
+    opciones: Sequence[int],
+) -> tuple[Asamblea, Votacion, tuple[int, ...]]:
     asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
     _exigir_estado(asamblea, EstadoAsamblea.EN_CURSO)
     votacion = await _votacion(uow, asamblea, votacion_id)
     if votacion.estado != EstadoVotacion.ABIERTA:
         raise Conflicto("VOTACION_NO_ABIERTA", "La votación no está abierta")
-    if not 0 <= opcion < len(votacion.opciones):
-        raise DatosInvalidos("OPCION_INVALIDA", "La opción no existe en esta votación")
-    return asamblea, votacion
+    return asamblea, votacion, _opciones_validas(votacion, opciones)
 
 
 async def votar(
@@ -1519,16 +1573,19 @@ async def votar(
     contexto: ContextoConjunto,
     asamblea_id: UUID,
     votacion_id: UUID,
-    opcion: int,
+    opciones: Sequence[int],
     unidad_ids: Sequence[UUID] | None,
     ahora: datetime,
 ) -> int:
     """Vota por las unidades presentes que el usuario representa y que aún no han votado.
 
     Con ``unidad_ids`` vota solo por esas (un apoderado puede votar distinto por cada
-    unidad). Devuelve cuántos votos registró. El voto no se cambia después.
+    unidad). En la elección del consejo marca hasta tantos postulantes como puestos.
+    Devuelve por cuántas unidades votó. El voto no se cambia después.
     """
-    asamblea, votacion = await _abierta_para_votar(uow, contexto, asamblea_id, votacion_id, opcion)
+    asamblea, votacion, marcadas = await _abierta_para_votar(
+        uow, contexto, asamblea_id, votacion_id, opciones
+    )
     presentes = await uow.asambleas.presentes(asamblea.id)
     mias = {
         m.unidad.id: m.asistencia
@@ -1556,7 +1613,7 @@ async def votar(
         if asistencia is None:
             continue
         await _emitir(
-            uow, contexto, asamblea, votacion, asistencia, opcion, contexto.usuario.id, ahora
+            uow, contexto, asamblea, votacion, asistencia, marcadas, contexto.usuario.id, ahora
         )
     await _auditar(
         uow,
@@ -1576,7 +1633,7 @@ async def registrar_voto(
     asamblea_id: UUID,
     votacion_id: UUID,
     unidad_id: UUID,
-    opcion: int,
+    opciones: Sequence[int],
     ahora: datetime,
 ) -> None:
     """La mesa registra el voto de quien está en el salón (por ejemplo, a mano alzada).
@@ -1585,7 +1642,9 @@ async def registrar_voto(
     app. El voto no queda a nombre de ningún usuario; ``registrado_por`` dice quién lo anotó.
     """
     _exigir_admin(contexto)
-    asamblea, votacion = await _abierta_para_votar(uow, contexto, asamblea_id, votacion_id, opcion)
+    asamblea, votacion, marcadas = await _abierta_para_votar(
+        uow, contexto, asamblea_id, votacion_id, opciones
+    )
     presente = next(
         (a for a in await uow.asambleas.presentes(asamblea.id) if a.unidad_id == unidad_id), None
     )
@@ -1598,7 +1657,7 @@ async def registrar_voto(
         )
     if unidad_id in await uow.asambleas.unidades_que_votaron(votacion.id):
         raise Conflicto("YA_VOTO", f"La unidad {presente.unidad_etiqueta} ya votó")
-    await _emitir(uow, contexto, asamblea, votacion, presente, opcion, None, ahora)
+    await _emitir(uow, contexto, asamblea, votacion, presente, marcadas, None, ahora)
     await _auditar(
         uow,
         contexto,
@@ -1608,6 +1667,198 @@ async def registrar_voto(
         {"unidadId": str(unidad_id)},
     )
     await _publicar(uow, asamblea)
+
+
+# -- elección del consejo (Ley 675, art. 53) ------------------------------------------------
+
+
+def _postulaciones_abiertas(asamblea: Asamblea, votaciones: Sequence[Votacion]) -> bool:
+    """Se postula desde que la asamblea elige consejo hasta que se prepara la elección."""
+    return (
+        asamblea.elige_consejo
+        and asamblea.estado in (EstadoAsamblea.CONVOCADA, EstadoAsamblea.EN_CURSO)
+        and not any(v.es_eleccion for v in votaciones)
+    )
+
+
+async def _exigir_postulaciones_abiertas(uow: UnidadDeTrabajo, asamblea: Asamblea) -> None:
+    if not asamblea.elige_consejo:
+        raise Conflicto("NO_ELIGE_CONSEJO", "Esta asamblea no elige consejo")
+    _exigir_estado(asamblea, EstadoAsamblea.CONVOCADA, EstadoAsamblea.EN_CURSO)
+    if not _postulaciones_abiertas(asamblea, await uow.asambleas.votaciones(asamblea.id)):
+        raise Conflicto(
+            "POSTULACIONES_CERRADAS", "La elección ya se preparó: no se reciben postulaciones"
+        )
+
+
+async def abrir_postulaciones(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, asamblea_id: UUID
+) -> Asamblea:
+    """La asamblea elige consejo: los propietarios pueden postularse desde la app."""
+    _exigir_admin(contexto)
+    asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
+    _exigir_estado(asamblea, EstadoAsamblea.CONVOCADA, EstadoAsamblea.EN_CURSO)
+    if not asamblea.elige_consejo:
+        await uow.asambleas.marcar_elige_consejo(asamblea.id)
+        await _auditar(uow, contexto, "ELECCION_CONSEJO_ANUNCIADA", "asamblea", asamblea.id)
+        await _publicar(uow, asamblea)
+    return await _asamblea(uow, contexto, asamblea.id)
+
+
+async def _crear_postulacion(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea: Asamblea,
+    usuario_id: UUID,
+    presentacion: str | None,
+    ahora: datetime,
+) -> Postulacion:
+    await _exigir_postulaciones_abiertas(uow, asamblea)
+    if usuario_id not in await propietarios_activos(uow, contexto.conjunto_id):
+        raise Conflicto(
+            "NO_ES_PROPIETARIO", "Solo un propietario activo del conjunto se postula al consejo"
+        )
+    if any(p.usuario_id == usuario_id for p in await uow.asambleas.postulaciones(asamblea.id)):
+        raise Conflicto("YA_POSTULADO", "Ya está postulado al consejo en esta asamblea")
+    postulacion = await uow.asambleas.postular(
+        NuevaPostulacion(
+            conjunto_id=contexto.conjunto_id,
+            asamblea_id=asamblea.id,
+            usuario_id=usuario_id,
+            presentacion=_opcional(presentacion, "La presentación", _MAX_PRESENTACION),
+            registrada_por_id=contexto.usuario.id,
+            postulada_en=ahora,
+        )
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "POSTULACION_CONSEJO",
+        "postulacion_consejo",
+        postulacion.id,
+        {"usuarioId": str(usuario_id)},
+    )
+    await _publicar(uow, asamblea)
+    return postulacion
+
+
+async def postularme(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea_id: UUID,
+    presentacion: str | None,
+    ahora: datetime,
+) -> Postulacion:
+    """Un propietario se postula al consejo que elegirá la asamblea."""
+    asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
+    return await _crear_postulacion(
+        uow, contexto, asamblea, contexto.usuario.id, presentacion, ahora
+    )
+
+
+async def postular(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea_id: UUID,
+    usuario_id: UUID,
+    presentacion: str | None,
+    ahora: datetime,
+) -> Postulacion:
+    """La mesa registra a quien se postula en el salón o se lo pidió a la administración."""
+    _exigir_admin(contexto)
+    asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
+    return await _crear_postulacion(uow, contexto, asamblea, usuario_id, presentacion, ahora)
+
+
+async def retirar_postulacion(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea_id: UUID,
+    postulacion_id: UUID,
+    ahora: datetime,
+) -> None:
+    """El postulante (o la administración) retira la postulación antes de la elección."""
+    asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
+    postulacion = next(
+        (p for p in await uow.asambleas.postulaciones(asamblea.id) if p.id == postulacion_id),
+        None,
+    )
+    if postulacion is None:
+        raise NoEncontrado("POSTULACION_NO_ENCONTRADA", "La postulación no existe")
+    if postulacion.usuario_id != contexto.usuario.id:
+        _exigir_admin(contexto)
+    await _exigir_postulaciones_abiertas(uow, asamblea)
+    await uow.asambleas.retirar_postulacion(postulacion.id, ahora)
+    await _auditar(uow, contexto, "POSTULACION_RETIRADA", "postulacion_consejo", postulacion.id)
+    await _publicar(uow, asamblea)
+
+
+async def preparar_eleccion(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    asamblea_id: UUID,
+    puestos: int,
+    ahora: datetime,
+) -> Votacion:
+    """Cierra las postulaciones y deja lista la elección para abrirla en la reunión.
+
+    Cada postulante es una opción, con sus unidades para distinguir homónimos. Cada unidad
+    marcará hasta ``puestos`` postulantes.
+    """
+    _exigir_admin(contexto)
+    asamblea = await _asamblea(uow, contexto, asamblea_id, bloquear=True)
+    await _exigir_postulaciones_abiertas(uow, asamblea)
+    if not 1 <= puestos <= _MAX_PUESTOS:
+        raise DatosInvalidos("PUESTOS_INVALIDOS", f"Se eligen de 1 a {_MAX_PUESTOS} consejeros")
+    propietarios = await propietarios_activos(uow, contexto.conjunto_id)
+    # Quien dejó de ser propietario después de postularse ya no es elegible.
+    postulantes = [
+        p for p in await uow.asambleas.postulaciones(asamblea.id) if p.usuario_id in propietarios
+    ]
+    if len(postulantes) < puestos:
+        raise Conflicto(
+            "POSTULANTES_INSUFICIENTES",
+            f"Hay {len(postulantes)} postulantes para {puestos} puestos: "
+            "registra más postulaciones o elige menos puestos",
+        )
+    if len(postulantes) > _MAX_CANDIDATOS:
+        raise Conflicto(
+            "DEMASIADOS_POSTULANTES", f"La elección admite hasta {_MAX_CANDIDATOS} postulantes"
+        )
+
+    def etiqueta(usuario_id: UUID, nombre: str) -> str:
+        unidad = propietarios[usuario_id].unidad
+        return f"{nombre} ({unidad})" if unidad else nombre
+
+    votacion = await uow.asambleas.crear_votacion(
+        NuevaVotacion(
+            conjunto_id=contexto.conjunto_id,
+            asamblea_id=asamblea.id,
+            enunciado=(
+                "Elección del consejo de administración "
+                f"({puestos} {'puesto' if puestos == 1 else 'puestos'})"
+            ),
+            opciones=tuple(
+                etiqueta(p.usuario_id, p.nombre_completo)[:_MAX_OPCION] for p in postulantes
+            ),
+            mayoria=MayoriaVotacion.SIMPLE,
+            creada_por_id=contexto.usuario.id,
+            creada_en=ahora,
+            tipo=TipoVotacion.ELECCION_CONSEJO,
+            puestos=puestos,
+            candidatos=tuple(p.usuario_id for p in postulantes),
+        )
+    )
+    await _auditar(
+        uow,
+        contexto,
+        "ELECCION_CONSEJO_PREPARADA",
+        "votacion_asamblea",
+        votacion.id,
+        {"puestos": puestos, "postulantes": len(postulantes)},
+    )
+    await _publicar(uow, asamblea)
+    return votacion
 
 
 # -- retención de los poderes escaneados -----------------------------------------------------

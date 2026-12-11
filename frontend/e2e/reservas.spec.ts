@@ -43,7 +43,7 @@ test.describe('Zonas comunes y reservas', () => {
     const reservar = page.getByRole('button', { name: 'Reservar' });
     // Sin aceptar el reglamento el formulario no se envía y el foco va a la casilla pendiente.
     await reservar.click();
-    const reglamento = page.getByLabel('Acepto el reglamento de uso de la zona');
+    const reglamento = page.getByLabel(/Acepto el reglamento de uso de/);
     await expect(reglamento).toBeFocused();
     expect(e.enviadas('POST', '/reservas')).toHaveLength(0);
     await reglamento.check();
@@ -79,10 +79,60 @@ test.describe('Zonas comunes y reservas', () => {
     await page.getByLabel('Fecha').fill(fechaEn(2));
     await page.getByLabel('Desde').fill('10:00');
     await page.getByLabel('Hasta').fill('12:00');
-    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    await page.getByLabel(/Acepto el reglamento de uso de/).check();
     await page.getByRole('button', { name: 'Reservar' }).click();
     await expect(page.getByText('Reserva confirmada.')).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Confirmada' })).toBeVisible();
+  });
+
+  test('el residente elige la zona en tarjetas, el día en el calendario y ve qué va a reservar', async ({
+    page,
+  }) => {
+    const GYM = {
+      ...ZONA,
+      id: '00000000-0000-4000-8000-000000000402',
+      nombre: 'GYM',
+      descripcion: 'Usar toalla.',
+      capacidad: 4,
+      horarioApertura: '05:00:00',
+      horarioCierre: '22:00:00',
+      anticipacionDias: 3,
+    };
+    const e = new Escenario(page, perfil('Ana Residente', ['RESIDENT']));
+    let enviada: unknown = null;
+    e.en('GET', '/zonas-comunes', () => [ZONA, GYM])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', `/zonas-comunes/${GYM.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [])
+      .en('POST', '/reservas', (peticion) => {
+        enviada = peticion.postDataJSON();
+        return reserva({ zonaId: GYM.id, zonaNombre: 'GYM', fecha: fechaEn(2) });
+      });
+    await e.iniciar('/zonas-comunes');
+    const salon = page.getByRole('button', { name: /^Salón social/ });
+    const gym = page.getByRole('button', { name: /^GYM/ });
+    await expect(salon).toHaveAttribute('aria-pressed', 'true');
+    await gym.click();
+    await expect(gym).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'GYM', level: 2 })).toBeVisible();
+    await expect(page.getByText('Usar toalla.')).toBeVisible();
+    // El GYM se reserva con 3 días de anticipación: el resto del calendario no se puede elegir.
+    const dias = page
+      .getByRole('list', { name: 'Disponibilidad de GYM por día' })
+      .getByRole('button');
+    await expect(dias.nth(4)).toBeDisabled();
+    await dias.nth(2).click();
+    await expect(dias.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Fecha')).not.toHaveValue('');
+    await page.getByLabel('Desde').fill('07:00');
+    await page.getByLabel('Hasta').fill('08:00');
+    await page.getByLabel('Acepto el reglamento de uso de GYM').check();
+    await expect(
+      page.getByText(/Vas a reservar GYM el .* de 07:00 a 08:00 para 1 persona\./),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Reservar GYM' }).click();
+    await expect(page.getByText('Reserva confirmada.')).toBeVisible();
+    expect(enviada).toMatchObject({ zonaId: GYM.id, fecha: fechaEn(2) });
   });
 
   test('el residente paga el alquiler aprobado con la llave Bre-B y envía el comprobante', async ({
@@ -117,7 +167,7 @@ test.describe('Zonas comunes y reservas', () => {
     await page.getByLabel('Fecha').fill(fechaEn(2));
     await page.getByLabel('Desde').fill('10:00');
     await page.getByLabel('Hasta').fill('12:00');
-    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    await page.getByLabel(/Acepto el reglamento de uso de/).check();
     await page.getByRole('button', { name: 'Reservar' }).click();
 
     // Al apartar una zona con alquiler se ofrece el pago de una vez, con la llave del conjunto.
@@ -407,7 +457,7 @@ test.describe('Zonas comunes y reservas', () => {
     await page.getByLabel('Fecha').fill(fechaEn(2));
     await page.getByLabel('Desde').fill('10:00');
     await page.getByLabel('Hasta').fill('12:00');
-    await page.getByLabel('Acepto el reglamento de uso de la zona').check();
+    await page.getByLabel(/Acepto el reglamento de uso de/).check();
     await page.getByRole('button', { name: 'Reservar' }).click();
     await expect(
       page.getByText(/no puede reservar zonas comunes no esenciales hasta el .* por la sanción/),

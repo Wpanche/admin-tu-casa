@@ -10,6 +10,7 @@ import type {
   DetalleAsamblea,
   PoderAsamblea,
   PoderEntrada,
+  PostulacionConsejo,
   ReglamentoAsambleas,
   Representacion,
   VotacionAsamblea,
@@ -187,6 +188,70 @@ export class AsambleasApi {
       this.http.post<{ votos: number }>(`${this.api}/${id}/votaciones/${votacionId}/votos-mesa`, {
         unidadId,
         opcion,
+      }),
+    );
+  }
+
+  // -- elección del consejo ---------------------------------------------------------------
+
+  /** La asamblea elige consejo: abre las postulaciones de los propietarios. */
+  anunciarEleccion(id: string): Promise<Asamblea> {
+    return this.accion(id, 'eleccion-consejo');
+  }
+
+  postularme(id: string, presentacion: string | null): Promise<PostulacionConsejo> {
+    return firstValueFrom(
+      this.http.post<PostulacionConsejo>(`${this.api}/${id}/postulaciones`, { presentacion }),
+    );
+  }
+
+  /** La mesa postula a un propietario que se lo pide. */
+  postular(id: string, usuarioId: string): Promise<PostulacionConsejo> {
+    return firstValueFrom(
+      this.http.post<PostulacionConsejo>(`${this.api}/${id}/postulaciones-mesa`, { usuarioId }),
+    );
+  }
+
+  retirarPostulacion(id: string, postulacionId: string): Promise<void> {
+    return firstValueFrom(
+      this.http.delete<void>(`${this.api}/${id}/postulaciones/${postulacionId}`),
+    );
+  }
+
+  /** Cierra las postulaciones y deja lista la elección para abrirla en la reunión. */
+  prepararEleccion(id: string, puestos: number): Promise<VotacionAsamblea> {
+    return firstValueFrom(
+      this.http.post<VotacionAsamblea>(`${this.api}/${id}/eleccion-consejo/votacion`, {
+        puestos,
+      }),
+    );
+  }
+
+  /** En la elección cada unidad marca hasta tantos postulantes como puestos. */
+  votarEleccion(
+    id: string,
+    votacionId: string,
+    opciones: number[],
+    unidadIds?: string[],
+  ): Promise<{ votos: number }> {
+    return firstValueFrom(
+      this.http.post<{ votos: number }>(`${this.api}/${id}/votaciones/${votacionId}/votos`, {
+        opciones,
+        unidadIds: unidadIds ?? null,
+      }),
+    );
+  }
+
+  registrarVotoEleccionMesa(
+    id: string,
+    votacionId: string,
+    unidadId: string,
+    opciones: number[],
+  ): Promise<{ votos: number }> {
+    return firstValueFrom(
+      this.http.post<{ votos: number }>(`${this.api}/${id}/votaciones/${votacionId}/votos-mesa`, {
+        unidadId,
+        opciones,
       }),
     );
   }

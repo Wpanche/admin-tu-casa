@@ -5241,6 +5241,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/asambleas/{asamblea_id}/eleccion-consejo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Abrir Postulaciones
+     * @description La asamblea elige consejo: abre las postulaciones de los propietarios.
+     */
+    post: operations['abrir_postulaciones_api_v1_asambleas__asamblea_id__eleccion_consejo_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/postulaciones': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Postularme */
+    post: operations['postularme_api_v1_asambleas__asamblea_id__postulaciones_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/postulaciones-mesa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Postular */
+    post: operations['postular_api_v1_asambleas__asamblea_id__postulaciones_mesa_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/postulaciones/{postulacion_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Retirar Postulacion */
+    delete: operations['retirar_postulacion_api_v1_asambleas__asamblea_id__postulaciones__postulacion_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/asambleas/{asamblea_id}/eleccion-consejo/votacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preparar Eleccion */
+    post: operations['preparar_eleccion_api_v1_asambleas__asamblea_id__eleccion_consejo_votacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/radicados': {
     parameters: {
       query?: never;
@@ -8138,6 +8226,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/novedades': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Listar Novedades
+     * @description Novedades de interés común del conjunto activo para la pantalla de inicio.
+     */
+    get: operations['listar_novedades_api_v1_novedades_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/consejo': {
     parameters: {
       query?: never;
@@ -8825,6 +8933,8 @@ export interface components {
       aniosRetencionPoderes: number;
       /** Poderesdepuradosen */
       poderesDepuradosEn: string | null;
+      /** Eligeconsejo */
+      eligeConsejo: boolean;
     };
     /** AsignacionSalida */
     AsignacionSalida: {
@@ -9197,6 +9307,8 @@ export interface components {
       entrantes?: string[] | null;
       /** Salientes */
       salientes?: string[] | null;
+      /** Eleccionid */
+      eleccionId?: string | null;
     };
     /** Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post */
     Body_prueba_api_v1_convivencia_procesos__proceso_id__pruebas_post: {
@@ -9618,6 +9730,7 @@ export interface components {
       consejerosVigentes: number;
       /** Votosnecesarios */
       votosNecesarios: number;
+      eleccion?: components['schemas']['EleccionConsejoSalida'] | null;
     };
     /** CambioEntrada */
     CambioEntrada: {
@@ -10319,6 +10432,8 @@ export interface components {
       puedeVotar: boolean;
       /** Yavoto */
       yaVoto: boolean;
+      /** Elecciones */
+      elecciones: components['schemas']['EleccionConsejoSalida'][];
     };
     /** ConsumoMensualSalida */
     ConsumoMensualSalida: {
@@ -10663,6 +10778,14 @@ export interface components {
       segundaConvocatoriaId: string | null;
       /** Escaneossoloadmindesde */
       escaneosSoloAdminDesde: string | null;
+      /** Postulaciones */
+      postulaciones: components['schemas']['PostulacionSalida'][];
+      /** Puedepostularse */
+      puedePostularse: boolean;
+      /** Mipostulacionid */
+      miPostulacionId: string | null;
+      /** Elegibles */
+      elegibles: components['schemas']['PersonaCambioSalida'][];
     };
     /** DetalleCuentaSalida */
     DetalleCuentaSalida: {
@@ -11099,6 +11222,50 @@ export interface components {
        * Format: date-time
        */
       registradoEn: string;
+    };
+    /** EleccionConsejoSalida */
+    EleccionConsejoSalida: {
+      /**
+       * Votacionid
+       * Format: uuid
+       */
+      votacionId: string;
+      /**
+       * Asambleaid
+       * Format: uuid
+       */
+      asambleaId: string;
+      /** Asambleatitulo */
+      asambleaTitulo: string;
+      /**
+       * Fecha
+       * Format: date-time
+       */
+      fecha: string;
+      /** Puestos */
+      puestos: number;
+      /** Elegidos */
+      elegidos: components['schemas']['PersonaCambioSalida'][];
+      /** Empatados */
+      empatados: components['schemas']['PersonaCambioSalida'][];
+      /** Sinquorum */
+      sinQuorum: boolean;
+    };
+    /** EleccionEntrada */
+    EleccionEntrada: {
+      /** Puestos */
+      puestos: number;
+    };
+    /** EleccionSalida */
+    EleccionSalida: {
+      /** Puestos */
+      puestos: number;
+      /** Elegidos */
+      elegidos: number[];
+      /** Empatados */
+      empatados: number[];
+      /** Puestoslibres */
+      puestosLibres: number;
     };
     /** ElementoCatalogoSalida */
     ElementoCatalogoSalida: {
@@ -13261,6 +13428,25 @@ export interface components {
       /** Leida */
       leida: boolean;
     };
+    /** NovedadSalida */
+    NovedadSalida: {
+      /** Clave */
+      clave: string;
+      tipo: components['schemas']['TipoNovedad'];
+      /** Titulo */
+      titulo: string;
+      /** Detalle */
+      detalle: string | null;
+      /**
+       * Fecha
+       * Format: date-time
+       */
+      fecha: string;
+      /** Ruta */
+      ruta: string | null;
+      /** Destacada */
+      destacada: boolean;
+    };
     /** NuevoAnuncioEntrada */
     NuevoAnuncioEntrada: {
       /** Titulo */
@@ -14230,6 +14416,45 @@ export interface components {
       venceEn: string;
       /** Radicados */
       radicados: components['schemas']['RadicadoProveedorSalida'][];
+    };
+    /** PostulacionEntrada */
+    PostulacionEntrada: {
+      /** Presentacion */
+      presentacion?: string | null;
+    };
+    /** PostulacionMesaEntrada */
+    PostulacionMesaEntrada: {
+      /** Presentacion */
+      presentacion?: string | null;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+    };
+    /** PostulacionSalida */
+    PostulacionSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Usuarioid
+       * Format: uuid
+       */
+      usuarioId: string;
+      /** Nombrecompleto */
+      nombreCompleto: string;
+      /** Presentacion */
+      presentacion: string | null;
+      /**
+       * Postuladaen
+       * Format: date-time
+       */
+      postuladaEn: string;
+      /** Porlamesa */
+      porLaMesa: boolean;
     };
     /** PqrsSalida */
     PqrsSalida: {
@@ -16357,6 +16582,11 @@ export interface components {
      */
     TipoMovimientoFondo: 'APORTE' | 'USO' | 'RENDIMIENTO' | 'AJUSTE';
     /**
+     * TipoNovedad
+     * @enum {string}
+     */
+    TipoNovedad: 'COMUNICADO' | 'ASAMBLEA' | 'POSTULACION_CONSEJO' | 'ACTA' | 'CONSEJO';
+    /**
      * TipoOcupacion
      * @enum {string}
      */
@@ -16438,6 +16668,11 @@ export interface components {
      * @enum {string}
      */
     TipoVehiculo: 'CARRO' | 'MOTO' | 'BICICLETA';
+    /**
+     * TipoVotacion
+     * @enum {string}
+     */
+    TipoVotacion: 'DECISION' | 'ELECCION_CONSEJO';
     /** TorreSalida */
     TorreSalida: {
       /** Nombre */
@@ -17261,6 +17496,7 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      tipo: components['schemas']['TipoVotacion'];
       /** Orden */
       orden: number;
       /** Enunciado */
@@ -17295,6 +17531,11 @@ export interface components {
       misVotos: {
         [key: string]: number;
       };
+      /** Misopciones */
+      misOpciones: {
+        [key: string]: number[];
+      };
+      eleccion: components['schemas']['EleccionSalida'] | null;
     };
     /**
      * Voto
@@ -17380,13 +17621,15 @@ export interface components {
     };
     /** VotoMesaEntrada */
     VotoMesaEntrada: {
+      /** Opcion */
+      opcion?: number | null;
+      /** Opciones */
+      opciones?: number[] | null;
       /**
        * Unidadid
        * Format: uuid
        */
       unidadId: string;
-      /** Opcion */
-      opcion: number;
     };
     /** VotoSalida */
     VotoSalida: {
@@ -17528,7 +17771,9 @@ export interface components {
     /** VotoEntrada */
     app__api__schemas__asambleas__VotoEntrada: {
       /** Opcion */
-      opcion: number;
+      opcion?: number | null;
+      /** Opciones */
+      opciones?: number[] | null;
       /** Unidadids */
       unidadIds?: string[] | null;
     };
@@ -29223,6 +29468,182 @@ export interface operations {
       };
     };
   };
+  abrir_postulaciones_api_v1_asambleas__asamblea_id__eleccion_consejo_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AsambleaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  postularme_api_v1_asambleas__asamblea_id__postulaciones_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostulacionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PostulacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  postular_api_v1_asambleas__asamblea_id__postulaciones_mesa_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostulacionMesaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PostulacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retirar_postulacion_api_v1_asambleas__asamblea_id__postulaciones__postulacion_id__delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+        postulacion_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  preparar_eleccion_api_v1_asambleas__asamblea_id__eleccion_consejo_votacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        asamblea_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EleccionEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VotacionSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   listar_api_v1_radicados_get: {
     parameters: {
       query?: {
@@ -35487,6 +35908,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PendienteSalida'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listar_novedades_api_v1_novedades_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NovedadSalida'][];
         };
       };
       /** @description Validation Error */

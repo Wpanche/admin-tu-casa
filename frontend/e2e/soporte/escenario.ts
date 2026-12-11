@@ -113,6 +113,8 @@ export class Escenario {
     // La campana de la barra superior: sin avisos ni trámites por resolver.
     this.en('GET', '/notificaciones', () => ({ sinLeer: 0, notificaciones: [] }));
     this.en('GET', '/pendientes', () => []);
+    // Novedades del conjunto en la pantalla de inicio.
+    this.en('GET', '/novedades', () => []);
   }
 
   /** Define (o reemplaza) la respuesta de una ruta del API. */

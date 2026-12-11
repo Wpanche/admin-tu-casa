@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
-import type { Bandeja, Pendiente } from './tipos';
+import type { Bandeja, Novedad, Pendiente } from './tipos';
 
 /** Bandeja de notificaciones de la web (la campana) y trámites pendientes del conjunto. */
 @Injectable({ providedIn: 'root' })
@@ -26,5 +26,10 @@ export class NotificacionesApi {
 
   pendientes(): Promise<Pendiente[]> {
     return firstValueFrom(this.http.get<Pendiente[]>(`${this.api}/pendientes`));
+  }
+
+  /** Novedades de interés común del conjunto activo para la pantalla de inicio. */
+  novedades(): Promise<Novedad[]> {
+    return firstValueFrom(this.http.get<Novedad[]>(`${this.api}/novedades`));
   }
 }

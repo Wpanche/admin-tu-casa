@@ -89,7 +89,12 @@ const MAX_BYTES = 2_000_000;
     }
     .tc-logo-marco {
       display: grid;
+      /* La celda mide lo que el marco: la imagen no puede agrandarla. */
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
       place-items: center;
+      box-sizing: border-box;
+      flex: none;
+      overflow: hidden;
       width: 8rem;
       height: 5rem;
       padding: 0.5rem;
@@ -98,8 +103,8 @@ const MAX_BYTES = 2_000_000;
       color: var(--mat-sys-on-surface-variant);
     }
     .tc-logo-marco img {
-      max-width: 100%;
-      max-height: 100%;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
     }
   `,

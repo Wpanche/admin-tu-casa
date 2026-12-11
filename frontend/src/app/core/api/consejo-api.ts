@@ -18,6 +18,8 @@ export interface PropuestaConsejo {
   /** Membresías de consejeros que salen. */
   readonly salientes: readonly string[];
   readonly acta: File;
+  /** Elección de la asamblea hecha en tuCasa de la que sale el cambio. */
+  readonly eleccionId?: string | null;
 }
 
 /**
@@ -39,6 +41,7 @@ export class ConsejoApi {
     cuerpo.append('periodoHasta', datos.periodoHasta);
     for (const id of datos.entrantes) cuerpo.append('entrantes', id);
     for (const id of datos.salientes) cuerpo.append('salientes', id);
+    if (datos.eleccionId) cuerpo.append('eleccionId', datos.eleccionId);
     cuerpo.append('acta', datos.acta);
     return firstValueFrom(this.http.post<CambioConsejo>(`${this.api}/consejo/cambios`, cuerpo));
   }

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.api.schemas.base import Esquema
 from app.application.bandeja import Bandeja, Pendiente
+from app.application.novedades import Novedad, TipoNovedad
 from app.domain.puertos import Notificacion
 
 
@@ -51,3 +52,25 @@ class PendienteSalida(Esquema):
     @classmethod
     def desde(cls, p: Pendiente) -> "PendienteSalida":
         return cls(clave=p.clave, texto=p.texto, cantidad=p.cantidad, ruta=p.ruta)
+
+
+class NovedadSalida(Esquema):
+    clave: str
+    tipo: TipoNovedad
+    titulo: str
+    detalle: str | None
+    fecha: datetime
+    ruta: str | None
+    destacada: bool
+
+    @classmethod
+    def desde(cls, n: Novedad) -> "NovedadSalida":
+        return cls(
+            clave=n.clave,
+            tipo=n.tipo,
+            titulo=n.titulo,
+            detalle=n.detalle,
+            fecha=n.fecha,
+            ruta=n.ruta,
+            destacada=n.destacada,
+        )

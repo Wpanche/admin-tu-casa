@@ -36,6 +36,7 @@ import {
   proporcion,
 } from './etiquetas-asambleas';
 import { PanelAsistencia } from './panel-asistencia';
+import { PanelEleccionConsejo } from './panel-eleccion-consejo';
 import { PanelPoderes } from './panel-poderes';
 import { PanelVotaciones } from './panel-votaciones';
 import { CampoArchivo } from '../../shared/campo-archivo';
@@ -55,6 +56,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
     MatProgressBarModule,
     MatTabsModule,
     PanelAsistencia,
+    PanelEleccionConsejo,
     PanelPoderes,
     PanelVotaciones,
   ],
@@ -248,6 +250,19 @@ import { CampoArchivo } from '../../shared/campo-archivo';
             <tc-panel-votaciones [detalle]="d" [esAdmin]="esAdmin()" (cambio)="recargar()" />
           </div>
         </mat-tab>
+        @if (
+          a.eligeConsejo || (esAdmin() && (a.estado === 'CONVOCADA' || a.estado === 'EN_CURSO'))
+        ) {
+          <mat-tab label="Elección del consejo">
+            <div class="pt-4">
+              <tc-panel-eleccion-consejo
+                [detalle]="d"
+                [esAdmin]="esAdmin()"
+                (cambio)="recargar()"
+              />
+            </div>
+          </mat-tab>
+        }
         <mat-tab label="Poderes">
           <div class="pt-4">
             <tc-panel-poderes

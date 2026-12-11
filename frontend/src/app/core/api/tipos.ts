@@ -228,6 +228,8 @@ export type Tablero = Esquema<'TableroSalida'>;
 export type Bandeja = Esquema<'BandejaSalida'>;
 export type Notificacion = Esquema<'NotificacionSalida'>;
 export type Pendiente = Esquema<'PendienteSalida'>;
+export type Novedad = Esquema<'NovedadSalida'>;
+export type TipoNovedad = Esquema<'TipoNovedad'>;
 
 // Fase 7: egresos, control, propietarios auditores, contabilidad e informes de transparencia.
 export type Egreso = Esquema<'EgresoSalida'>;
@@ -354,6 +356,7 @@ export type PoderEntrada = Esquema<'PoderEntrada'>;
 export type AsistenciaAsamblea = Esquema<'AsistenciaSalida'>;
 export type MiUnidadAsamblea = Esquema<'MiUnidadSalida'>;
 export type VotacionAsamblea = Esquema<'VotacionSalida'>;
+export type PostulacionConsejo = Esquema<'PostulacionSalida'>;
 export type VotacionEntrada = Esquema<'VotacionEntrada'>;
 export type VotoAsamblea = Esquema<'VotoSalida'>;
 export type ReglamentoAsambleas = Esquema<'ReglamentoSalida'>;
@@ -453,6 +456,7 @@ export type RecursoExterno = Esquema<'RecursoExterno'>;
 export type VistaConsejo = Esquema<'ConsejoSalida'>;
 export type CambioConsejo = Esquema<'CambioConsejoSalida'>;
 export type PersonaCambioConsejo = Esquema<'PersonaCambioSalida'>;
+export type EleccionConsejo = Esquema<'EleccionConsejoSalida'>;
 export type Consejero = Esquema<'ConsejeroSalida'>;
 export type VotoCambioConsejo = Esquema<'VotoCambioConsejo'>;
 export type EstadoCambioConsejo = Esquema<'EstadoCambioConsejo'>;

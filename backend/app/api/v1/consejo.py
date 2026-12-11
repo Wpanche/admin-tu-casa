@@ -51,6 +51,7 @@ async def proponer(
     periodo_hasta: Annotated[date, Form(alias="periodoHasta")],
     entrantes: Annotated[list[UUID] | None, Form()] = None,
     salientes: Annotated[list[UUID] | None, Form()] = None,
+    eleccion_id: Annotated[UUID | None, Form(alias="eleccionId")] = None,
 ) -> CambioConsejoSalida:
     detalle = await consejo.proponer(
         uow,
@@ -66,6 +67,7 @@ async def proponer(
         deps.archivo_max_bytes,
         deps.hoy(),
         deps.reloj.ahora(),
+        eleccion_id,
     )
     return CambioConsejoSalida.desde(detalle)
 
