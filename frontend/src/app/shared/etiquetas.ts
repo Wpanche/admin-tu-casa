@@ -36,6 +36,8 @@ import type {
   TipoSolicitudTitular,
   MotivoFueraSorteo,
 } from '../core/api/tipos';
+import { coeficienteLegible } from './coeficientes';
+import { porcentaje } from './formato';
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   ADMIN: 'Administración',
@@ -275,8 +277,30 @@ export const NOMBRE_TIPO_POLIZA: Record<TipoPoliza, string> = {
   OTRA: 'Otra',
 };
 
-/** Texto legible para un valor de configuración (antes o después de un cambio). */
-export function valorLegible(valor: unknown): string {
+/** Parámetros de configuración que guardan un porcentaje (se guardan con todos sus decimales). */
+const PARAMETROS_PORCENTAJE = new Set([
+  'cartera.porcentaje_fondo_imprevistos',
+  'contabilidad.porcentaje_iva',
+]);
+
+function esPorcentaje(parametro: string | undefined): boolean {
+  return (
+    parametro !== undefined &&
+    (PARAMETROS_PORCENTAJE.has(parametro) || /^unidad\..+\.coeficiente$/.test(parametro))
+  );
+}
+
+/** Porcentaje para mostrar: máximo dos decimales y símbolo, `'2.2500'` → `2,25 %`. */
+function porcentajeLegible(valor: unknown): string {
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? porcentaje(numero, 2) : String(valor);
+}
+
+/**
+ * Texto legible para un valor de configuración (antes o después de un cambio). Con el
+ * `parametro`, los porcentajes salen con máximo dos decimales y `%`.
+ */
+export function valorLegible(valor: unknown, parametro?: string): string {
   if (valor === null || valor === undefined || valor === '') return '—';
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
   if (Array.isArray(valor))
@@ -284,11 +308,25 @@ export function valorLegible(valor: unknown): string {
   if (typeof valor === 'object') {
     const v = valor as Record<string, unknown>;
     if ('tipo' in v && 'coeficiente' in v) {
-      return `${NOMBRE_TIPO_UNIDAD[v['tipo'] as TipoUnidad] ?? String(v['tipo'])}, coeficiente ${String(v['coeficiente'])}`;
+      return `${NOMBRE_TIPO_UNIDAD[v['tipo'] as TipoUnidad] ?? String(v['tipo'])}, coeficiente ${coeficienteLegible(String(v['coeficiente']))}`;
+    }
+    if ('tasaMensual' in v) {
+      const desde =
+        typeof v['vigenteDesde'] === 'string' ? ` desde el ${fechaLegible(v['vigenteDesde'])}` : '';
+      return `${porcentajeLegible(v['tasaMensual'])} mensual${desde}`;
     }
     return JSON.stringify(valor);
   }
+  if (parametro && /^unidad\..+\.coeficiente$/.test(parametro))
+    return coeficienteLegible(String(valor));
+  if (esPorcentaje(parametro)) return porcentajeLegible(valor);
   return String(valor);
+}
+
+/** `2026-01-15` → `15/01/2026`; otro texto queda igual. */
+function fechaLegible(valor: string): string {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : valor;
 }
 
 // -- Fase 8: suscripción a tuCasa ------------------------------------------------------------

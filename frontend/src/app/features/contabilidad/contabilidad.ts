@@ -31,6 +31,7 @@ import {
 import { corregirAdquiriente } from './dialogo-adquiriente';
 import { VALIDACION } from '../../shared/validacion';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { porcentajeTexto } from '../../shared/formato';
 
 const NOMBRE_ORIGEN_FACTURA: Record<FacturaElectronica['origen'], string> = {
   COBRO_PARQUEADERO: 'Parqueadero de visitantes',
@@ -94,53 +95,63 @@ function mesAnterior(): string {
                 </mat-select>
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
-              <button mat-flat-button type="submit" [disabled]="ocupado()">
-                Exportar
-              </button>
+              <button mat-flat-button type="submit" [disabled]="ocupado()">Exportar</button>
             </form>
             <p class="m-0 text-sm">
               Las cuentas del PUC y los códigos de comprobante se configuran en Configuración →
               Contabilidad. Si falta alguno, la exportación indica cuál.
             </p>
           }
-          <tc-barra-tabla [tabla]="tablaExportaciones" etiqueta="Buscar por periodo, formato o huella" />
+          <tc-barra-tabla
+            [tabla]="tablaExportaciones"
+            etiqueta="Buscar por periodo, formato o huella"
+          />
           <div class="tc-tabla-contenedor" role="region" aria-label="Contabilidad" tabindex="0">
-          <table class="tc-tabla w-full">
-            <thead>
-              <tr>
-                <th scope="col" tcColumna="periodo" [tabla]="tablaExportaciones">Periodo</th>
-                <th scope="col" tcColumna="formato" [tabla]="tablaExportaciones">Formato</th>
-                <th scope="col" class="text-right" tcColumna="registros" [tabla]="tablaExportaciones">Registros</th>
-                <th scope="col" tcColumna="generada" [tabla]="tablaExportaciones">Generada</th>
-                <th scope="col" tcColumna="huella" [tabla]="tablaExportaciones">Huella SHA-256</th>
-                <th scope="col"></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of tablaExportaciones.filas(); track x.id) {
+            <table class="tc-tabla w-full">
+              <thead>
                 <tr>
-                  <td>{{ x.periodo }}</td>
-                  <td>{{ nombreFormato[x.formato] }}</td>
-                  <td class="text-right">{{ x.registros }}</td>
-                  <td>
-                    {{ x.generadaEn | date: 'dd/MM/yyyy HH:mm' }}<br /><span class="text-sm">{{
-                      x.generadaPorNombre
-                    }}</span>
-                  </td>
-                  <td class="font-mono text-xs break-all">{{ x.hashSha256 }}</td>
-                  <td>
-                    <button mat-button type="button" (click)="descargar(x.id)">Descargar</button>
-                  </td>
+                  <th scope="col" tcColumna="periodo" [tabla]="tablaExportaciones">Periodo</th>
+                  <th scope="col" tcColumna="formato" [tabla]="tablaExportaciones">Formato</th>
+                  <th
+                    scope="col"
+                    class="text-right"
+                    tcColumna="registros"
+                    [tabla]="tablaExportaciones"
+                  >
+                    Registros
+                  </th>
+                  <th scope="col" tcColumna="generada" [tabla]="tablaExportaciones">Generada</th>
+                  <th scope="col" tcColumna="huella" [tabla]="tablaExportaciones">
+                    Huella SHA-256
+                  </th>
+                  <th scope="col"></th>
                 </tr>
-              } @empty {
-                @if (exportaciones().length === 0) {
+              </thead>
+              <tbody>
+                @for (x of tablaExportaciones.filas(); track x.id) {
                   <tr>
-                    <td colspan="6">Sin exportaciones.</td>
+                    <td>{{ x.periodo }}</td>
+                    <td>{{ nombreFormato[x.formato] }}</td>
+                    <td class="text-right">{{ x.registros }}</td>
+                    <td>
+                      {{ x.generadaEn | date: 'dd/MM/yyyy HH:mm' }}<br /><span class="text-sm">{{
+                        x.generadaPorNombre
+                      }}</span>
+                    </td>
+                    <td class="font-mono text-xs break-all">{{ x.hashSha256 }}</td>
+                    <td>
+                      <button mat-button type="button" (click)="descargar(x.id)">Descargar</button>
+                    </td>
                   </tr>
+                } @empty {
+                  @if (exportaciones().length === 0) {
+                    <tr>
+                      <td colspan="6">Sin exportaciones.</td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </table>
+              </tbody>
+            </table>
           </div>
         </div>
       </mat-tab>
@@ -164,136 +175,156 @@ function mesAnterior(): string {
               }
             </mat-select>
           </mat-form-field>
-          <tc-barra-tabla [tabla]="tablaFacturas" etiqueta="Buscar por concepto, adquiriente o número" />
-          <div class="tc-tabla-contenedor" role="region" aria-label="Facturas electrónicas" tabindex="0">
-          <table class="tc-tabla w-full">
-            <thead>
-              <tr>
-                <th scope="col" tcColumna="fecha" [tabla]="tablaFacturas">Fecha</th>
-                <th scope="col" tcColumna="concepto" [tabla]="tablaFacturas">Concepto</th>
-                <th scope="col" tcColumna="adquiriente" [tabla]="tablaFacturas">Adquiriente</th>
-                <th scope="col" class="text-right tc-num" tcColumna="total" [tabla]="tablaFacturas">Total</th>
-                <th scope="col" tcColumna="factura" [tabla]="tablaFacturas">Factura</th>
-                @if (esAdmin()) {
-                  <th scope="col"></th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (f of tablaFacturas.filas(); track f.id) {
+          <tc-barra-tabla
+            [tabla]="tablaFacturas"
+            etiqueta="Buscar por concepto, adquiriente o número"
+          />
+          <div
+            class="tc-tabla-contenedor"
+            role="region"
+            aria-label="Facturas electrónicas"
+            tabindex="0"
+          >
+            <table class="tc-tabla w-full">
+              <thead>
                 <tr>
-                  <td>{{ f.creadaEn | date: 'dd/MM/yyyy' }}</td>
-                  <td>
-                    {{ f.descripcion }}<br /><span class="text-sm">{{
-                      nombreOrigen[f.origen]
-                    }}</span>
-                  </td>
-                  <td>
-                    {{ f.adquirienteNombre ?? 'Consumidor final' }}
-                    @if (f.adquirienteDocumento) {
-                      <br /><span class="text-sm"
-                        >{{ f.adquirienteTipoDocumento }} {{ f.adquirienteDocumento }}</span
-                      >
-                    }
-                  </td>
-                  <td class="tc-num">
-                    {{ pesos(f.total) }}<br /><span class="text-sm"
-                      >IVA {{ pesos(f.iva) }} ({{ f.porcentajeIva }} %)</span
-                    >
-                  </td>
-                  <td>
-                    <strong>{{ nombreEstadoFactura[f.estado] }}</strong>
-                    @if (f.modo === 'PRUEBAS') {
-                      <span class="text-sm"> · pruebas</span>
-                    }
-                    @if (f.numero) {
-                      <br />
-                      @if (f.urlPublica) {
-                        <a [href]="f.urlPublica" target="_blank" rel="noopener">{{ f.numero }}</a>
-                      } @else {
-                        {{ f.numero }}
-                      }
-                    }
-                    @if (f.cufe) {
-                      <br /><span class="tc-secundario font-mono" [matTooltip]="f.cufe"
-                        >CUFE {{ f.cufe.slice(0, 12) }}…</span
-                      ><button
-                        mat-icon-button
-                        type="button"
-                        class="align-middle"
-                        aria-label="Copiar CUFE"
-                        matTooltip="Copiar CUFE"
-                        [cdkCopyToClipboard]="f.cufe"
-                        (cdkCopyToClipboardCopied)="copiado($event)"
-                      >
-                        <mat-icon>content_copy</mat-icon>
-                      </button>
-                    }
-                    @if (f.detalleRechazo) {
-                      <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
-                    } @else if (f.ultimoError && f.estado !== 'ACEPTADA') {
-                      <br /><span class="text-sm"
-                        >{{ f.ultimoError }} (intento {{ f.intentos }})</span
-                      >
-                    }
-                    @if (f.notaCredito; as n) {
-                      <br /><span class="text-sm"
-                        >{{ nombreEstadoNota[n.estado] }}
-                        @if (n.numero) {
-                          @if (n.urlPublica) {
-                            <a [href]="n.urlPublica" target="_blank" rel="noopener">{{
-                              n.numero
-                            }}</a>
-                          } @else {
-                            {{ n.numero }}
-                          }
-                        }
-                        — {{ n.motivo }}</span
-                      >
-                      @if (n.detalleRechazo) {
-                        <br /><span class="tc-error text-sm">{{ n.detalleRechazo }}</span>
-                      }
-                    }
-                  </td>
+                  <th scope="col" tcColumna="fecha" [tabla]="tablaFacturas">Fecha</th>
+                  <th scope="col" tcColumna="concepto" [tabla]="tablaFacturas">Concepto</th>
+                  <th scope="col" tcColumna="adquiriente" [tabla]="tablaFacturas">Adquiriente</th>
+                  <th
+                    scope="col"
+                    class="text-right tc-num"
+                    tcColumna="total"
+                    [tabla]="tablaFacturas"
+                  >
+                    Total
+                  </th>
+                  <th scope="col" tcColumna="factura" [tabla]="tablaFacturas">Factura</th>
                   @if (esAdmin()) {
-                    <td class="whitespace-nowrap">
-                      @if (f.estado === 'RECHAZADA') {
-                        <button
-                          mat-button
-                          type="button"
-                          [disabled]="ocupado()"
-                          (click)="reenviar(f)"
-                        >
-                          Corregir y reenviar
-                        </button>
-                      }
-                      @if (f.notaCredito?.estado === 'RECHAZADA') {
-                        <button
-                          mat-button
-                          type="button"
-                          [disabled]="ocupado()"
-                          (click)="reenviarNota(f)"
-                        >
-                          Reenviar nota
-                        </button>
-                      }
-                      @if (anulable(f)) {
-                        <button mat-button type="button" [disabled]="ocupado()" (click)="anular(f)">
-                          Anular
-                        </button>
-                      }
-                    </td>
+                    <th scope="col"></th>
                   }
                 </tr>
-              } @empty {
-                @if (facturas().length === 0) {
+              </thead>
+              <tbody>
+                @for (f of tablaFacturas.filas(); track f.id) {
                   <tr>
-                    <td [attr.colspan]="esAdmin() ? 6 : 5">Sin ingresos gravados registrados.</td>
+                    <td>{{ f.creadaEn | date: 'dd/MM/yyyy' }}</td>
+                    <td>
+                      {{ f.descripcion }}<br /><span class="text-sm">{{
+                        nombreOrigen[f.origen]
+                      }}</span>
+                    </td>
+                    <td>
+                      {{ f.adquirienteNombre ?? 'Consumidor final' }}
+                      @if (f.adquirienteDocumento) {
+                        <br /><span class="text-sm"
+                          >{{ f.adquirienteTipoDocumento }} {{ f.adquirienteDocumento }}</span
+                        >
+                      }
+                    </td>
+                    <td class="tc-num">
+                      {{ pesos(f.total) }}<br /><span class="text-sm"
+                        >IVA {{ pesos(f.iva) }} ({{ pct(f.porcentajeIva) }})</span
+                      >
+                    </td>
+                    <td>
+                      <strong>{{ nombreEstadoFactura[f.estado] }}</strong>
+                      @if (f.modo === 'PRUEBAS') {
+                        <span class="text-sm"> · pruebas</span>
+                      }
+                      @if (f.numero) {
+                        <br />
+                        @if (f.urlPublica) {
+                          <a [href]="f.urlPublica" target="_blank" rel="noopener">{{ f.numero }}</a>
+                        } @else {
+                          {{ f.numero }}
+                        }
+                      }
+                      @if (f.cufe) {
+                        <br /><span class="tc-secundario font-mono" [matTooltip]="f.cufe"
+                          >CUFE {{ f.cufe.slice(0, 12) }}…</span
+                        ><button
+                          mat-icon-button
+                          type="button"
+                          class="align-middle"
+                          aria-label="Copiar CUFE"
+                          matTooltip="Copiar CUFE"
+                          [cdkCopyToClipboard]="f.cufe"
+                          (cdkCopyToClipboardCopied)="copiado($event)"
+                        >
+                          <mat-icon>content_copy</mat-icon>
+                        </button>
+                      }
+                      @if (f.detalleRechazo) {
+                        <br /><span class="tc-error text-sm">{{ f.detalleRechazo }}</span>
+                      } @else if (f.ultimoError && f.estado !== 'ACEPTADA') {
+                        <br /><span class="text-sm"
+                          >{{ f.ultimoError }} (intento {{ f.intentos }})</span
+                        >
+                      }
+                      @if (f.notaCredito; as n) {
+                        <br /><span class="text-sm"
+                          >{{ nombreEstadoNota[n.estado] }}
+                          @if (n.numero) {
+                            @if (n.urlPublica) {
+                              <a [href]="n.urlPublica" target="_blank" rel="noopener">{{
+                                n.numero
+                              }}</a>
+                            } @else {
+                              {{ n.numero }}
+                            }
+                          }
+                          — {{ n.motivo }}</span
+                        >
+                        @if (n.detalleRechazo) {
+                          <br /><span class="tc-error text-sm">{{ n.detalleRechazo }}</span>
+                        }
+                      }
+                    </td>
+                    @if (esAdmin()) {
+                      <td class="whitespace-nowrap">
+                        @if (f.estado === 'RECHAZADA') {
+                          <button
+                            mat-button
+                            type="button"
+                            [disabled]="ocupado()"
+                            (click)="reenviar(f)"
+                          >
+                            Corregir y reenviar
+                          </button>
+                        }
+                        @if (f.notaCredito?.estado === 'RECHAZADA') {
+                          <button
+                            mat-button
+                            type="button"
+                            [disabled]="ocupado()"
+                            (click)="reenviarNota(f)"
+                          >
+                            Reenviar nota
+                          </button>
+                        }
+                        @if (anulable(f)) {
+                          <button
+                            mat-button
+                            type="button"
+                            [disabled]="ocupado()"
+                            (click)="anular(f)"
+                          >
+                            Anular
+                          </button>
+                        }
+                      </td>
+                    }
                   </tr>
+                } @empty {
+                  @if (facturas().length === 0) {
+                    <tr>
+                      <td [attr.colspan]="esAdmin() ? 6 : 5">Sin ingresos gravados registrados.</td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </table>
+              </tbody>
+            </table>
           </div>
         </div>
       </mat-tab>
@@ -301,6 +332,7 @@ function mesAnterior(): string {
   `,
 })
 export class Contabilidad {
+  protected readonly pct = porcentajeTexto;
   private readonly api = inject(TransparenciaApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
@@ -339,7 +371,12 @@ export class Contabilidad {
     [
       { clave: 'fecha', titulo: 'Fecha', valor: (f) => f.creadaEn, filtro: 'ninguno' },
       { clave: 'concepto', titulo: 'Concepto', valor: (f) => f.descripcion, filtro: 'texto' },
-      { clave: 'adquiriente', titulo: 'Adquiriente', valor: (f) => f.adquirienteNombre ?? 'Consumidor final', filtro: 'texto' },
+      {
+        clave: 'adquiriente',
+        titulo: 'Adquiriente',
+        valor: (f) => f.adquirienteNombre ?? 'Consumidor final',
+        filtro: 'texto',
+      },
       { clave: 'total', titulo: 'Total', valor: (f) => f.total, filtro: 'ninguno' },
       { clave: 'factura', titulo: 'Factura', valor: (f) => NOMBRE_ESTADO_FACTURA[f.estado] },
     ],

@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -35,6 +35,7 @@ import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { planAplicarCuota } from './aplicar-cuota';
 import { abrirAsistentePresupuesto } from './asistente-presupuesto';
+import { porcentajeTexto } from '../../shared/formato';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
@@ -67,9 +68,10 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
  */
 @Component({
   selector: 'tc-presupuesto',
-  imports: [SELECTOR_FECHA, CampoArchivo, 
+  imports: [
+    SELECTOR_FECHA,
+    CampoArchivo,
     DatePipe,
-    DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -233,12 +235,29 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 <thead>
                   <tr>
                     <th scope="col" tcColumna="categoria" [tabla]="tablaEjecucion">Categoría</th>
-                    <th scope="col" class="tc-num" tcColumna="anual" [tabla]="tablaEjecucion">Presupuesto anual</th>
-                    <th scope="col" class="tc-num" tcColumna="aLaFecha" [tabla]="tablaEjecucion">A la fecha</th>
-                    <th scope="col" class="tc-num" tcColumna="pagado" [tabla]="tablaEjecucion">Pagado</th>
-                    <th scope="col" class="tc-num" tcColumna="comprometido" [tabla]="tablaEjecucion">Aprobado sin pagar</th>
-                    <th scope="col" class="tc-num" tcColumna="enTramite" [tabla]="tablaEjecucion">En votación</th>
-                    <th scope="col" class="tc-num" tcColumna="disponible" [tabla]="tablaEjecucion">Disponible</th>
+                    <th scope="col" class="tc-num" tcColumna="anual" [tabla]="tablaEjecucion">
+                      Presupuesto anual
+                    </th>
+                    <th scope="col" class="tc-num" tcColumna="aLaFecha" [tabla]="tablaEjecucion">
+                      A la fecha
+                    </th>
+                    <th scope="col" class="tc-num" tcColumna="pagado" [tabla]="tablaEjecucion">
+                      Pagado
+                    </th>
+                    <th
+                      scope="col"
+                      class="tc-num"
+                      tcColumna="comprometido"
+                      [tabla]="tablaEjecucion"
+                    >
+                      Aprobado sin pagar
+                    </th>
+                    <th scope="col" class="tc-num" tcColumna="enTramite" [tabla]="tablaEjecucion">
+                      En votación
+                    </th>
+                    <th scope="col" class="tc-num" tcColumna="disponible" [tabla]="tablaEjecucion">
+                      Disponible
+                    </th>
                     <th scope="col" tcColumna="avance" [tabla]="tablaEjecucion">Avance del año</th>
                     <th scope="col" tcColumna="estado" [tabla]="tablaEjecucion">Estado</th>
                   </tr>
@@ -271,9 +290,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                             }
                           </div>
                           <span class="tc-num w-14 text-sm">
-                            {{
-                              l.porcentaje === null ? '—' : (l.porcentaje | number: '1.0-1') + ' %'
-                            }}
+                            {{ l.porcentaje === null ? '—' : pct(l.porcentaje) }}
                           </span>
                         </div>
                       </td>
@@ -440,7 +457,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                 <dd class="tc-num m-0">{{ pesos(b.aRepartir) }}</dd>
                 <dt class="font-semibold">Cuota ordinaria mensual</dt>
                 <dd class="tc-num m-0 font-semibold">{{ pesos(b.cuotaMensual) }}</dd>
-                <dt>Fondo de imprevistos ({{ +b.porcentajeFondo | number: '1.0-2' }} %)</dt>
+                <dt>Fondo de imprevistos ({{ pct(b.porcentajeFondo) }})</dt>
                 <dd class="tc-num m-0">{{ pesos(b.fondoMensual) }}</dd>
                 @if (v().cuotaVigente !== null) {
                   <dt>Cuota ordinaria que se factura hoy</dt>
@@ -462,7 +479,12 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                   <form [formGroup]="aprobacion" (ngSubmit)="aprobar()" class="flex flex-col">
                     <mat-form-field>
                       <mat-label>Fecha de la asamblea</mat-label>
-                      <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaAsamblea" [max]="hoy" />
+                      <input
+                        matInput
+                        [matDatepicker]="selectorFecha1"
+                        formControlName="fechaAsamblea"
+                        [max]="hoy"
+                      />
                       <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
                       <mat-datepicker #selectorFecha1 />
                       <mat-error tcErrorCampo></mat-error>
@@ -527,8 +549,8 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
             @if (simulacion(); as s) {
               @if (coeficientesDescuadrados(s)) {
                 <p class="tc-alerta">
-                  Los coeficientes suman {{ exacto(s.sumaCoeficientes) }} y deben sumar 100 %: corrígelos en
-                  Unidades antes de facturar.
+                  Los coeficientes suman {{ exacto(s.sumaCoeficientes) }} y deben sumar 100 %:
+                  corrígelos en Unidades antes de facturar.
                 </p>
               }
               <tc-barra-tabla [tabla]="tablaCuotas" etiqueta="Buscar unidad" />
@@ -542,12 +564,24 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                   <thead>
                     <tr>
                       <th scope="col" tcColumna="unidad" [tabla]="tablaCuotas">Unidad</th>
-                      <th scope="col" class="tc-num" tcColumna="coeficiente" [tabla]="tablaCuotas">Coeficiente</th>
-                      <th scope="col" class="tc-num" tcColumna="ordinaria" [tabla]="tablaCuotas">Ordinaria</th>
-                      <th scope="col" class="tc-num" tcColumna="fondo" [tabla]="tablaCuotas">Fondo</th>
-                      <th scope="col" class="tc-num" tcColumna="total" [tabla]="tablaCuotas">Total</th>
-                      <th scope="col" class="tc-num" tcColumna="vigente" [tabla]="tablaCuotas">Hoy</th>
-                      <th scope="col" class="tc-num" tcColumna="diferencia" [tabla]="tablaCuotas">Diferencia</th>
+                      <th scope="col" class="tc-num" tcColumna="coeficiente" [tabla]="tablaCuotas">
+                        Coeficiente
+                      </th>
+                      <th scope="col" class="tc-num" tcColumna="ordinaria" [tabla]="tablaCuotas">
+                        Ordinaria
+                      </th>
+                      <th scope="col" class="tc-num" tcColumna="fondo" [tabla]="tablaCuotas">
+                        Fondo
+                      </th>
+                      <th scope="col" class="tc-num" tcColumna="total" [tabla]="tablaCuotas">
+                        Total
+                      </th>
+                      <th scope="col" class="tc-num" tcColumna="vigente" [tabla]="tablaCuotas">
+                        Hoy
+                      </th>
+                      <th scope="col" class="tc-num" tcColumna="diferencia" [tabla]="tablaCuotas">
+                        Diferencia
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -579,6 +613,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
   `,
 })
 export class Presupuesto {
+  protected readonly pct = porcentajeTexto;
   protected readonly coeficiente = coeficienteLegible;
   protected readonly exacto = coeficienteExacto;
   private readonly api = inject(PresupuestoApi);
@@ -619,10 +654,25 @@ export class Presupuesto {
   private readonly lineas = computed<LineaEjecucion[]>(() => this.ejecucion()?.lineas ?? []);
   protected readonly tablaEjecucion = new FiltroTabla<LineaEjecucion>(this.lineas, [
     { clave: 'categoria', titulo: 'Categoría', valor: (l) => l.nombre, filtro: 'texto' },
-    { clave: 'anual', titulo: 'Presupuesto anual', valor: (l) => l.presupuestoAnual, filtro: 'ninguno' },
-    { clave: 'aLaFecha', titulo: 'A la fecha', valor: (l) => l.presupuestoALaFecha, filtro: 'ninguno' },
+    {
+      clave: 'anual',
+      titulo: 'Presupuesto anual',
+      valor: (l) => l.presupuestoAnual,
+      filtro: 'ninguno',
+    },
+    {
+      clave: 'aLaFecha',
+      titulo: 'A la fecha',
+      valor: (l) => l.presupuestoALaFecha,
+      filtro: 'ninguno',
+    },
     { clave: 'pagado', titulo: 'Pagado', valor: (l) => l.ejecutado, filtro: 'ninguno' },
-    { clave: 'comprometido', titulo: 'Aprobado sin pagar', valor: (l) => l.comprometido, filtro: 'ninguno' },
+    {
+      clave: 'comprometido',
+      titulo: 'Aprobado sin pagar',
+      valor: (l) => l.comprometido,
+      filtro: 'ninguno',
+    },
     { clave: 'enTramite', titulo: 'En votación', valor: (l) => l.enTramite, filtro: 'ninguno' },
     { clave: 'disponible', titulo: 'Disponible', valor: (l) => l.disponible, filtro: 'ninguno' },
     { clave: 'avance', titulo: 'Avance del año', valor: (l) => l.porcentaje, filtro: 'ninguno' },
@@ -631,7 +681,12 @@ export class Presupuesto {
   private readonly cuotas = computed<CuotaUnidad[]>(() => this.simulacion()?.cuotas ?? []);
   protected readonly tablaCuotas = new FiltroTabla<CuotaUnidad>(this.cuotas, [
     { clave: 'unidad', titulo: 'Unidad', valor: (c) => c.unidad, filtro: 'texto' },
-    { clave: 'coeficiente', titulo: 'Coeficiente', valor: (c) => Number(c.coeficiente), filtro: 'ninguno' },
+    {
+      clave: 'coeficiente',
+      titulo: 'Coeficiente',
+      valor: (c) => Number(c.coeficiente),
+      filtro: 'ninguno',
+    },
     { clave: 'ordinaria', titulo: 'Ordinaria', valor: (c) => c.ordinaria, filtro: 'ninguno' },
     { clave: 'fondo', titulo: 'Fondo', valor: (c) => c.fondo, filtro: 'ninguno' },
     { clave: 'total', titulo: 'Total', valor: (c) => c.total, filtro: 'ninguno' },
@@ -851,7 +906,9 @@ export class Presupuesto {
   }
 
   protected async descargarActa(version: number): Promise<void> {
-    await this.ejecutar(() => abrirDescarga(async () => (await this.api.acta(this.anio(), version)).url));
+    await this.ejecutar(() =>
+      abrirDescarga(async () => (await this.api.acta(this.anio(), version)).url),
+    );
   }
 
   private async ejecutar(accion: () => Promise<void>): Promise<void> {

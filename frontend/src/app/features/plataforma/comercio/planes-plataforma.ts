@@ -9,7 +9,7 @@ import { PlataformaComercioApi } from '../../../core/api/comercio-api';
 import type { PlanPublicidad } from '../../../core/api/tipos';
 import { AVISO_ERROR, mensajeDeError } from '../../../shared/errores';
 import { aFechaLocal } from '../../../shared/fechas';
-import { pesos } from '../../../shared/formato';
+import { pesos, porcentajeTexto } from '../../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
@@ -87,7 +87,9 @@ import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
                 <th scope="col" tcColumna="plan" [tabla]="tabla">Plan</th>
                 <th scope="col" class="tc-num" tcColumna="radio" [tabla]="tabla">Radio</th>
                 <th scope="col" class="tc-num" tcColumna="mensual" [tabla]="tabla">Mensual</th>
-                <th scope="col" class="tc-num" tcColumna="descuento" [tabla]="tabla">Desc. anual</th>
+                <th scope="col" class="tc-num" tcColumna="descuento" [tabla]="tabla">
+                  Desc. anual
+                </th>
                 <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
                 <th scope="col"><span class="sr-only">Acciones</span></th>
               </tr>
@@ -98,7 +100,7 @@ import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
                   <td>{{ p.nombre }}</td>
                   <td class="tc-num">{{ p.radioKm }} km</td>
                   <td class="tc-num">{{ pesos(p.valorMensual) }}</td>
-                  <td class="tc-num">{{ p.descuentoAnualPct }} %</td>
+                  <td class="tc-num">{{ pct(p.descuentoAnualPct) }}</td>
                   <td>
                     Desde {{ p.vigenteDesde | date: 'd MMM y' }}
                     @if (p.vigenteHasta) {
@@ -124,6 +126,7 @@ import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
   `,
 })
 export class PlanesPlataforma {
+  protected readonly pct = porcentajeTexto;
   readonly planes = input.required<PlanPublicidad[]>();
   readonly cambio = output<void>();
 
@@ -136,7 +139,12 @@ export class PlanesPlataforma {
     { clave: 'plan', titulo: 'Plan', valor: (p) => p.nombre, filtro: 'texto' },
     { clave: 'radio', titulo: 'Radio', valor: (p) => p.radioKm, filtro: 'ninguno' },
     { clave: 'mensual', titulo: 'Mensual', valor: (p) => p.valorMensual, filtro: 'ninguno' },
-    { clave: 'descuento', titulo: 'Desc. anual', valor: (p) => p.descuentoAnualPct, filtro: 'ninguno' },
+    {
+      clave: 'descuento',
+      titulo: 'Desc. anual',
+      valor: (p) => p.descuentoAnualPct,
+      filtro: 'ninguno',
+    },
     { clave: 'vigencia', titulo: 'Vigencia', valor: (p) => p.vigenteDesde, filtro: 'ninguno' },
   ]);
 

@@ -98,7 +98,13 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
         }}</mat-icon>
         <div class="min-w-0 flex-1">
           @if (soloLectura()) {
-            @if (c.etapa === 'CONFIGURACION_INICIAL') {
+            @if (c.etapa === 'CONFIGURACION_INICIAL' && c.solicitudOperacion) {
+              <p class="m-0">
+                <strong>Configuración inicial.</strong> La administración ya envió la configuración
+                completa; revísala y vota en <strong>Solicitudes</strong>. Con la aprobación de
+                todos los consejeros el conjunto pasa a operación.
+              </p>
+            } @else if (c.etapa === 'CONFIGURACION_INICIAL') {
               <p class="m-0">
                 <strong>Configuración inicial.</strong> Aquí consultas cómo está quedando
                 configurado el conjunto; los datos los define la administración. Cuando termine, te
@@ -144,7 +150,19 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
           </button>
         }
       </div>
-      @if (c.solicitudOperacion; as s) {
+      @if (c.solicitudOperacion && soloLectura() && activa() !== 'solicitudes') {
+        <div class="tc-nota mb-4 max-w-4xl">
+          <mat-icon aria-hidden="true">how_to_vote</mat-icon>
+          <p class="m-0 flex-1">
+            La administración envió la configuración completa para pasar a operación y espera tu
+            voto.
+          </p>
+          <button mat-flat-button type="button" (click)="irA('solicitudes')">
+            Revisar y votar
+          </button>
+        </div>
+      }
+      @if (!soloLectura() && c.solicitudOperacion; as s) {
         <h2 class="text-lg">Solicitud de paso a operación</h2>
         <tc-detalle-solicitud
           class="mb-4 block max-w-4xl"

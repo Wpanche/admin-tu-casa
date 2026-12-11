@@ -13,6 +13,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos } from '../parqueaderos/residente-formato';
 import { VALIDACION } from '../../shared/validacion';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { porcentajeTexto } from '../../shared/formato';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,2})?$/;
 const NIT = /^[0-9]{6,12}(-[0-9])?$/;
@@ -54,7 +55,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           </h3>
           <p class="m-0 text-sm">
             Mínimo mensual {{ pesos(t.valorMinimoMensual) }} · descuento anual
-            {{ t.descuentoPagoAnualPct }} % · {{ t.diasPrueba }} días de prueba ·
+            {{ pct(t.descuentoPagoAnualPct) }} · {{ t.diasPrueba }} días de prueba ·
             {{ t.diasGracia }} días de gracia · vence a los {{ t.diasPago }} días
           </p>
           <ul class="m-0 mt-1 text-sm">
@@ -83,7 +84,12 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           </mat-form-field>
           <mat-form-field>
             <mat-label>Vigente desde</mat-label>
-            <input matInput [matDatepicker]="selectorFecha1" formControlName="vigenteDesde" [min]="hoy" />
+            <input
+              matInput
+              [matDatepicker]="selectorFecha1"
+              formControlName="vigenteDesde"
+              [min]="hoy"
+            />
             <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
             <mat-datepicker #selectorFecha1 />
             <mat-error tcErrorCampo></mat-error>
@@ -254,6 +260,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
   `,
 })
 export class Tarifas implements OnInit {
+  protected readonly pct = porcentajeTexto;
   private readonly api = inject(SuscripcionesApi);
   private readonly aviso = inject(MatSnackBar);
   private readonly fb = inject(NonNullableFormBuilder);

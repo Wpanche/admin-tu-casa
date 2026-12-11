@@ -270,9 +270,9 @@ test.describe('Transparencia y control', () => {
     );
     await e.iniciar('/transparencia');
     await expect(page.getByRole('heading', { name: 'Mensual 2026-11' })).toBeVisible();
-    await expect(page.getByText('(90.00 %)')).toBeVisible();
+    await expect(page.getByText('(90 %)')).toBeVisible();
     await expect(page.getByText('en 4 de 60 unidades')).toBeVisible();
-    await expect(page.getByRole('cell', { name: '8.33 %' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '8,33 %' })).toBeVisible();
     await expect(page.getByText('Débito sin egreso: 1')).toBeVisible();
     await expect(page.getByText('1. Pagos sin soporte (Alerta, Abierto)')).toBeVisible();
     await expect(page.getByRole('button', { name: /Publicar/ })).toHaveCount(0);
