@@ -11,6 +11,8 @@ from app.api.schemas.licitaciones import LicitacionPublicaSalida
 from app.application.anuncios import AnuncioConFotos
 from app.application.licitaciones import LicitacionPublica
 from app.application.vitrina import VistaVitrina, VitrinaPublica
+from app.domain.entidades import Documento
+from app.domain.enums import CategoriaDocumento
 from app.domain.vitrina import DatosVacante, FotoVitrina, TipoContrato, Vacante
 
 
@@ -22,6 +24,13 @@ class VitrinaEntrada(Esquema):
     mostrar_direccion: bool
     correo_contacto: str | None = Field(default=None, max_length=254)
     telefono_contacto: str | None = Field(default=None, max_length=20)
+    # Una línea por franja de atención de la administración.
+    horario_atencion: list[str] = Field(default_factory=list, max_length=20)
+    sector: str = Field(default="", max_length=1500)
+    # Ids de documentos del conjunto (reglamento, manual de convivencia) que se publican.
+    documentos_publicos: list[UUID] = Field(default_factory=list, max_length=20)
+    # Color principal de la página («#1565c0»); vacío deja el verde de tuCasa.
+    color_principal: str | None = Field(default=None, max_length=20)
 
 
 class OrdenFotosEntrada(Esquema):
@@ -89,6 +98,16 @@ class VacanteSalida(VacantePublicaSalida):
         return cls(**base.model_dump(), cerrada_en=v.cerrada_en, creada_en=v.creada_en)
 
 
+class DocumentoPublicoSalida(Esquema):
+    id: UUID
+    titulo: str
+    categoria: CategoriaDocumento
+
+    @classmethod
+    def desde(cls, d: Documento) -> "DocumentoPublicoSalida":
+        return cls(id=d.id, titulo=d.titulo, categoria=d.categoria)
+
+
 class VitrinaSalida(Esquema):
     nombre_conjunto: str
     direccion_conjunto: str
@@ -105,6 +124,12 @@ class VitrinaSalida(Esquema):
     fotos: list[FotoSalida]
     vacantes: list[VacanteSalida]
     puede_editar: bool
+    horario_atencion: list[str]
+    sector: str
+    documentos_publicos: list[UUID]
+    # Documentos que la administración puede elegir para publicar.
+    documentos_publicables: list[DocumentoPublicoSalida]
+    color_principal: str | None
 
     @classmethod
     def desde(cls, v: VistaVitrina) -> "VitrinaSalida":
@@ -125,6 +150,13 @@ class VitrinaSalida(Esquema):
             fotos=[FotoSalida.desde(f) for f in v.fotos],
             vacantes=[VacanteSalida.desde(x) for x in v.vacantes],
             puede_editar=v.puede_editar,
+            horario_atencion=list(vit.horario_atencion),
+            sector=vit.sector,
+            documentos_publicos=list(vit.documentos_publicos),
+            documentos_publicables=[
+                DocumentoPublicoSalida.desde(d) for d in v.documentos_publicables
+            ],
+            color_principal=vit.color_principal,
         )
 
 
@@ -142,6 +174,10 @@ class VitrinaPublicaSalida(Esquema):
     vacantes: list[VacantePublicaSalida]
     licitaciones: list[LicitacionPublicaSalida]
     anuncios: list[AnuncioPublicoSalida]
+    horario_atencion: list[str]
+    sector: str
+    documentos: list[DocumentoPublicoSalida]
+    color_principal: str | None
     # Versión del logo (cambia con la imagen) o None si el conjunto no tiene logo.
     logo_version: str | None
 
@@ -166,4 +202,8 @@ class VitrinaPublicaSalida(Esquema):
             vacantes=[VacantePublicaSalida.desde(v) for v in p.vacantes],
             licitaciones=[LicitacionPublicaSalida.desde(lic) for lic in licitaciones],
             anuncios=[AnuncioPublicoSalida.desde(a) for a in anuncios],
+            horario_atencion=list(p.vitrina.horario_atencion),
+            sector=p.vitrina.sector,
+            documentos=[DocumentoPublicoSalida.desde(d) for d in p.documentos],
+            color_principal=p.vitrina.color_principal,
         )

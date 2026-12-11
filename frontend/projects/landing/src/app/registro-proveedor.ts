@@ -11,6 +11,7 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { VALIDACION } from '../../../../src/app/shared/validacion';
+import { colorDelNavegador, HOST_TEMA_CONJUNTO } from './tema-conjunto';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
 import type { VitrinaPublica } from './tipos';
 import { CampoArchivo } from '../../../../src/app/shared/campo-archivo';
@@ -25,6 +26,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
 @Component({
   selector: 'tc-registro-proveedor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: HOST_TEMA_CONJUNTO,
   imports: [
     MarcaConjunto,
     CampoArchivo,
@@ -248,6 +250,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
 export class RegistroProveedorPagina implements OnInit {
   private readonly api = inject(PublicoApi);
   private readonly titulo = inject(Title);
+  private readonly pintarNavegador = colorDelNavegador();
 
   /** Dirección web del conjunto (parámetro de la ruta). */
   readonly direccion = input.required<string>();
@@ -275,6 +278,7 @@ export class RegistroProveedorPagina implements OnInit {
     try {
       const v = await this.api.conjunto(this.direccion());
       this.vitrina.set(v);
+      this.pintarNavegador(v.colorPrincipal);
       this.titulo.setTitle(`Registro de proveedores · ${v.nombre}`);
     } catch (e) {
       if (noExiste(e)) this.inexistente.set(true);

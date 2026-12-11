@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { ColorPagina } from './color-pagina';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -33,6 +34,7 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
+    ColorPagina,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -57,20 +59,30 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
     @if (vitrina(); as v) {
-      <p class="tc-aviso max-w-3xl" role="status">
-        @if (v.publicada) {
-          Publicada en
-          @if (enlacePublico(); as enlace) {
+      @if (v.publicada && enlacePublico(); as enlace) {
+        <div
+          class="tc-aviso flex max-w-3xl flex-wrap items-center justify-between gap-3"
+          role="status"
+        >
+          <p class="m-0 min-w-0 [overflow-wrap:anywhere]">
+            Publicada en
             <a [href]="enlace" target="_blank" rel="noopener">{{ enlace }}</a>
+          </p>
+          <a mat-flat-button [href]="enlace" target="_blank" rel="noopener">
+            <mat-icon>open_in_new</mat-icon> Abrir la página pública
+          </a>
+        </div>
+      } @else {
+        <p class="tc-aviso max-w-3xl" role="status">
+          @if (v.publicada) {
+            Publicada en /c/{{ v.direccionWeb }}
+          } @else if (v.guardada) {
+            Sin publicar: nadie fuera del portal la ve.
           } @else {
-            /c/{{ v.direccionWeb }}
+            Aún no la has creado. Completa la ficha y guárdala; publícala cuando esté lista.
           }
-        } @else if (v.guardada) {
-          Sin publicar: nadie fuera del portal la ve.
-        } @else {
-          Aún no la has creado. Completa la ficha y guárdala; publícala cuando esté lista.
-        }
-      </p>
+        </p>
+      }
 
       <mat-tab-group mat-stretch-tabs="false">
         <mat-tab label="Ficha">
@@ -104,6 +116,36 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
               >
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
+            <mat-form-field>
+              <mat-label>Horario de atención de la administración (uno por línea)</mat-label>
+              <textarea matInput formControlName="horarioAtencion" rows="3"></textarea>
+              <mat-hint>Por ejemplo: Lunes a viernes: 8:00 a. m. a 5:00 p. m.</mat-hint>
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Cómo es el sector</mat-label>
+              <textarea matInput formControlName="sector" rows="3" maxlength="1500"></textarea>
+              <mat-hint>Transporte, comercio, colegios y parques cercanos</mat-hint>
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <fieldset class="tc-documentos-publicos">
+              <legend>Documentos para descargar en la página</legend>
+              @for (d of v.documentosPublicables; track d.id) {
+                <mat-checkbox
+                  [checked]="documentoElegido(d.id)"
+                  [disabled]="!v.puedeEditar"
+                  (change)="elegirDocumento(d.id, $event.checked)"
+                >
+                  {{ d.titulo }}
+                </mat-checkbox>
+              } @empty {
+                <p class="tc-secundario m-0">
+                  Sube el reglamento de propiedad horizontal o el manual de convivencia en
+                  Documentos para poder publicarlos aquí.
+                </p>
+              }
+            </fieldset>
+            <tc-color-pagina formControlName="colorPrincipal" />
             <div class="flex flex-wrap gap-3">
               <mat-form-field class="flex-1">
                 <mat-label>Correo de contacto</mat-label>
@@ -143,6 +185,20 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
       </mat-tab-group>
     }
   `,
+  styles: `
+    .tc-documentos-publicos {
+      display: grid;
+      gap: 0.25rem;
+      margin: 0.5rem 0;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--mat-sys-corner-medium);
+      legend {
+        padding-inline: 0.25rem;
+        font: var(--mat-sys-title-small);
+      }
+    }
+  `,
 })
 export class PaginaVitrina {
   private readonly api = inject(VitrinaApi);
@@ -168,6 +224,10 @@ export class PaginaVitrina {
     telefonoContacto: ['', [Validators.minLength(7), Validators.maxLength(20)]],
     mostrarDireccion: [true],
     publicada: [false],
+    horarioAtencion: [''],
+    sector: ['', Validators.maxLength(1500)],
+    documentosPublicos: [[] as string[]],
+    colorPrincipal: [''],
   });
 
   constructor() {
@@ -198,10 +258,24 @@ export class PaginaVitrina {
       telefonoContacto: v.telefonoContacto ?? '',
       mostrarDireccion: v.mostrarDireccion,
       publicada: v.publicada,
+      horarioAtencion: v.horarioAtencion.join('\n'),
+      sector: v.sector,
+      documentosPublicos: v.documentosPublicos,
+      colorPrincipal: v.colorPrincipal ?? '',
     });
     this.exigirAlPublicar();
     if (v.puedeEditar) this.ficha.enable();
     else this.ficha.disable();
+  }
+
+  protected documentoElegido(id: string): boolean {
+    return this.ficha.controls.documentosPublicos.value.includes(id);
+  }
+
+  protected elegirDocumento(id: string, elegido: boolean): void {
+    const actuales = this.ficha.controls.documentosPublicos.value.filter((d) => d !== id);
+    this.ficha.controls.documentosPublicos.setValue(elegido ? [...actuales, id] : actuales);
+    this.ficha.markAsDirty();
   }
 
   protected async cargar(): Promise<void> {
@@ -232,6 +306,13 @@ export class PaginaVitrina {
         mostrarDireccion: f.mostrarDireccion,
         correoContacto: f.correoContacto.trim() || null,
         telefonoContacto: f.telefonoContacto.trim() || null,
+        horarioAtencion: f.horarioAtencion
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        sector: f.sector.trim(),
+        documentosPublicos: f.documentosPublicos,
+        colorPrincipal: f.colorPrincipal || null,
       });
       this.mostrar(v);
       this.avisos.open(v.publicada ? 'Página publicada.' : 'Cambios guardados.', 'Cerrar', {

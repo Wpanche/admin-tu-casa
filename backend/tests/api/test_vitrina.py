@@ -10,6 +10,7 @@ import httpx
 from app.domain.enums import Rol, TipoResidente
 from app.domain.vitrina import MAX_FOTOS
 from tests.api.test_comercio import _PNG
+from tests.api.test_registros import PDF
 from tests.api.test_transparencia import _hoy
 from tests.conftest import Escenario, Persona
 
@@ -294,3 +295,101 @@ async def test_vacantes_validan_fechas_y_no_se_editan_cerradas(
         f"/api/v1/vitrina/vacantes/{vacante_id}/cierre", headers=c.de(c.admin)
     )
     assert otra_vez.status_code == 404
+
+
+async def test_horario_sector_y_documentos_publicos(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+
+    async def documento(titulo: str, categoria: str) -> str:
+        r = await cliente.post(
+            "/api/v1/documentos",
+            headers=c.de(c.admin),
+            files={"archivo": (f"{titulo}.pdf", PDF, "application/pdf")},
+            data={"titulo": titulo, "categoria": categoria, "visibleParaResidentes": "true"},
+        )
+        assert r.status_code == 201, r.text
+        return str(r.json()["id"])
+
+    reglamento = await documento("Reglamento de propiedad horizontal", "REGLAMENTO_PH")
+    estados = await documento("Estados financieros 2026", "ESTADOS_FINANCIEROS")
+
+    borrador = (await cliente.get("/api/v1/vitrina", headers=c.de(c.admin))).json()
+    # Solo el reglamento y el manual de convivencia se pueden publicar.
+    assert [d["id"] for d in borrador["documentosPublicables"]] == [reglamento]
+
+    # Los estados financieros no se publican.
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(documentosPublicos=[estados])
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["codigo"] == "DOCUMENTO_NO_PUBLICABLE"
+
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(
+            horarioAtencion=["Lunes a viernes: 8:00 a. m. a 5:00 p. m.", "  ", "Sábados: 9 a 12"],
+            sector=" Cerca a TransMilenio y al centro comercial. ",
+            documentosPublicos=[reglamento, reglamento],
+        ),
+    )
+    assert r.status_code == 200, r.text
+    ficha = r.json()
+    assert ficha["horarioAtencion"] == [
+        "Lunes a viernes: 8:00 a. m. a 5:00 p. m.",
+        "Sábados: 9 a 12",
+    ]
+    assert ficha["sector"] == "Cerca a TransMilenio y al centro comercial."
+    assert ficha["documentosPublicos"] == [reglamento]
+
+    p = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert p["horarioAtencion"] == ficha["horarioAtencion"]
+    assert p["sector"] == ficha["sector"]
+    assert p["documentos"] == [
+        {
+            "id": reglamento,
+            "titulo": "Reglamento de propiedad horizontal",
+            "categoria": "REGLAMENTO_PH",
+        }
+    ]
+    descarga = await cliente.get(f"/api/v1/publico/conjuntos/los-pinos/documentos/{reglamento}")
+    assert descarga.status_code == 200
+    assert descarga.content == PDF
+    assert descarga.headers["content-type"] == "application/pdf"
+    # Un documento que no se publicó no se descarga, aunque exista.
+    oculto = await cliente.get(f"/api/v1/publico/conjuntos/los-pinos/documentos/{estados}")
+    assert oculto.status_code == 404
+
+    # Si la administración lo retira de Documentos, deja de verse en la página pública.
+    retiro = await cliente.delete(f"/api/v1/documentos/{reglamento}", headers=c.de(c.admin))
+    assert retiro.status_code in (200, 204), retiro.text
+    assert (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()["documentos"] == []
+
+
+async def test_color_principal_de_la_pagina(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    borrador = (await cliente.get("/api/v1/vitrina", headers=c.de(c.admin))).json()
+    # Sin elegir, la página usa el verde de tuCasa.
+    assert borrador["colorPrincipal"] is None
+
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(colorPrincipal="rojo")
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["codigo"] == "COLOR_INVALIDO"
+
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(colorPrincipal=" #1565C0 ")
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["colorPrincipal"] == "#1565c0"
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["colorPrincipal"] == "#1565c0"
+
+    # Vacío vuelve al color de tuCasa.
+    r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(colorPrincipal=""))
+    assert r.json()["colorPrincipal"] is None

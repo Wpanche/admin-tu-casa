@@ -20,12 +20,17 @@ MAX_LARGO_SERVICIO = 80
 MIN_DESCRIPCION_PUBLICAR = 40
 MAX_DESCRIPCION = 4000
 MAX_DESCRIPCION_FOTO = 150
+MAX_HORARIO = 7
+MAX_LARGO_HORARIO = 80
+MAX_SECTOR = 1500
+MAX_DOCUMENTOS_PUBLICOS = 10
 LARGO_CARGO = (3, 120)
 LARGO_DESCRIPCION_VACANTE = (10, MAX_DESCRIPCION)
 LARGO_COMO_POSTULAR = (5, 500)
 _DIRECCION_WEB = re.compile(r"^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$")
 # Las mismas reglas que los CHECK de la tabla vitrinas (migración 0038).
 _CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_COLOR = re.compile(r"^#[0-9a-f]{6}$")
 LARGO_TELEFONO = (7, 20)
 
 
@@ -48,6 +53,14 @@ class Vitrina:
     correo_contacto: str | None
     telefono_contacto: str | None
     actualizada_en: datetime | None
+    # Una línea por franja de atención de la administración.
+    horario_atencion: tuple[str, ...] = ()
+    # Cómo es el sector: transporte, comercio y lugares cercanos.
+    sector: str = ""
+    # Documentos del conjunto (reglamento, manual de convivencia) que se publican.
+    documentos_publicos: tuple[UUID, ...] = ()
+    # Color principal de la página («#1565c0»); None deja el verde de tuCasa.
+    color_principal: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +127,34 @@ def limpiar_servicios(servicios: list[str]) -> tuple[str, ...]:
     if len(vistos) > MAX_SERVICIOS:
         raise DatosInvalidos("DEMASIADOS_SERVICIOS", f"Se admiten máximo {MAX_SERVICIOS} servicios")
     return tuple(vistos.values())
+
+
+def limpiar_horario(lineas: list[str]) -> tuple[str, ...]:
+    """Franjas de atención sin líneas vacías ni repetidas, en el orden en que se escribieron."""
+    vistas: dict[str, str] = {}
+    for linea in lineas:
+        texto = " ".join(linea.split())
+        if not texto:
+            continue
+        if len(texto) > MAX_LARGO_HORARIO:
+            raise DatosInvalidos(
+                "HORARIO_MUY_LARGO",
+                f"Cada línea del horario admite máximo {MAX_LARGO_HORARIO} caracteres",
+            )
+        vistas.setdefault(texto.lower(), texto)
+    if len(vistas) > MAX_HORARIO:
+        raise DatosInvalidos("HORARIO_MUY_LARGO", f"El horario admite máximo {MAX_HORARIO} líneas")
+    return tuple(vistas.values())
+
+
+def limpiar_color(color: str | None) -> str | None:
+    """Color en hexadecimal de seis cifras y en minúsculas; vacío deja el color de tuCasa."""
+    texto = (color or "").strip().lower()
+    if not texto:
+        return None
+    if not _COLOR.match(texto):
+        raise DatosInvalidos("COLOR_INVALIDO", "El color debe escribirse como #1a2b3c")
+    return texto
 
 
 def validar_contacto(correo: str | None, telefono: str | None) -> None:

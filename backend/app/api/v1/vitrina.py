@@ -1,6 +1,7 @@
 """Vitrina pública del conjunto: edición en el portal y lectura sin sesión (README, 6.28)."""
 
 from typing import Annotated
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Path, Response, UploadFile
@@ -45,6 +46,10 @@ async def guardar(
             mostrar_direccion=entrada.mostrar_direccion,
             correo_contacto=entrada.correo_contacto,
             telefono_contacto=entrada.telefono_contacto,
+            horario_atencion=entrada.horario_atencion,
+            sector=entrada.sector,
+            documentos_publicos=entrada.documentos_publicos,
+            color_principal=entrada.color_principal,
         ),
         deps.reloj.ahora(),
     )
@@ -148,6 +153,34 @@ async def logo_publico(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> Res
         leido.contenido,
         media_type=leido.tipo_contenido,
         headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@publico.get(
+    "/publico/conjuntos/{direccion_web}/documentos/{documento_id}",
+    responses={200: {"content": {"application/pdf": {}}}},
+    response_class=Response,
+)
+async def documento_publico(
+    direccion_web: DireccionWeb, documento_id: UUID, uow: Uow, deps: Deps
+) -> Response:
+    """Documento que la administración publicó (reglamento, manual de convivencia)."""
+    documento, contenido = await vitrina.documento_publico(
+        uow, deps.almacen, direccion_web, documento_id
+    )
+    nombre = quote(
+        f"{documento.titulo}.pdf"
+        if documento.archivo.tipo_contenido == "application/pdf"
+        else documento.archivo.nombre
+    )
+    return Response(
+        contenido,
+        media_type=documento.archivo.tipo_contenido,
+        headers={
+            "Cache-Control": _CACHE_FOTO_PUBLICA,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f"inline; filename*=UTF-8''{nombre}",
+        },
     )
 
 

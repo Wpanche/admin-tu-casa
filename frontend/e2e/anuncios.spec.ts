@@ -60,6 +60,11 @@ function vitrina(puedeEditar: boolean): Vitrina {
     actualizadaEn: new Date().toISOString(),
     fotos: [],
     vacantes: [],
+    horarioAtencion: [],
+    sector: '',
+    documentosPublicos: [],
+    colorPrincipal: null,
+    documentosPublicables: [],
     puedeEditar,
   };
 }

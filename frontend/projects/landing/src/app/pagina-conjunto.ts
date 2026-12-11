@@ -16,6 +16,8 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { pesos } from '../../../../src/app/shared/formato';
+import { iconoServicio } from './iconos-servicio';
+import { colorDelNavegador, HOST_TEMA_CONJUNTO } from './tema-conjunto';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
 import type {
   AnuncioPublico,
@@ -54,6 +56,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
 @Component({
   selector: 'tc-pagina-conjunto',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: HOST_TEMA_CONJUNTO,
   imports: [
     MarcaConjunto,
     DatePipe,
@@ -83,6 +86,9 @@ const CONTRATOS: Record<TipoContrato, string> = {
             }
             @if (v.vacantes.length) {
               <a mat-button href="#empleos">Empleos</a>
+            }
+            @if (v.documentos.length) {
+              <a mat-button href="#documentos">Documentos</a>
             }
             <a mat-button [routerLink]="['/c', direccion(), 'proveedores']">Proveedores</a>
           </nav>
@@ -168,11 +174,42 @@ const CONTRATOS: Record<TipoContrato, string> = {
               <ul class="tc-pc-servicios">
                 @for (s of v.servicios; track s) {
                   <li>
-                    <mat-icon aria-hidden="true">check_circle</mat-icon>
+                    <span class="tc-pc-icono-servicio" aria-hidden="true">
+                      <mat-icon>{{ icono(s) }}</mat-icon>
+                    </span>
                     <span>{{ s }}</span>
                   </li>
                 }
               </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.sector) {
+          <section id="sector" class="tc-pc-seccion" aria-labelledby="titulo-sector">
+            <div class="tc-pc-ancho grid items-start gap-x-12 gap-y-6 md:grid-cols-2">
+              <div>
+                <h2 id="titulo-sector" class="tc-pc-subtitulo">Ubicación y sector</h2>
+                <p class="m-0 max-w-[65ch] whitespace-pre-line leading-relaxed [text-wrap:pretty]">
+                  {{ v.sector }}
+                </p>
+              </div>
+              <div
+                class="tc-pc-tarjeta grid justify-items-start gap-3 p-5 [overflow-wrap:anywhere]"
+              >
+                <mat-icon aria-hidden="true" class="tc-pc-primario">location_on</mat-icon>
+                <p class="m-0">
+                  @if (v.direccion) {
+                    <strong>{{ v.direccion }}</strong><br />
+                  }
+                  {{ v.ciudad }}
+                </p>
+                @if (v.direccion) {
+                  <a mat-stroked-button [href]="enlaceMapa()" target="_blank" rel="noopener">
+                    <mat-icon aria-hidden="true">map</mat-icon> Abrir el mapa
+                  </a>
+                }
+              </div>
             </div>
           </section>
         }
@@ -381,10 +418,52 @@ const CONTRATOS: Record<TipoContrato, string> = {
           </div>
         </section>
 
-        @if (v.correoContacto || v.telefonoContacto) {
+        @if (v.documentos.length) {
+          <section id="documentos" class="tc-pc-seccion" aria-labelledby="titulo-documentos">
+            <div class="tc-pc-ancho">
+              <h2 id="titulo-documentos" class="tc-pc-subtitulo">Documentos del conjunto</h2>
+              <ul
+                class="tc-pc-documentos m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                @for (d of v.documentos; track d.id) {
+                  <li>
+                    <a
+                      class="flex min-h-14 items-center gap-3 px-4 py-3 [overflow-wrap:anywhere]"
+                      [href]="urlDocumento(d.id)"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      <mat-icon aria-hidden="true" class="tc-pc-primario shrink-0"
+                        >description</mat-icon
+                      >
+                      <span class="flex-1">{{ d.titulo }}</span>
+                      <mat-icon aria-hidden="true" class="tc-secundario shrink-0"
+                        >open_in_new</mat-icon
+                      >
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+        }
+
+        @if (v.correoContacto || v.telefonoContacto || v.horarioAtencion.length) {
           <section class="tc-pc-seccion tc-pc-alterna" aria-labelledby="titulo-contacto">
             <div class="tc-pc-ancho">
               <h2 id="titulo-contacto" class="tc-pc-subtitulo">Contacto de la administración</h2>
+              @if (v.horarioAtencion.length) {
+                <div class="mb-5">
+                  <h3 class="tc-pc-h3 mb-2 mt-0 flex items-center gap-2">
+                    <mat-icon aria-hidden="true">schedule</mat-icon> Horario de atención
+                  </h3>
+                  <ul class="m-0 ps-8 leading-relaxed">
+                    @for (h of v.horarioAtencion; track h) {
+                      <li>{{ h }}</li>
+                    }
+                  </ul>
+                </div>
+              }
               <div class="flex flex-wrap gap-3">
                 @if (v.correoContacto; as correo) {
                   <a mat-flat-button [href]="'mailto:' + correo">
@@ -522,17 +601,52 @@ const CONTRATOS: Record<TipoContrato, string> = {
       margin: 0;
       padding: 0;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-      gap: 0.75rem 1.5rem;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+      gap: 1rem;
       li {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.5rem;
+        display: grid;
+        justify-items: center;
+        align-content: start;
+        gap: 0.625rem;
+        padding: 1.25rem 0.75rem;
+        text-align: center;
+        text-wrap: balance;
+        border-radius: var(--mat-sys-corner-large);
+        background: var(--mat-sys-surface);
+        overflow-wrap: anywhere;
       }
+    }
+    .tc-pc-icono-servicio {
+      display: grid;
+      place-items: center;
+      width: 3.25rem;
+      height: 3.25rem;
+      border-radius: 50%;
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
       mat-icon {
-        flex: none;
-        color: var(--mat-sys-primary);
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 1.75rem;
       }
+    }
+    .tc-pc-documentos a {
+      color: inherit;
+      text-decoration: none;
+      &:hover {
+        background: var(--mat-sys-surface-container);
+      }
+    }
+    .tc-pc-tarjeta,
+    .tc-pc-documentos a {
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--mat-sys-corner-large);
+    }
+    .tc-pc-primario {
+      color: var(--mat-sys-primary);
+    }
+    .tc-pc-h3 {
+      font: var(--mat-sys-title-medium);
     }
     .tc-pc-vacantes {
       list-style: none;
@@ -672,6 +786,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
 export class PaginaConjunto implements OnInit {
   protected readonly api = inject(PublicoApi);
   private readonly titulo = inject(Title);
+  private readonly pintarNavegador = colorDelNavegador();
 
   /** Dirección web del conjunto (parámetro de la ruta). */
   readonly direccion = input.required<string>();
@@ -699,6 +814,7 @@ export class PaginaConjunto implements OnInit {
     try {
       const v = await this.api.conjunto(this.direccion());
       this.vitrina.set(v);
+      this.pintarNavegador(v.colorPrincipal);
       this.titulo.setTitle(`${v.nombre} · ${v.ciudad}`);
       void this.cargarOferta();
     } catch (e) {
@@ -723,6 +839,14 @@ export class PaginaConjunto implements OnInit {
     if (zonas) partes.push(zonas === 1 ? 'nuestra zona común' : 'nuestras zonas comunes');
     if (celdas) partes.push('un parqueadero por días');
     return partes.join(' o ');
+  }
+
+  protected icono(servicio: string): string {
+    return iconoServicio(servicio);
+  }
+
+  protected urlDocumento(documentoId: string): string {
+    return this.api.urlDocumento(this.direccion(), documentoId);
   }
 
   protected urlFoto(fotoId: string): string {
