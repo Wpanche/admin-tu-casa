@@ -13,19 +13,20 @@ import { mensajeDeError } from '../../shared/errores';
 import { claveConcepto } from './seccion-cartera';
 import { type CampoEscalar, SeccionEscalares } from './seccion-escalares';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const CATEGORIA = 'egresos.categoria.';
 const CATEGORIA_NUEVA = 'egresos.categoria.nueva.';
 const MAX_VALOR = 10_000_000_000_000;
 
 const CAMPOS: readonly CampoEscalar[] = [
-  { campo: 'umbral_unanimidad', tipo: 'entero', min: 1, max: MAX_VALOR },
+  { campo: 'umbral_unanimidad', tipo: 'entero', min: 1, max: MAX_VALOR, pesos: true },
   { campo: 'dias_recordatorio', tipo: 'entero', min: 1, max: 30 },
-  { campo: 'tope_urgente', tipo: 'entero', min: 1, max: MAX_VALOR },
+  { campo: 'tope_urgente', tipo: 'entero', min: 1, max: MAX_VALOR, pesos: true },
   { campo: 'dias_aviso_vencimiento', tipo: 'entero', min: 0, max: 30 },
   { campo: 'permite_urgentes', tipo: 'booleano' },
   { campo: 'licitacion_min_propuestas', tipo: 'entero', min: 1, max: 10 },
-  { campo: 'umbral_licitacion', tipo: 'entero', min: 1, max: MAX_VALOR },
+  { campo: 'umbral_licitacion', tipo: 'entero', min: 1, max: MAX_VALOR, pesos: true },
 ];
 
 interface CategoriaJson {
@@ -42,6 +43,7 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
 @Component({
   selector: 'tc-seccion-egresos',
   imports: [
+    CampoPesos,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -82,7 +84,8 @@ function esCategoria(valor: unknown): valor is CategoriaJson {
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Presupuesto {{ anio }}</mat-label>
-                <input matInput type="number" formControlName="presupuesto" min="0" />
+                <span matTextPrefix>$&nbsp;</span>
+                <input tcPesos matInput formControlName="presupuesto" min="0" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               @if (grupo.controls.id.value) {

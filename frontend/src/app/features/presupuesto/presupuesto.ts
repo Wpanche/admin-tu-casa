@@ -36,6 +36,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { planAplicarCuota } from './aplicar-cuota';
 import { abrirAsistentePresupuesto } from './asistente-presupuesto';
 import { porcentajeTexto } from '../../shared/formato';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 type LineaEjecucion = EjecucionPresupuestal['lineas'][number];
 
@@ -69,6 +70,7 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
 @Component({
   selector: 'tc-presupuesto',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     CampoArchivo,
     DatePipe,
@@ -412,7 +414,8 @@ const MESES = Array.from({ length: 12 }, (_, i) =>
                         </mat-form-field>
                         <mat-form-field class="min-w-0 flex-[1_1_8rem]">
                           <mat-label>Valor del año</mat-label>
-                          <input matInput type="number" min="1" formControlName="valor" />
+                          <span matTextPrefix>$&nbsp;</span>
+                          <input tcPesos matInput min="1" formControlName="valor" />
                           <mat-error tcErrorCampo></mat-error>
                         </mat-form-field>
                         <button

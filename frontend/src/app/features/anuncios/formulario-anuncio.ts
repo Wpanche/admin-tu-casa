@@ -17,6 +17,7 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 import { NOMBRE_TIPO_UNIDAD } from '../../shared/etiquetas';
 import { VALIDACION } from '../../shared/validacion';
 import { NOMBRE_TIPO_ANUNCIO } from './etiquetas-anuncios';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 /** La API exige al menos un medio de contacto: teléfono o correo. */
 function conContacto(grupo: AbstractControl): ValidationErrors | null {
@@ -36,6 +37,7 @@ function opcional(valor: number | null): number | null {
 @Component({
   selector: 'tc-formulario-anuncio',
   imports: [
+    CampoPesos,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -84,7 +86,7 @@ function opcional(valor: number | null): number | null {
         <mat-form-field class="min-w-0 flex-1">
           <mat-label>{{ esArriendo() ? 'Canon mensual' : 'Precio de venta' }}</mat-label>
           <span matTextPrefix>$&nbsp;</span>
-          <input matInput type="number" formControlName="precio" min="1" />
+          <input tcPesos matInput formControlName="precio" min="1" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field class="min-w-0 flex-1">

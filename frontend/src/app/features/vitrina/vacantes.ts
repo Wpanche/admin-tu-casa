@@ -14,6 +14,7 @@ import { pesos } from '../../shared/formato';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 export const CONTRATOS: Record<TipoContrato, string> = {
   TERMINO_INDEFINIDO: 'Término indefinido',
@@ -27,6 +28,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
 @Component({
   selector: 'tc-vacantes',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
@@ -64,7 +66,8 @@ export const CONTRATOS: Record<TipoContrato, string> = {
         <div class="flex flex-wrap gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Salario mensual (opcional)</mat-label>
-            <input matInput type="number" min="1" formControlName="salario" />
+            <span matTextPrefix>$&nbsp;</span>
+            <input tcPesos matInput min="1" formControlName="salario" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -97,12 +100,7 @@ export const CONTRATOS: Record<TipoContrato, string> = {
       </form>
     }
     <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar cargo" />
-    <div
-      class="tc-tabla-contenedor mt-4"
-      role="region"
-      aria-label="Vacantes"
-      tabindex="0"
-    >
+    <div class="tc-tabla-contenedor mt-4" role="region" aria-label="Vacantes" tabindex="0">
       <table class="tc-tabla w-full">
         <thead>
           <tr>

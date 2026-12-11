@@ -29,6 +29,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 /**
  * Egresos del conjunto: la administración los registra con su soporte y los envía al consejo;
@@ -36,7 +37,10 @@ import { SELECTOR_FECHA } from '../../shared/selector-fecha';
  */
 @Component({
   selector: 'tc-egresos',
-  imports: [SELECTOR_FECHA, CampoArchivo, 
+  imports: [
+    CampoPesos,
+    SELECTOR_FECHA,
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
@@ -94,7 +98,8 @@ import { SELECTOR_FECHA } from '../../shared/selector-fecha';
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor</mat-label>
-              <input matInput type="number" formControlName="valor" min="1" />
+              <span matTextPrefix>$&nbsp;</span>
+              <input tcPesos matInput formControlName="valor" min="1" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
@@ -121,10 +126,7 @@ import { SELECTOR_FECHA } from '../../shared/selector-fecha';
               [(archivo)]="soporte"
             />
             <span class="flex-1"></span>
-            <button
-              mat-flat-button
-              type="submit"
-              [disabled]="!soporte() || ocupado()">
+            <button mat-flat-button type="submit" [disabled]="!soporte() || ocupado()">
               Registrar
             </button>
           </div>
@@ -146,48 +148,53 @@ import { SELECTOR_FECHA } from '../../shared/selector-fecha';
         </mat-form-field>
       </div>
       <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por número, proveedor o concepto" />
-      <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Egresos registrados" tabindex="0">
-      <table class="tc-tabla w-full">
-        <thead>
-          <tr>
-            <th scope="col" tcColumna="numero" [tabla]="tabla">Número</th>
-            <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
-            <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor y concepto</th>
-            <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
-            <th scope="col" class="text-right tc-num" tcColumna="valor" [tabla]="tabla">Valor</th>
-            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (e of tabla.filas(); track e.id) {
+      <div
+        class="tc-tabla-contenedor mt-2"
+        role="region"
+        aria-label="Egresos registrados"
+        tabindex="0"
+      >
+        <table class="tc-tabla w-full">
+          <thead>
             <tr>
-              <td>
-                <a [routerLink]="['/egresos', e.id]" class="font-mono"
-                  >{{ e.anio }}-{{ e.numero }}</a
-                >
-              </td>
-              <td>{{ e.fecha | date: 'dd/MM/yyyy' }}</td>
-              <td>
-                {{ e.proveedorNombre }}<br /><span class="text-sm">{{ e.descripcion }}</span>
-              </td>
-              <td>{{ e.categoriaNombre }}</td>
-              <td class="tc-num">{{ pesos(e.valor) }}</td>
-              <td>
-                {{ nombreEstado[e.estado] }}
-                @if (e.urgente) {
-                  <br /><span class="text-sm">Pago urgente</span>
-                }
-              </td>
+              <th scope="col" tcColumna="numero" [tabla]="tabla">Número</th>
+              <th scope="col" tcColumna="fecha" [tabla]="tabla">Fecha</th>
+              <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor y concepto</th>
+              <th scope="col" tcColumna="categoria" [tabla]="tabla">Categoría</th>
+              <th scope="col" class="text-right tc-num" tcColumna="valor" [tabla]="tabla">Valor</th>
+              <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
             </tr>
-          } @empty {
-            @if (egresos().length === 0) {
+          </thead>
+          <tbody>
+            @for (e of tabla.filas(); track e.id) {
               <tr>
-                <td colspan="6">Sin egresos.</td>
+                <td>
+                  <a [routerLink]="['/egresos', e.id]" class="font-mono"
+                    >{{ e.anio }}-{{ e.numero }}</a
+                  >
+                </td>
+                <td>{{ e.fecha | date: 'dd/MM/yyyy' }}</td>
+                <td>
+                  {{ e.proveedorNombre }}<br /><span class="text-sm">{{ e.descripcion }}</span>
+                </td>
+                <td>{{ e.categoriaNombre }}</td>
+                <td class="tc-num">{{ pesos(e.valor) }}</td>
+                <td>
+                  {{ nombreEstado[e.estado] }}
+                  @if (e.urgente) {
+                    <br /><span class="text-sm">Pago urgente</span>
+                  }
+                </td>
               </tr>
+            } @empty {
+              @if (egresos().length === 0) {
+                <tr>
+                  <td colspan="6">Sin egresos.</td>
+                </tr>
+              }
             }
-          }
-        </tbody>
-      </table>
+          </tbody>
+        </table>
       </div>
     </section>
   `,

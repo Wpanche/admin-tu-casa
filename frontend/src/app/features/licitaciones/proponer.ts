@@ -13,6 +13,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
 import { formatearPesos } from '../cartera/formato-cartera';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 /**
  * Página del proveedor invitado a una licitación (enlace que le llega por correo). Envía su
@@ -21,6 +22,7 @@ import { CampoArchivo } from '../../shared/campo-archivo';
 @Component({
   selector: 'tc-proponer',
   imports: [
+    CampoPesos,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -90,7 +92,8 @@ import { CampoArchivo } from '../../shared/campo-archivo';
                 <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
                   <mat-form-field>
                     <mat-label>Valor total con impuestos</mat-label>
-                    <input matInput type="number" min="1" formControlName="valor" />
+                    <span matTextPrefix>$&nbsp;</span>
+                    <input tcPesos matInput min="1" formControlName="valor" />
                     <mat-error tcErrorCampo></mat-error>
                   </mat-form-field>
                   <mat-form-field>

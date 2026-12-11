@@ -232,6 +232,13 @@ test.describe('Mis pagos', () => {
     // Avisar que pagó: el valor y la fecha ya vienen llenos.
     await dialogo.getByRole('button', { name: 'Ya hice la transferencia' }).click();
     await expect(dialogo.getByText(/Pagaste \$320\.000 hoy, \d+ de/)).toBeVisible();
+    // Si pagó otro valor, el campo muestra los miles con punto mientras escribe.
+    await dialogo.getByRole('button', { name: 'Pagué otro valor u otro día' }).click();
+    const valor = dialogo.getByLabel('Valor que pagaste');
+    await expect(valor).toHaveValue('320.000');
+    await valor.fill('1500000');
+    await expect(valor).toHaveValue('1.500.000');
+    await valor.fill('320000');
     await dialogo.getByRole('button', { name: 'Avisar que ya pagué' }).click();
     await expect(dialogo).toBeHidden();
     await expect(

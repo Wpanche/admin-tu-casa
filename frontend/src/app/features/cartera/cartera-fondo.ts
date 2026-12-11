@@ -17,6 +17,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 type MovimientoFondo = Fondo['movimientos'][number];
 
@@ -26,7 +27,10 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
 /** Fondo de imprevistos (Ley 675, art. 35): saldo, movimientos y registro de usos con su soporte. */
 @Component({
   selector: 'tc-cartera-fondo',
-  imports: [SELECTOR_FECHA, TABLA_FILTRABLE,
+  imports: [
+    CampoPesos,
+    SELECTOR_FECHA,
+    TABLA_FILTRABLE,
     CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
@@ -67,7 +71,8 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor</mat-label>
-              <input matInput formControlName="valor" inputmode="numeric" />
+              <span matTextPrefix>$&nbsp;</span>
+              <input tcPesos="texto" matInput formControlName="valor" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>

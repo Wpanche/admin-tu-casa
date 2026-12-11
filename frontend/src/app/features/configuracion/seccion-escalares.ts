@@ -16,6 +16,7 @@ import type {
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 /** Cómo se edita un parámetro simple de una sección. */
 export type CampoEscalar =
@@ -26,6 +27,8 @@ export type CampoEscalar =
       readonly max: number;
       /** Vacío se envía como ``null`` (p. ej. "sin umbral"). */
       readonly anulable?: boolean;
+      /** Valor en pesos: se escribe con separador de miles. */
+      readonly pesos?: boolean;
     }
   | { readonly campo: string; readonly tipo: 'booleano' }
   | { readonly campo: string; readonly tipo: 'texto'; readonly patron?: RegExp }
@@ -79,6 +82,7 @@ function aTexto(valor: unknown): string {
 @Component({
   selector: 'tc-seccion-escalares',
   imports: [
+    CampoPesos,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -113,13 +117,20 @@ function aTexto(valor: unknown): string {
             @case ('entero') {
               <mat-form-field>
                 <mat-label>{{ etiqueta(c.campo) }}</mat-label>
-                <input
-                  matInput
-                  type="number"
-                  [formControlName]="c.campo"
-                  [min]="c.min"
-                  [max]="c.max"
-                />
+                @if (c.pesos) {
+                  <span matTextPrefix>$&nbsp;</span>
+                }
+                @if (c.pesos) {
+                  <input matInput tcPesos [formControlName]="c.campo" [min]="c.min" [max]="c.max" />
+                } @else {
+                  <input
+                    matInput
+                    type="number"
+                    [formControlName]="c.campo"
+                    [min]="c.min"
+                    [max]="c.max"
+                  />
+                }
                 @if (c.anulable) {
                   <mat-hint>Vacío: sin valor.</mat-hint>
                 }
