@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { CambioConsejo, Perfil, VistaConsejo } from '../src/app/core/api/tipos';
+import { configuracionConvivencia } from './soporte/datos';
 import { CONJUNTO_ID, Escenario, fechaEn, perfil } from './soporte/escenario';
 
 const ANA = '00000000-0000-4000-8000-000000000901';
@@ -337,4 +338,28 @@ test('el inicio muestra los votos pendientes del consejo y las novedades del con
 
   await porResolver.getByRole('link', { name: /Cambio de consejo esperando tu voto/ }).click();
   await expect(page).toHaveURL(/\/consejo-administracion$/);
+});
+
+test('el consejo consulta la configuración y sabe quién cambia cada dato', async ({ page }) => {
+  const e = new Escenario(page, perfil('Ana Consejo', ['RESIDENT', 'CONSEJO']));
+  let pidioCatalogo = false;
+  e.en('GET', '/configuracion', configuracionConvivencia)
+    .en('GET', '/configuracion/solicitudes', () => [])
+    .en('GET', '/documentos', () => [])
+    .en('GET', '/contabilidad/catalogo', () => {
+      pidioCatalogo = true;
+      return [];
+    });
+  await e.iniciar('/consejo?seccion=porteria');
+  await expect(page.getByText(/Aquí consultas la configuración vigente/)).toBeVisible();
+  await expect(
+    page.getByText(/Solo consulta\. Estos datos los cambia la administración/),
+  ).toBeVisible();
+
+  await page.getByRole('link', { name: 'Contabilidad' }).click();
+  await expect(
+    page.getByText(/Las cuentas del PUC las consultan la administración, el revisor fiscal/),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(pidioCatalogo).toBe(false);
 });
