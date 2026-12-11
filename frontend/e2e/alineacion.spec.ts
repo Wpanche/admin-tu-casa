@@ -223,6 +223,7 @@ test.describe('Alineación de filas con campos', () => {
           minutosToleranciaQuorum: 15,
           aniosRetencionPoderes: 10,
           poderesDepuradosEn: null,
+          eligeConsejo: false,
         },
         quorum: {
           unidadesPresentes: 0,
@@ -251,6 +252,7 @@ test.describe('Alineación de filas con campos', () => {
         votaciones: [
           {
             id: '00000000-0000-4000-8000-000000000b02',
+            tipo: 'DECISION',
             orden: 1,
             enunciado: '¿Aprueba el presupuesto?',
             opciones: ['Sí', 'No'],
@@ -268,11 +270,17 @@ test.describe('Alineación de filas con campos', () => {
             opcionGanadora: null,
             decisionAdoptada: false,
             misVotos: {},
+            misOpciones: {},
+            eleccion: null,
           },
         ],
         votos: [],
         segundaConvocatoriaId: null,
         escaneosSoloAdminDesde: null,
+        postulaciones: [],
+        puedePostularse: false,
+        miPostulacionId: null,
+        elegibles: [],
       });
       e.en('GET', `/asambleas/${id}`, detalle).en('GET', '/conjunto/unidades', () => []);
       await e.iniciar(`/asambleas/${id}`);

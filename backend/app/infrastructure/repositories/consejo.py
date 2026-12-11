@@ -43,6 +43,7 @@ def _cambio(f: Fila) -> CambioConsejo:
         propuesto_por_id=f["propuesto_por_id"],
         propuesto_en=f["propuesto_en"],
         resuelto_en=f["resuelto_en"],
+        eleccion_id=f["eleccion_id"],
         votos=tuple(
             VotoConsejero(
                 usuario_id=UUID(v["usuario_id"]),
@@ -62,8 +63,8 @@ class RepositorioCambiosConsejoPostgres(RepositorioBase):
             """
             INSERT INTO cambios_consejo (conjunto_id, acta_documento_id, fecha_asamblea,
                                          periodo_hasta, entrantes, salientes, revisa,
-                                         propuesto_por_id, propuesto_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                         propuesto_por_id, propuesto_en, eleccion_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -76,6 +77,7 @@ class RepositorioCambiosConsejoPostgres(RepositorioBase):
                 str(nuevo.revisa),
                 nuevo.propuesto_por_id,
                 nuevo.propuesto_en,
+                nuevo.eleccion_id,
             ),
         )
         creado = await self.por_id(fila["id"])

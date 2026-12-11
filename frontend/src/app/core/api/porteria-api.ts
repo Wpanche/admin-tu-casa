@@ -28,7 +28,8 @@ export interface FiltroFechas {
 function parametros(valores: Record<string, string | boolean | undefined | null>): HttpParams {
   let params = new HttpParams();
   for (const [clave, valor] of Object.entries(valores)) {
-    if (valor !== undefined && valor !== null && valor !== '') params = params.set(clave, String(valor));
+    if (valor !== undefined && valor !== null && valor !== '')
+      params = params.set(clave, String(valor));
   }
   return params;
 }
@@ -41,7 +42,9 @@ export class PorteriaApi {
 
   buscar(q: string): Promise<ResultadoBusqueda[]> {
     return firstValueFrom(
-      this.http.get<ResultadoBusqueda[]>(`${this.base}/porteria/buscar`, { params: parametros({ q }) }),
+      this.http.get<ResultadoBusqueda[]>(`${this.base}/porteria/buscar`, {
+        params: parametros({ q }),
+      }),
     );
   }
 
@@ -60,7 +63,9 @@ export class PorteriaApi {
 
   visitasPorDocumento(documento: string): Promise<VisitaPorteria[]> {
     return firstValueFrom(
-      this.http.get<VisitaPorteria[]>(`${this.base}/porteria/visitas`, { params: parametros({ documento }) }),
+      this.http.get<VisitaPorteria[]>(`${this.base}/porteria/visitas`, {
+        params: parametros({ documento }),
+      }),
     );
   }
 
@@ -85,14 +90,20 @@ export class PorteriaApi {
 
   registrarIngreso(id: string, entrada: IngresoEntrada): Promise<Acceso> {
     return firstValueFrom(
-      this.http.post<Acceso>(`${this.base}/porteria/visitas/${encodeURIComponent(id)}/ingreso`, entrada),
+      this.http.post<Acceso>(
+        `${this.base}/porteria/visitas/${encodeURIComponent(id)}/ingreso`,
+        entrada,
+      ),
     );
   }
 
   /** Ingreso según el protocolo del conjunto cuando el residente no responde. */
   aplicarProtocolo(id: string, entrada: ProtocoloEntrada): Promise<Acceso> {
     return firstValueFrom(
-      this.http.post<Acceso>(`${this.base}/porteria/visitas/${encodeURIComponent(id)}/protocolo`, entrada),
+      this.http.post<Acceso>(
+        `${this.base}/porteria/visitas/${encodeURIComponent(id)}/protocolo`,
+        entrada,
+      ),
     );
   }
 
@@ -132,15 +143,20 @@ export class PorteriaApi {
 
   correspondencia(estado?: EstadoCorrespondencia): Promise<Correspondencia[]> {
     return firstValueFrom(
-      this.http.get<Correspondencia[]>(`${this.base}/correspondencia`, { params: parametros({ estado }) }),
+      this.http.get<Correspondencia[]>(`${this.base}/correspondencia`, {
+        params: parametros({ estado }),
+      }),
     );
   }
 
   entregar(id: string, recibidoPor: string): Promise<Correspondencia> {
     return firstValueFrom(
-      this.http.post<Correspondencia>(`${this.base}/correspondencia/${encodeURIComponent(id)}/entrega`, {
-        recibidoPor,
-      }),
+      this.http.post<Correspondencia>(
+        `${this.base}/correspondencia/${encodeURIComponent(id)}/entrega`,
+        {
+          recibidoPor,
+        },
+      ),
     );
   }
 
@@ -159,7 +175,11 @@ export class PorteriaApi {
   }
 
   minuta(filtro: FiltroFechas & { categoria?: CategoriaMinuta }): Promise<Minuta[]> {
-    const params = parametros({ desde: filtro.desde, hasta: filtro.hasta, categoria: filtro.categoria });
+    const params = parametros({
+      desde: filtro.desde,
+      hasta: filtro.hasta,
+      categoria: filtro.categoria,
+    });
     return firstValueFrom(this.http.get<Minuta[]>(`${this.base}/porteria/minuta`, { params }));
   }
 

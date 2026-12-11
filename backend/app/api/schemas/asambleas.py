@@ -5,16 +5,19 @@ Los coeficientes y pesos salen como número con cuatro decimales; el porcentaje,
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import Field
 
 from app.api.schemas.base import Esquema
+from app.api.schemas.consejo import PersonaCambioSalida
 from app.application.asambleas import DetalleAsamblea, MiUnidad, VotacionConResultado
 from app.domain.asambleas import (
     Asamblea,
     Asistencia,
     Poder,
+    Postulacion,
     Quorum,
     ReglamentoAsambleas,
     Voto,
@@ -32,6 +35,7 @@ from app.domain.enums import (
     RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
+    TipoVotacion,
 )
 
 
@@ -63,6 +67,8 @@ class AsambleaSalida(Esquema):
     anios_retencion_poderes: int
     # Cuándo se borraron las copias escaneadas de los poderes (retención del reglamento).
     poderes_depurados_en: datetime | None
+    # La asamblea elige consejo: los propietarios se postulan hasta que se prepara la elección.
+    elige_consejo: bool
 
     @classmethod
     def desde(cls, a: Asamblea) -> "AsambleaSalida":
@@ -91,6 +97,7 @@ class AsambleaSalida(Esquema):
             minutos_tolerancia_quorum=a.reglas.minutos_tolerancia_quorum,
             anios_retencion_poderes=a.reglas.anios_retencion_poderes,
             poderes_depurados_en=a.poderes_depurados_en,
+            elige_consejo=a.elige_consejo,
         )
 
 
@@ -278,8 +285,18 @@ class ConteoSalida(Esquema):
     peso: float
 
 
+class EleccionSalida(Esquema):
+    puestos: int
+    # Opciones (postulantes) elegidas, de más a menos peso.
+    elegidos: list[int]
+    # Empatados en el último puesto que no caben todos: la asamblea desempata.
+    empatados: list[int]
+    puestos_libres: int
+
+
 class VotacionSalida(Esquema):
     id: UUID
+    tipo: TipoVotacion
     orden: int
     enunciado: str
     opciones: list[str]
@@ -299,8 +316,12 @@ class VotacionSalida(Esquema):
     umbral: float
     opcion_ganadora: int | None
     decision_adoptada: bool
-    # Opción con que votó cada una de mis unidades.
+    # Opción con que votó cada una de mis unidades (la primera, en la elección del consejo).
     mis_votos: dict[str, int]
+    # Todas las opciones que marcó cada una de mis unidades (varias en la elección).
+    mis_opciones: dict[str, list[int]]
+    # Solo en la elección del consejo.
+    eleccion: EleccionSalida | None
 
     @classmethod
     def desde(cls, v: VotacionConResultado, coeficiente_actual: Decimal) -> "VotacionSalida":
@@ -315,6 +336,7 @@ class VotacionSalida(Esquema):
 
         return cls(
             id=votacion.id,
+            tipo=votacion.tipo,
             orden=votacion.orden,
             enunciado=votacion.enunciado,
             opciones=list(votacion.opciones),
@@ -329,12 +351,22 @@ class VotacionSalida(Esquema):
                 ConteoSalida(opcion=o, unidades=c.unidades, peso=float(c.peso))
                 for o, c in zip(votacion.opciones, votacion.conteo, strict=True)
             ],
-            votos_emitidos=sum(c.unidades for c in votacion.conteo),
+            # Unidades que votaron (en la elección cada una marca varios postulantes).
+            votos_emitidos=votacion.unidades_votantes,
             base=float(v.resultado.base),
             umbral=float(v.resultado.umbral),
             opcion_ganadora=v.resultado.opcion_ganadora,
             decision_adoptada=v.resultado.decision_adoptada,
-            mis_votos={str(u): o for u, o in v.mis_votos.items()},
+            mis_votos={str(u): o[0] for u, o in v.mis_votos.items()},
+            mis_opciones={str(u): list(o) for u, o in v.mis_votos.items()},
+            eleccion=EleccionSalida(
+                puestos=votacion.puestos or 0,
+                elegidos=list(v.eleccion.elegidos),
+                empatados=list(v.eleccion.empatados),
+                puestos_libres=v.eleccion.puestos_libres,
+            )
+            if v.eleccion
+            else None,
         )
 
 
@@ -344,15 +376,56 @@ class VotacionEntrada(Esquema):
     mayoria: MayoriaVotacion
 
 
-class VotoEntrada(Esquema):
-    opcion: int = Field(ge=0)
+class _Opciones(Esquema):
+    """Una opción (``opcion``) o, en la elección del consejo, varias (``opciones``)."""
+
+    opcion: int | None = Field(default=None, ge=0)
+    opciones: list[Annotated[int, Field(ge=0)]] | None = Field(default=None, max_length=40)
+
+    @property
+    def marcadas(self) -> list[int]:
+        return [*([] if self.opcion is None else [self.opcion]), *(self.opciones or [])]
+
+
+class VotoEntrada(_Opciones):
     # Sin unidades: vota por todas las presentes que representa y que no han votado.
     unidad_ids: list[UUID] | None = None
 
 
-class VotoMesaEntrada(Esquema):
+class VotoMesaEntrada(_Opciones):
     unidad_id: UUID
-    opcion: int = Field(ge=0)
+
+
+class PostulacionEntrada(Esquema):
+    presentacion: str | None = Field(default=None, max_length=500)
+
+
+class PostulacionMesaEntrada(PostulacionEntrada):
+    usuario_id: UUID
+
+
+class EleccionEntrada(Esquema):
+    puestos: int = Field(ge=1, le=15)
+
+
+class PostulacionSalida(Esquema):
+    id: UUID
+    usuario_id: UUID
+    nombre_completo: str
+    presentacion: str | None
+    postulada_en: datetime
+    por_la_mesa: bool
+
+    @classmethod
+    def desde(cls, p: Postulacion) -> "PostulacionSalida":
+        return cls(
+            id=p.id,
+            usuario_id=p.usuario_id,
+            nombre_completo=p.nombre_completo,
+            presentacion=p.presentacion,
+            postulada_en=p.postulada_en,
+            por_la_mesa=p.por_la_mesa,
+        )
 
 
 class VotosEmitidosSalida(Esquema):
@@ -396,6 +469,11 @@ class DetalleAsambleaSalida(Esquema):
     # Desde cuándo las copias escaneadas de los poderes solo las descarga la administración
     # (dos meses después del cierre: vence el plazo de impugnación).
     escaneos_solo_admin_desde: datetime | None
+    # Elección del consejo.
+    postulaciones: list[PostulacionSalida]
+    puede_postularse: bool
+    mi_postulacion_id: UUID | None
+    elegibles: list[PersonaCambioSalida]
 
     @classmethod
     def desde(cls, d: DetalleAsamblea) -> "DetalleAsambleaSalida":
@@ -414,4 +492,8 @@ class DetalleAsambleaSalida(Esquema):
             votos=[VotoSalida.desde(v) for v in d.votos],
             segunda_convocatoria_id=d.segunda_convocatoria_id,
             escaneos_solo_admin_desde=d.escaneos_solo_admin_desde,
+            postulaciones=[PostulacionSalida.desde(p) for p in d.postulaciones],
+            puede_postularse=d.puede_postularse,
+            mi_postulacion_id=d.mi_postulacion_id,
+            elegibles=[PersonaCambioSalida.desde(p) for p in d.elegibles],
         )

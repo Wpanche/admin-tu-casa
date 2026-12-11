@@ -1,7 +1,8 @@
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { MatTimepickerModule } from '@angular/material/timepicker';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -46,6 +47,36 @@ const DIAS_CALENDARIO = 14;
 interface DiaOcupacion {
   readonly fecha: string;
   readonly franjas: FranjaOcupada[];
+  /** Dentro de la anticipación con que se reserva la zona. */
+  readonly reservable: boolean;
+}
+
+/** Icono según el nombre de la zona (gimnasio, salón, piscina…). */
+export function iconoZona(nombre: string): string {
+  const n = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const reglas: [RegExp, string][] = [
+    [/gym|gimnasio/, 'fitness_center'],
+    [/piscina|pool/, 'pool'],
+    [/bbq|asador|parrilla/, 'outdoor_grill'],
+    [/cancha|futbol|tenis|squash|baloncesto|deport/, 'sports_soccer'],
+    [/salon|social|comunal|evento|fiesta/, 'celebration'],
+    [/juego|infantil|ninos/, 'toys'],
+    [/sauna|turco|spa|jacuzzi/, 'hot_tub'],
+    [/cowork|estudio|biblioteca|lectura/, 'menu_book'],
+    [/terraza|kiosco|jardin|parque/, 'deck'],
+  ];
+  return reglas.find(([patron]) => patron.test(n))?.[1] ?? 'event_seat';
+}
+
+/** `HH:mm` de lo que entrega el selector de hora (texto `HH:mm[:ss]` o una fecha). */
+function hora(valor: unknown): string {
+  if (valor instanceof Date) {
+    return `${String(valor.getHours()).padStart(2, '0')}:${String(valor.getMinutes()).padStart(2, '0')}`;
+  }
+  return typeof valor === 'string' ? valor.slice(0, 5) : '';
 }
 
 /**
@@ -60,6 +91,7 @@ interface DiaOcupacion {
     MatTimepickerModule,
     CampoArchivo,
     DatePipe,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -72,6 +104,124 @@ interface DiaOcupacion {
     VALIDACION,
     TABLA_FILTRABLE,
   ],
+  styles: `
+    .tc-zonas {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .tc-zona {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      min-height: 4.5rem;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 0.75rem;
+      background: var(--mat-sys-surface-container-lowest);
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+    .tc-zona:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+    .tc-zona:focus-visible,
+    .tc-dia:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+    .tc-zona-elegida {
+      border: 2px solid var(--mat-sys-primary);
+      background: var(--mat-sys-surface-container-low);
+    }
+    .tc-zona-icono {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 0.75rem;
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
+    }
+    .tc-zona-texto {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+    }
+    .tc-zona-nombre {
+      font: var(--mat-sys-title-medium);
+      overflow-wrap: anywhere;
+    }
+    .tc-zona-marca {
+      flex: none;
+      color: var(--mat-sys-primary);
+    }
+    .tc-reglas {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: 0.75rem 1.5rem;
+      margin: 0 0 1rem;
+      dt {
+        font: var(--mat-sys-label-medium);
+        color: var(--mat-sys-on-surface-variant);
+      }
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+    .tc-paso {
+      margin: 1.5rem 0 0.5rem;
+      font: var(--mat-sys-title-medium);
+    }
+    .tc-dias {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .tc-dia {
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 0.75rem;
+      background: var(--mat-sys-surface-container-low);
+      color: inherit;
+      font: inherit;
+      text-align: start;
+    }
+    button.tc-dia:not(:disabled) {
+      cursor: pointer;
+    }
+    button.tc-dia:not(:disabled):hover {
+      background: var(--mat-sys-surface-container);
+    }
+    .tc-dia:disabled {
+      opacity: 0.6;
+    }
+    .tc-dia-elegido {
+      border: 2px solid var(--mat-sys-primary);
+      background: var(--mat-sys-surface-container-lowest);
+    }
+    .tc-resumen {
+      margin: 0.5rem 0;
+      padding: 0.75rem 1rem;
+      border-radius: 0.75rem;
+      background: var(--mat-sys-surface-container-low);
+      font: var(--mat-sys-body-large);
+    }
+  `,
   template: `
     <header class="tc-encabezado">
       <div class="tc-encabezado-texto">
@@ -129,140 +279,228 @@ interface DiaOcupacion {
     }
 
     @if (zonas().length > 0) {
-      <section aria-labelledby="ocupacion" class="tc-panel max-w-5xl">
+      <section aria-labelledby="elegir-zona" class="tc-panel max-w-5xl">
         <div class="tc-panel-cabecera">
-          <span class="tc-panel-icono"><mat-icon>event_available</mat-icon></span>
-          <h2 id="ocupacion">Disponibilidad</h2>
+          <span class="tc-panel-icono"><mat-icon>meeting_room</mat-icon></span>
+          <h2 id="elegir-zona">{{ puedeReservar() ? '1. Elige la zona' : 'Zonas' }}</h2>
         </div>
-        <mat-form-field class="w-full max-w-sm">
-          <mat-label>Zona</mat-label>
-          <mat-select [value]="zonaId()" (selectionChange)="zonaId.set($event.value)">
-            @for (z of zonas(); track z.id) {
-              <mat-option [value]="z.id">{{ z.nombre }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        @if (zona(); as z) {
-          <div class="tc-nota">
-            <mat-icon>schedule</mat-icon>
-            <p>
-              Abre de {{ z.horarioApertura.slice(0, 5) }} a {{ z.horarioCierre.slice(0, 5) }}
-              {{ z.horarioCierre <= z.horarioApertura ? 'del día siguiente' : '' }} · máximo
-              {{ z.maxHoras }} {{ z.maxHoras === 1 ? 'hora' : 'horas' }} · hasta
-              {{ z.capacidad }} personas · se reserva con hasta {{ z.anticipacionDias }} días de
-              anticipación
-              @if (z.valorAlquiler > 0) {
-                · alquiler {{ pesos(z.valorAlquiler) }}
-              }
-              @if (z.requiereAprobacion || z.valorAlquiler > 0) {
-                · requiere aprobación de la administración
-              }
-              @if (z.esencial) {
-                · zona esencial
-              }
-            </p>
-          </div>
-          @if (z.descripcion) {
-            <div class="tc-nota">
-              <mat-icon>rule</mat-icon>
-              <p class="whitespace-pre-line">{{ z.descripcion }}</p>
-            </div>
-          }
-          <ul
-            class="mt-2 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-4 lg:grid-cols-7"
-            aria-label="Ocupación por día"
-          >
-            @for (d of calendario(); track d.fecha) {
-              <li
-                class="rounded-xl border border-solid border-[var(--mat-sys-outline-variant)] bg-[var(--mat-sys-surface-container-low)] p-3"
+        <ul class="tc-zonas" aria-labelledby="elegir-zona">
+          @for (z of zonas(); track z.id) {
+            <li>
+              <button
+                type="button"
+                class="tc-zona"
+                [class.tc-zona-elegida]="z.id === zonaId()"
+                [attr.aria-pressed]="z.id === zonaId()"
+                (click)="elegirZona(z.id)"
               >
-                <strong class="block">{{ d.fecha | date: 'EEE d MMM' }}</strong>
-                @for (f of d.franjas; track $index) {
-                  <span class="block" [class.font-medium]="f.propia">
-                    {{ f.horaInicio.slice(0, 5) }}–{{ f.horaFin.slice(0, 5) }}
-                    {{ f.propia ? '(tuya)' : f.estado !== 'CONFIRMADA' ? '(por confirmar)' : '' }}
-                  </span>
-                } @empty {
-                  <span class="tc-pastilla tc-ok mt-1">Libre</span>
+                <span class="tc-zona-icono" aria-hidden="true"
+                  ><mat-icon>{{ iconoZona(z.nombre) }}</mat-icon></span
+                >
+                <span class="tc-zona-texto">
+                  <span class="tc-zona-nombre">{{ z.nombre }}</span>
+                  <span class="tc-secundario text-sm"
+                    >{{ z.horarioApertura.slice(0, 5) }}–{{ z.horarioCierre.slice(0, 5) }} ·
+                    {{ z.valorAlquiler > 0 ? pesos(z.valorAlquiler) : 'Sin costo' }}</span
+                  >
+                </span>
+                @if (z.id === zonaId()) {
+                  <mat-icon class="tc-zona-marca" aria-hidden="true">check_circle</mat-icon>
                 }
-              </li>
-            }
-          </ul>
-        }
+              </button>
+            </li>
+          }
+        </ul>
       </section>
     }
 
-    @if (unidades().length > 0 && zona()) {
-      <section aria-labelledby="reservar" class="tc-panel max-w-3xl">
+    @if (zona(); as z) {
+      <section aria-labelledby="zona-elegida" class="tc-panel max-w-5xl">
         <div class="tc-panel-cabecera">
-          <span class="tc-panel-icono"><mat-icon>edit_calendar</mat-icon></span>
-          <h2 id="reservar">Reservar {{ zona()?.nombre }}</h2>
-        </div>
-        <form [formGroup]="formulario" (ngSubmit)="reservar()" class="flex flex-col gap-1">
-          @if (unidades().length > 1) {
-            <mat-form-field>
-              <mat-label>Unidad</mat-label>
-              <mat-select formControlName="unidadId">
-                @for (u of unidades(); track u.id) {
-                  <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
-                }
-              </mat-select>
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
-          }
-          <div class="flex flex-wrap gap-3">
-            <mat-form-field class="flex-1">
-              <mat-label>Fecha</mat-label>
-              <input
-                matInput
-                [matDatepicker]="selectorFecha1"
-                formControlName="fecha"
-                [min]="hoy"
-              />
-              <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
-              <mat-datepicker #selectorFecha1 />
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
-            <mat-form-field class="flex-1">
-              <mat-label>Desde</mat-label>
-              <input matInput [matTimepicker]="selectorHora1" formControlName="horaInicio" />
-              <mat-timepicker-toggle
-                matIconSuffix
-                [for]="selectorHora1"
-                aria-label="Elegir la hora"
-              />
-              <mat-timepicker #selectorHora1 interval="30m" />
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
-            <mat-form-field class="flex-1">
-              <mat-label>Hasta</mat-label>
-              <input matInput [matTimepicker]="selectorHora2" formControlName="horaFin" />
-              <mat-timepicker-toggle
-                matIconSuffix
-                [for]="selectorHora2"
-                aria-label="Elegir la hora"
-              />
-              <mat-timepicker #selectorHora2 interval="30m" />
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
-            <mat-form-field class="w-32">
-              <mat-label>Asistentes</mat-label>
-              <input matInput type="number" formControlName="asistentes" min="1" />
-              <mat-error tcErrorCampo></mat-error>
-            </mat-form-field>
-          </div>
-          <mat-form-field>
-            <mat-label>Observaciones (opcional)</mat-label>
-            <textarea matInput formControlName="observaciones" rows="2" maxlength="1000"></textarea>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
-          <mat-checkbox formControlName="aceptoReglamento"
-            >Acepto el reglamento de uso de la zona</mat-checkbox
+          <span class="tc-panel-icono"
+            ><mat-icon>{{ iconoZona(z.nombre) }}</mat-icon></span
           >
+          <h2 id="zona-elegida">{{ z.nombre }}</h2>
+          @if (z.esencial) {
+            <span class="tc-pastilla tc-info">Zona esencial</span>
+          }
+        </div>
+        <dl class="tc-reglas">
           <div>
-            <button mat-flat-button type="submit" [disabled]="ocupado()">Reservar</button>
+            <dt>Horario</dt>
+            <dd>
+              {{ z.horarioApertura.slice(0, 5) }} a {{ z.horarioCierre.slice(0, 5) }}
+              {{ z.horarioCierre <= z.horarioApertura ? 'del día siguiente' : '' }}
+            </dd>
           </div>
-        </form>
+          <div>
+            <dt>Máximo por reserva</dt>
+            <dd>{{ z.maxHoras }} {{ z.maxHoras === 1 ? 'hora' : 'horas' }}</dd>
+          </div>
+          <div>
+            <dt>Capacidad</dt>
+            <dd>{{ z.capacidad }} {{ z.capacidad === 1 ? 'persona' : 'personas' }}</dd>
+          </div>
+          <div>
+            <dt>Se reserva</dt>
+            <dd>
+              hasta {{ z.anticipacionDias }} {{ z.anticipacionDias === 1 ? 'día' : 'días' }} antes
+            </dd>
+          </div>
+          <div>
+            <dt>Costo</dt>
+            <dd>{{ z.valorAlquiler > 0 ? pesos(z.valorAlquiler) : 'Sin costo' }}</dd>
+          </div>
+          <div>
+            <dt>Aprobación</dt>
+            <dd>
+              {{
+                z.requiereAprobacion || z.valorAlquiler > 0
+                  ? 'La aprueba la administración'
+                  : 'Queda confirmada al reservar'
+              }}
+            </dd>
+          </div>
+        </dl>
+        @if (z.descripcion) {
+          <div class="tc-nota">
+            <mat-icon>rule</mat-icon>
+            <div>
+              <p class="m-0 font-medium">Reglamento de uso</p>
+              <p class="m-0 whitespace-pre-line">{{ z.descripcion }}</p>
+            </div>
+          </div>
+        }
+
+        <h3 id="disponibilidad" class="tc-paso">
+          {{ puedeReservar() ? '2. Elige el día' : 'Disponibilidad' }}
+        </h3>
+        <ul class="tc-dias" [attr.aria-label]="'Disponibilidad de ' + z.nombre + ' por día'">
+          @for (d of calendario(); track d.fecha) {
+            <li>
+              @if (puedeReservar()) {
+                <button
+                  type="button"
+                  class="tc-dia"
+                  [class.tc-dia-elegido]="d.fecha === fechaElegida()"
+                  [attr.aria-pressed]="d.fecha === fechaElegida()"
+                  [disabled]="!d.reservable"
+                  (click)="elegirDia(d.fecha)"
+                >
+                  <ng-container *ngTemplateOutlet="contenidoDia; context: { $implicit: d }" />
+                </button>
+              } @else {
+                <div class="tc-dia">
+                  <ng-container *ngTemplateOutlet="contenidoDia; context: { $implicit: d }" />
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        <ng-template #contenidoDia let-d>
+          <strong class="block">{{ $any(d).fecha | date: 'EEE d MMM' }}</strong>
+          @if (!$any(d).reservable) {
+            <span class="tc-secundario text-sm">Aún no se reserva</span>
+          } @else {
+            @for (f of $any(d).franjas; track $index) {
+              <span class="block text-sm" [class.font-medium]="f.propia">
+                {{ f.horaInicio.slice(0, 5) }}–{{ f.horaFin.slice(0, 5) }}
+                {{
+                  f.propia ? '(tuya)' : f.estado !== 'CONFIRMADA' ? '(por confirmar)' : 'ocupado'
+                }}
+              </span>
+            } @empty {
+              <span class="tc-pastilla tc-ok mt-1">Libre</span>
+            }
+          }
+        </ng-template>
+
+        @if (puedeReservar()) {
+          <h3 id="reservar" class="tc-paso">3. Completa la reserva de {{ z.nombre }}</h3>
+          <form [formGroup]="formulario" (ngSubmit)="reservar()" class="flex flex-col gap-1">
+            @if (unidades().length > 1) {
+              <mat-form-field>
+                <mat-label>Unidad</mat-label>
+                <mat-select formControlName="unidadId">
+                  @for (u of unidades(); track u.id) {
+                    <mat-option [value]="u.id">{{ u.etiqueta }}</mat-option>
+                  }
+                </mat-select>
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+            }
+            <div class="flex flex-wrap gap-3">
+              <mat-form-field class="min-w-40 flex-1">
+                <mat-label>Fecha</mat-label>
+                <input
+                  matInput
+                  [matDatepicker]="selectorFecha1"
+                  formControlName="fecha"
+                  [min]="hoy"
+                  [max]="ultimoDia()"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
+                <mat-datepicker #selectorFecha1 />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field class="min-w-32 flex-1">
+                <mat-label>Desde</mat-label>
+                <input matInput [matTimepicker]="selectorHora1" formControlName="horaInicio" />
+                <mat-timepicker-toggle
+                  matIconSuffix
+                  [for]="selectorHora1"
+                  aria-label="Elegir la hora"
+                />
+                <mat-timepicker #selectorHora1 interval="30m" />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field class="min-w-32 flex-1">
+                <mat-label>Hasta</mat-label>
+                <input matInput [matTimepicker]="selectorHora2" formControlName="horaFin" />
+                <mat-timepicker-toggle
+                  matIconSuffix
+                  [for]="selectorHora2"
+                  aria-label="Elegir la hora"
+                />
+                <mat-timepicker #selectorHora2 interval="30m" />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-form-field class="w-32">
+                <mat-label>Asistentes</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  formControlName="asistentes"
+                  min="1"
+                  [max]="z.capacidad"
+                />
+                <mat-hint>Hasta {{ z.capacidad }}</mat-hint>
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+            </div>
+            <mat-form-field>
+              <mat-label>Observaciones (opcional)</mat-label>
+              <textarea
+                matInput
+                formControlName="observaciones"
+                rows="2"
+                maxlength="1000"
+              ></textarea>
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <mat-checkbox formControlName="aceptoReglamento"
+              >Acepto el reglamento de uso de {{ z.nombre }}</mat-checkbox
+            >
+            @if (resumen(); as r) {
+              <p class="tc-resumen" aria-live="polite">{{ r }}</p>
+            }
+            <div>
+              <button mat-flat-button type="submit" [disabled]="ocupado()">
+                Reservar {{ z.nombre }}
+              </button>
+            </div>
+          </form>
+        }
       </section>
     }
 
@@ -589,14 +827,52 @@ export class Reservas {
     referencia: ['', [Validators.required, Validators.maxLength(200)]],
   });
 
+  protected readonly iconoZona = iconoZona;
+  /** Reserva quien vive en una unidad; la administración y portería solo consultan. */
+  protected readonly puedeReservar = computed(() => this.unidades().length > 0);
+  private readonly valores = toSignal(this.formulario.valueChanges, {
+    initialValue: this.formulario.getRawValue(),
+  });
+  protected readonly fechaElegida = computed(() => this.valores().fecha ?? '');
+  /** Último día que se puede reservar la zona elegida (su anticipación). */
+  protected readonly ultimoDia = computed(() => {
+    const zona = this.zona();
+    if (!zona) return this.hoy;
+    const inicio = new Date(`${this.hoy}T00:00:00`);
+    return aFechaLocal(
+      new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + zona.anticipacionDias),
+    );
+  });
+
   protected readonly calendario = computed<DiaOcupacion[]>(() => {
     const inicio = new Date(`${this.hoy}T00:00:00`);
+    const ultimo = this.ultimoDia();
     return Array.from({ length: DIAS_CALENDARIO }, (_, i) => {
       const fecha = aFechaLocal(
         new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i),
       );
-      return { fecha, franjas: this.ocupacion().filter((f) => f.fecha === fecha) };
+      return {
+        fecha,
+        franjas: this.ocupacion().filter((f) => f.fecha === fecha),
+        reservable: fecha <= ultimo,
+      };
     });
+  });
+
+  /** «Vas a reservar GYM el viernes 18 de diciembre de 07:00 a 09:00 para 2 personas.» */
+  protected readonly resumen = computed(() => {
+    const zona = this.zona();
+    const v = this.valores();
+    const desde = hora(v.horaInicio);
+    const hasta = hora(v.horaFin);
+    if (!zona || !v.fecha || !desde || !hasta) return null;
+    const dia = new Intl.DateTimeFormat('es-CO', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date(`${v.fecha}T00:00:00`));
+    const personas = Number(v.asistentes) || 1;
+    return `Vas a reservar ${zona.nombre} el ${dia} de ${desde} a ${hasta} para ${personas} ${personas === 1 ? 'persona' : 'personas'}.`;
   });
 
   constructor() {
@@ -620,6 +896,18 @@ export class Reservas {
       const zonaId = this.zonaId();
       if (zonaId) untracked(() => void this.cargarOcupacion(zonaId));
     });
+  }
+
+  protected elegirZona(id: string): void {
+    this.zonaId.set(id);
+    // La fecha elegida puede quedar fuera de la anticipación de la nueva zona.
+    const fecha = this.formulario.controls.fecha.value;
+    if (fecha && fecha > this.ultimoDia()) this.formulario.controls.fecha.setValue('');
+  }
+
+  protected elegirDia(fecha: string): void {
+    this.formulario.controls.fecha.setValue(fecha);
+    this.formulario.controls.fecha.markAsTouched();
   }
 
   private hasta(): string {

@@ -11,10 +11,12 @@ from app.domain.asambleas import (
     Asistencia,
     NuevaAsamblea,
     NuevaAsistencia,
+    NuevaPostulacion,
     NuevaVotacion,
     NuevoPoder,
     NuevoVoto,
     Poder,
+    Postulacion,
     Quorum,
     ReglamentoAsambleas,
     UnidadAsamblea,
@@ -160,3 +162,19 @@ class RepositorioAsambleas(Protocol):
     async def votos(self, asamblea_id: UUID) -> Sequence[Voto]: ...
 
     async def unidades_que_votaron(self, votacion_id: UUID) -> frozenset[UUID]: ...
+
+    # -- elección del consejo -------------------------------------------------------------
+
+    async def marcar_elige_consejo(self, asamblea_id: UUID) -> None: ...
+
+    async def postular(self, nueva: NuevaPostulacion) -> Postulacion: ...
+
+    async def postulaciones(self, asamblea_id: UUID) -> Sequence[Postulacion]:
+        """Postulaciones vigentes (sin retirar), por orden de llegada."""
+        ...
+
+    async def retirar_postulacion(self, postulacion_id: UUID, cuando: datetime) -> None: ...
+
+    async def asamblea_de_votacion(self, conjunto_id: UUID, votacion_id: UUID) -> UUID | None:
+        """Asamblea a la que pertenece una votación del conjunto."""
+        ...

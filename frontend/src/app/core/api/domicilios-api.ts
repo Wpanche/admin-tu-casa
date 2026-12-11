@@ -89,11 +89,15 @@ export class PlataformaDomiciliosApi {
   }
 
   suspender(appId: string): Promise<AppDomicilios> {
-    return firstValueFrom(this.http.post<AppDomicilios>(`${this.api}/apps/${appId}/suspension`, {}));
+    return firstValueFrom(
+      this.http.post<AppDomicilios>(`${this.api}/apps/${appId}/suspension`, {}),
+    );
   }
 
   activar(appId: string): Promise<AppDomicilios> {
-    return firstValueFrom(this.http.post<AppDomicilios>(`${this.api}/apps/${appId}/activacion`, {}));
+    return firstValueFrom(
+      this.http.post<AppDomicilios>(`${this.api}/apps/${appId}/activacion`, {}),
+    );
   }
 
   rotarSecreto(appId: string): Promise<AppConSecreto> {

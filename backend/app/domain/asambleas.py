@@ -34,6 +34,7 @@ from app.domain.enums import (
     RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
+    TipoVotacion,
 )
 
 CIEN = Decimal(100)
@@ -126,6 +127,8 @@ class Asamblea:
     acta_adjuntada_en: datetime | None
     # Cuándo se borraron las copias escaneadas y los documentos de sus apoderados.
     poderes_depurados_en: datetime | None = None
+    # La asamblea elige consejo: los propietarios se postulan antes de la elección.
+    elige_consejo: bool = False
 
     @property
     def abierta_a_poderes(self) -> bool:
@@ -334,6 +337,10 @@ class NuevaVotacion:
     mayoria: MayoriaVotacion
     creada_por_id: UUID
     creada_en: datetime
+    tipo: TipoVotacion = TipoVotacion.DECISION
+    # Solo en la elección del consejo: cuántos se eligen y el usuario de cada opción.
+    puestos: int | None = None
+    candidatos: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,6 +374,21 @@ class Votacion:
     coeficiente_total_cierre: Decimal | None = None
     # Al cerrar no había quórum para decidir: no se adopta decisión.
     sin_quorum_al_cierre: bool = False
+    tipo: TipoVotacion = TipoVotacion.DECISION
+    # Solo en la elección del consejo: cuántos se eligen y el usuario de cada opción.
+    puestos: int | None = None
+    candidatos: tuple[UUID, ...] = ()
+    # Unidades que votaron (en la elección cada una deja un voto por postulante marcado).
+    unidades_votantes: int = 0
+
+    @property
+    def es_eleccion(self) -> bool:
+        return self.tipo == TipoVotacion.ELECCION_CONSEJO
+
+    @property
+    def maximo_opciones(self) -> int:
+        """Cuántas opciones marca cada unidad: una, o hasta los puestos de la elección."""
+        return (self.puestos or 1) if self.es_eleccion else 1
 
     def pesos_al_cierre(self, sistema: SistemaVotacion) -> tuple[Decimal, Decimal]:
         """Lo representado y el total guardados al cerrar, en la unidad del sistema."""
@@ -447,3 +469,60 @@ def resultado(
     adoptada = maximo > umbral if simple else maximo >= umbral
     sin_quorum = votacion.estado == EstadoVotacion.CERRADA and votacion.sin_quorum_al_cierre
     return Resultado(ganadoras[0], adoptada and base > 0 and not sin_quorum, base, umbral)
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoEleccion:
+    # Opciones (postulantes) elegidas, de más a menos peso.
+    elegidos: tuple[int, ...]
+    # Postulantes empatados en el último puesto que no caben todos: la asamblea desempata.
+    empatados: tuple[int, ...]
+    # Puestos que quedan sin llenar por el empate o por falta de votos.
+    puestos_libres: int
+
+
+def resultado_eleccion(votacion: Votacion) -> ResultadoEleccion:
+    """Quedan elegidos los ``puestos`` postulantes con más peso (al menos un voto).
+
+    Si en el último puesto empatan más postulantes de los que caben, ninguno de ellos queda
+    elegido: se informan como empatados para que la asamblea desempate. Una elección cerrada
+    sin quórum no elige a nadie.
+    """
+    puestos = votacion.puestos or 0
+    sin_quorum = votacion.estado == EstadoVotacion.CERRADA and votacion.sin_quorum_al_cierre
+    if sin_quorum:
+        return ResultadoEleccion((), (), puestos)
+    con_votos = sorted(
+        (i for i, c in enumerate(votacion.conteo) if c.peso > 0),
+        key=lambda i: (-votacion.conteo[i].peso, i),
+    )
+    if len(con_votos) <= puestos:
+        return ResultadoEleccion(tuple(con_votos), (), puestos - len(con_votos))
+    corte = votacion.conteo[con_votos[puestos - 1]].peso
+    elegidos = tuple(i for i in con_votos if votacion.conteo[i].peso > corte)
+    en_corte = tuple(i for i in con_votos if votacion.conteo[i].peso == corte)
+    if len(elegidos) + len(en_corte) <= puestos:
+        return ResultadoEleccion(elegidos + en_corte, (), puestos - len(elegidos) - len(en_corte))
+    return ResultadoEleccion(elegidos, en_corte, puestos - len(elegidos))
+
+
+@dataclass(frozen=True, slots=True)
+class NuevaPostulacion:
+    conjunto_id: UUID
+    asamblea_id: UUID
+    usuario_id: UUID
+    presentacion: str | None
+    registrada_por_id: UUID
+    postulada_en: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Postulacion:
+    id: UUID
+    asamblea_id: UUID
+    usuario_id: UUID
+    nombre_completo: str
+    presentacion: str | None
+    postulada_en: datetime
+    # La registró la mesa (no el propio postulante).
+    por_la_mesa: bool

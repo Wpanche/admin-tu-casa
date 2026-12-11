@@ -48,6 +48,8 @@ class NuevoCambioConsejo:
     revisa: RevisorCambioConsejo
     propuesto_por_id: UUID
     propuesto_en: datetime
+    # Elección de la asamblea de la que sale el cambio, si se hizo en tuCasa.
+    eleccion_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,7 @@ class CambioConsejo:
     propuesto_en: datetime
     resuelto_en: datetime | None
     votos: tuple[VotoConsejero, ...] = ()
+    eleccion_id: UUID | None = None
 
 
 def mayoria(consejeros: int) -> int:

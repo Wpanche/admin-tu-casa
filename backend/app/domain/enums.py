@@ -985,6 +985,13 @@ class EstadoVotacion(StrEnum):
     CERRADA = "CERRADA"
 
 
+class TipoVotacion(StrEnum):
+    # Una pregunta con opciones: cada unidad marca una.
+    DECISION = "DECISION"
+    # Elección del consejo: cada unidad marca hasta ``puestos`` postulantes.
+    ELECCION_CONSEJO = "ELECCION_CONSEJO"
+
+
 # -- comercio vecinal (Fase 17) -----------------------------------------------------------
 
 

@@ -10,8 +10,14 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute } from '@angular/router';
 import { ConsejoApi } from '../../core/api/consejo-api';
-import type { CambioConsejo, EstadoCambioConsejo, VistaConsejo } from '../../core/api/tipos';
+import type {
+  CambioConsejo,
+  EleccionConsejo,
+  EstadoCambioConsejo,
+  VistaConsejo,
+} from '../../core/api/tipos';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { abrirDescarga } from '../../shared/descargas';
@@ -22,6 +28,7 @@ import { aFechaLocal } from '../../shared/fechas';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { normalizar } from '../../shared/tabla';
 import { PersonasCambio } from './personas-cambio';
+import { ResultadoEleccion } from './resultado-eleccion';
 import { VALIDACION } from '../../shared/validacion';
 
 const NOMBRE_ESTADO: Record<EstadoCambioConsejo, string> = {
@@ -63,6 +70,7 @@ export function finDePeriodo(desde: string): string {
     CampoArchivo,
     SELECTOR_FECHA,
     PersonasCambio,
+    ResultadoEleccion,
     VALIDACION,
   ],
   template: `
@@ -143,6 +151,9 @@ export function finDePeriodo(desde: string): string {
             [salientes]="p.salientes"
             id="pendiente"
           />
+          @if (p.eleccion) {
+            <tc-resultado-eleccion class="mb-3 block" [eleccion]="p.eleccion" />
+          }
           @if (p.revisa === 'PLATAFORMA') {
             <p class="tc-nota m-0">
               Es el primer consejo del conjunto: tuCasa lo valida con el acta y te avisa por correo.
@@ -213,6 +224,38 @@ export function finDePeriodo(desde: string): string {
             Los consejeros deben ser propietarios del conjunto. En conjuntos de más de 30 unidades
             el consejo es obligatorio y tiene un número impar de 3 o más miembros.
           </p>
+          @if (v.elecciones.length > 0) {
+            <div class="tc-elecciones" aria-labelledby="elecciones">
+              <h3 id="elecciones">Elecciones en asamblea</h3>
+              <ul>
+                @for (e of v.elecciones; track e.votacionId) {
+                  <li>
+                    <span class="min-w-0 flex-1">
+                      <span class="font-medium">{{ e.asambleaTitulo }}</span>
+                      <span class="tc-secundario">
+                        · {{ e.fecha | date: 'dd/MM/yyyy' }} · {{ e.elegidos.length }} de
+                        {{ e.puestos }} elegidos</span
+                      >
+                      @if (e.empatados.length > 0) {
+                        <span class="tc-secundario block text-sm"
+                          >Hubo empate en el último puesto: agrega a quien eligió la asamblea al
+                          desempatar.</span
+                        >
+                      }
+                    </span>
+                    @if (eleccionId() === e.votacionId) {
+                      <span class="tc-pastilla tc-ok">En uso</span>
+                      <button mat-button type="button" (click)="dejarEleccion()">Quitar</button>
+                    } @else {
+                      <button mat-stroked-button type="button" (click)="usarEleccion(e)">
+                        Usar este resultado
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
           <form [formGroup]="formulario" (ngSubmit)="proponer()" class="flex max-w-2xl flex-col">
             <div class="grid gap-x-4 sm:grid-cols-2">
               <mat-form-field>
@@ -326,6 +369,13 @@ export function finDePeriodo(desde: string): string {
               El consejo queda con <strong>{{ tamanoResultante() }}</strong>
               {{ tamanoResultante() === 1 ? 'miembro' : 'miembros' }}.
             </p>
+            @if (eleccionElegida(); as e) {
+              <p class="tc-secundario mb-0 mt-1 text-sm">
+                Quienes revisen el cambio verán el resultado de la elección de «{{
+                  e.asambleaTitulo
+                }}».
+              </p>
+            }
             <div class="mt-3">
               <button mat-flat-button type="submit" [disabled]="!puedeEnviar() || ocupado()">
                 {{ v.miembros.length === 0 ? 'Enviar a tuCasa' : 'Enviar al consejo' }}
@@ -428,6 +478,29 @@ export function finDePeriodo(desde: string): string {
         color: var(--mat-sys-primary);
       }
     }
+    .tc-elecciones {
+      margin: 0 0 1rem;
+      h3 {
+        margin: 0 0 0.25rem;
+        font: var(--mat-sys-title-small);
+      }
+      ul {
+        display: grid;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--mat-sys-outline-variant);
+        border-radius: 0.75rem;
+      }
+    }
     .tc-grupo {
       display: flex;
       flex-direction: column;
@@ -447,6 +520,9 @@ export class ConsejoAdministracion {
   private readonly dialogo = inject(MatDialog);
   private readonly avisos = inject(MatSnackBar);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly ruta = inject(ActivatedRoute);
+  /** Elección que llega en el enlace desde la asamblea (`?eleccion=`): se usa al cargar. */
+  private eleccionDelEnlace = this.ruta.snapshot.queryParamMap.get('eleccion');
 
   protected readonly hoy = aFechaLocal(new Date());
   protected readonly manana = aFechaLocal(new Date(Date.now() + 86_400_000));
@@ -461,6 +537,11 @@ export class ConsejoAdministracion {
   protected readonly salientes = signal<ReadonlySet<string>>(new Set());
   private readonly entrantes = signal<readonly string[]>([]);
   protected readonly busqueda = signal('');
+  /** Elección de la asamblea cuyo resultado se registra. */
+  protected readonly eleccionId = signal<string | null>(null);
+  protected readonly eleccionElegida = computed(
+    () => this.vista()?.elecciones.find((e) => e.votacionId === this.eleccionId()) ?? null,
+  );
 
   /** Candidatos elegidos, en el orden en que se agregaron. */
   protected readonly elegidos = computed(() => {
@@ -531,6 +612,32 @@ export class ConsejoAdministracion {
     );
   }
 
+  /**
+   * Llena el formulario con el resultado de la elección: entran los elegidos que no están en
+   * el consejo y salen los consejeros que no quedaron elegidos. La administración puede
+   * ajustarlo (por ejemplo, tras un desempate en el salón) antes de enviarlo.
+   */
+  protected usarEleccion(eleccion: EleccionConsejo): void {
+    const vista = this.vista();
+    if (!vista) return;
+    const elegidos = new Set(eleccion.elegidos.map((p) => p.id));
+    const candidatos = new Set(vista.candidatos.map((c) => c.id));
+    const fecha = aFechaLocal(new Date(eleccion.fecha));
+    this.formulario.patchValue({
+      fechaAsamblea: fecha,
+      periodoHasta: finDePeriodo(fecha),
+      entrantes: eleccion.elegidos.map((p) => p.id).filter((id) => candidatos.has(id)),
+    });
+    this.salientes.set(
+      new Set(vista.miembros.filter((m) => !elegidos.has(m.usuarioId)).map((m) => m.membresiaId)),
+    );
+    this.eleccionId.set(eleccion.votacionId);
+  }
+
+  protected dejarEleccion(): void {
+    this.eleccionId.set(null);
+  }
+
   protected alternarSaliente(membresiaId: string, sale: boolean): void {
     this.salientes.update((actual) => {
       const nuevo = new Set(actual);
@@ -555,8 +662,10 @@ export class ConsejoAdministracion {
         entrantes,
         salientes: [...this.salientes()],
         acta,
+        eleccionId: this.eleccionId(),
       });
       this.acta.set(null);
+      this.eleccionId.set(null);
       this.salientes.set(new Set());
       this.formulario.reset();
       this.avisos.open(
@@ -621,7 +730,11 @@ export class ConsejoAdministracion {
     this.cargando.set(true);
     this.error.set(null);
     try {
-      this.vista.set(await this.api.consultar());
+      const vista = await this.api.consultar();
+      this.vista.set(vista);
+      const delEnlace = vista.elecciones.find((e) => e.votacionId === this.eleccionDelEnlace);
+      this.eleccionDelEnlace = null;
+      if (delEnlace && !vista.pendiente) this.usarEleccion(delEnlace);
     } catch (error) {
       this.error.set(mensajeDeError(error));
     } finally {

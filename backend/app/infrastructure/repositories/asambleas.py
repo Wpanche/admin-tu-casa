@@ -13,10 +13,12 @@ from app.domain.asambleas import (
     DatosAsamblea,
     NuevaAsamblea,
     NuevaAsistencia,
+    NuevaPostulacion,
     NuevaVotacion,
     NuevoPoder,
     NuevoVoto,
     Poder,
+    Postulacion,
     Quorum,
     ReglamentoAsambleas,
     ReglasAsamblea,
@@ -35,6 +37,7 @@ from app.domain.enums import (
     RetiroAsistencia,
     SistemaVotacion,
     TipoAsamblea,
+    TipoVotacion,
 )
 from app.infrastructure.repositories.base import ETIQUETA_UNIDAD, Fila, RepositorioBase
 
@@ -85,7 +88,9 @@ _CONSULTA_VOTACIONES = """
                   GROUP BY i ORDER BY i) AS conteo_unidades,
            array(SELECT coalesce(sum(o.peso), 0) FROM generate_subscripts(v.opciones, 1) AS i
                    LEFT JOIN votos_asamblea o ON o.votacion_id = v.id AND o.opcion = i - 1
-                  GROUP BY i ORDER BY i) AS conteo_peso
+                  GROUP BY i ORDER BY i) AS conteo_peso,
+           (SELECT count(DISTINCT o.unidad_id) FROM votos_asamblea o
+             WHERE o.votacion_id = v.id) AS unidades_votantes
       FROM votaciones_asamblea v
 """
 
@@ -121,6 +126,7 @@ def _asamblea(f: Fila) -> Asamblea:
         ),
         acta_adjuntada_en=f["acta_adjuntada_en"],
         poderes_depurados_en=f["poderes_depurados_en"],
+        elige_consejo=f["elige_consejo"],
     )
 
 
@@ -190,6 +196,10 @@ def _votacion(f: Fila) -> Votacion:
         unidades_total_cierre=f["unidades_total_cierre"],
         coeficiente_total_cierre=_decimal(f["coeficiente_total_cierre"]),
         sin_quorum_al_cierre=f["sin_quorum_al_cierre"],
+        tipo=TipoVotacion(f["tipo"]),
+        puestos=f["puestos"],
+        candidatos=tuple(f["candidatos"] or ()),
+        unidades_votantes=f["unidades_votantes"],
     )
 
 
@@ -537,8 +547,8 @@ class RepositorioAsambleasPostgres(RepositorioBase):
         f = await self._uno_obligatorio(
             """
             INSERT INTO votaciones_asamblea (conjunto_id, asamblea_id, orden, enunciado,
-                opciones, mayoria, creada_por_id, creada_en)
-            SELECT %s, %s, coalesce(max(orden), 0) + 1, %s, %s, %s, %s, %s
+                opciones, mayoria, creada_por_id, creada_en, tipo, puestos, candidatos)
+            SELECT %s, %s, coalesce(max(orden), 0) + 1, %s, %s, %s, %s, %s, %s, %s, %s
               FROM votaciones_asamblea WHERE asamblea_id = %s
             RETURNING id
             """,
@@ -550,6 +560,9 @@ class RepositorioAsambleasPostgres(RepositorioBase):
                 str(nueva.mayoria),
                 nueva.creada_por_id,
                 nueva.creada_en,
+                str(nueva.tipo),
+                nueva.puestos,
+                list(nueva.candidatos) if nueva.candidatos else None,
                 nueva.asamblea_id,
             ),
         )
@@ -663,3 +676,72 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             "SELECT unidad_id FROM votos_asamblea WHERE votacion_id = %s", (votacion_id,)
         )
         return frozenset(f["unidad_id"] for f in filas)
+
+    # -- elección del consejo -------------------------------------------------------------
+
+    async def marcar_elige_consejo(self, asamblea_id: UUID) -> None:
+        await self._ejecutar(
+            "UPDATE asambleas SET elige_consejo = true WHERE id = %s", (asamblea_id,)
+        )
+
+    async def postular(self, nueva: NuevaPostulacion) -> Postulacion:
+        f = await self._uno_obligatorio(
+            """
+            INSERT INTO postulaciones_consejo (conjunto_id, asamblea_id, usuario_id,
+                presentacion, postulada_en, registrada_por_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                nueva.conjunto_id,
+                nueva.asamblea_id,
+                nueva.usuario_id,
+                nueva.presentacion,
+                nueva.postulada_en,
+                nueva.registrada_por_id,
+            ),
+        )
+        creada = next(
+            (p for p in await self.postulaciones(nueva.asamblea_id) if p.id == f["id"]), None
+        )
+        if creada is None:
+            raise LookupError("La postulación recién creada no aparece")
+        return creada
+
+    async def postulaciones(self, asamblea_id: UUID) -> Sequence[Postulacion]:
+        filas = await self._todos(
+            """
+            SELECT p.*, u.nombre_completo
+              FROM postulaciones_consejo p
+              JOIN usuarios u ON u.id = p.usuario_id
+             WHERE p.asamblea_id = %s AND p.retirada_en IS NULL
+             ORDER BY p.postulada_en, u.nombre_completo
+            """,
+            (asamblea_id,),
+        )
+        return [
+            Postulacion(
+                id=f["id"],
+                asamblea_id=f["asamblea_id"],
+                usuario_id=f["usuario_id"],
+                nombre_completo=f["nombre_completo"],
+                presentacion=f["presentacion"],
+                postulada_en=f["postulada_en"],
+                por_la_mesa=f["registrada_por_id"] != f["usuario_id"],
+            )
+            for f in filas
+        ]
+
+    async def asamblea_de_votacion(self, conjunto_id: UUID, votacion_id: UUID) -> UUID | None:
+        f = await self._uno(
+            "SELECT asamblea_id FROM votaciones_asamblea WHERE id = %s AND conjunto_id = %s",
+            (votacion_id, conjunto_id),
+        )
+        return f["asamblea_id"] if f else None
+
+    async def retirar_postulacion(self, postulacion_id: UUID, cuando: datetime) -> None:
+        await self._ejecutar(
+            "UPDATE postulaciones_consejo SET retirada_en = %s "
+            "WHERE id = %s AND retirada_en IS NULL",
+            (cuando, postulacion_id),
+        )

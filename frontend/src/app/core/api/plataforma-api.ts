@@ -29,7 +29,9 @@ export class PlataformaApi {
   }
 
   primerosPasosConjunto(conjuntoId: string): Promise<PrimerosPasos> {
-    return firstValueFrom(this.http.get<PrimerosPasos>(`${this.base}/conjuntos/${conjuntoId}/primeros-pasos`));
+    return firstValueFrom(
+      this.http.get<PrimerosPasos>(`${this.base}/conjuntos/${conjuntoId}/primeros-pasos`),
+    );
   }
 
   politicas(): Promise<Politica[]> {
@@ -56,7 +58,10 @@ export class PlataformaApi {
     return firstValueFrom(this.http.post<Conjunto>(`${this.base}/conjuntos`, entrada));
   }
 
-  invitarAdministrador(conjuntoId: string, entrada: InvitacionAdministrador): Promise<MembresiaCreada> {
+  invitarAdministrador(
+    conjuntoId: string,
+    entrada: InvitacionAdministrador,
+  ): Promise<MembresiaCreada> {
     return firstValueFrom(
       this.http.post<MembresiaCreada>(
         `${this.base}/conjuntos/${encodeURIComponent(conjuntoId)}/administradores`,
@@ -73,16 +78,25 @@ export class PlataformaApi {
     return firstValueFrom(this.http.get<Documento[]>(`${this.rutaConjunto(conjuntoId)}/actas`));
   }
 
-  subirActa(conjuntoId: string, archivo: File, titulo: string, visible: boolean): Promise<Documento> {
+  subirActa(
+    conjuntoId: string,
+    archivo: File,
+    titulo: string,
+    visible: boolean,
+  ): Promise<Documento> {
     const datos = new FormData();
     datos.append('archivo', archivo);
     datos.append('titulo', titulo);
     datos.append('visibleParaResidentes', String(visible));
-    return firstValueFrom(this.http.post<Documento>(`${this.rutaConjunto(conjuntoId)}/actas`, datos));
+    return firstValueFrom(
+      this.http.post<Documento>(`${this.rutaConjunto(conjuntoId)}/actas`, datos),
+    );
   }
 
   propietarios(conjuntoId: string): Promise<Miembro[]> {
-    return firstValueFrom(this.http.get<Miembro[]>(`${this.rutaConjunto(conjuntoId)}/propietarios`));
+    return firstValueFrom(
+      this.http.get<Miembro[]>(`${this.rutaConjunto(conjuntoId)}/propietarios`),
+    );
   }
 
   organos(conjuntoId: string): Promise<Miembro[]> {
@@ -112,7 +126,9 @@ export class PlataformaApi {
 
   /** Saca una dirección de la lista de supresión (rebote permanente o queja). */
   quitarSupresionCorreo(email: string): Promise<void> {
-    return firstValueFrom(this.http.post<void>(`${this.base}/correos-suprimidos/quitar`, { email }));
+    return firstValueFrom(
+      this.http.post<void>(`${this.base}/correos-suprimidos/quitar`, { email }),
+    );
   }
 
   private rutaConjunto(conjuntoId: string): string {

@@ -121,9 +121,7 @@ export class ComunidadApi {
   }
 
   soporteDevolucion(id: string): Promise<Descarga> {
-    return firstValueFrom(
-      this.http.get<Descarga>(this.url('reservas', id, 'devolucion/soporte')),
-    );
+    return firstValueFrom(this.http.get<Descarga>(this.url('reservas', id, 'devolucion/soporte')));
   }
 
   /** Llave Bre-B del conjunto para pagar alquileres de zonas; `null` si no la tiene. */
@@ -147,9 +145,7 @@ export class ComunidadApi {
   }
 
   comprobantePagoReserva(id: string): Promise<Descarga> {
-    return firstValueFrom(
-      this.http.get<Descarga>(this.url('reservas', id, 'pago/comprobante')),
-    );
+    return firstValueFrom(this.http.get<Descarga>(this.url('reservas', id, 'pago/comprobante')));
   }
 
   // -- comunicados -------------------------------------------------------------------------

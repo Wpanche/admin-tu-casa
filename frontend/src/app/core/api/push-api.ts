@@ -11,7 +11,9 @@ export class PushApi {
   private readonly base = `${inject(CONFIGURACION).apiUrl}/push`;
 
   async llavePublica(): Promise<string> {
-    const { llave } = await firstValueFrom(this.http.get<{ llave: string }>(`${this.base}/llave-publica`));
+    const { llave } = await firstValueFrom(
+      this.http.get<{ llave: string }>(`${this.base}/llave-publica`),
+    );
     return llave;
   }
 

@@ -11,6 +11,7 @@ import { abrirDescarga } from '../../shared/descargas';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { PersonasCambio } from '../consejo/personas-cambio';
+import { ResultadoEleccion } from '../consejo/resultado-eleccion';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
 
 /**
@@ -19,7 +20,14 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
  */
 @Component({
   selector: 'tc-cambios-consejo',
-  imports: [DatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, PersonasCambio],
+  imports: [
+    DatePipe,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    PersonasCambio,
+    ResultadoEleccion,
+  ],
   template: `
     <header class="tc-encabezado">
       <div class="tc-encabezado-texto">
@@ -73,6 +81,9 @@ import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
           [salientes]="c.salientes"
           [id]="'p-' + c.id"
         />
+        @if (c.eleccion) {
+          <tc-resultado-eleccion class="mt-3 block" [eleccion]="c.eleccion" />
+        }
         <div class="tc-acciones mt-4">
           <button mat-stroked-button type="button" [disabled]="ocupado()" (click)="verActa(c)">
             <mat-icon>description</mat-icon> Ver acta

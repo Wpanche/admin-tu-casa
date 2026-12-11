@@ -31,6 +31,7 @@ function vista(cambios: Partial<VistaConsejo> = {}): VistaConsejo {
     historial: [],
     puedeVotar: false,
     yaVoto: false,
+    elecciones: [],
     ...cambios,
   };
 }
@@ -112,6 +113,61 @@ test.describe('Miembros del consejo', () => {
     await expect(pendiente.getByText('0 de 2 votos a favor necesarios')).toBeVisible();
     await expect(pendiente.getByRole('button', { name: 'Cancelar cambio' })).toBeVisible();
     await expect(pendiente.getByRole('button', { name: 'Aprobar' })).toHaveCount(0);
+  });
+
+  test('la administración registra el cambio con el resultado de la elección en asamblea', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    const eleccion = {
+      votacionId: '00000000-0000-4000-8000-000000000930',
+      asambleaId: '00000000-0000-4000-8000-000000000931',
+      asambleaTitulo: 'Asamblea ordinaria 2027',
+      fecha: new Date(`${fechaEn(-2)}T15:00:00`).toISOString(),
+      puestos: 2,
+      elegidos: [
+        { id: CARLA, nombreCompleto: 'Carla Gómez', unidad: 'Torre 2 302' },
+        { id: ANA, nombreCompleto: 'Ana Pérez', unidad: 'Torre 1 101' },
+      ],
+      empatados: [],
+      sinQuorum: false,
+    };
+    let actual = vista({ elecciones: [eleccion] });
+    e.en('GET', '/consejo', () => actual).en('POST', '/consejo/cambios', () => {
+      actual = vista({ pendiente: cambio({ eleccion }) });
+      return actual.pendiente;
+    });
+    // Desde la asamblea llega con la elección en el enlace: el formulario ya está lleno.
+    await e.iniciar(`/consejo-administracion?eleccion=${eleccion.votacionId}`);
+
+    const formulario = page.getByRole('region', { name: 'Registrar cambio de consejo' });
+    await expect(formulario.getByText('En uso')).toBeVisible();
+    // Ana sigue (fue reelegida); Beto no quedó elegido y sale; Carla entra.
+    await expect(formulario.getByRole('checkbox', { name: 'Beto Ruiz' })).toBeChecked();
+    await expect(formulario.getByRole('checkbox', { name: 'Ana Pérez' })).not.toBeChecked();
+    await expect(formulario.getByRole('list', { name: /Entran/ }).getByRole('listitem')).toHaveText(
+      [/Carla Gómez/],
+    );
+    await expect(formulario.getByText('El consejo queda con 2 miembros.')).toBeVisible();
+    await formulario.getByLabel('Acta de la asamblea (PDF)').setInputFiles({
+      name: 'acta.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 acta'),
+    });
+    await formulario.getByRole('button', { name: 'Enviar al consejo' }).click();
+
+    await expect(page.getByText('Cambio enviado al consejo.')).toBeVisible();
+    const cuerpo = e.enviadas('POST', '/consejo/cambios')[0].cuerpo;
+    expect(cuerpo).toMatchObject({
+      fechaAsamblea: fechaEn(-2),
+      entrantes: CARLA,
+      salientes: MEMBRESIA_BETO,
+      eleccionId: eleccion.votacionId,
+    });
+    const pendiente = page.getByRole('region', { name: 'Cambio por aprobar' });
+    await expect(
+      pendiente.getByText('Elegidos: Carla Gómez (Torre 2 302), Ana Pérez (Torre 1 101).'),
+    ).toBeVisible();
   });
 
   test('un consejero rechaza el cambio con un motivo', async ({ page }) => {
@@ -202,4 +258,83 @@ test('el consejero ve en el menú lo que espera su voto', async ({ page }) => {
       .getByRole('region', { name: 'Cambio por aprobar' })
       .getByRole('button', { name: 'Aprobar' }),
   ).toBeVisible();
+});
+
+test('el inicio muestra los votos pendientes del consejo y las novedades del conjunto', async ({
+  page,
+}) => {
+  const e = new Escenario(page, perfil('Ana Pérez', ['RESIDENT', 'CONSEJO']));
+  e.en('GET', '/pendientes', () => [
+    {
+      clave: 'cambios_consejo_por_votar',
+      texto: 'Cambio de consejo esperando tu voto',
+      cantidad: 1,
+      ruta: '/consejo-administracion',
+    },
+    {
+      clave: 'solicitudes_por_votar',
+      texto: 'Solicitudes esperando tu voto',
+      cantidad: 2,
+      ruta: '/consejo',
+    },
+  ])
+    .en('GET', '/novedades', () => [
+      {
+        clave: 'postulacion:1',
+        tipo: 'POSTULACION_CONSEJO',
+        titulo: 'Postúlate al consejo de administración',
+        detalle: 'La asamblea «Asamblea ordinaria 2027» elige consejo',
+        fecha: new Date().toISOString(),
+        ruta: '/asambleas/00000000-0000-4000-8000-000000000b01',
+        destacada: true,
+      },
+      {
+        clave: 'comunicado:1',
+        tipo: 'COMUNICADO',
+        titulo: 'Corte de agua',
+        detalle: 'Comunicado de Ana Administradora',
+        fecha: new Date().toISOString(),
+        ruta: '/comunicados',
+        destacada: false,
+      },
+      {
+        clave: 'consejo:1',
+        tipo: 'CONSEJO',
+        titulo: 'Hay cambios en el consejo de administración',
+        detalle: 'Entran: Carla Gómez',
+        fecha: new Date().toISOString(),
+        ruta: null,
+        destacada: false,
+      },
+    ])
+    .en('GET', '/tablero', () => ({
+      pqrsAbiertas: 0,
+      pqrsHorasPromedioRespuesta: null,
+      accesosHoy: 0,
+      reservasPendientes: 0,
+      procesosConvivenciaActivos: 0,
+      polizasVencidas: 0,
+      polizasPorVencer: 0,
+      contratosPorVencer: 0,
+      mantenimientosVencidos: 0,
+    }))
+    .en('GET', '/consejo', () => vista({ pendiente: cambio(), puedeVotar: true, candidatos: [] }));
+  await e.iniciar('/inicio');
+
+  const porResolver = page.getByRole('region', { name: 'Por resolver' });
+  await expect(porResolver.getByRole('link')).toHaveText([
+    /Cambio de consejo esperando tu voto\s*1/,
+    /Solicitudes esperando tu voto\s*2/,
+  ]);
+  const novedades = page.getByRole('region', { name: 'Novedades del conjunto' });
+  await expect(novedades.getByRole('listitem')).toHaveText([
+    /Postúlate al consejo de administración/,
+    /Corte de agua/,
+    /Hay cambios en el consejo de administración.*Entran: Carla Gómez/,
+  ]);
+  // La novedad informativa no es un enlace.
+  await expect(novedades.getByRole('link')).toHaveCount(2);
+
+  await porResolver.getByRole('link', { name: /Cambio de consejo esperando tu voto/ }).click();
+  await expect(page).toHaveURL(/\/consejo-administracion$/);
 });

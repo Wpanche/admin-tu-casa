@@ -6,8 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, Header
 
 from app.api.deps import Contexto, Deps, Uow, UsuarioConsentido
-from app.api.schemas.notificaciones import BandejaSalida, PendienteSalida
-from app.application import bandeja
+from app.api.schemas.notificaciones import BandejaSalida, NovedadSalida, PendienteSalida
+from app.application import bandeja, novedades
 
 router = APIRouter(tags=["notificaciones"])
 
@@ -41,3 +41,11 @@ async def marcar_todas(
 async def pendientes(uow: Uow, contexto: Contexto) -> list[PendienteSalida]:
     """Trámites que esperan una acción de la persona en el conjunto activo."""
     return [PendienteSalida.desde(p) for p in await bandeja.pendientes(uow, contexto)]
+
+
+@router.get("/novedades", response_model=list[NovedadSalida])
+async def listar_novedades(uow: Uow, deps: Deps, contexto: Contexto) -> list[NovedadSalida]:
+    """Novedades de interés común del conjunto activo para la pantalla de inicio."""
+    return [
+        NovedadSalida.desde(n) for n in await novedades.listar(uow, contexto, deps.reloj.ahora())
+    ]

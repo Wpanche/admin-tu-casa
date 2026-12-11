@@ -127,6 +127,13 @@ async def test_el_primer_consejo_lo_valida_tucasa(
     assert [h["estado"] for h in vista["historial"]] == ["APROBADO"]
     assert [p["id"] for p in vista["candidatos"]] == [str(c.propietarios[2].id)]
     assert _correos(escenario, "CAMBIO_CONSEJO_RESUELTO", a.email) == 1
+    # Los propietarios ven en el inicio que cambió el consejo.
+    novedades = (
+        await cliente.get("/api/v1/novedades", headers=c.propietarios[2].encabezados(c.id))
+    ).json()
+    assert [(n["tipo"], n["detalle"]) for n in novedades] == [
+        ("CONSEJO", "Entran: Persona de prueba, Persona de prueba")
+    ]
 
 
 async def test_el_consejo_saliente_aprueba_por_mayoria(

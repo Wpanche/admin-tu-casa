@@ -37,6 +37,7 @@ function asamblea(cambios: Partial<Asamblea> = {}): Asamblea {
     minutosToleranciaQuorum: 15,
     aniosRetencionPoderes: 10,
     poderesDepuradosEn: null,
+    eligeConsejo: false,
     ...cambios,
   };
 }
@@ -44,6 +45,7 @@ function asamblea(cambios: Partial<Asamblea> = {}): Asamblea {
 function votacion(cambios: Partial<VotacionAsamblea> = {}): VotacionAsamblea {
   return {
     id: VOTACION_ID,
+    tipo: 'DECISION',
     orden: 1,
     enunciado: '¿Aprueba los estados financieros de 2026?',
     opciones: ['Sí', 'No'],
@@ -64,6 +66,8 @@ function votacion(cambios: Partial<VotacionAsamblea> = {}): VotacionAsamblea {
     opcionGanadora: 0,
     decisionAdoptada: false,
     misVotos: {},
+    misOpciones: {},
+    eleccion: null,
     ...cambios,
   };
 }
@@ -88,6 +92,10 @@ function detalle(cambios: Partial<DetalleAsamblea> = {}): DetalleAsamblea {
     votos: [],
     segundaConvocatoriaId: null,
     escaneosSoloAdminDesde: null,
+    postulaciones: [],
+    puedePostularse: false,
+    miPostulacionId: null,
+    elegibles: [],
     ...cambios,
   };
 }
@@ -342,6 +350,197 @@ test.describe('Asambleas de copropietarios', () => {
         `/asambleas/${ASAMBLEA_ID}/asistencias/00000000-0000-4000-8000-000000000c01/retiro`,
       )[0].cuerpo,
     ).toEqual({ motivo: 'Se desconectó y no volvió' });
+  });
+
+  test('un propietario se postula al consejo y la ve en la lista', async ({ page }) => {
+    const e = new Escenario(page, perfil('Pedro Propietario', ['RESIDENT']));
+    const beto = {
+      id: '00000000-0000-4000-8000-000000000c01',
+      usuarioId: '00000000-0000-4000-8000-000000000c11',
+      nombreCompleto: 'Beto Ruiz',
+      presentacion: null,
+      postuladaEn: new Date().toISOString(),
+      porLaMesa: true,
+    };
+    let actual = detalle({
+      asamblea: asamblea({ eligeConsejo: true }),
+      misUnidades: [MI_UNIDAD],
+      postulaciones: [beto],
+      puedePostularse: true,
+    });
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual).en(
+      'POST',
+      `/asambleas/${ASAMBLEA_ID}/postulaciones`,
+      () => {
+        const mia = {
+          ...beto,
+          id: '00000000-0000-4000-8000-000000000c02',
+          usuarioId: '00000000-0000-4000-8000-000000000c12',
+          nombreCompleto: 'Pedro Propietario',
+          presentacion: 'Contador de profesión',
+          porLaMesa: false,
+        };
+        actual = {
+          ...actual,
+          postulaciones: [beto, mia],
+          puedePostularse: false,
+          miPostulacionId: mia.id,
+        };
+        return mia;
+      },
+    );
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    await page.getByRole('tab', { name: 'Elección del consejo' }).click();
+    await expect(page.getByRole('heading', { name: 'Postulantes (1)' })).toBeVisible();
+    await expect(page.getByText('· la registró la mesa')).toBeVisible();
+    await page.getByLabel('Preséntate (opcional)').fill('  Contador de profesión ');
+    await page.getByRole('button', { name: 'Postularme al consejo' }).click();
+
+    await expect(page.getByText('Te postulaste al consejo')).toBeVisible();
+    expect(e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/postulaciones`)[0].cuerpo).toEqual({
+      presentacion: 'Contador de profesión',
+    });
+    await expect(page.getByRole('heading', { name: 'Postulantes (2)' })).toBeVisible();
+    await expect(page.getByText('Contador de profesión')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retirar mi postulación' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Postularme al consejo' })).toHaveCount(0);
+  });
+
+  test('en la elección cada unidad marca hasta tantos postulantes como puestos', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Pedro Propietario', ['RESIDENT']));
+    const eleccion = votacion({
+      tipo: 'ELECCION_CONSEJO',
+      enunciado: 'Elección del consejo de administración (2 puestos)',
+      opciones: ['Ana Pérez (T1 102)', 'Beto Ruiz (T1 103)', 'Carla Gómez (T1 104)'],
+      conteo: [
+        { opcion: 'Ana Pérez (T1 102)', unidades: 1, peso: 30 },
+        { opcion: 'Beto Ruiz (T1 103)', unidades: 0, peso: 0 },
+        { opcion: 'Carla Gómez (T1 104)', unidades: 1, peso: 30 },
+      ],
+      eleccion: { puestos: 2, elegidos: [], empatados: [], puestosLibres: 2 },
+    });
+    let actual = detalle({
+      asamblea: asamblea({
+        estado: 'EN_CURSO',
+        iniciadaEn: new Date().toISOString(),
+        eligeConsejo: true,
+      }),
+      misUnidades: [{ ...MI_UNIDAD, presente: true, origen: 'APP' }],
+      votaciones: [eleccion],
+    });
+    const votos = `/asambleas/${ASAMBLEA_ID}/votaciones/${VOTACION_ID}/votos`;
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual).en('POST', votos, () => {
+      actual = {
+        ...actual,
+        votaciones: [
+          {
+            ...eleccion,
+            votosEmitidos: 2,
+            misVotos: { [UNIDAD_ID]: 0 },
+            misOpciones: { [UNIDAD_ID]: [0, 2] },
+          },
+        ],
+      };
+      return { votos: 1 };
+    });
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    // La elección no aparece entre las votaciones de decisión.
+    await expect(page.getByText('Aún no hay votaciones.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Elección del consejo' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Elección del consejo de administración (2 puestos)' }),
+    ).toBeVisible();
+    const papeleta = page.getByRole('group', { name: /Tu voto \(T1 101\)/ });
+    await papeleta.getByRole('checkbox', { name: 'Ana Pérez (T1 102)' }).check();
+    await papeleta.getByRole('checkbox', { name: 'Carla Gómez (T1 104)' }).check();
+    await expect(papeleta.getByRole('checkbox', { name: 'Beto Ruiz (T1 103)' })).toBeDisabled();
+    await expect(papeleta).toContainText('(2 de 2)');
+    await page.getByRole('button', { name: 'Votar', exact: true }).click();
+    await expect(
+      page.getByText(
+        'Vas a votar por Ana Pérez (T1 102), Carla Gómez (T1 104) con T1 101. El voto no se cambia.',
+      ),
+    ).toBeVisible();
+    expect(e.enviadas('POST', votos)).toHaveLength(0);
+    await page.getByRole('button', { name: 'Confirmar voto' }).click();
+
+    await expect(page.getByText('Voto registrado')).toBeVisible();
+    expect(e.enviadas('POST', votos)[0].cuerpo).toEqual({
+      opciones: [0, 2],
+      unidadIds: [UNIDAD_ID],
+    });
+    await expect(
+      page.getByText('Votaste por Ana Pérez (T1 102), Carla Gómez (T1 104). El voto no se cambia.'),
+    ).toBeVisible();
+  });
+
+  test('la administración abre las postulaciones, prepara la elección y lleva el resultado al consejo', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    const ana = {
+      id: '00000000-0000-4000-8000-000000000c21',
+      nombreCompleto: 'Ana Pérez',
+      unidad: 'T1 102',
+    };
+    let actual = detalle({ esControl: true });
+    const postulacion = {
+      id: '00000000-0000-4000-8000-000000000c03',
+      usuarioId: ana.id,
+      nombreCompleto: ana.nombreCompleto,
+      presentacion: null,
+      postuladaEn: new Date().toISOString(),
+      porLaMesa: true,
+    };
+    e.en('GET', `/asambleas/${ASAMBLEA_ID}`, () => actual)
+      .en('GET', '/conjunto/unidades', () => [])
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/eleccion-consejo`, () => {
+        actual = { ...actual, asamblea: asamblea({ eligeConsejo: true }), elegibles: [ana] };
+        return actual.asamblea;
+      })
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/postulaciones-mesa`, () => {
+        actual = { ...actual, postulaciones: [postulacion], elegibles: [] };
+        return postulacion;
+      })
+      .en('POST', `/asambleas/${ASAMBLEA_ID}/eleccion-consejo/votacion`, () => {
+        const v = votacion({
+          tipo: 'ELECCION_CONSEJO',
+          estado: 'CERRADA',
+          enunciado: 'Elección del consejo de administración (1 puesto)',
+          opciones: ['Ana Pérez (T1 102)'],
+          conteo: [{ opcion: 'Ana Pérez (T1 102)', unidades: 3, peso: 70 }],
+          votosEmitidos: 3,
+          eleccion: { puestos: 1, elegidos: [0], empatados: [], puestosLibres: 0 },
+        });
+        actual = { ...actual, votaciones: [v] };
+        return v;
+      });
+    await e.iniciar(`/asambleas/${ASAMBLEA_ID}`);
+
+    await page.getByRole('tab', { name: 'Elección del consejo' }).click();
+    await page.getByRole('button', { name: 'Elegir consejo en esta asamblea' }).click();
+    await expect(page.getByText('Postulaciones al consejo abiertas')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Postular a un propietario' }).click();
+    await page.getByRole('option', { name: 'Ana Pérez · T1 102' }).click();
+    await page.getByRole('button', { name: 'Postular', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Postulantes (1)' })).toBeVisible();
+    // Con un postulante se propone un puesto.
+    await expect(page.getByRole('spinbutton', { name: 'Puestos del consejo' })).toHaveValue('1');
+    await page.getByRole('button', { name: 'Preparar la elección' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Preparar' }).click();
+
+    await expect(page.getByText('Elegido', { exact: true })).toBeVisible();
+    expect(
+      e.enviadas('POST', `/asambleas/${ASAMBLEA_ID}/eleccion-consejo/votacion`)[0].cuerpo,
+    ).toEqual({ puestos: 1 });
+    await expect(page.getByText('Elegidos: Ana Pérez (T1 102).')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Registrar el cambio de consejo' }),
+    ).toHaveAttribute('href', `/consejo-administracion?eleccion=${VOTACION_ID}`);
   });
 
   test('la copia escaneada del poder solo la ve la administración tras el plazo de impugnación', async ({

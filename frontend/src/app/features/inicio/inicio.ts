@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -8,8 +8,14 @@ import { RouterLink } from '@angular/router';
 import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import { ConjuntoApi } from '../../core/api/conjunto-api';
 import { GestionApi } from '../../core/api/gestion-api';
+import { NotificacionesApi } from '../../core/api/notificaciones-api';
 import { PushApi } from '../../core/api/push-api';
-import type { CoberturaPush, Conjunto, Tablero } from '../../core/api/tipos';
+import type { CoberturaPush, Conjunto, Novedad, Tablero, TipoNovedad } from '../../core/api/tipos';
+import {
+  BandejaService,
+  consultaDeRuta,
+  rutaSinConsulta,
+} from '../../core/notificaciones/bandeja.service';
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
@@ -20,9 +26,18 @@ import { TarjetaPublicidad } from '../comercio/tarjeta-publicidad';
 /** Grupos del menú que se ofrecen como accesos rápidos en el inicio. */
 const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
 
+const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
+  COMUNICADO: 'campaign',
+  ASAMBLEA: 'groups',
+  POSTULACION_CONSEJO: 'how_to_reg',
+  ACTA: 'description',
+  CONSEJO: 'diversity_3',
+};
+
 @Component({
   selector: 'tc-inicio',
   imports: [
+    DatePipe,
     DecimalPipe,
     RouterLink,
     MatButtonModule,
@@ -179,6 +194,71 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
       margin-top: 0.25rem;
     }
 
+    /* Por resolver y novedades: filas enlazadas con icono, texto y dato a la derecha. */
+    .tc-lista-inicio {
+      display: grid;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .tc-fila-inicio {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 0.75rem;
+      background: var(--mat-sys-surface-container-lowest);
+      color: inherit;
+      text-decoration: none;
+    }
+
+    a.tc-fila-inicio[href]:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+
+    a.tc-fila-inicio[href]:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    /* Pide atención (asamblea en curso, postulaciones abiertas): acento a la izquierda. */
+    .tc-fila-inicio.tc-destacada {
+      border-color: var(--mat-sys-primary);
+      border-inline-start-width: 4px;
+      background: var(--mat-sys-surface-container-low);
+    }
+
+    .tc-fila-inicio > .mat-icon {
+      flex: none;
+      color: var(--mat-sys-primary);
+    }
+
+    .tc-fila-texto {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tc-cantidad-inicio {
+      min-width: 1.75rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: 999px;
+      background: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
+      font: var(--mat-sys-label-large);
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    .tc-fecha-inicio {
+      flex: none;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     /* Rótulo del indicador: legible y distinto del detalle que va debajo de la cifra. */
     .tc-indicador-rotulo {
       font: var(--mat-sys-title-small);
@@ -224,6 +304,59 @@ const GRUPOS_RAPIDOS = new Set(['Mi hogar', 'Operación']);
           >
         </div>
       }
+      @if (bandeja.pendientes().length > 0) {
+        <section aria-labelledby="por-resolver" class="mb-6 max-w-5xl">
+          <h2 id="por-resolver" class="tc-titulo-seccion">Por resolver</h2>
+          <ul class="tc-lista-inicio">
+            @for (p of bandeja.pendientes(); track p.clave) {
+              <li>
+                <a
+                  class="tc-fila-inicio"
+                  [routerLink]="camino(p.ruta)"
+                  [queryParams]="consulta(p.ruta)"
+                >
+                  <mat-icon aria-hidden="true">pending_actions</mat-icon>
+                  <span class="tc-fila-texto font-medium">{{ p.texto }}</span>
+                  <span class="tc-cantidad-inicio">{{ p.cantidad }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      <section aria-labelledby="novedades" class="mb-6 max-w-5xl">
+        <h2 id="novedades" class="tc-titulo-seccion">Novedades del conjunto</h2>
+        @if (novedades().length === 0) {
+          <p class="tc-secundario m-0">No hay novedades por ahora.</p>
+        } @else {
+          <ul class="tc-lista-inicio">
+            @for (n of novedades(); track n.clave) {
+              <li>
+                <!-- Sin ruta queda sin href: informa, pero no es un enlace. -->
+                <a
+                  class="tc-fila-inicio"
+                  [class.tc-destacada]="n.destacada"
+                  [routerLink]="n.ruta ? camino(n.ruta) : null"
+                  [queryParams]="n.ruta ? consulta(n.ruta) : null"
+                >
+                  <mat-icon aria-hidden="true">{{ iconoNovedad[n.tipo] }}</mat-icon>
+                  <span class="tc-fila-texto">
+                    <span class="font-medium">{{ n.titulo }}</span>
+                    @if (n.detalle) {
+                      <span class="tc-secundario text-sm">{{ n.detalle }}</span>
+                    }
+                  </span>
+                  <span class="tc-secundario tc-fecha-inicio text-sm">{{
+                    n.tipo === 'ASAMBLEA' || n.tipo === 'POSTULACION_CONSEJO'
+                      ? (n.fecha | date: "d 'de' MMM, h:mm a")
+                      : (n.fecha | date: "d 'de' MMM")
+                  }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </section>
       @if (tablero(); as t) {
         <section aria-labelledby="indicadores" class="mb-6 max-w-5xl">
           <h2 id="indicadores" class="sr-only">Indicadores</h2>
@@ -401,6 +534,13 @@ export class Inicio {
   private readonly push = inject(PushApi);
   private readonly gestion = inject(GestionApi);
   private readonly configuracion = inject(ConfiguracionApi);
+  private readonly notificaciones = inject(NotificacionesApi);
+  /** Trámites que esperan una acción de la persona (votos del consejo, aprobaciones…). */
+  protected readonly bandeja = inject(BandejaService);
+  protected readonly camino = rutaSinConsulta;
+  protected readonly consulta = consultaDeRuta;
+  protected readonly iconoNovedad = ICONO_NOVEDAD;
+  protected readonly novedades = signal<readonly Novedad[]>([]);
 
   protected readonly nombreRol = NOMBRE_ROL;
   protected readonly contar = contar;
@@ -455,11 +595,14 @@ export class Inicio {
     try {
       const esAdmin = this.sesion.tieneRol('ADMIN');
       const veTablero = this.sesion.tieneRol('ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL');
-      const [conjunto, cobertura, tablero] = await Promise.all([
+      const [conjunto, cobertura, tablero, novedades] = await Promise.all([
         this.api.conjunto(),
         esAdmin ? this.push.cobertura() : Promise.resolve(null),
         veTablero ? this.gestion.tablero() : Promise.resolve(null),
+        // Las novedades no bloquean el inicio si fallan.
+        this.notificaciones.novedades().catch(() => []),
       ]);
+      this.novedades.set(novedades);
       this.conjunto.set(conjunto);
       this.cobertura.set(cobertura);
       this.tablero.set(tablero);

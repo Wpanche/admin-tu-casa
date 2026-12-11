@@ -14,8 +14,12 @@ from app.api.schemas.asambleas import (
     CancelacionEntrada,
     ConvocatoriaEntrada,
     DetalleAsambleaSalida,
+    EleccionEntrada,
     PoderEntrada,
     PoderSalida,
+    PostulacionEntrada,
+    PostulacionMesaEntrada,
+    PostulacionSalida,
     ReglamentoSalida,
     RetiroAsistenciaEntrada,
     VotacionEntrada,
@@ -344,7 +348,7 @@ async def votar(
         contexto,
         asamblea_id,
         votacion_id,
-        entrada.opcion,
+        entrada.marcadas,
         entrada.unidad_ids,
         deps.reloj.ahora(),
     )
@@ -370,7 +374,66 @@ async def registrar_voto(
         asamblea_id,
         votacion_id,
         entrada.unidad_id,
-        entrada.opcion,
+        entrada.marcadas,
         deps.reloj.ahora(),
     )
     return VotosEmitidosSalida(votos=1)
+
+
+# -- elección del consejo ----------------------------------------------------------------
+
+
+@router.post("/asambleas/{asamblea_id}/eleccion-consejo", response_model=AsambleaSalida)
+async def abrir_postulaciones(asamblea_id: UUID, uow: Uow, contexto: Contexto) -> AsambleaSalida:
+    """La asamblea elige consejo: abre las postulaciones de los propietarios."""
+    return AsambleaSalida.desde(await asambleas.abrir_postulaciones(uow, contexto, asamblea_id))
+
+
+@router.post(
+    "/asambleas/{asamblea_id}/postulaciones", response_model=PostulacionSalida, status_code=201
+)
+async def postularme(
+    asamblea_id: UUID, entrada: PostulacionEntrada, uow: Uow, deps: Deps, contexto: Contexto
+) -> PostulacionSalida:
+    postulacion = await asambleas.postularme(
+        uow, contexto, asamblea_id, entrada.presentacion, deps.reloj.ahora()
+    )
+    return PostulacionSalida.desde(postulacion)
+
+
+@router.post(
+    "/asambleas/{asamblea_id}/postulaciones-mesa",
+    response_model=PostulacionSalida,
+    status_code=201,
+)
+async def postular(
+    asamblea_id: UUID, entrada: PostulacionMesaEntrada, uow: Uow, deps: Deps, contexto: Contexto
+) -> PostulacionSalida:
+    postulacion = await asambleas.postular(
+        uow, contexto, asamblea_id, entrada.usuario_id, entrada.presentacion, deps.reloj.ahora()
+    )
+    return PostulacionSalida.desde(postulacion)
+
+
+@router.delete("/asambleas/{asamblea_id}/postulaciones/{postulacion_id}", status_code=204)
+async def retirar_postulacion(
+    asamblea_id: UUID, postulacion_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> Response:
+    await asambleas.retirar_postulacion(
+        uow, contexto, asamblea_id, postulacion_id, deps.reloj.ahora()
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/asambleas/{asamblea_id}/eleccion-consejo/votacion",
+    response_model=VotacionSalida,
+    status_code=201,
+)
+async def preparar_eleccion(
+    asamblea_id: UUID, entrada: EleccionEntrada, uow: Uow, deps: Deps, contexto: Contexto
+) -> VotacionSalida:
+    votacion = await asambleas.preparar_eleccion(
+        uow, contexto, asamblea_id, entrada.puestos, deps.reloj.ahora()
+    )
+    return await _votacion_salida(uow, deps, contexto, asamblea_id, votacion.id)

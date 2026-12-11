@@ -2,7 +2,14 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CONFIGURACION } from '../config/configuracion';
-import type { CambioPropuesto, Configuracion, EstadoSolicitud, PrimerosPasos, Solicitud, Voto } from './tipos';
+import type {
+  CambioPropuesto,
+  Configuracion,
+  EstadoSolicitud,
+  PrimerosPasos,
+  Solicitud,
+  Voto,
+} from './tipos';
 
 /** Configuración del conjunto activo y solicitudes de cambio aprobadas por el consejo. */
 @Injectable({ providedIn: 'root' })
@@ -33,7 +40,9 @@ export class ConfiguracionApi {
   }
 
   solicitud(id: string): Promise<Solicitud> {
-    return firstValueFrom(this.http.get<Solicitud>(`${this.base}/solicitudes/${encodeURIComponent(id)}`));
+    return firstValueFrom(
+      this.http.get<Solicitud>(`${this.base}/solicitudes/${encodeURIComponent(id)}`),
+    );
   }
 
   votar(id: string, voto: Voto, comentario: string | null): Promise<Solicitud> {
@@ -47,7 +56,10 @@ export class ConfiguracionApi {
 
   cancelar(id: string): Promise<Solicitud> {
     return firstValueFrom(
-      this.http.post<Solicitud>(`${this.base}/solicitudes/${encodeURIComponent(id)}/cancelar`, null),
+      this.http.post<Solicitud>(
+        `${this.base}/solicitudes/${encodeURIComponent(id)}/cancelar`,
+        null,
+      ),
     );
   }
 }

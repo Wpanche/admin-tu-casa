@@ -55,7 +55,7 @@ const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
   ],
   template: `
     @let d = detalle();
-    @if (d.votaciones.length === 0) {
+    @if (decisiones().length === 0) {
       <tc-vacio icono="how_to_vote">
         @if (esAdmin()) {
           Aún no hay votaciones. Prepara las preguntas del orden del día para abrirlas en la
@@ -66,7 +66,7 @@ const CLASE_ESTADO: Record<VotacionAsamblea['estado'], string> = {
       </tc-vacio>
     }
     <ol class="m-0 flex list-none flex-col gap-3 p-0">
-      @for (v of d.votaciones; track v.id) {
+      @for (v of decisiones(); track v.id) {
         <li class="tc-tarjeta m-0">
           <div class="flex flex-wrap items-baseline gap-x-3">
             <h3 class="m-0 flex-1 text-base font-medium">{{ v.orden }}. {{ v.enunciado }}</h3>
@@ -322,6 +322,10 @@ export class PanelVotaciones {
   protected readonly porUnidad = signal<string | null>(null);
 
   private readonly sistema = computed(() => this.detalle().asamblea.sistemaVotacion);
+  /** La elección del consejo tiene su propia pestaña. */
+  protected readonly decisiones = computed(() =>
+    this.detalle().votaciones.filter((v) => v.tipo !== 'ELECCION_CONSEJO'),
+  );
   /** Mis unidades presentes que no di en poder: con ellas voto. */
   private readonly misPresentes = computed(() =>
     this.detalle().misUnidades.filter((m) => m.presente && !m.poderOtorgadoId),

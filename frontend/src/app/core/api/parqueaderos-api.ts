@@ -88,15 +88,25 @@ export class ParqueaderosApi {
     return this.post(`/parqueaderos/ocupaciones/${ocupacionId}/reasignacion`, { parqueaderoId });
   }
 
-  entradaResidente(datos: { vehiculoId?: string | null; placa?: string | null }): Promise<Ocupacion> {
+  entradaResidente(datos: {
+    vehiculoId?: string | null;
+    placa?: string | null;
+  }): Promise<Ocupacion> {
     return this.post('/parqueaderos/residentes/entrada', datos);
   }
 
-  salidaResidente(datos: { vehiculoId?: string | null; placa?: string | null }): Promise<Ocupacion> {
+  salidaResidente(datos: {
+    vehiculoId?: string | null;
+    placa?: string | null;
+  }): Promise<Ocupacion> {
     return this.post('/parqueaderos/residentes/salida', datos);
   }
 
-  cambiarServicio(parqueaderoId: string, fueraDeServicio: boolean, motivo: string | null): Promise<void> {
+  cambiarServicio(
+    parqueaderoId: string,
+    fueraDeServicio: boolean,
+    motivo: string | null,
+  ): Promise<void> {
     return this.put(`/parqueaderos/celdas/${parqueaderoId}/servicio`, { fueraDeServicio, motivo });
   }
 
@@ -196,7 +206,11 @@ export class ParqueaderosApi {
     return this.get('/parqueaderos/asignaciones');
   }
 
-  asignarCelda(parqueaderoId: string, unidadId: string, vehiculoId: string | null): Promise<Asignacion> {
+  asignarCelda(
+    parqueaderoId: string,
+    unidadId: string,
+    vehiculoId: string | null,
+  ): Promise<Asignacion> {
     return this.put(`/parqueaderos/celdas/${parqueaderoId}/asignacion`, { unidadId, vehiculoId });
   }
 
