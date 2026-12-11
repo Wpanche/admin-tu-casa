@@ -300,7 +300,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
   {
     ruta: '/consejo',
     grupo: 'Control y transparencia',
-    texto: 'Consejo',
+    texto: 'Aprobaciones del consejo',
     icono: 'gavel',
     roles: ['CONSEJO'],
   },

@@ -150,6 +150,18 @@ async def test_el_consejo_saliente_aprueba_por_mayoria(
     # Quien sale también vota.
     primero = await cliente.post(url, headers=d.encabezados(c.id), json={"voto": "APROBADO"})
     assert primero.json() == {"estado": "PENDIENTE"}
+    # El menú cuenta el cambio solo a los consejeros que aún no votan.
+    por_votar = await cliente.get("/api/v1/pendientes", headers=b.encabezados(c.id))
+    assert por_votar.json() == [
+        {
+            "clave": "cambios_consejo_por_votar",
+            "texto": "Cambio de consejo esperando tu voto",
+            "cantidad": 1,
+            "ruta": "/consejo-administracion",
+        }
+    ]
+    ya_voto = await cliente.get("/api/v1/pendientes", headers=d.encabezados(c.id))
+    assert ya_voto.json() == []
     repetido = await cliente.post(url, headers=d.encabezados(c.id), json={"voto": "APROBADO"})
     assert repetido.json()["codigo"] == "YA_VOTO"
     vista_b = (await cliente.get("/api/v1/consejo", headers=b.encabezados(c.id))).json()

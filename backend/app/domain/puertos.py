@@ -365,6 +365,7 @@ class ConteosPendientes:
     pagos_por_revisar: int = 0
     certificados_por_emitir: int = 0
     solicitudes_por_votar: int = 0
+    cambios_consejo_por_votar: int = 0
 
 
 class RepositorioNotificaciones(Protocol):
@@ -396,8 +397,8 @@ class RepositorioNotificaciones(Protocol):
         ...
 
     async def pendientes(self, conjunto_id: UUID, usuario_id: UUID) -> ConteosPendientes:
-        """Trámites abiertos del conjunto. ``solicitudes_por_votar`` cuenta solo las que esperan
-        el voto de ``usuario_id``."""
+        """Trámites abiertos del conjunto. ``solicitudes_por_votar`` y
+        ``cambios_consejo_por_votar`` cuentan solo los que esperan el voto de ``usuario_id``."""
         ...
 
 
