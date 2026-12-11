@@ -50,23 +50,35 @@ type Campo =
     VALIDACION,
   ],
   template: `
-    <form [formGroup]="formulario" (ngSubmit)="proponer()" class="flex max-w-xl flex-col gap-1 pt-4">
+    <form
+      [formGroup]="formulario"
+      (ngSubmit)="proponer()"
+      class="flex max-w-xl flex-col gap-1 pt-4"
+    >
       <mat-form-field>
         <mat-label>{{ etiqueta('minutos_espera_aprobacion') }}</mat-label>
         <input matInput type="number" formControlName="minutos_espera_aprobacion" />
-        <mat-hint>Si el residente no responde en este tiempo, la portería aplica el protocolo del conjunto.</mat-hint>
+        <mat-hint
+          >Si el residente no responde en este tiempo, la portería aplica el protocolo del
+          conjunto.</mat-hint
+        >
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field class="mt-2">
         <mat-label>{{ etiqueta('meses_retencion_visitantes') }}</mat-label>
         <input matInput type="number" formControlName="meses_retencion_visitantes" />
-        <mat-hint>Después de este plazo se anonimizan el nombre, el documento y el teléfono de los visitantes.</mat-hint>
+        <mat-hint
+          >Después de este plazo se anonimizan el nombre, el documento y el teléfono de los
+          visitantes.</mat-hint
+        >
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field class="mt-2">
         <mat-label>{{ etiqueta('dias_recordatorio_correspondencia') }}</mat-label>
         <input matInput type="number" formControlName="dias_recordatorio_correspondencia" />
-        <mat-hint>Se le recuerda al hogar lo que sigue sin recoger, y se repite cada tantos días.</mat-hint>
+        <mat-hint
+          >Se le recuerda al hogar lo que sigue sin recoger, y se repite cada tantos días.</mat-hint
+        >
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <mat-form-field class="mt-2">
@@ -83,9 +95,15 @@ type Campo =
       </mat-form-field>
 
       <h3 class="mt-4 text-base">Trasteos</h3>
-      <mat-checkbox formControlName="trasteo_requiere_aprobacion">{{ etiqueta('trasteo_requiere_aprobacion') }}</mat-checkbox>
+      <mat-checkbox formControlName="trasteo_requiere_aprobacion">{{
+        etiqueta('trasteo_requiere_aprobacion')
+      }}</mat-checkbox>
       <p class="mb-1 mt-3 text-sm">{{ etiqueta('trasteo_dias') }}</p>
-      <mat-button-toggle-group multiple formControlName="trasteo_dias" aria-label="Días permitidos para trasteos">
+      <mat-button-toggle-group
+        multiple
+        formControlName="trasteo_dias"
+        aria-label="Días permitidos para trasteos"
+      >
         @for (d of dias; track d.valor) {
           <mat-button-toggle [value]="d.valor">{{ d.texto }}</mat-button-toggle>
         }
@@ -107,10 +125,18 @@ type Campo =
         </mat-form-field>
       </div>
       @if (sinHorario()) {
-        <p class="tc-aviso m-0">Mientras no definas días y horario, los residentes no pueden solicitar trasteos.</p>
+        <p class="tc-aviso m-0">
+          {{
+            soloLectura()
+              ? 'La administración aún no define días y horario de trasteos; mientras tanto los residentes no pueden solicitarlos.'
+              : 'Mientras no definas días y horario, los residentes no pueden solicitar trasteos.'
+          }}
+        </p>
       }
       @if (pendientes().size > 0) {
-        <p class="m-0 text-sm">Hay solicitudes pendientes para algunos de estos datos; no se pueden editar todavía.</p>
+        <p class="m-0 text-sm">
+          Hay solicitudes pendientes para algunos de estos datos; no se pueden editar todavía.
+        </p>
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
@@ -143,7 +169,10 @@ export class SeccionPorteria {
     trasteo_dias: [[] as number[]],
     trasteo_hora_inicio: [''],
     trasteo_hora_fin: [''],
-    dias_recordatorio_correspondencia: [0, [Validators.required, Validators.min(0), Validators.max(30)]],
+    dias_recordatorio_correspondencia: [
+      0,
+      [Validators.required, Validators.min(0), Validators.max(30)],
+    ],
     horas_max_duracion_visita: [0, [Validators.required, Validators.min(1), Validators.max(720)]],
     dias_max_antelacion_visita: [0, [Validators.required, Validators.min(1), Validators.max(365)]],
   });
@@ -153,10 +182,17 @@ export class SeccionPorteria {
     () => this.configuracion().secciones.find((s) => s.seccion === 'PORTERIA')?.parametros ?? [],
   );
   protected readonly pendientes = computed(
-    () => new Set(this.parametros().filter((p) => p.pendiente).map((p) => p.parametro.replace(PREFIJO, ''))),
+    () =>
+      new Set(
+        this.parametros()
+          .filter((p) => p.pendiente)
+          .map((p) => p.parametro.replace(PREFIJO, '')),
+      ),
   );
   protected readonly sinHorario = computed(() => {
-    const valores = new Map(this.parametros().map((p) => [p.parametro.replace(PREFIJO, ''), p.valor]));
+    const valores = new Map(
+      this.parametros().map((p) => [p.parametro.replace(PREFIJO, ''), p.valor]),
+    );
     const dias = valores.get('trasteo_dias');
     return !Array.isArray(dias) || dias.length === 0 || !valores.get('trasteo_hora_inicio');
   });
@@ -169,7 +205,8 @@ export class SeccionPorteria {
         // Parámetros de la sección que se editan en otra pestaña (p. ej. parqueaderos).
         if (!control) continue;
         control.setValue(this.aFormulario(campo, p.valor) as never);
-        if (this.soloLectura() || p.pendiente || this.configuracion().solicitudOperacion) control.disable();
+        if (this.soloLectura() || p.pendiente || this.configuracion().solicitudOperacion)
+          control.disable();
         else control.enable();
       }
     });
@@ -195,7 +232,8 @@ export class SeccionPorteria {
 
   private aApi(campo: Campo, valor: unknown): unknown {
     if (campo === 'trasteo_dias') return [...(valor as number[])].sort((a, b) => a - b);
-    if (campo === 'trasteo_hora_inicio' || campo === 'trasteo_hora_fin') return valor === '' ? null : valor;
+    if (campo === 'trasteo_hora_inicio' || campo === 'trasteo_hora_fin')
+      return valor === '' ? null : valor;
     return valor;
   }
 

@@ -3,6 +3,7 @@ import { FormArray, NonNullableFormBuilder, ReactiveFormsModule, Validators } fr
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ConfiguracionApi } from '../../core/api/configuracion-api';
 import { RegistrosApi } from '../../core/api/registros-api';
@@ -15,6 +16,7 @@ import type {
   Solicitud,
 } from '../../core/api/tipos';
 import { TransparenciaApi } from '../../core/api/transparencia-api';
+import { SesionService } from '../../core/sesion/sesion.service';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_FORMATO_CONTABLE } from '../transparencia/etiquetas-transparencia';
@@ -34,6 +36,7 @@ const RANGO_MAXIMO = 2_147_483_647;
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     CuentaFactus,
     SeccionEscalares,
@@ -65,6 +68,16 @@ const RANGO_MAXIMO = 2_147_483_647;
         Cada concepto de cobro, categoría de egreso y cuenta base necesita su cuenta para exportar.
         Los canales de recaudo son opcionales: sin cuenta propia usan la de bancos.
       </p>
+      @if (!veCatalogo()) {
+        <div class="tc-nota">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <p class="m-0">
+            Las cuentas del PUC las consultan la administración, el revisor fiscal y el auditor.
+            Cuando la administración las cambie, verás las cuentas nuevas en la solicitud que llega
+            al consejo.
+          </p>
+        </div>
+      }
       @if (errorCatalogo()) {
         <p class="tc-error" role="alert">{{ errorCatalogo() }}</p>
       }
@@ -121,6 +134,11 @@ export class SeccionContabilidad {
   private readonly registros = inject(RegistrosApi);
   private readonly dialogo = inject(MatDialog);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly sesion = inject(SesionService);
+  /** El catálogo contable solo lo leen la administración, el revisor fiscal y el auditor. */
+  protected readonly veCatalogo = computed(() =>
+    this.sesion.tieneRol('ADMIN', 'REVISOR_FISCAL', 'AUDITOR'),
+  );
 
   protected readonly catalogo = signal<ElementoCatalogo[]>([]);
   private readonly documentos = signal<Documento[]>([]);
@@ -190,12 +208,13 @@ export class SeccionContabilidad {
 
   private async cargar(): Promise<void> {
     this.errorCatalogo.set('');
+    void this.registros
+      .documentos()
+      .then((documentos) => this.documentos.set(documentos))
+      .catch(() => this.documentos.set([]));
+    if (!this.veCatalogo()) return;
     try {
-      const [catalogo, documentos] = await Promise.all([
-        this.transparencia.catalogoContable(),
-        this.registros.documentos(),
-      ]);
-      this.documentos.set(documentos);
+      const catalogo = await this.transparencia.catalogoContable();
       this.catalogo.set(catalogo);
       this.mapeos.clear();
       for (const e of catalogo) {

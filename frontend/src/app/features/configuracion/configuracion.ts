@@ -97,7 +97,23 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
           c.etapa === 'CONFIGURACION_INICIAL' ? 'construction' : 'verified'
         }}</mat-icon>
         <div class="min-w-0 flex-1">
-          @if (c.etapa === 'CONFIGURACION_INICIAL') {
+          @if (soloLectura()) {
+            @if (c.etapa === 'CONFIGURACION_INICIAL') {
+              <p class="m-0">
+                <strong>Configuración inicial.</strong> Aquí consultas cómo está quedando
+                configurado el conjunto; los datos los define la administración. Cuando termine, te
+                llegará la configuración completa en <strong>Solicitudes</strong>; con la aprobación
+                de todos los consejeros el conjunto pasa a operación.
+              </p>
+            } @else {
+              <p class="m-0">
+                <strong>En operación.</strong> Aquí consultas la configuración vigente. Cada cambio
+                que propone la administración te llega en <strong>Solicitudes</strong> y se aplica
+                solo con la aprobación de todos los consejeros; un rechazo lo rechaza y vence a los
+                7 días sin respuesta.
+              </p>
+            }
+          } @else if (c.etapa === 'CONFIGURACION_INICIAL') {
             <p class="m-0">
               <strong>Configuración inicial.</strong> Los cambios se aplican de inmediato y quedan
               en el historial. Cuando todo esté listo, la configuración completa se envía al
@@ -181,6 +197,15 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
                 {{ s.etiqueta }}
               </h2>
               <p class="tc-secundario m-0">{{ s.descripcion }}</p>
+              @if (soloLectura() && s.clave !== 'solicitudes') {
+                <p class="tc-solo-consulta">
+                  <mat-icon aria-hidden="true">visibility</mat-icon>
+                  <span
+                    >Solo consulta. Estos datos los cambia la administración; si propone un cambio,
+                    te llega en Solicitudes para votarlo.</span
+                  >
+                </p>
+              }
             </header>
           }
           @for (clave of visitadas(); track clave) {
@@ -409,6 +434,20 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
     }
     .tc-config-panel-cabecera h2:focus {
       outline: none;
+    }
+    .tc-solo-consulta {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0.25rem 0 0;
+      font: var(--mat-sys-body-medium);
+      color: var(--mat-sys-on-surface-variant);
+      mat-icon {
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        font-size: 1.25rem;
+      }
     }
     @media (max-width: 959px) {
       .tc-config {
