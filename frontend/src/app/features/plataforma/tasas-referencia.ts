@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { porcentajeTexto } from '../../shared/formato';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
 
@@ -74,9 +75,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
       <div>
-        <button mat-flat-button type="submit" [disabled]="ocupado()">
-          Registrar tasa
-        </button>
+        <button mat-flat-button type="submit" [disabled]="ocupado()">Registrar tasa</button>
       </div>
     </form>
     @if (ocupado()) {
@@ -110,9 +109,9 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
                     {{ t.vigenteDesde | date: 'dd/MM/yyyy' }} –
                     {{ t.vigenteHasta | date: 'dd/MM/yyyy' }}
                   </td>
-                  <td>{{ t.interesBancarioCorrienteEa }} %</td>
-                  <td>{{ t.tasaUsuraEa }} %</td>
-                  <td>{{ t.topeMensualPh }} %</td>
+                  <td>{{ pct(t.interesBancarioCorrienteEa) }}</td>
+                  <td>{{ pct(t.tasaUsuraEa) }}</td>
+                  <td>{{ pct(t.topeMensualPh) }}</td>
                   <td>{{ t.fuente }}</td>
                   <td>
                     {{ t.automatica ? 'Automático' : 'Manual' }} ·
@@ -128,6 +127,7 @@ const PORCENTAJE = /^\d{1,2}(\.\d{1,4})?$/;
   `,
 })
 export class TasasReferencia implements OnInit {
+  protected readonly pct = porcentajeTexto;
   private readonly api = inject(CarteraApi);
   private readonly aviso = inject(MatSnackBar);
   protected readonly tasas = signal<TasaReferencia[]>([]);
@@ -139,10 +139,24 @@ export class TasasReferencia implements OnInit {
       valor: (t) => Number(t.interesBancarioCorrienteEa),
       filtro: 'ninguno',
     },
-    { clave: 'usura', titulo: 'Usura E.A.', valor: (t) => Number(t.tasaUsuraEa), filtro: 'ninguno' },
-    { clave: 'tope', titulo: 'Tope mensual', valor: (t) => Number(t.topeMensualPh), filtro: 'ninguno' },
+    {
+      clave: 'usura',
+      titulo: 'Usura E.A.',
+      valor: (t) => Number(t.tasaUsuraEa),
+      filtro: 'ninguno',
+    },
+    {
+      clave: 'tope',
+      titulo: 'Tope mensual',
+      valor: (t) => Number(t.topeMensualPh),
+      filtro: 'ninguno',
+    },
     { clave: 'fuente', titulo: 'Fuente', valor: (t) => t.fuente, filtro: 'texto' },
-    { clave: 'registro', titulo: 'Registro', valor: (t) => (t.automatica ? 'Automático' : 'Manual') },
+    {
+      clave: 'registro',
+      titulo: 'Registro',
+      valor: (t) => (t.automatica ? 'Automático' : 'Manual'),
+    },
   ]);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);

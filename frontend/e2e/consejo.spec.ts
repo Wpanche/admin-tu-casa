@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { CambioConsejo, Perfil, VistaConsejo } from '../src/app/core/api/tipos';
+import type { CambioConsejo, Perfil, Solicitud, VistaConsejo } from '../src/app/core/api/tipos';
 import { configuracionConvivencia } from './soporte/datos';
 import { CONJUNTO_ID, Escenario, fechaEn, perfil } from './soporte/escenario';
 
@@ -362,4 +362,97 @@ test('el consejo consulta la configuración y sabe quién cambia cada dato', asy
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(pidioCatalogo).toBe(false);
+});
+
+test('el consejo revisa por secciones la configuración para pasar a operación y vota', async ({
+  page,
+}) => {
+  const e = new Escenario(page, perfil('Ana Consejo', ['RESIDENT', 'CONSEJO']));
+  const yo = '00000000-0000-4000-8000-000000000301';
+  const solicitud: Solicitud = {
+    id: '00000000-0000-4000-8000-000000000641',
+    tipo: 'CONFIGURACION_INICIAL',
+    estado: 'PENDIENTE',
+    motivo: 'Configuración completa para pasar a operación',
+    propuestaPorId: '00000000-0000-4000-8000-000000000399',
+    propuestaPorNombre: 'Admin',
+    creadaEn: new Date().toISOString(),
+    expiraEn: fechaEn(7) + 'T12:00:00Z',
+    resueltaEn: null,
+    aplicadaEn: null,
+    motivoResolucion: null,
+    cambios: [
+      {
+        seccion: 'GENERAL',
+        parametro: 'general.nombre',
+        etiqueta: 'Nombre del conjunto',
+        anterior: 'Prado',
+        nuevo: 'Prado',
+      },
+      {
+        seccion: 'PORTERIA',
+        parametro: 'porteria.minutos_espera_aprobacion',
+        etiqueta: 'Minutos de espera',
+        anterior: 3,
+        nuevo: 3,
+      },
+      {
+        seccion: 'PORTERIA',
+        parametro: 'porteria.meses_retencion_visitantes',
+        etiqueta: 'Meses de retención de visitantes',
+        anterior: 12,
+        nuevo: 12,
+      },
+      {
+        seccion: 'GENERAL',
+        parametro: 'conjunto.etapa',
+        etiqueta: 'Etapa del conjunto',
+        anterior: 'CONFIGURACION_INICIAL',
+        nuevo: 'EN_OPERACION',
+      },
+    ],
+    aprobadores: [
+      { usuarioId: yo, nombre: 'Ana Consejo', voto: null, comentario: null, votadoEn: null },
+      {
+        usuarioId: '00000000-0000-4000-8000-000000000398',
+        nombre: 'Beto Consejo',
+        voto: 'APROBADA',
+        comentario: null,
+        votadoEn: new Date().toISOString(),
+      },
+    ],
+  };
+  let votos = 0;
+  e.en('GET', '/configuracion', () => ({
+    ...configuracionConvivencia(),
+    etapa: 'CONFIGURACION_INICIAL',
+    solicitudOperacion: solicitud,
+  }))
+    .en('GET', '/configuracion/solicitudes', () => [solicitud])
+    .en('POST', `/configuracion/solicitudes/${solicitud.id}/votos`, () => {
+      votos++;
+      return { ...solicitud, estado: 'APROBADA' };
+    });
+  await e.iniciar('/consejo?seccion=porteria');
+  // Fuera de Solicitudes, un aviso lleva a votar en lugar de repetir la solicitud completa.
+  await page.getByRole('button', { name: 'Revisar y votar' }).click();
+  await expect(page).toHaveURL(/seccion=solicitudes/);
+  await expect(page.getByRole('heading', { name: 'Votos del consejo' })).toBeVisible();
+  await expect(page.getByText(/1 de 2 aprobaron/)).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Consejeros que aprobaron' })).toHaveAttribute(
+    'aria-valuenow',
+    '1',
+  );
+  await expect(page.getByText(/pasa de configuración inicial a operación/)).toBeVisible();
+  await expect(page.getByText(/3 datos en 2 secciones/)).toBeVisible();
+  await expect(page.getByText('Etapa del conjunto')).toHaveCount(0);
+
+  await page.getByText('Portería', { exact: true }).last().click();
+  await expect(page.getByText('Meses de retención de visitantes')).toBeVisible();
+  await page.getByLabel('Buscar un dato').fill('nombre');
+  await expect(page.getByText('Nombre del conjunto')).toBeVisible();
+  await expect(page.getByText('Meses de retención de visitantes')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Aprobar' }).click();
+  await expect.poll(() => votos).toBe(1);
 });

@@ -17,6 +17,15 @@ export function porcentaje(valor: number, decimales = 1): string {
   return `${String(redondeado).replace('.', ',')} %`;
 }
 
+/**
+ * Porcentaje que llega del servidor como texto o número, para mostrar con máximo dos decimales
+ * y su signo: `'2.2500'` → `2,25 %`. En la base de datos se guarda con todos sus decimales.
+ */
+export function porcentajeTexto(valor: string | number): string {
+  const numero = typeof valor === 'number' ? valor : Number(valor.replace(',', '.'));
+  return Number.isFinite(numero) ? porcentaje(numero, 2) : String(valor);
+}
+
 const MESES = [
   'enero',
   'febrero',

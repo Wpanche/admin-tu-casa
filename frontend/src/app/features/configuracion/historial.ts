@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
@@ -14,7 +13,68 @@ import { Vacio } from '../../shared/vacio';
 /** Solicitudes de cambio del conjunto, filtrables por estado, con su detalle. */
 @Component({
   selector: 'tc-historial',
-  imports: [DatePipe, MatButtonModule, MatFormFieldModule, MatSelectModule, MatProgressBarModule, DetalleSolicitud, Vacio],
+  imports: [
+    DatePipe,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatProgressBarModule,
+    DetalleSolicitud,
+    Vacio,
+  ],
+  styles: `
+    .tc-historial {
+      display: grid;
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (min-width: 1280px) {
+      .tc-historial:not(.tc-historial-una) {
+        grid-template-columns: 18rem minmax(0, 1fr);
+      }
+    }
+    .tc-historial-lista {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .tc-historial-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.25rem;
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-surface-container-lowest);
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+    .tc-historial-item:hover {
+      background: var(--mat-sys-surface-container-low);
+    }
+    .tc-historial-item:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+    .tc-historial-activa {
+      border: 2px solid var(--mat-sys-primary);
+      background: var(--mat-sys-surface-container-low);
+    }
+    .tc-historial-motivo {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      font: var(--mat-sys-title-small);
+      line-height: 1.4;
+    }
+  `,
   template: `
     <mat-form-field class="mt-4 w-56">
       <mat-label>Estado</mat-label>
@@ -34,25 +94,31 @@ import { Vacio } from '../../shared/vacio';
     @if (!cargando() && solicitudes().length === 0) {
       <tc-vacio icono="history">No hay solicitudes.</tc-vacio>
     }
-    <div class="flex flex-col gap-3 lg:flex-row">
-      <ul class="m-0 list-none p-0 lg:w-96">
-        @for (s of solicitudes(); track s.id) {
-          <li>
-            <button
-              mat-button
-              type="button"
-              class="w-full !justify-start text-left"
-              [attr.aria-current]="seleccionada()?.id === s.id"
-              (click)="seleccionada.set(s)"
-            >
-              {{ s.creadaEn | date: 'dd/MM/yyyy' }} · {{ estados[s.estado] }} · {{ s.motivo }}
-              <span class="block text-sm opacity-70">{{ tipos[s.tipo] }}</span>
-            </button>
-          </li>
-        }
-      </ul>
+    <div class="tc-historial" [class.tc-historial-una]="solicitudes().length === 1">
+      @if (solicitudes().length > 1) {
+        <ul class="tc-historial-lista" aria-label="Solicitudes">
+          @for (s of solicitudes(); track s.id) {
+            <li>
+              <button
+                type="button"
+                class="tc-historial-item"
+                [class.tc-historial-activa]="seleccionada()?.id === s.id"
+                [attr.aria-current]="seleccionada()?.id === s.id ? 'true' : null"
+                (click)="seleccionada.set(s)"
+              >
+                <span class="flex flex-wrap items-center gap-2 text-sm">
+                  <span class="tc-pastilla" [class]="clase(s)">{{ estados[s.estado] }}</span>
+                  <span class="tc-secundario">{{ s.creadaEn | date: 'd MMM yyyy' }}</span>
+                </span>
+                <span class="tc-historial-motivo">{{ s.motivo }}</span>
+                <span class="tc-secundario text-sm">{{ tipos[s.tipo] }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
       @if (seleccionada(); as s) {
-        <tc-detalle-solicitud class="flex-1" [solicitud]="s" (actualizada)="actualizada($event)" />
+        <tc-detalle-solicitud [solicitud]="s" (actualizada)="actualizada($event)" />
       }
     </div>
   `,
@@ -67,7 +133,10 @@ export class Historial {
 
   protected readonly estados = NOMBRE_ESTADO_SOLICITUD;
   protected readonly tipos = NOMBRE_TIPO_SOLICITUD;
-  protected readonly listaEstados = Object.entries(NOMBRE_ESTADO_SOLICITUD) as [EstadoSolicitud, string][];
+  protected readonly listaEstados = Object.entries(NOMBRE_ESTADO_SOLICITUD) as [
+    EstadoSolicitud,
+    string,
+  ][];
   protected readonly estado = signal<EstadoSolicitud | null>(null);
   protected readonly solicitudes = signal<Solicitud[]>([]);
   protected readonly seleccionada = signal<Solicitud | null>(null);
@@ -95,6 +164,13 @@ export class Historial {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  protected clase(s: Solicitud): string {
+    if (s.estado === 'APROBADA') return 'tc-pastilla tc-ok';
+    if (s.estado === 'RECHAZADA') return 'tc-pastilla tc-mal';
+    if (s.estado === 'PENDIENTE') return 'tc-pastilla tc-espera';
+    return 'tc-pastilla';
   }
 
   protected async actualizada(solicitud: Solicitud): Promise<void> {

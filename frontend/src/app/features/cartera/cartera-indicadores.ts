@@ -11,6 +11,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { formatearPesos, periodoDe } from './formato-cartera';
 import { Vacio } from '../../shared/vacio';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { porcentajeTexto } from '../../shared/formato';
 
 type Moroso = Indicadores['morosos'][number];
 
@@ -53,17 +54,22 @@ type Moroso = Indicadores['morosos'][number];
         </dl>
         <section aria-labelledby="edades-titulo">
           <h2 id="edades-titulo" class="mb-1 text-lg">Cartera vencida por edad</h2>
-          <div class="tc-tabla-contenedor" role="region" aria-label="Cartera vencida por edad" tabindex="0">
-          <table class="tc-tabla">
-            <tbody>
-              @for (t of d.carteraPorEdad; track t.tramo) {
-                <tr>
-                  <th scope="row">{{ t.tramo }}</th>
-                  <td class="tc-num">{{ pesos(t.valor) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+          <div
+            class="tc-tabla-contenedor"
+            role="region"
+            aria-label="Cartera vencida por edad"
+            tabindex="0"
+          >
+            <table class="tc-tabla">
+              <tbody>
+                @for (t of d.carteraPorEdad; track t.tramo) {
+                  <tr>
+                    <th scope="row">{{ t.tramo }}</th>
+                    <td class="tc-num">{{ pesos(t.valor) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
         </section>
         <section aria-labelledby="morosos-titulo">
@@ -79,9 +85,13 @@ type Moroso = Indicadores['morosos'][number];
                 <thead>
                   <tr>
                     <th scope="col" tcColumna="unidad" [tabla]="tablaMorosos">Unidad</th>
-                    <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tablaMorosos">Saldo vencido</th>
+                    <th scope="col" class="tc-num" tcColumna="saldo" [tabla]="tablaMorosos">
+                      Saldo vencido
+                    </th>
                     <th scope="col" tcColumna="cuentas" [tabla]="tablaMorosos">Cuentas vencidas</th>
-                    <th scope="col" tcColumna="vencimiento" [tabla]="tablaMorosos">Vencimiento más antiguo</th>
+                    <th scope="col" tcColumna="vencimiento" [tabla]="tablaMorosos">
+                      Vencimiento más antiguo
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -110,8 +120,18 @@ export class CarteraIndicadores implements OnInit {
   protected readonly tablaMorosos = new FiltroTabla<Moroso>(this.morosos, [
     { clave: 'unidad', titulo: 'Unidad', valor: (m) => m.unidadEtiqueta, filtro: 'texto' },
     { clave: 'saldo', titulo: 'Saldo vencido', valor: (m) => m.saldoVencido, filtro: 'ninguno' },
-    { clave: 'cuentas', titulo: 'Cuentas vencidas', valor: (m) => m.cuentasVencidas, filtro: 'ninguno' },
-    { clave: 'vencimiento', titulo: 'Vencimiento más antiguo', valor: (m) => m.vencimientoMasAntiguo, filtro: 'ninguno' },
+    {
+      clave: 'cuentas',
+      titulo: 'Cuentas vencidas',
+      valor: (m) => m.cuentasVencidas,
+      filtro: 'ninguno',
+    },
+    {
+      clave: 'vencimiento',
+      titulo: 'Vencimiento más antiguo',
+      valor: (m) => m.vencimientoMasAntiguo,
+      filtro: 'ninguno',
+    },
   ]);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -125,7 +145,7 @@ export class CarteraIndicadores implements OnInit {
     return [
       { etiqueta: 'Facturado', valor: formatearPesos(d.facturado) },
       { etiqueta: 'Recaudado', valor: formatearPesos(d.recaudado) },
-      { etiqueta: 'Recaudo', valor: `${d.porcentajeRecaudo} %` },
+      { etiqueta: 'Recaudo', valor: porcentajeTexto(d.porcentajeRecaudo) },
       { etiqueta: 'Cuentas pagadas', valor: `${d.cuentasPagadas} de ${d.cuentas}` },
       { etiqueta: 'Cartera vencida', valor: formatearPesos(d.carteraVencida) },
       { etiqueta: 'Unidades en mora', valor: String(d.unidadesEnMora) },

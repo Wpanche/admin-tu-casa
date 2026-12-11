@@ -21,6 +21,7 @@ import {
   NOMBRE_TIPO_INFORME,
 } from './etiquetas-transparencia';
 import { VALIDACION } from '../../shared/validacion';
+import { porcentajeTexto } from '../../shared/formato';
 
 /** Cifras agregadas de un informe, tal como las publica el servidor. */
 interface DatosInforme {
@@ -161,29 +162,29 @@ function mesAnterior(): string {
               Facturado {{ pesos(d.recaudo.facturado) }} · recaudado
               {{ pesos(d.recaudo.recaudado) }}
               @if (d.recaudo.porcentaje !== null) {
-                ({{ d.recaudo.porcentaje }} %)
+                ({{ pct(d.recaudo.porcentaje) }})
               }
             </p>
             @if (d.recaudo.meses.length > 0) {
               <div class="tc-tabla-contenedor" role="region" aria-label="Recaudo" tabindex="0">
-              <table class="tc-tabla w-full">
-                <thead>
-                  <tr>
-                    <th scope="col">Mes</th>
-                    <th scope="col" class="text-right tc-num">Facturado</th>
-                    <th scope="col" class="text-right tc-num">Recaudado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (m of d.recaudo.meses; track m.periodo) {
+                <table class="tc-tabla w-full">
+                  <thead>
                     <tr>
-                      <td>{{ m.periodo }}</td>
-                      <td class="tc-num">{{ pesos(m.facturado) }}</td>
-                      <td class="tc-num">{{ pesos(m.recaudado) }}</td>
+                      <th scope="col">Mes</th>
+                      <th scope="col" class="text-right tc-num">Facturado</th>
+                      <th scope="col" class="text-right tc-num">Recaudado</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    @for (m of d.recaudo.meses; track m.periodo) {
+                      <tr>
+                        <td>{{ m.periodo }}</td>
+                        <td class="tc-num">{{ pesos(m.facturado) }}</td>
+                        <td class="tc-num">{{ pesos(m.recaudado) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
             @if (d.recaudo.canales.length > 0) {
@@ -201,36 +202,36 @@ function mesAnterior(): string {
             </p>
             <h3 class="text-base">Egresos pagados: {{ pesos(d.egresos.total) }}</h3>
             <div class="tc-tabla-contenedor" role="region" aria-label="Cartera" tabindex="0">
-            <table class="tc-tabla w-full">
-              <thead>
-                <tr>
-                  <th scope="col">Categoría</th>
-                  <th scope="col" class="text-right">Egresos</th>
-                  <th scope="col" class="text-right tc-num">Pagado</th>
-                  <th scope="col" class="text-right">Presupuesto anual</th>
-                  <th scope="col" class="text-right">Ejecución</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of d.egresos.categorias; track c.categoria) {
+              <table class="tc-tabla w-full">
+                <thead>
                   <tr>
-                    <td>{{ c.categoria }}</td>
-                    <td class="text-right">{{ c.egresos }}</td>
-                    <td class="tc-num">{{ pesos(c.pagado) }}</td>
-                    <td class="text-right">
-                      {{ c.presupuestoAnual === null ? '—' : pesos(c.presupuestoAnual) }}
-                    </td>
-                    <td class="text-right">
-                      {{ c.ejecucion === null ? '—' : c.ejecucion + ' %' }}
-                    </td>
+                    <th scope="col">Categoría</th>
+                    <th scope="col" class="text-right">Egresos</th>
+                    <th scope="col" class="text-right tc-num">Pagado</th>
+                    <th scope="col" class="text-right">Presupuesto anual</th>
+                    <th scope="col" class="text-right">Ejecución</th>
                   </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="5">Sin egresos pagados en el periodo.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (c of d.egresos.categorias; track c.categoria) {
+                    <tr>
+                      <td>{{ c.categoria }}</td>
+                      <td class="text-right">{{ c.egresos }}</td>
+                      <td class="tc-num">{{ pesos(c.pagado) }}</td>
+                      <td class="text-right">
+                        {{ c.presupuestoAnual === null ? '—' : pesos(c.presupuestoAnual) }}
+                      </td>
+                      <td class="text-right">
+                        {{ c.ejecucion === null ? '—' : pct(c.ejecucion) }}
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5">Sin egresos pagados en el periodo.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
             @if ((d.egresos.aprobacion | keyvalue).length > 0) {
               <p>
@@ -277,6 +278,7 @@ function mesAnterior(): string {
   `,
 })
 export class Transparencia {
+  protected readonly pct = porcentajeTexto;
   private readonly api = inject(TransparenciaApi);
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);

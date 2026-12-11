@@ -19,6 +19,7 @@ import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './fo
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Vacio } from '../../shared/vacio';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { porcentajeTexto } from '../../shared/formato';
 
 /** Cuentas de cobro por periodo: facturación del mes, detalle con intereses, PDF y pagos en efectivo. */
 @Component({
@@ -100,7 +101,8 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
                     <button
                       mat-icon-button
                       type="button"
-                      [attr.aria-label]="'Detalle de ' + c.numero" [matTooltip]="'Detalle de ' + c.numero"
+                      [attr.aria-label]="'Detalle de ' + c.numero"
+                      [matTooltip]="'Detalle de ' + c.numero"
                       (click)="verDetalle(c)"
                     >
                       <mat-icon>info</mat-icon>
@@ -108,7 +110,8 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
                     <button
                       mat-icon-button
                       type="button"
-                      [attr.aria-label]="'PDF de ' + c.numero" [matTooltip]="'PDF de ' + c.numero"
+                      [attr.aria-label]="'PDF de ' + c.numero"
+                      [matTooltip]="'PDF de ' + c.numero"
                       (click)="pdf(c)"
                     >
                       <mat-icon>picture_as_pdf</mat-icon>
@@ -117,7 +120,8 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
                       <button
                         mat-icon-button
                         type="button"
-                        [attr.aria-label]="'Pago en efectivo de ' + c.unidadEtiqueta" [matTooltip]="'Pago en efectivo de ' + c.unidadEtiqueta"
+                        [attr.aria-label]="'Pago en efectivo de ' + c.unidadEtiqueta"
+                        [matTooltip]="'Pago en efectivo de ' + c.unidadEtiqueta"
                         (click)="efectivo(c)"
                       >
                         <mat-icon>payments</mat-icon>
@@ -143,7 +147,8 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
             <button
               mat-icon-button
               type="button"
-              aria-label="Cerrar detalle" matTooltip="Cerrar detalle"
+              aria-label="Cerrar detalle"
+              matTooltip="Cerrar detalle"
               (click)="detalle.set(null)"
             >
               <mat-icon>close</mat-icon>
@@ -151,40 +156,45 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
           </div>
           <h3 class="mb-1 text-base">Conceptos</h3>
           <div class="tc-tabla-contenedor" role="region" aria-label="Conceptos" tabindex="0">
-          <table class="tc-tabla w-full">
-            <tbody>
-              @for (i of d.items; track i.id) {
-                <tr>
-                  <th scope="row" class="font-normal">{{ i.descripcion }}</th>
-                  <td class="tc-num">{{ pesos(i.valor) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-          </div>
-          @if (d.intereses.length > 0) {
-            <h3 class="mb-1 text-base">Intereses de mora</h3>
-            <div class="tc-tabla-contenedor" role="region" aria-label="Intereses de mora" tabindex="0">
             <table class="tc-tabla w-full">
-              <thead>
-                <tr>
-                  <th scope="col">Mes</th>
-                  <th scope="col">Días</th>
-                  <th scope="col">Tasa aplicada</th>
-                  <th scope="col" class="tc-num">Valor</th>
-                </tr>
-              </thead>
               <tbody>
-                @for (i of d.intereses; track i.periodo) {
+                @for (i of d.items; track i.id) {
                   <tr>
-                    <td>{{ i.periodo }}{{ i.cerrado ? '' : ' (en curso)' }}</td>
-                    <td>{{ i.diasMora }}</td>
-                    <td>{{ i.tasaAplicada }} % mensual</td>
+                    <th scope="row" class="font-normal">{{ i.descripcion }}</th>
                     <td class="tc-num">{{ pesos(i.valor) }}</td>
                   </tr>
                 }
               </tbody>
             </table>
+          </div>
+          @if (d.intereses.length > 0) {
+            <h3 class="mb-1 text-base">Intereses de mora</h3>
+            <div
+              class="tc-tabla-contenedor"
+              role="region"
+              aria-label="Intereses de mora"
+              tabindex="0"
+            >
+              <table class="tc-tabla w-full">
+                <thead>
+                  <tr>
+                    <th scope="col">Mes</th>
+                    <th scope="col">Días</th>
+                    <th scope="col">Tasa aplicada</th>
+                    <th scope="col" class="tc-num">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of d.intereses; track i.periodo) {
+                    <tr>
+                      <td>{{ i.periodo }}{{ i.cerrado ? '' : ' (en curso)' }}</td>
+                      <td>{{ i.diasMora }}</td>
+                      <td>{{ pct(i.tasaAplicada) }} mensual</td>
+                      <td class="tc-num">{{ pesos(i.valor) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
           }
           @if (d.aplicaciones.length > 0) {
@@ -204,6 +214,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
   `,
 })
 export class CarteraCuentas implements OnInit {
+  protected readonly pct = porcentajeTexto;
   readonly esAdmin = input.required<boolean>();
   private readonly api = inject(CarteraApi);
   private readonly dialogo = inject(MatDialog);

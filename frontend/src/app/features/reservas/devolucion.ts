@@ -1,5 +1,5 @@
 import type { Devolucion, TramoDevolucion } from '../../core/api/tipos';
-import { pesos } from '../../shared/formato';
+import { pesos, porcentajeTexto } from '../../shared/formato';
 
 /** Devolución que correspondería al cancelar ahora (el servidor hace el cálculo definitivo). */
 export interface EstimacionDevolucion {
@@ -33,8 +33,8 @@ export function describirPolitica(tramos: readonly TramoDevolucion[]): string {
     .sort((a, b) => b.horasMinimas - a.horasMinimas)
     .map((t) =>
       t.horasMinimas === 0
-        ? `${t.porcentaje} % con menos anticipación`
-        : `${t.porcentaje} % con ${t.horasMinimas} h o más`,
+        ? `${porcentajeTexto(t.porcentaje)} con menos anticipación`
+        : `${porcentajeTexto(t.porcentaje)} con ${t.horasMinimas} h o más`,
     )
     .join('; ');
 }
@@ -44,10 +44,10 @@ export function textoDevolucion(d: Devolucion): string {
   switch (d.estado) {
     case 'SIN_DEVOLUCION':
       return d.horasAnticipacion
-        ? `Sin devolución (${d.porcentaje} % al cancelar con ${d.horasAnticipacion} h de anticipación)`
+        ? `Sin devolución (${porcentajeTexto(d.porcentaje)} al cancelar con ${d.horasAnticipacion} h de anticipación)`
         : 'Sin devolución';
     case 'PENDIENTE':
-      return `Devolución pendiente de ${pesos(d.valor)} (${d.porcentaje} %)`;
+      return `Devolución pendiente de ${pesos(d.valor)} (${porcentajeTexto(d.porcentaje)})`;
     case 'PAGADA':
       return `Devolución de ${pesos(d.valor)} pagada`;
   }

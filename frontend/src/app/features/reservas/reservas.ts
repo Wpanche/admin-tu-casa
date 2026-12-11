@@ -40,6 +40,7 @@ import { unidadesHabitadas, unidadesPropias } from '../visitas/unidades-propias'
 import { VALIDACION } from '../../shared/validacion';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { CampoArchivo } from '../../shared/campo-archivo';
+import { porcentajeTexto } from '../../shared/formato';
 
 /** Días que muestra el calendario de ocupación de una zona. */
 const DIAS_CALENDARIO = 14;
@@ -521,7 +522,7 @@ function hora(valor: unknown): string {
                   r.solicitanteNombre
                 }})
                 <span class="tc-secundario block"
-                  >{{ r.devolucion?.porcentaje }} % de {{ pesos(r.valor) }} · cancelada el
+                  >{{ pct(r.devolucion?.porcentaje ?? 0) }} de {{ pesos(r.valor) }} · cancelada el
                   {{ r.devolucion?.creadaEn | date: 'dd/MM/yyyy HH:mm' }} ·
                   {{ r.devolucion?.motivo }}</span
                 >
@@ -746,6 +747,7 @@ function hora(valor: unknown): string {
   `,
 })
 export class Reservas {
+  protected readonly pct = porcentajeTexto;
   private readonly api = inject(ComunidadApi);
   private readonly gestion = inject(GestionApi);
   private readonly sesion = inject(SesionService);
@@ -1070,7 +1072,7 @@ export class Reservas {
     if (!estimada) return undefined;
     const politica = `Política de devolución: ${describirPolitica(this.politica())}.`;
     return estimada.valor > 0
-      ? `Si cancelas ahora se te devolverán ${this.pesos(estimada.valor)} (${estimada.porcentaje} %). ${politica}`
+      ? `Si cancelas ahora se te devolverán ${this.pesos(estimada.valor)} (${porcentajeTexto(estimada.porcentaje)}). ${politica}`
       : `Si cancelas ahora no hay devolución del alquiler. ${politica}`;
   }
 
