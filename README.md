@@ -2393,15 +2393,17 @@ docker compose up -d
 - **`localstack`:** emulador de S3 y Secrets Manager (`localstack/localstack`, puerto 4566). Al quedar listo crea el bucket `S3_BUCKET` con `infra/local/localstack/crear-bucket.sh`. Las llaves son las de `.env` (`test`/`test`; LocalStack acepta cualquiera). Se usa LocalStack y no MinIO porque las imágenes oficiales de MinIO dejaron de publicarse en Docker Hub.
 - **`api`:** se construye con `backend/Dockerfile`, espera a que `postgres` y `localstack` estén sanos (`depends_on` con `healthcheck`), aplica las migraciones (`python -m app.cli migrar`) y arranca uvicorn. El backend lee de variables de entorno el endpoint de S3 (`S3_ENDPOINT_URL`, dentro de la red del compose), el endpoint con el que firma los enlaces de descarga (`S3_ENDPOINT_PUBLICO_URL`, el que abre el navegador) y las llaves (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). En AWS no se define ninguna de estas: se usa S3 real y el rol de la tarea.
 - **`frontend`:** imagen `node:22` que corre `ng serve --host 0.0.0.0` sobre el código montado de `frontend/`, con recarga en caliente; `node_modules` vive en un volumen y se reinstala solo cuando cambia `package-lock.json`. `frontend/proxy.conf.mjs` reenvía `/api` al servicio `api` por su nombre en la red del compose y arma `/config.json` en tiempo de ejecución con las variables del contenedor, sin escribir archivos ni quemar valores.
+- **`pagina-publica`:** el proyecto `landing` (página de venta y páginas públicas de los conjuntos, `/c/<dirección>`) con `ng serve landing`. Usa el mismo `node_modules` y espera a que `frontend` lo instale. `frontend/proxy-landing.conf.mjs` reenvía `/api` al servicio `api` y arma `/config.json` con la dirección del portal. El portal recibe su dirección en `PAGINA_PUBLICA_URL`, para el botón «Abrir la página pública».
 
 | Servicio | URL |
 |---|---|
 | Frontend | http://localhost:4200 |
+| Página pública | http://localhost:4300 (la de cada conjunto en `/c/<dirección>`) |
 | API | http://localhost:8000 (salud en `/health`, documentación en `/docs`) |
 | Almacenamiento S3 (LocalStack) | http://localhost:4566 (estado en `/_localstack/health`; LocalStack no trae consola web, el bucket se revisa con `docker compose exec localstack awslocal s3 ls s3://<S3_BUCKET> --recursive`) |
 | PostgreSQL | `localhost:5432` |
 
-Los puertos de la máquina se cambian en `.env` (`POSTGRES_PUERTO`, `LOCALSTACK_PUERTO`, `API_PUERTO`, `FRONTEND_PUERTO`), por ejemplo si ya tienes un PostgreSQL en el 5432.
+Los puertos de la máquina se cambian en `.env` (`POSTGRES_PUERTO`, `LOCALSTACK_PUERTO`, `API_PUERTO`, `FRONTEND_PUERTO`, `PAGINA_PUBLICA_PUERTO`), por ejemplo si ya tienes un PostgreSQL en el 5432.
 
 - **Inicio de sesión:** Cognito no tiene emulador. Con los marcadores de `.env.example` todo levanta y las páginas públicas funcionan (por ejemplo `/verificar/<código>`), pero para entrar hay que poner en `.env` el `UserPoolId` y el `ClienteWebId` del stack `identity` de `dev`. El primer superadministrador se crea con `docker compose exec api python -m app.cli crear-super-admin --email … --nombre …`.
 - **Notificaciones push:** genera un par VAPID propio con `docker compose run --rm api python -m app.cli llaves-vapid` y reemplaza los marcadores de `.env`.

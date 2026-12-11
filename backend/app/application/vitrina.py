@@ -5,7 +5,7 @@ revisor fiscal la ven en el portal. El público solo ve una vitrina publicada de
 activo cuya suscripción no está cancelada.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from functools import partial
 from uuid import UUID
@@ -13,18 +13,22 @@ from uuid import UUID
 from app.application import logo_conjunto
 from app.application.archivos import JPEG, PNG, guardar_archivo
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
-from app.domain.entidades import Conjunto, ContextoConjunto, EventoAuditoria
-from app.domain.enums import EstadoSuscripcion, Rol
+from app.domain.entidades import Conjunto, ContextoConjunto, Documento, EventoAuditoria
+from app.domain.enums import CategoriaDocumento, EstadoSuscripcion, Rol
 from app.domain.puertos import AlmacenArchivos, LimpiadorImagenes, UnidadDeTrabajo
 from app.domain.vitrina import (
     MAX_DESCRIPCION,
     MAX_DESCRIPCION_FOTO,
+    MAX_DOCUMENTOS_PUBLICOS,
     MAX_FOTOS,
+    MAX_SECTOR,
     DatosVacante,
     FotoVitrina,
     Vacante,
     Vitrina,
     exigir_publicable,
+    limpiar_color,
+    limpiar_horario,
     limpiar_servicios,
     sugerir_direccion_web,
     validar_contacto,
@@ -33,6 +37,10 @@ from app.domain.vitrina import (
 )
 
 _LECTORES = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+# Solo estos documentos del conjunto se pueden descargar desde la página pública.
+CATEGORIAS_PUBLICABLES = frozenset(
+    {CategoriaDocumento.REGLAMENTO_PH, CategoriaDocumento.MANUAL_CONVIVENCIA}
+)
 _MAX_INTENTOS_DIRECCION = 50
 
 
@@ -45,6 +53,10 @@ class DatosVitrina:
     mostrar_direccion: bool
     correo_contacto: str | None
     telefono_contacto: str | None
+    horario_atencion: list[str] = field(default_factory=list)
+    sector: str = ""
+    documentos_publicos: list[UUID] = field(default_factory=list)
+    color_principal: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +66,8 @@ class VistaVitrina:
     fotos: tuple[FotoVitrina, ...]
     vacantes: tuple[Vacante, ...]
     puede_editar: bool
+    # Documentos que se pueden publicar (reglamento y manual de convivencia activos).
+    documentos_publicables: tuple[Documento, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +129,18 @@ async def _vista(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> VistaVitri
         fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
         vacantes=tuple(await uow.vitrina.vacantes(conjunto.id)),
         puede_editar=contexto.tiene_rol(Rol.ADMIN),
+        documentos_publicables=await _publicables(uow, conjunto.id),
     )
+
+
+async def _publicables(uow: UnidadDeTrabajo, conjunto_id: UUID) -> tuple[Documento, ...]:
+    return tuple(await uow.documentos.listar(conjunto_id, categorias=CATEGORIAS_PUBLICABLES))
+
+
+async def documentos_publicados(uow: UnidadDeTrabajo, vitrina: Vitrina) -> tuple[Documento, ...]:
+    """Los documentos elegidos que siguen activos y son de una categoría publicable."""
+    elegidos = set(vitrina.documentos_publicos)
+    return tuple(d for d in await _publicables(uow, vitrina.conjunto_id) if d.id in elegidos)
 
 
 async def _auditar(
@@ -142,6 +167,24 @@ async def consultar(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> VistaVi
     return await _vista(uow, contexto)
 
 
+async def _validar_documentos(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, ids: list[UUID]
+) -> tuple[UUID, ...]:
+    unicos = tuple(dict.fromkeys(ids))
+    if len(unicos) > MAX_DOCUMENTOS_PUBLICOS:
+        raise DatosInvalidos(
+            "DEMASIADOS_DOCUMENTOS",
+            f"Se pueden publicar máximo {MAX_DOCUMENTOS_PUBLICOS} documentos",
+        )
+    publicables = {d.id for d in await _publicables(uow, conjunto_id)}
+    if any(i not in publicables for i in unicos):
+        raise DatosInvalidos(
+            "DOCUMENTO_NO_PUBLICABLE",
+            "Solo se publican el reglamento de propiedad horizontal y el manual de convivencia",
+        )
+    return unicos
+
+
 def _texto_opcional(valor: str | None) -> str | None:
     limpio = (valor or "").strip()
     return limpio or None
@@ -166,7 +209,15 @@ async def guardar(
         correo_contacto=_texto_opcional(datos.correo_contacto),
         telefono_contacto=_texto_opcional(datos.telefono_contacto),
         actualizada_en=ahora,
+        horario_atencion=limpiar_horario(datos.horario_atencion),
+        sector=datos.sector.strip(),
+        documentos_publicos=await _validar_documentos(uow, conjunto.id, datos.documentos_publicos),
+        color_principal=limpiar_color(datos.color_principal),
     )
+    if len(vitrina.sector) > MAX_SECTOR:
+        raise DatosInvalidos(
+            "SECTOR_INVALIDO", "El texto del sector admite máximo 1.500 caracteres"
+        )
     if len(vitrina.descripcion) > MAX_DESCRIPCION:
         raise DatosInvalidos(
             "DESCRIPCION_INVALIDA", "La descripción admite máximo 4.000 caracteres"
@@ -321,6 +372,7 @@ class VitrinaPublica:
     vitrina: Vitrina
     fotos: tuple[FotoVitrina, ...]
     vacantes: tuple[Vacante, ...]
+    documentos: tuple[Documento, ...] = ()
 
 
 async def _publicada(uow: UnidadDeTrabajo, direccion_web: str) -> tuple[Conjunto, Vitrina]:
@@ -352,6 +404,7 @@ async def publica(uow: UnidadDeTrabajo, direccion_web: str, hoy: date) -> Vitrin
         vitrina=vitrina,
         fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
         vacantes=tuple(v for v in await uow.vitrina.vacantes(conjunto.id) if v.abierta(hoy)),
+        documentos=await documentos_publicados(uow, vitrina),
     )
 
 
@@ -360,6 +413,17 @@ async def logo_publico(
 ) -> logo_conjunto.Logo:
     conjunto, _ = await _publicada(uow, direccion_web)
     return await logo_conjunto.obtener(uow, almacen, conjunto.id)
+
+
+async def documento_publico(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, direccion_web: str, documento_id: UUID
+) -> tuple[Documento, bytes]:
+    """Un documento publicado por la administración (404 si no está en la página)."""
+    _, vitrina = await _publicada(uow, direccion_web)
+    for documento in await documentos_publicados(uow, vitrina):
+        if documento.id == documento_id:
+            return documento, await almacen.leer(documento.archivo.llave)
+    raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
 
 
 async def foto_publica(

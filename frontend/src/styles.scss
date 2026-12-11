@@ -1184,3 +1184,44 @@ main h2 {
   border: 1px solid var(--mat-sys-outline-variant);
   box-shadow: var(--tc-sombra-2) !important;
 }
+
+// Color propio de la página pública de un conjunto (y su vista previa en el portal). Con
+// `--tc-semilla` en el elemento, los tonos de Material se recalculan con luminosidades fijas, así
+// el texto conserva el contraste sin importar el color elegido; el croma se limita para que un
+// color muy vivo no resulte chillón.
+.tc-tema-conjunto {
+  --mat-sys-primary: light-dark(
+    oklch(from var(--tc-semilla) 0.46 min(c, 0.17) h),
+    oklch(from var(--tc-semilla) 0.82 min(c, 0.1) h)
+  );
+  --mat-sys-on-primary: light-dark(#fff, oklch(from var(--tc-semilla) 0.24 min(c, 0.06) h));
+  --mat-sys-primary-container: light-dark(
+    oklch(from var(--tc-semilla) 0.92 min(c, 0.06) h),
+    oklch(from var(--tc-semilla) 0.36 min(c, 0.08) h)
+  );
+  --mat-sys-on-primary-container: light-dark(
+    oklch(from var(--tc-semilla) 0.3 min(c, 0.1) h),
+    oklch(from var(--tc-semilla) 0.92 min(c, 0.05) h)
+  );
+  --mat-sys-secondary-container: light-dark(
+    oklch(from var(--tc-semilla) 0.92 min(c, 0.04) h),
+    oklch(from var(--tc-semilla) 0.33 min(c, 0.04) h)
+  );
+  --mat-sys-on-secondary-container: light-dark(
+    oklch(from var(--tc-semilla) 0.3 min(c, 0.06) h),
+    oklch(from var(--tc-semilla) 0.9 min(c, 0.04) h)
+  );
+  --mat-sys-surface: light-dark(
+    oklch(from var(--tc-semilla) 0.985 min(c, 0.005) h),
+    oklch(from var(--tc-semilla) 0.17 min(c, 0.008) h)
+  );
+  --mat-sys-surface-container-low: light-dark(
+    oklch(from var(--tc-semilla) 0.965 min(c, 0.012) h),
+    oklch(from var(--tc-semilla) 0.21 min(c, 0.012) h)
+  );
+  --mat-sys-surface-container: light-dark(
+    oklch(from var(--tc-semilla) 0.945 min(c, 0.015) h),
+    oklch(from var(--tc-semilla) 0.24 min(c, 0.015) h)
+  );
+  --mat-focus-indicator-border-color: var(--mat-sys-primary);
+}

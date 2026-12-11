@@ -143,6 +143,9 @@ export class Escenario {
     await this.iniciarSinSesion(ruta);
   }
 
+  /** Valores que se agregan al `config.json` simulado (p. ej. `paginaPublicaUrl`). */
+  configuracion: Record<string, unknown> = {};
+
   /** Carga la app sin sesión de Cognito (pantallas de ingreso); el API queda igual de simulado. */
   async iniciarSinSesion(ruta: string): Promise<void> {
     await this.page.route('**/config.json', (route) =>
@@ -154,6 +157,7 @@ export class Escenario {
             userPoolId: 'us-east-1_e2e',
             clientId: CLIENTE_COGNITO,
           },
+          ...this.configuracion,
         },
       }),
     );

@@ -25,6 +25,10 @@ def _vitrina(f: Fila) -> Vitrina:
         correo_contacto=f["correo_contacto"],
         telefono_contacto=f["telefono_contacto"],
         actualizada_en=f["actualizada_en"],
+        horario_atencion=tuple(f["horario_atencion"]),
+        sector=f["sector"],
+        documentos_publicos=tuple(f["documentos_publicos"]),
+        color_principal=f["color_principal"],
     )
 
 
@@ -77,8 +81,9 @@ class RepositorioVitrinaPostgres(RepositorioBase):
             """
             INSERT INTO vitrinas (conjunto_id, direccion_web, publicada, descripcion, servicios,
                                   mostrar_direccion, correo_contacto, telefono_contacto,
-                                  actualizada_por_id, actualizada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                  horario_atencion, sector, documentos_publicos,
+                                  color_principal, actualizada_por_id, actualizada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (conjunto_id) DO UPDATE SET
                 direccion_web = EXCLUDED.direccion_web,
                 publicada = EXCLUDED.publicada,
@@ -87,6 +92,10 @@ class RepositorioVitrinaPostgres(RepositorioBase):
                 mostrar_direccion = EXCLUDED.mostrar_direccion,
                 correo_contacto = EXCLUDED.correo_contacto,
                 telefono_contacto = EXCLUDED.telefono_contacto,
+                horario_atencion = EXCLUDED.horario_atencion,
+                sector = EXCLUDED.sector,
+                documentos_publicos = EXCLUDED.documentos_publicos,
+                color_principal = EXCLUDED.color_principal,
                 actualizada_por_id = EXCLUDED.actualizada_por_id,
                 actualizada_en = EXCLUDED.actualizada_en
             """,
@@ -99,6 +108,10 @@ class RepositorioVitrinaPostgres(RepositorioBase):
                 vitrina.mostrar_direccion,
                 vitrina.correo_contacto,
                 vitrina.telefono_contacto,
+                list(vitrina.horario_atencion),
+                vitrina.sector,
+                list(vitrina.documentos_publicos),
+                vitrina.color_principal,
                 usuario_id,
                 ahora,
             ),

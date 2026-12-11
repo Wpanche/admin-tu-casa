@@ -23,6 +23,8 @@ const configuracion = JSON.stringify({
     userPoolId: requerida('COGNITO_USER_POOL_ID'),
     clientId: requerida('COGNITO_APP_CLIENT_ID'),
   },
+  // Dónde se ven las páginas públicas de los conjuntos (servicio pagina-publica del compose).
+  paginaPublicaUrl: requerida('PAGINA_PUBLICA_URL'),
 });
 
 export default {

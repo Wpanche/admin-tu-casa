@@ -7466,6 +7466,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/publico/conjuntos/{direccion_web}/documentos/{documento_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Documento Publico
+     * @description Documento que la administración publicó (reglamento, manual de convivencia).
+     */
+    get: operations['documento_publico_api_v1_publico_conjuntos__direccion_web__documentos__documento_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/publico/conjuntos/{direccion_web}/fotos/{foto_id}': {
     parameters: {
       query?: never;
@@ -10994,6 +11014,17 @@ export interface components {
       generadoEn: string;
       /** Envios */
       envios: components['schemas']['EnvioSalida'][];
+    };
+    /** DocumentoPublicoSalida */
+    DocumentoPublicoSalida: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Titulo */
+      titulo: string;
+      categoria: components['schemas']['CategoriaDocumento'];
     };
     /** DocumentoSalida */
     DocumentoSalida: {
@@ -17421,6 +17452,17 @@ export interface components {
       correoContacto?: string | null;
       /** Telefonocontacto */
       telefonoContacto?: string | null;
+      /** Horarioatencion */
+      horarioAtencion?: string[];
+      /**
+       * Sector
+       * @default
+       */
+      sector: string;
+      /** Documentospublicos */
+      documentosPublicos?: string[];
+      /** Colorprincipal */
+      colorPrincipal?: string | null;
     };
     /**
      * VitrinaPublicaSalida
@@ -17449,6 +17491,14 @@ export interface components {
       licitaciones: components['schemas']['LicitacionPublicaSalida'][];
       /** Anuncios */
       anuncios: components['schemas']['AnuncioPublicoSalida'][];
+      /** Horarioatencion */
+      horarioAtencion: string[];
+      /** Sector */
+      sector: string;
+      /** Documentos */
+      documentos: components['schemas']['DocumentoPublicoSalida'][];
+      /** Colorprincipal */
+      colorPrincipal: string | null;
       /** Logoversion */
       logoVersion: string | null;
     };
@@ -17484,6 +17534,16 @@ export interface components {
       vacantes: components['schemas']['VacanteSalida'][];
       /** Puedeeditar */
       puedeEditar: boolean;
+      /** Horarioatencion */
+      horarioAtencion: string[];
+      /** Sector */
+      sector: string;
+      /** Documentospublicos */
+      documentosPublicos: string[];
+      /** Documentospublicables */
+      documentosPublicables: components['schemas']['DocumentoPublicoSalida'][];
+      /** Colorprincipal */
+      colorPrincipal: string | null;
     };
     /** VotacionEntrada */
     VotacionEntrada: {
@@ -34225,6 +34285,38 @@ export interface operations {
         content: {
           'image/png': unknown;
           'image/jpeg': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  documento_publico_api_v1_publico_conjuntos__direccion_web__documentos__documento_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+        documento_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/pdf': unknown;
         };
       };
       /** @description Validation Error */

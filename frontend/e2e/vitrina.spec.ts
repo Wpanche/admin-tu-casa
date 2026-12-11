@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { Vacante, Vitrina } from '../src/app/core/api/tipos';
 import { Escenario, errorApi, fechaEn, perfil } from './soporte/escenario';
 
+const REGLAMENTO = '00000000-0000-4000-8000-0000000000d1';
+
 /** Borrador que entrega la API cuando el conjunto aún no guarda su página. */
 function borrador(puedeEditar: boolean): Vitrina {
   return {
@@ -19,6 +21,13 @@ function borrador(puedeEditar: boolean): Vitrina {
     actualizadaEn: null,
     fotos: [],
     vacantes: [],
+    horarioAtencion: [],
+    sector: '',
+    documentosPublicos: [],
+    colorPrincipal: null,
+    documentosPublicables: [
+      { id: REGLAMENTO, titulo: 'Reglamento de propiedad horizontal', categoria: 'REGLAMENTO_PH' },
+    ],
     puedeEditar,
   };
 }
@@ -64,6 +73,13 @@ test.describe('Página pública del conjunto', () => {
       .fill('Piscina\n\n Gimnasio \nPortería 24 horas');
     await page.getByLabel('Teléfono de contacto').fill('6015550000');
     await page.getByRole('checkbox', { name: /Mostrar la dirección/ }).uncheck();
+    await page
+      .getByLabel('Horario de atención de la administración (uno por línea)')
+      .fill('Lunes a viernes: 8:00 a. m. a 5:00 p. m.\n\nSábados: 9:00 a. m. a 12:00 m.');
+    await page.getByLabel('Cómo es el sector').fill('  Cerca del parque y del transporte.  ');
+    await page.getByRole('checkbox', { name: 'Reglamento de propiedad horizontal' }).check();
+    await page.getByRole('radio', { name: 'Azul' }).click();
+    await expect(page.getByRole('radio', { name: 'Azul' })).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByText('Página publicada.')).toBeVisible();
@@ -76,6 +92,13 @@ test.describe('Página pública del conjunto', () => {
       mostrarDireccion: false,
       correoContacto: 'administracion@pruebas.example.com',
       telefonoContacto: '6015550000',
+      horarioAtencion: [
+        'Lunes a viernes: 8:00 a. m. a 5:00 p. m.',
+        'Sábados: 9:00 a. m. a 12:00 m.',
+      ],
+      sector: 'Cerca del parque y del transporte.',
+      documentosPublicos: [REGLAMENTO],
+      colorPrincipal: '#1565c0',
     });
   });
 
@@ -100,7 +123,13 @@ test.describe('Página pública del conjunto', () => {
       descripcion: DESCRIPCION,
       vacantes: [VACANTE],
     }));
+    e.configuracion = { paginaPublicaUrl: 'https://publica.example.com' };
     await e.iniciar('/pagina-publica');
+    // Publicada: un botón abre la página en otra pestaña.
+    await expect(page.getByRole('link', { name: 'Abrir la página pública' })).toHaveAttribute(
+      'href',
+      'https://publica.example.com/c/conjunto-de-pruebas-e2e',
+    );
     await expect(page.getByLabel('Dirección web')).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Empleos' }).click();

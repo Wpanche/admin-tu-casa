@@ -23,6 +23,10 @@ const VITRINA: VitrinaPublica = {
   licitaciones: [],
   anuncios: [],
   logoVersion: null,
+  horarioAtencion: [],
+  sector: '',
+  documentos: [],
+  colorPrincipal: null,
 };
 
 /** Campos de texto del multipart enviado (los archivos se reportan por nombre). */

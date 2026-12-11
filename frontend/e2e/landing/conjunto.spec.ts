@@ -108,6 +108,10 @@ const VITRINA: VitrinaPublica = {
     },
   ],
   logoVersion: 'a1b2c3d4e5f6a7b8',
+  horarioAtencion: ['Lunes a viernes: 8:00 a. m. a 5:00 p. m.', 'Sábados: 9:00 a. m. a 12:00 m.'],
+  sector: 'A dos cuadras del parque principal, con colegios y transporte cerca.',
+  documentos: [{ id: 'd1', titulo: 'Manual de convivencia 2026', categoria: 'MANUAL_CONVIVENCIA' }],
+  colorPrincipal: '#1565c0',
 };
 
 /** PNG de 1×1 para responder las fotos. */
@@ -144,7 +148,7 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
   await abrir(page, VITRINA);
   await expect(page.getByRole('heading', { level: 1, name: VITRINA.nombre })).toBeVisible();
   await expect(page).toHaveTitle(`${VITRINA.nombre} · ${VITRINA.ciudad}`);
-  await expect(page.getByText(VITRINA.direccion!)).toBeVisible();
+  await expect(page.getByText(VITRINA.direccion!).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveAttribute(
     'href',
     /google\.com\/maps/,
@@ -155,8 +159,9 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
     'src',
     /\/logo\?v=a1b2c3d4e5f6a7b8$/,
   );
+  const servicios = page.getByRole('region', { name: 'Lo que ofrece el conjunto' });
   for (const s of VITRINA.servicios) {
-    await expect(page.getByRole('listitem').filter({ hasText: s }).first()).toBeVisible();
+    await expect(servicios.getByRole('listitem').filter({ hasText: s })).toBeVisible();
   }
   const empleos = page.getByRole('region', { name: 'Trabaja con nosotros' });
   await expect(empleos.getByRole('heading', { name: 'Auxiliar de mantenimiento' })).toBeVisible();
@@ -197,6 +202,36 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
     'href',
     `mailto:${VITRINA.correoContacto}`,
   );
+
+  const sector = page.getByRole('region', { name: 'Ubicación y sector' });
+  await expect(sector.getByText(VITRINA.sector)).toBeVisible();
+  await expect(sector.getByRole('link', { name: 'Abrir el mapa' })).toHaveAttribute(
+    'href',
+    /google\.com\/maps/,
+  );
+  const contacto = page.getByRole('region', { name: 'Contacto de la administración' });
+  await expect(contacto.getByRole('heading', { name: 'Horario de atención' })).toBeVisible();
+  for (const h of VITRINA.horarioAtencion) {
+    await expect(contacto.getByRole('listitem').filter({ hasText: h })).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'Documentos', exact: true })).toHaveAttribute(
+    'href',
+    '#documentos',
+  );
+  await expect(
+    page
+      .getByRole('region', { name: 'Documentos del conjunto' })
+      .getByRole('link', { name: 'Manual de convivencia 2026' }),
+  ).toHaveAttribute('href', `/api/v1/publico/conjuntos/${DIRECCION}/documentos/d1`);
+
+  // El color que eligió la administración tiñe la página y la barra del navegador.
+  const pagina = page.locator('tc-pagina-conjunto');
+  await expect(pagina).toHaveClass(/tc-tema-conjunto/);
+  await expect(pagina).toHaveCSS('--tc-semilla', '#1565c0');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    'content',
+    '#1565c0',
+  );
 });
 
 test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
@@ -207,7 +242,11 @@ test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
     fotos: [],
     licitaciones: [],
     anuncios: [],
+    sector: '',
+    documentos: [],
+    colorPrincipal: null,
   });
+  await expect(page.locator('tc-pagina-conjunto')).not.toHaveClass(/tc-tema-conjunto/);
   await expect(page.getByText(VITRINA.ciudad)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Trabaja con nosotros' })).toHaveCount(0);

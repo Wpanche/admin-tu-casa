@@ -31,6 +31,7 @@ import { aFechaLocal } from '../../../../src/app/shared/fechas';
 import { pesos } from '../../../../src/app/shared/formato';
 import { VALIDACION } from '../../../../src/app/shared/validacion';
 import { CONFIGURACION_LANDING } from './configuracion';
+import { colorDelNavegador, HOST_TEMA_CONJUNTO } from './tema-conjunto';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
 import type {
   FranjaOcupadaExterna,
@@ -74,6 +75,7 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'tc-reserva-externa',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: HOST_TEMA_CONJUNTO,
   imports: [
     MarcaConjunto,
     DatePipe,
@@ -463,6 +465,7 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
 export class ReservaExternaPagina implements OnInit {
   private readonly api = inject(PublicoApi);
   private readonly titulo = inject(Title);
+  private readonly pintarNavegador = colorDelNavegador();
   private readonly portal = inject(CONFIGURACION_LANDING).portalUrl;
 
   /** Dirección web del conjunto (parámetro de la ruta). */
@@ -544,6 +547,7 @@ export class ReservaExternaPagina implements OnInit {
         this.api.ofertaExterna(this.direccion()),
       ]);
       this.vitrina.set(v);
+      this.pintarNavegador(v.colorPrincipal);
       this.oferta.set(o);
       this.titulo.setTitle(`Reservas · ${v.nombre}`);
     } catch (e) {
