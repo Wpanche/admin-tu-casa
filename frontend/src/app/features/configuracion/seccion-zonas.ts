@@ -13,6 +13,7 @@ import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { claveConcepto } from './seccion-cartera';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const PREFIJO = 'zonas.';
 const ZONA = 'zonas.zona.';
@@ -84,6 +85,7 @@ function esZona(valor: unknown): valor is ZonaJson {
 @Component({
   selector: 'tc-seccion-zonas',
   imports: [
+    CampoPesos,
     MatTimepickerModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -232,13 +234,15 @@ function esZona(valor: unknown): valor is ZonaJson {
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Valor del alquiler</mat-label>
-                <input matInput type="number" formControlName="valorAlquiler" min="0" />
+                <span matTextPrefix>$&nbsp;</span>
+                <input tcPesos matInput formControlName="valorAlquiler" min="0" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               @if (grupo.controls.alquilerExternos.value) {
                 <mat-form-field>
                   <mat-label>Valor para externos</mat-label>
-                  <input matInput type="number" formControlName="valorExternos" min="0" />
+                  <span matTextPrefix>$&nbsp;</span>
+                  <input tcPesos matInput formControlName="valorExternos" min="0" />
                   <mat-hint>Por franja; 0 si no se cobra</mat-hint>
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>

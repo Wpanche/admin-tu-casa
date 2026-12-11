@@ -32,6 +32,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { EditorTexto, VistaTexto } from '../../shared/editor';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 type ActuacionConTexto = 'descargos' | 'pruebas' | 'recurso';
 
@@ -48,6 +49,7 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
 @Component({
   selector: 'tc-expediente',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     EditorTexto,
     VistaTexto,
@@ -276,7 +278,12 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
           <div class="mt-2 grid grid-cols-1 gap-x-3 sm:grid-cols-2">
             <mat-form-field>
               <mat-label>Fecha de la asamblea</mat-label>
-              <input matInput [matDatepicker]="selectorFecha1" formControlName="fechaAsamblea" [max]="hoy" />
+              <input
+                matInput
+                [matDatepicker]="selectorFecha1"
+                formControlName="fechaAsamblea"
+                [max]="hoy"
+              />
               <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
               <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
@@ -289,7 +296,8 @@ const TITULO_ACTUACION: Record<ActuacionConTexto, string> = {
             @if (remisionConSancionNueva()) {
               <mat-form-field>
                 <mat-label>Multa (opcional)</mat-label>
-                <input matInput type="number" formControlName="valorMulta" min="0" />
+                <span matTextPrefix>$&nbsp;</span>
+                <input tcPesos matInput formControlName="valorMulta" min="0" />
                 <mat-hint>Dentro del tope de la conducta.</mat-hint>
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>

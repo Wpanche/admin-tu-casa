@@ -19,6 +19,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 /** Días entre hoy y una fecha `YYYY-MM-DD` (negativo si ya pasó). */
 export function diasHasta(fecha: string, hoy: string): number {
@@ -28,7 +29,10 @@ export function diasHasta(fecha: string, hoy: string): number {
 /** Contratos con proveedores: documento, vigencia, renovación y alerta de vencimiento. */
 @Component({
   selector: 'tc-contratos',
-  imports: [SELECTOR_FECHA, CampoArchivo, 
+  imports: [
+    CampoPesos,
+    SELECTOR_FECHA,
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -79,7 +83,8 @@ export function diasHasta(fecha: string, hoy: string): number {
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Valor mensual (opcional)</mat-label>
-            <input matInput type="number" formControlName="valorMensual" min="0" />
+            <span matTextPrefix>$&nbsp;</span>
+            <input tcPesos matInput formControlName="valorMensual" min="0" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="w-40">
@@ -103,10 +108,7 @@ export function diasHasta(fecha: string, hoy: string): number {
             [(archivo)]="documento"
           />
           <span class="flex-1"></span>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="!documento() || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="!documento() || ocupado()">
             Registrar contrato
           </button>
         </div>
@@ -114,59 +116,59 @@ export function diasHasta(fecha: string, hoy: string): number {
     }
     <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por proveedor u objeto" />
     <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Contratos" tabindex="0">
-    <table class="tc-tabla w-full">
-      <thead>
-        <tr>
-          <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor</th>
-          <th scope="col" tcColumna="objeto" [tabla]="tabla">Objeto</th>
-          <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
-          <th scope="col" tcColumna="valor" [tabla]="tabla">Valor mensual</th>
-          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
-          <th scope="col"><span class="sr-only">Acciones</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (c of tabla.filas(); track c.id) {
+      <table class="tc-tabla w-full">
+        <thead>
           <tr>
-            <td>{{ c.proveedorNombre }}</td>
-            <td>{{ c.objeto }}</td>
-            <td>{{ c.inicio | date: 'dd/MM/yyyy' }} – {{ c.fin | date: 'dd/MM/yyyy' }}</td>
-            <td>{{ c.valorMensual === null ? '—' : pesos(c.valorMensual) }}</td>
-            <td>
-              @if (c.terminadoEn) {
-                Terminado
-              } @else if (dias(c.fin) < 0 && c.renovacionAutomatica) {
-                <!-- Se renueva solo: pasada la fecha de fin sigue vigente hasta que se termine. -->
-                Renovado automáticamente
-              } @else if (dias(c.fin) < 0) {
-                <span class="tc-error">Vencido</span>
-              } @else if (dias(c.fin) <= c.diasAlerta) {
-                <span class="tc-error">Vence en {{ dias(c.fin) }} días</span>
-              } @else {
-                Vigente
-              }
-              @if (c.renovacionAutomatica && !c.terminadoEn && dias(c.fin) >= 0) {
-                <br /><span class="text-sm">Renovación automática</span>
-              }
-            </td>
-            <td class="whitespace-nowrap">
-              <button mat-button type="button" (click)="descargar(c)">Documento</button>
-              @if (esAdmin() && !c.terminadoEn) {
-                <button mat-button type="button" [disabled]="ocupado()" (click)="terminar(c)">
-                  Terminar
-                </button>
-              }
-            </td>
+            <th scope="col" tcColumna="proveedor" [tabla]="tabla">Proveedor</th>
+            <th scope="col" tcColumna="objeto" [tabla]="tabla">Objeto</th>
+            <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+            <th scope="col" tcColumna="valor" [tabla]="tabla">Valor mensual</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
-        } @empty {
-          @if (contratos().length === 0) {
+        </thead>
+        <tbody>
+          @for (c of tabla.filas(); track c.id) {
             <tr>
-              <td colspan="6">Sin contratos registrados.</td>
+              <td>{{ c.proveedorNombre }}</td>
+              <td>{{ c.objeto }}</td>
+              <td>{{ c.inicio | date: 'dd/MM/yyyy' }} – {{ c.fin | date: 'dd/MM/yyyy' }}</td>
+              <td>{{ c.valorMensual === null ? '—' : pesos(c.valorMensual) }}</td>
+              <td>
+                @if (c.terminadoEn) {
+                  Terminado
+                } @else if (dias(c.fin) < 0 && c.renovacionAutomatica) {
+                  <!-- Se renueva solo: pasada la fecha de fin sigue vigente hasta que se termine. -->
+                  Renovado automáticamente
+                } @else if (dias(c.fin) < 0) {
+                  <span class="tc-error">Vencido</span>
+                } @else if (dias(c.fin) <= c.diasAlerta) {
+                  <span class="tc-error">Vence en {{ dias(c.fin) }} días</span>
+                } @else {
+                  Vigente
+                }
+                @if (c.renovacionAutomatica && !c.terminadoEn && dias(c.fin) >= 0) {
+                  <br /><span class="text-sm">Renovación automática</span>
+                }
+              </td>
+              <td class="whitespace-nowrap">
+                <button mat-button type="button" (click)="descargar(c)">Documento</button>
+                @if (esAdmin() && !c.terminadoEn) {
+                  <button mat-button type="button" [disabled]="ocupado()" (click)="terminar(c)">
+                    Terminar
+                  </button>
+                }
+              </td>
             </tr>
+          } @empty {
+            @if (contratos().length === 0) {
+              <tr>
+                <td colspan="6">Sin contratos registrados.</td>
+              </tr>
+            }
           }
-        }
-      </tbody>
-    </table>
+        </tbody>
+      </table>
     </div>
   `,
 })
@@ -273,7 +275,9 @@ export class Contratos {
  */
 @Component({
   selector: 'tc-polizas',
-  imports: [SELECTOR_FECHA, CampoArchivo, 
+  imports: [
+    SELECTOR_FECHA,
+    CampoArchivo,
     DatePipe,
     ReactiveFormsModule,
     MatButtonModule,
@@ -313,7 +317,8 @@ export class Contratos {
         <div class="flex flex-wrap items-center gap-3">
           <mat-form-field class="flex-1">
             <mat-label>Valor asegurado</mat-label>
-            <input matInput type="number" formControlName="valorAsegurado" min="1" />
+            <span matTextPrefix>$&nbsp;</span>
+            <input tcPesos matInput formControlName="valorAsegurado" min="1" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field class="flex-1">
@@ -336,7 +341,8 @@ export class Contratos {
               <mat-option value="">Ninguna (póliza nueva)</mat-option>
               @for (p of renovables(); track p.id) {
                 <mat-option [value]="p.id"
-                  >{{ tipos[p.tipo] }} · {{ p.numero }} (vence {{ p.vence | date: 'dd/MM/yyyy' }})</mat-option
+                  >{{ tipos[p.tipo] }} · {{ p.numero }} (vence
+                  {{ p.vence | date: 'dd/MM/yyyy' }})</mat-option
                 >
               }
             </mat-select>
@@ -351,10 +357,7 @@ export class Contratos {
             [(archivo)]="documento"
           />
           <span class="flex-1"></span>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="!documento() || ocupado()">
+          <button mat-flat-button type="submit" [disabled]="!documento() || ocupado()">
             Registrar póliza
           </button>
         </div>
@@ -366,48 +369,48 @@ export class Contratos {
     }
     <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por aseguradora o número" />
     <div class="tc-tabla-contenedor mt-2" role="region" aria-label="Pólizas" tabindex="0">
-    <table class="tc-tabla w-full">
-      <thead>
-        <tr>
-          <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
-          <th scope="col" tcColumna="aseguradora" [tabla]="tabla">Aseguradora</th>
-          <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tabla">Valor asegurado</th>
-          <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
-          <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
-          <th scope="col"><span class="sr-only">Acciones</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (p of tabla.filas(); track p.id) {
+      <table class="tc-tabla w-full">
+        <thead>
           <tr>
-            <td>{{ tipos[p.tipo] }}</td>
-            <td>
-              {{ p.aseguradora }}<br /><span class="font-mono text-sm">{{ p.numero }}</span>
-            </td>
-            <td class="tc-num">{{ pesos(p.valorAsegurado) }}</td>
-            <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
-            <td>
-              @if (p.reemplazadaPorId) {
-                Renovada
-              } @else if (dias(p.vence) < 0) {
-                <span class="tc-error">Vencida</span>
-              } @else if (dias(p.vence) <= 60) {
-                <span class="tc-error">Vence en {{ dias(p.vence) }} días</span>
-              } @else {
-                Vigente
-              }
-            </td>
-            <td><button mat-button type="button" (click)="descargar(p)">Documento</button></td>
+            <th scope="col" tcColumna="tipo" [tabla]="tabla">Tipo</th>
+            <th scope="col" tcColumna="aseguradora" [tabla]="tabla">Aseguradora</th>
+            <th scope="col" class="tc-num" tcColumna="valor" [tabla]="tabla">Valor asegurado</th>
+            <th scope="col" tcColumna="vigencia" [tabla]="tabla">Vigencia</th>
+            <th scope="col" tcColumna="estado" [tabla]="tabla">Estado</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
-        } @empty {
-          @if (polizas().length === 0) {
+        </thead>
+        <tbody>
+          @for (p of tabla.filas(); track p.id) {
             <tr>
-              <td colspan="6">Sin pólizas registradas.</td>
+              <td>{{ tipos[p.tipo] }}</td>
+              <td>
+                {{ p.aseguradora }}<br /><span class="font-mono text-sm">{{ p.numero }}</span>
+              </td>
+              <td class="tc-num">{{ pesos(p.valorAsegurado) }}</td>
+              <td>{{ p.inicio | date: 'dd/MM/yyyy' }} – {{ p.vence | date: 'dd/MM/yyyy' }}</td>
+              <td>
+                @if (p.reemplazadaPorId) {
+                  Renovada
+                } @else if (dias(p.vence) < 0) {
+                  <span class="tc-error">Vencida</span>
+                } @else if (dias(p.vence) <= 60) {
+                  <span class="tc-error">Vence en {{ dias(p.vence) }} días</span>
+                } @else {
+                  Vigente
+                }
+              </td>
+              <td><button mat-button type="button" (click)="descargar(p)">Documento</button></td>
             </tr>
+          } @empty {
+            @if (polizas().length === 0) {
+              <tr>
+                <td colspan="6">Sin pólizas registradas.</td>
+              </tr>
+            }
           }
-        }
-      </tbody>
-    </table>
+        </tbody>
+      </table>
     </div>
   `,
 })
@@ -442,7 +445,12 @@ export class Polizas {
     [
       { clave: 'tipo', titulo: 'Tipo', valor: (p) => NOMBRE_TIPO_POLIZA[p.tipo] },
       { clave: 'aseguradora', titulo: 'Aseguradora', valor: (p) => p.aseguradora },
-      { clave: 'valor', titulo: 'Valor asegurado', valor: (p) => p.valorAsegurado, filtro: 'ninguno' },
+      {
+        clave: 'valor',
+        titulo: 'Valor asegurado',
+        valor: (p) => p.valorAsegurado,
+        filtro: 'ninguno',
+      },
       // Vigencia: se ordena por la fecha de vencimiento.
       { clave: 'vigencia', titulo: 'Vigencia', valor: (p) => p.vence, filtro: 'ninguno' },
       { clave: 'estado', titulo: 'Estado', valor: (p) => this.estadoPoliza(p) },

@@ -27,6 +27,7 @@ import { formatearPesos, leerMonto, NOMBRE_METODO } from './formato-cartera';
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;
@@ -75,6 +76,7 @@ type Paso = 'elegir' | 'instrucciones' | 'avisar';
 @Component({
   selector: 'tc-dialogo-pago-cuota',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     CampoArchivo,
     ClipboardModule,
@@ -213,7 +215,7 @@ type Paso = 'elegir' | 'instrucciones' | 'avisar';
           >
             <mat-form-field>
               <mat-label>Valor que pagaste</mat-label>
-              <input matInput formControlName="monto" inputmode="numeric" />
+              <input tcPesos="texto" matInput formControlName="monto" />
               <span matTextPrefix>$&nbsp;</span>
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>

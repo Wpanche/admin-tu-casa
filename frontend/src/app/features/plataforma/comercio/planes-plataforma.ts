@@ -14,11 +14,13 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../../shared/tabla';
 import { Vacio } from '../../../shared/vacio';
 import { VALIDACION } from '../../../shared/validacion';
 import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
+import { CampoPesos } from '../../../shared/campo-pesos';
 
 /** Planes de publicidad: radio de cobertura, valor mensual y descuento por pago anual. */
 @Component({
   selector: 'tc-planes-plataforma',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
@@ -54,7 +56,8 @@ import { SELECTOR_FECHA } from '../../../shared/selector-fecha';
             </mat-form-field>
             <mat-form-field class="min-w-40">
               <mat-label>Valor mensual</mat-label>
-              <input matInput type="number" formControlName="valorMensual" min="1" step="1000" />
+              <span matTextPrefix>$&nbsp;</span>
+              <input tcPesos matInput formControlName="valorMensual" min="1" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field class="min-w-32">

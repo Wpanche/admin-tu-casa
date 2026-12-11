@@ -19,6 +19,7 @@ import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ORGANO } from '../../shared/etiquetas';
 import { claveConcepto } from './seccion-cartera';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const PREFIJO = 'convivencia.';
 const CONDUCTA = 'convivencia.conducta.';
@@ -43,6 +44,7 @@ function esConducta(valor: unknown): valor is ConductaJson {
 @Component({
   selector: 'tc-seccion-convivencia',
   imports: [
+    CampoPesos,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -101,18 +103,13 @@ function esConducta(valor: unknown): valor is ConductaJson {
             </mat-form-field>
             <mat-form-field>
               <mat-label>Multa</mat-label>
-              <input matInput type="number" formControlName="valorMulta" min="0" />
+              <span matTextPrefix>$&nbsp;</span>
+              <input tcPesos matInput formControlName="valorMulta" min="0" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <mat-form-field>
               <mat-label>Restricción (días)</mat-label>
-              <input
-                matInput
-                type="number"
-                formControlName="diasRestriccion"
-                min="0"
-                max="365"
-              />
+              <input matInput type="number" formControlName="diasRestriccion" min="0" max="365" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             @if (grupo.controls.id.value) {

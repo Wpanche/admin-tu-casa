@@ -43,6 +43,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const PREFIJO = 'parqueaderos.';
 const TARIFA = 'parqueaderos.tarifa.';
@@ -185,6 +186,7 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
   selector: 'tc-seccion-parqueaderos',
   styleUrl: './carga-plantilla.css',
   imports: [
+    CampoPesos,
     CampoArchivo,
     ReactiveFormsModule,
     MatButtonModule,
@@ -266,7 +268,13 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
           </mat-form-field>
           <mat-form-field>
             <mat-label>{{ etiqueta('cupo_sorteo_bicicleta') }}</mat-label>
-            <input matInput type="number" min="0" max="10" formControlName="cupo_sorteo_bicicleta" />
+            <input
+              matInput
+              type="number"
+              min="0"
+              max="10"
+              formControlName="cupo_sorteo_bicicleta"
+            />
             <mat-hint>Entre 0 y 10.</mat-hint>
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
@@ -287,7 +295,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
         </p>
         <mat-form-field class="mt-2">
           <mat-label>{{ etiqueta('valor_dia_externo') }}</mat-label>
-          <input matInput type="number" min="0" formControlName="valor_dia_externo" />
+          <span matTextPrefix>$&nbsp;</span>
+          <input tcPesos matInput min="0" formControlName="valor_dia_externo" />
           <mat-hint>En pesos; 0 si no se cobra.</mat-hint>
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
@@ -379,12 +388,14 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                 </mat-form-field>
                 <mat-form-field subscriptSizing="dynamic">
                   <mat-label>Valor por hora (COP)</mat-label>
-                  <input matInput type="number" min="0" step="100" formControlName="valorHora" />
+                  <span matTextPrefix>$&nbsp;</span>
+                  <input tcPesos matInput min="0" formControlName="valorHora" />
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
                 <mat-form-field subscriptSizing="dynamic">
                   <mat-label>Tope diario (COP, opcional)</mat-label>
-                  <input matInput type="number" min="1" step="100" formControlName="topeDiario" />
+                  <span matTextPrefix>$&nbsp;</span>
+                  <input tcPesos matInput min="1" formControlName="topeDiario" />
                   <mat-error tcErrorCampo></mat-error>
                 </mat-form-field>
               }
@@ -449,7 +460,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             type="button"
                             [disabled]="f.pendiente"
                             (click)="editar(f)"
-                            [attr.aria-label]="'Editar celda ' + f.valor.codigo" [matTooltip]="'Editar celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Editar celda ' + f.valor.codigo"
+                            [matTooltip]="'Editar celda ' + f.valor.codigo"
                           >
                             <mat-icon>edit</mat-icon>
                           </button>
@@ -461,7 +473,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             [attr.aria-label]="
                               (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
                               f.valor.codigo
-                            " [matTooltip]="
+                            "
+                            [matTooltip]="
                               (f.valor.activo ? 'Retirar celda ' : 'Reactivar celda ') +
                               f.valor.codigo
                             "
@@ -475,7 +488,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                               mat-icon-button
                               type="button"
                               (click)="deshacer(f)"
-                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo" [matTooltip]="'Deshacer cambios de la celda ' + f.valor.codigo"
+                              [attr.aria-label]="'Deshacer cambios de la celda ' + f.valor.codigo"
+                              [matTooltip]="'Deshacer cambios de la celda ' + f.valor.codigo"
                             >
                               <mat-icon>undo</mat-icon>
                             </button>
@@ -485,7 +499,8 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                             mat-icon-button
                             type="button"
                             (click)="quitarNueva(f)"
-                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo" [matTooltip]="'Quitar del borrador la celda ' + f.valor.codigo"
+                            [attr.aria-label]="'Quitar del borrador la celda ' + f.valor.codigo"
+                            [matTooltip]="'Quitar del borrador la celda ' + f.valor.codigo"
                           >
                             <mat-icon>close</mat-icon>
                           </button>
@@ -595,7 +610,9 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                   Descargar plantilla
                 </button>
                 @if (modalidad() === 'SIN_PARQUEADERO') {
-                  <p class="tc-carga-detalle mt-2 mb-0">Elige primero la modalidad de parqueaderos.</p>
+                  <p class="tc-carga-detalle mt-2 mb-0">
+                    Elige primero la modalidad de parqueaderos.
+                  </p>
                 }
               </div>
             </li>
@@ -621,7 +638,11 @@ const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.st
                   (archivoChange)="elegirHoja($event)"
                 />
                 @if (leyendoHoja()) {
-                  <mat-progress-bar class="mt-2" aria-label="Leyendo el archivo" mode="indeterminate" />
+                  <mat-progress-bar
+                    class="mt-2"
+                    aria-label="Leyendo el archivo"
+                    mode="indeterminate"
+                  />
                 }
               </div>
             </li>
@@ -864,9 +885,22 @@ export class SeccionParqueaderos {
     [
       { clave: 'codigo', titulo: 'Código', valor: (f) => f.valor.codigo, filtro: 'texto' },
       { clave: 'zona', titulo: 'Zona', valor: (f) => f.valor.zona },
-      { clave: 'vehiculo', titulo: 'Vehículo', valor: (f) => this.nombresVehiculo[f.valor.tipoVehiculo] },
-      { clave: 'categoria', titulo: 'Categoría', valor: (f) => this.nombresCategoria[f.valor.categoria] },
-      { clave: 'unidad', titulo: 'Unidad privada', valor: (f) => this.etiquetaDe(f.valor.unidadPrivadaId), filtro: 'texto' },
+      {
+        clave: 'vehiculo',
+        titulo: 'Vehículo',
+        valor: (f) => this.nombresVehiculo[f.valor.tipoVehiculo],
+      },
+      {
+        clave: 'categoria',
+        titulo: 'Categoría',
+        valor: (f) => this.nombresCategoria[f.valor.categoria],
+      },
+      {
+        clave: 'unidad',
+        titulo: 'Unidad privada',
+        valor: (f) => this.etiquetaDe(f.valor.unidadPrivadaId),
+        filtro: 'texto',
+      },
       { clave: 'estado', titulo: 'Estado', valor: (f) => this.estadoDe(f) },
     ],
     (f) => (f.valor.reservableExternos ? 'Externos' : ''),

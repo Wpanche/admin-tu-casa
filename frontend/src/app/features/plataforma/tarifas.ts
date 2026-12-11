@@ -14,6 +14,7 @@ import { formatearPesos } from '../parqueaderos/residente-formato';
 import { VALIDACION } from '../../shared/validacion';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { porcentajeTexto } from '../../shared/formato';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const PORCENTAJE = /^\d{1,2}(\.\d{1,2})?$/;
 const NIT = /^[0-9]{6,12}(-[0-9])?$/;
@@ -25,6 +26,7 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
 @Component({
   selector: 'tc-tarifas',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     DatePipe,
     ReactiveFormsModule,
@@ -96,7 +98,8 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
           </mat-form-field>
           <mat-form-field>
             <mat-label>Valor mínimo mensual</mat-label>
-            <input matInput type="number" formControlName="valorMinimoMensual" min="0" />
+            <span matTextPrefix>$&nbsp;</span>
+            <input tcPesos matInput formControlName="valorMinimoMensual" min="0" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
@@ -139,7 +142,8 @@ const NIT = /^[0-9]{6,12}(-[0-9])?$/;
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Valor por vivienda</mat-label>
-                <input matInput type="number" formControlName="valorPorVivienda" min="1" />
+                <span matTextPrefix>$&nbsp;</span>
+                <input tcPesos matInput formControlName="valorPorVivienda" min="1" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <div>

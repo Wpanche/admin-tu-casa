@@ -12,6 +12,7 @@ import type { CambioPropuesto, Configuracion, Solicitud } from '../../core/api/t
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const PREFIJO = 'cartera.';
 const TASA = 'cartera.tasa_mora';
@@ -71,6 +72,7 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
 @Component({
   selector: 'tc-seccion-cartera',
   imports: [
+    CampoPesos,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -166,7 +168,8 @@ export function claveConcepto(nombre: string, usadas: ReadonlySet<string>): stri
             </mat-form-field>
             <mat-form-field>
               <mat-label>Valor base</mat-label>
-              <input matInput type="number" formControlName="valorBase" min="0" />
+              <span matTextPrefix>$&nbsp;</span>
+              <input tcPesos matInput formControlName="valorBase" min="0" />
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             <div class="flex flex-col">

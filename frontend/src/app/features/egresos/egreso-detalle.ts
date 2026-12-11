@@ -31,6 +31,7 @@ import {
 import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
+import { CampoPesos } from '../../shared/campo-pesos';
 
 const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
   'BORRADOR',
@@ -43,6 +44,7 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
 @Component({
   selector: 'tc-egreso-detalle',
   imports: [
+    CampoPesos,
     SELECTOR_FECHA,
     CampoArchivo,
     DatePipe,
@@ -228,7 +230,8 @@ const ANULABLES: ReadonlySet<EstadoEgreso> = new Set([
               </mat-form-field>
               <mat-form-field>
                 <mat-label>Retenciones (opcional)</mat-label>
-                <input matInput type="number" min="0" step="1" formControlName="retenciones" />
+                <span matTextPrefix>$&nbsp;</span>
+                <input tcPesos matInput min="0" formControlName="retenciones" />
                 <mat-hint>El banco debita el valor menos las retenciones</mat-hint>
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>

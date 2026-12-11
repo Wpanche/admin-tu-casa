@@ -10,7 +10,14 @@ const CAMPOS: readonly CampoEscalar[] = [
   { campo: 'dias_respaldo_pagos', tipo: 'entero', min: 1, max: 90 },
   { campo: 'dias_ligar_debitos', tipo: 'entero', min: 1, max: 60 },
   { campo: 'horas_compromiso_sorteo', tipo: 'entero', min: 1, max: 168 },
-  { campo: 'umbral_exoneracion', tipo: 'entero', min: 1, max: 1_000_000_000_000, anulable: true },
+  {
+    campo: 'umbral_exoneracion',
+    tipo: 'entero',
+    min: 1,
+    max: 1_000_000_000_000,
+    anulable: true,
+    pesos: true,
+  },
   { campo: 'excluir_en_mora', tipo: 'booleano' },
 ];
 

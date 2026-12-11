@@ -361,6 +361,6 @@ test.describe('Suscripciones', () => {
     await page.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(page.getByText('Pago registrado.')).toBeVisible();
     await expect(page.getByLabel('Referencia')).toHaveValue('');
-    await expect(page.getByLabel('Monto')).toHaveValue('232000');
+    await expect(page.getByLabel('Monto')).toHaveValue('232.000');
   });
 });
