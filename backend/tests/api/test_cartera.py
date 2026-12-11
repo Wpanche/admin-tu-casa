@@ -198,6 +198,8 @@ async def test_facturacion_aprobacion_recibo_y_pdf(
 
     estado = await _estado(cliente, c, c.unidad)
     assert estado["saldoPendiente"] == 606_000
+    # El residente conoce el calendario de la cuota aunque no tenga cuentas pendientes.
+    assert (estado["diaEmision"], estado["diaLimitePago"]) == (1, 10)
     otra = await cliente.get(
         f"/api/v1/cartera/unidades/{c.unidad_vecino}/estado-cuenta",
         headers=c.residente.encabezados(c.id),

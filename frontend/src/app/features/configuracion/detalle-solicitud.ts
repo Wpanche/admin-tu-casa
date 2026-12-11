@@ -1,5 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  DestroyRef,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -21,6 +30,7 @@ import {
   valorLegible,
 } from '../../shared/etiquetas';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
+import { tiempoRestante } from '../../shared/tiempo-restante';
 import {
   contieneTexto,
   presentarConfiguracion,
@@ -57,6 +67,25 @@ const ETAPA = 'conjunto.etapa';
       display: flex;
       flex-direction: column;
       gap: 0.25rem;
+    }
+    .tc-cronometro {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.5rem 1rem;
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-secondary-container);
+      color: var(--mat-sys-on-secondary-container);
+    }
+    .tc-cronometro-urgente {
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+    .tc-cronometro-etiqueta {
+      font: var(--mat-sys-label-medium);
+    }
+    .tc-cronometro-valor {
+      font: var(--mat-sys-title-large);
+      font-variant-numeric: tabular-nums;
     }
     .tc-solicitud-titulo {
       margin: 0;
@@ -265,6 +294,20 @@ const ETAPA = 'conjunto.etapa';
             <span class="tc-secundario text-sm">{{ tipos[s.tipo] }}</span>
           </div>
           <h3 class="tc-solicitud-titulo">{{ s.motivo }}</h3>
+          @if (s.estado === 'PENDIENTE' && s.expiraEn) {
+            <div
+              class="tc-cronometro mb-1 mt-2 gap-3 self-start"
+              [class.tc-cronometro-urgente]="urgente()"
+              role="timer"
+              [attr.aria-label]="'Tiempo para votar: ' + restante()"
+            >
+              <mat-icon aria-hidden="true">timer</mat-icon>
+              <span class="grid">
+                <span class="tc-cronometro-etiqueta">Tiempo para votar</span>
+                <span class="tc-cronometro-valor">{{ restante() }}</span>
+              </span>
+            </div>
+          }
           <p class="tc-secundario m-0 text-sm">
             Propuesta por {{ s.propuestaPorNombre }} el
             {{ s.creadaEn | date: "d 'de' MMMM, h:mm a" }}
@@ -591,7 +634,19 @@ export class DetalleSolicitud {
     return 'tc-pastilla';
   });
 
+  /** Hora actual, cada segundo, para el cronómetro del vencimiento. */
+  private readonly ahora = signal(Date.now());
+  private readonly faltan = computed(() => {
+    const expira = this.solicitud().expiraEn;
+    return expira ? new Date(expira).getTime() - this.ahora() : 0;
+  });
+  protected readonly restante = computed(() => tiempoRestante(this.faltan()));
+  /** Menos de un día para votar. */
+  protected readonly urgente = computed(() => this.faltan() < 24 * 3600 * 1000);
+
   constructor() {
+    const reloj = setInterval(() => this.ahora.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
     effect(() => {
       if (this.esPasoAOperacion() && this.tiposUnidad().size === 0) void this.cargarTipos();
     });

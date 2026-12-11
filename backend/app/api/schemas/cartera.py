@@ -188,6 +188,8 @@ class EstadoCuentaCarteraSalida(Esquema):
     saldo_vencido: int
     saldo_a_favor: int
     cuentas: list[CuentaCobroSalida]
+    dia_emision: int
+    dia_limite_pago: int
 
     @classmethod
     def desde(cls, e: EstadoCuentaUnidad) -> "EstadoCuentaCarteraSalida":
@@ -199,6 +201,8 @@ class EstadoCuentaCarteraSalida(Esquema):
             saldo_vencido=e.saldo_vencido,
             saldo_a_favor=e.saldo_a_favor,
             cuentas=[CuentaCobroSalida.desde(c) for c in e.cuentas],
+            dia_emision=e.dia_emision,
+            dia_limite_pago=e.dia_limite_pago,
         )
 
 
