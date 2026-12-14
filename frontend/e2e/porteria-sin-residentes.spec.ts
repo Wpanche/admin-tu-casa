@@ -123,6 +123,8 @@ test('visita aprobada en portería: muestra hasta cuándo se puede registrar el 
   await abrirFicha(e, page);
   await page.getByRole('button', { name: 'Validar' }).click();
   const dialogo = page.getByRole('dialog', { name: 'Carlos Ruiz' });
-  await expect(dialogo.getByText('El residente aprobó el ingreso.')).toBeVisible();
+  await expect(
+    dialogo.locator('p:not(.sr-only)', { hasText: 'El residente aprobó el ingreso.' }),
+  ).toBeVisible();
   await expect(dialogo.getByText(/Registra el ingreso antes de las .* · quedan/)).toBeVisible();
 });
