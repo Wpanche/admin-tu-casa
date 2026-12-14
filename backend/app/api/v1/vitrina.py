@@ -50,6 +50,13 @@ async def guardar(
             sector=entrada.sector,
             documentos_publicos=entrada.documentos_publicos,
             color_principal=entrada.color_principal,
+            lema=entrada.lema,
+            foto_portada_id=entrada.foto_portada_id,
+            whatsapp_contacto=entrada.whatsapp_contacto,
+            anio_construccion=entrada.anio_construccion,
+            mostrar_total_unidades=entrada.mostrar_total_unidades,
+            usar_color_en_portal=entrada.usar_color_en_portal,
+            enviados=frozenset(entrada.model_fields_set),
         ),
         deps.reloj.ahora(),
     )

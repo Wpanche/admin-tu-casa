@@ -33,6 +33,8 @@ from app.domain.suscripciones import (
     ParametrosSuscripcion,
     PasoCalculo,
     PlanTarifario,
+    PresenciaComercial,
+    ResumenPlataforma,
     Suscripcion,
     Tramo,
 )
@@ -234,6 +236,44 @@ class RepositorioSuscripcionesPostgres(RepositorioBase):
             """
         )
         return DatosFacturacion(**fila) if fila else None
+
+    async def presencia_comercial(self) -> PresenciaComercial | None:
+        fila = await self._uno(
+            "SELECT whatsapp, url_demo, mostrar_cifras_publicas FROM presencia_comercial_plataforma"
+        )
+        return PresenciaComercial(**fila) if fila else None
+
+    async def guardar_presencia_comercial(
+        self, datos: PresenciaComercial, usuario_id: UUID, cuando: datetime
+    ) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO presencia_comercial_plataforma (whatsapp, url_demo,
+                   mostrar_cifras_publicas, actualizado_por_id, actualizado_en)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (unica) DO UPDATE SET
+                whatsapp = EXCLUDED.whatsapp, url_demo = EXCLUDED.url_demo,
+                mostrar_cifras_publicas = EXCLUDED.mostrar_cifras_publicas,
+                actualizado_por_id = EXCLUDED.actualizado_por_id,
+                actualizado_en = EXCLUDED.actualizado_en
+            """,
+            (datos.whatsapp, datos.url_demo, datos.mostrar_cifras_publicas, usuario_id, cuando),
+        )
+
+    async def resumen_plataforma(self) -> ResumenPlataforma:
+        fila = await self._uno_obligatorio(
+            """
+            SELECT count(*) AS conjuntos, coalesce(sum(u.n), 0) AS viviendas
+              FROM conjuntos c
+              JOIN suscripciones s ON s.conjunto_id = c.id
+              CROSS JOIN LATERAL (
+                  SELECT count(*) AS n FROM unidades
+                   WHERE conjunto_id = c.id AND activa AND tipo IN ('APARTAMENTO', 'CASA')
+              ) u
+             WHERE c.activo AND s.estado IN ('PRUEBA', 'ACTIVA', 'EN_MORA')
+            """
+        )
+        return ResumenPlataforma(int(fila["conjuntos"]), int(fila["viviendas"]))
 
     async def guardar_datos_facturacion(
         self, datos: DatosFacturacion, usuario_id: UUID, cuando: datetime

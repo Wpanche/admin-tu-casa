@@ -20,6 +20,8 @@ from app.domain.suscripciones import (
     PagoSuscripcion,
     ParametrosSuscripcion,
     PlanTarifario,
+    PresenciaComercial,
+    ResumenPlataforma,
     Suscripcion,
 )
 
@@ -76,6 +78,17 @@ class RepositorioSuscripciones(Protocol):
     async def guardar_datos_facturacion(
         self, datos: DatosFacturacion, usuario_id: UUID, cuando: datetime
     ) -> None: ...
+
+    async def presencia_comercial(self) -> PresenciaComercial | None: ...
+
+    async def guardar_presencia_comercial(
+        self, datos: PresenciaComercial, usuario_id: UUID, cuando: datetime
+    ) -> None: ...
+
+    async def resumen_plataforma(self) -> ResumenPlataforma:
+        """Conjuntos activos con suscripción vigente (en prueba, activa o en mora) y sus
+        viviendas activas."""
+        ...
 
     # -- suscripciones -------------------------------------------------------------------
     async def crear(self, nueva: NuevaSuscripcion, estado: EstadoSuscripcion) -> Suscripcion: ...

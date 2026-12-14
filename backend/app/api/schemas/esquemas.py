@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import EmailStr, Field, StringConstraints
 
 from app.api.schemas.base import Esquema
+from app.application.vitrina import IdentidadPortal
 from app.domain.entidades import (
     Conjunto,
     MembresiaDetallada,
@@ -151,10 +152,19 @@ class ConjuntoSalida(Esquema):
     email_administracion: str | None
     etapa: EtapaConjunto
     activo: bool
+    # Color de marca del conjunto (el de su página pública, «#1565c0») o None si no eligió.
+    color_principal: str | None = None
+    # Si la administración pidió que el portal interno también use ese color.
+    usar_color_en_portal: bool = False
 
     @classmethod
-    def desde(cls, conjunto: Conjunto) -> "ConjuntoSalida":
+    def desde(
+        cls, conjunto: Conjunto, identidad: IdentidadPortal | None = None
+    ) -> "ConjuntoSalida":
+        identidad = identidad or IdentidadPortal()
         return cls(
+            color_principal=identidad.color_principal,
+            usar_color_en_portal=identidad.usar_color_en_portal,
             id=conjunto.id,
             nombre=conjunto.nombre,
             nit=conjunto.nit,
