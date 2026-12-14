@@ -69,6 +69,9 @@ _log = logging.getLogger("tucasa.cartera")
 
 EVENTO_CARTERA = "CARTERA"
 ROLES_LECTURA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+# Movimientos manuales del fondo: la misma antigüedad máxima que un pago registrado a mano
+# (``pagos_cuota``).
+DIAS_ATRAS_MAXIMO_FONDO = 365
 
 
 # -- permisos ---------------------------------------------------------------------------------
@@ -853,6 +856,30 @@ async def estado_de_cuenta_unidad(
 # -- fondo de imprevistos -----------------------------------------------------------------------
 
 
+def _validar_fecha_fondo(fecha: date, hoy: date) -> None:
+    if fecha > hoy:
+        raise DatosInvalidos("FECHA_FUTURA", "La fecha del movimiento no puede ser futura")
+    if fecha < hoy - timedelta(days=DIAS_ATRAS_MAXIMO_FONDO):
+        raise DatosInvalidos(
+            "FECHA_MUY_ANTIGUA", "La fecha del movimiento no puede ser de hace más de un año"
+        )
+
+
+async def _validar_ajuste_a_la_baja(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, valor: int, soporte_archivo_id: UUID | None
+) -> None:
+    if soporte_archivo_id is None:
+        raise DatosInvalidos(
+            "SOPORTE_REQUERIDO", "Un ajuste a la baja exige el soporte que lo justifica"
+        )
+    if await uow.archivos.por_id(conjunto_id, soporte_archivo_id) is None:
+        raise DatosInvalidos("SOPORTE_INVALIDO", "El soporte no existe")
+    # Bloquea el conjunto: dos salidas simultáneas no pueden ver el mismo saldo.
+    await uow.conjuntos.bloquear(conjunto_id)
+    if valor > await uow.fondo.saldo(conjunto_id):
+        raise Conflicto("FONDO_INSUFICIENTE", "El ajuste dejaría el fondo en negativo")
+
+
 async def registrar_movimiento_fondo(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -863,20 +890,26 @@ async def registrar_movimiento_fondo(
     descripcion: str,
     acta_documento_id: UUID | None,
     soporte_archivo_id: UUID | None,
+    hoy: date,
 ) -> MovimientoFondo:
     """Usos, rendimientos y ajustes manuales. El aporte lo registra la facturación.
 
     Usar el fondo exige el acta que lo autoriza (repositorio documental) y un soporte del egreso.
+    El ajuste es el único movimiento con signo: positivo suma y negativo resta (una corrección
+    contable). El ajuste a la baja exige soporte y no puede dejar el fondo en negativo.
     """
     exigir_admin(contexto)
     conjunto_id = contexto.conjunto_id
     if tipo == TipoMovimientoFondo.APORTE:
         raise DatosInvalidos("APORTE_AUTOMATICO", "Los aportes los registra la facturación")
-    if valor <= 0:
+    if valor == 0 or (valor < 0 and tipo != TipoMovimientoFondo.AJUSTE):
         raise DatosInvalidos("VALOR_INVALIDO", "El valor debe ser positivo")
+    _validar_fecha_fondo(fecha, hoy)
     if not descripcion.strip():
         raise DatosInvalidos("DESCRIPCION_REQUERIDA", "Describe el movimiento")
     con_signo = valor
+    if con_signo < 0:
+        await _validar_ajuste_a_la_baja(uow, conjunto_id, -con_signo, soporte_archivo_id)
     if tipo == TipoMovimientoFondo.USO:
         if acta_documento_id is None or soporte_archivo_id is None:
             raise DatosInvalidos(
