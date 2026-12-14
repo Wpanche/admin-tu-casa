@@ -195,6 +195,13 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN'],
   },
   {
+    ruta: '/admin/seguridad',
+    grupo: 'Administración',
+    texto: 'Personal de seguridad',
+    icono: 'security',
+    roles: ['ADMIN'],
+  },
+  {
     ruta: '/admin/parqueaderos',
     grupo: 'Administración',
     texto: 'Gestión de parqueaderos',
