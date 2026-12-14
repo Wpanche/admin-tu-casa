@@ -214,9 +214,11 @@ export class Usuarios {
 
   protected async invitarGuarda(): Promise<void> {
     const ref = this.dialogo.open<DialogoGuarda, void, Miembro>(DialogoGuarda, { width: '28rem' });
+    // Se toma antes de cerrar: al cerrarse el diálogo su componentInstance queda en null.
+    const instancia = ref.componentInstance;
     const invitado = await firstValueFrom(ref.afterClosed());
     if (invitado) {
-      this.avisos.open(mensajeInvitacion(invitado, ref.componentInstance.nombreEscrito()), 'Cerrar', {
+      this.avisos.open(mensajeInvitacion(invitado, instancia.nombreEscrito()), 'Cerrar', {
         duration: 8000,
       });
       await this.cargar();
