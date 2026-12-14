@@ -40,6 +40,7 @@ import {
   entradaDeRuta,
   type EntradaMenu,
   MENU_CONJUNTO,
+  tieneRolDeEntrada,
   MENU_PLATAFORMA,
   requiereRutaExacta,
 } from './navegacion';
@@ -472,6 +473,7 @@ export class Shell {
   protected readonly menuConjunto = computed(() => {
     const roles = this.sesion.roles();
     const propietario = this.sesion.esPropietario();
+    const habita = this.sesion.habitaUnidad();
     const complementos = {
       vigilancia: this.vigilancia.puedeRevisar(),
       ...this.comercio.disponibilidad(),
@@ -482,7 +484,7 @@ export class Shell {
         !e.excluir?.some((r) => roles.has(r)) &&
         (!e.soloPropietarios || propietario) &&
         (e.roles.length === 0 ||
-          e.roles.some((r) => roles.has(r)) ||
+          tieneRolDeEntrada(e, roles, habita) ||
           (e.propietarios && propietario)),
     );
   });

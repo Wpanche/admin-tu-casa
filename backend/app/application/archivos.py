@@ -48,6 +48,19 @@ def _nombre_seguro(nombre: str, extension: str) -> str:
     return base if base.lower().endswith(f".{extension}") else f"{base}.{extension}"
 
 
+_UN_MB = 1_000_000
+_UN_KB = 1_000
+
+
+def tamano_legible(cantidad_bytes: int) -> str:
+    """Tamaño para un mensaje: «10 MB», «1,5 MB» o «200 KB» (múltiplos de mil, como el límite)."""
+    if cantidad_bytes >= _UN_MB:
+        megas = round(cantidad_bytes / _UN_MB, 1)
+        texto = f"{megas:g}".replace(".", ",")
+        return f"{texto} MB"
+    return f"{max(1, round(cantidad_bytes / _UN_KB))} KB"
+
+
 async def guardar_archivo(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,
@@ -79,7 +92,7 @@ async def guardar_archivo(
         raise DatosInvalidos("ARCHIVO_VACIO", "El archivo está vacío")
     if len(contenido) > max_bytes:
         raise DatosInvalidos(
-            "ARCHIVO_MUY_GRANDE", f"El archivo supera el máximo de {max_bytes // 1_000_000} MB"
+            "ARCHIVO_MUY_GRANDE", f"El archivo supera el máximo de {tamano_legible(max_bytes)}"
         )
     tipo = _detectar(contenido, permitidos)
     if limpiador is not None and not conservar_original and tipo in (JPEG, PNG):
