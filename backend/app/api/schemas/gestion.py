@@ -413,6 +413,13 @@ class TableroSalida(Esquema):
     polizas_por_vencer: int
     contratos_por_vencer: int
     mantenimientos_vencidos: int
+    # Porcentaje recaudado del capital facturado en las cuentas de cobro del mes (0 a 100, un
+    # decimal); None si en el mes aún no se emiten cuentas.
+    recaudo_mes_porcentaje: float | None = None
+    # Visitantes que entraron por portería en las últimas 24 horas y siguen sin salida.
+    visitantes_activos_ahora: int = 0
+    # Reservas de zonas comunes confirmadas para hoy (las que portería espera).
+    reservas_hoy: int = 0
 
     @classmethod
     def desde(cls, t: Tablero) -> "TableroSalida":
@@ -426,4 +433,7 @@ class TableroSalida(Esquema):
             polizas_por_vencer=t.polizas_por_vencer,
             contratos_por_vencer=t.contratos_por_vencer,
             mantenimientos_vencidos=t.mantenimientos_vencidos,
+            recaudo_mes_porcentaje=t.recaudo_mes_porcentaje,
+            visitantes_activos_ahora=t.visitantes_activos_ahora,
+            reservas_hoy=t.reservas_hoy,
         )

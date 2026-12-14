@@ -5676,6 +5676,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plataforma/presencia-comercial': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Obtener Presencia Comercial
+     * @description WhatsApp, enlace de demostración y cifras de la página de venta.
+     */
+    get: operations['obtener_presencia_comercial_api_v1_plataforma_presencia_comercial_get'];
+    /** Guardar Presencia Comercial */
+    put: operations['guardar_presencia_comercial_api_v1_plataforma_presencia_comercial_put'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plataforma/parametros-suscripcion': {
     parameters: {
       query?: never;
@@ -10432,6 +10453,13 @@ export interface components {
       etapa: components['schemas']['EtapaConjunto'];
       /** Activo */
       activo: boolean;
+      /** Colorprincipal */
+      colorPrincipal?: string | null;
+      /**
+       * Usarcolorenportal
+       * @default false
+       */
+      usarColorEnPortal: boolean;
     };
     /** ConjuntoSinSuscripcionSalida */
     ConjuntoSinSuscripcionSalida: {
@@ -10544,6 +10572,10 @@ export interface components {
       telefono: string | null;
       /** Email */
       email: string;
+      /** Whatsapp */
+      whatsapp?: string | null;
+      /** Urldemo */
+      urlDemo?: string | null;
     };
     /** ConteoSalida */
     ConteoSalida: {
@@ -14585,6 +14617,21 @@ export interface components {
       /** Ocultatarjetainicio */
       ocultaTarjetaInicio: boolean;
     };
+    /**
+     * PresenciaComercialEsquema
+     * @description Lo que el SUPER_ADMIN configura para la página de venta.
+     */
+    PresenciaComercialEsquema: {
+      /** Whatsapp */
+      whatsapp?: string | null;
+      /** Urldemo */
+      urlDemo?: string | null;
+      /**
+       * Mostrarcifraspublicas
+       * @default false
+       */
+      mostrarCifrasPublicas: boolean;
+    };
     /** PrestamoEntrada */
     PrestamoEntrada: {
       /**
@@ -15654,6 +15701,13 @@ export interface components {
       /** Recibidas */
       recibidas: number;
     };
+    /** ResumenPlataformaSalida */
+    ResumenPlataformaSalida: {
+      /** Conjuntosactivos */
+      conjuntosActivos: number;
+      /** Viviendasgestionadas */
+      viviendasGestionadas: number;
+    };
     /** ResumenPqrsSalida */
     ResumenPqrsSalida: {
       /** Abiertas */
@@ -16279,6 +16333,18 @@ export interface components {
       contratosPorVencer: number;
       /** Mantenimientosvencidos */
       mantenimientosVencidos: number;
+      /** Recaudomesporcentaje */
+      recaudoMesPorcentaje?: number | null;
+      /**
+       * Visitantesactivosahora
+       * @default 0
+       */
+      visitantesActivosAhora: number;
+      /**
+       * Reservashoy
+       * @default 0
+       */
+      reservasHoy: number;
     };
     /** TarifaEntrada */
     TarifaEntrada: {
@@ -16306,6 +16372,7 @@ export interface components {
     TarifaPublicaSalida: {
       plan: components['schemas']['PlanPublicoSalida'] | null;
       contacto: components['schemas']['ContactoPublicoSalida'] | null;
+      resumenPlataforma?: components['schemas']['ResumenPlataformaSalida'] | null;
     };
     /** TarifaSalida */
     TarifaSalida: {
@@ -17511,6 +17578,18 @@ export interface components {
       documentosPublicos?: string[];
       /** Colorprincipal */
       colorPrincipal?: string | null;
+      /** Lema */
+      lema?: string | null;
+      /** Fotoportadaid */
+      fotoPortadaId?: string | null;
+      /** Whatsappcontacto */
+      whatsappContacto?: string | null;
+      /** Anioconstruccion */
+      anioConstruccion?: number | null;
+      /** Mostrartotalunidades */
+      mostrarTotalUnidades?: boolean | null;
+      /** Usarcolorenportal */
+      usarColorEnPortal?: boolean | null;
     };
     /**
      * VitrinaPublicaSalida
@@ -17551,6 +17630,16 @@ export interface components {
       bannerVersion: string | null;
       /** Logoversion */
       logoVersion: string | null;
+      /** Lema */
+      lema?: string | null;
+      /** Fotoportadaid */
+      fotoPortadaId?: string | null;
+      /** Whatsappcontacto */
+      whatsappContacto?: string | null;
+      /** Anioconstruccion */
+      anioConstruccion?: number | null;
+      /** Totalviviendas */
+      totalViviendas?: number | null;
     };
     /** VitrinaSalida */
     VitrinaSalida: {
@@ -17596,6 +17685,24 @@ export interface components {
       colorPrincipal: string | null;
       /** Bannerversion */
       bannerVersion: string | null;
+      /** Lema */
+      lema?: string | null;
+      /** Fotoportadaid */
+      fotoPortadaId?: string | null;
+      /** Whatsappcontacto */
+      whatsappContacto?: string | null;
+      /** Anioconstruccion */
+      anioConstruccion?: number | null;
+      /**
+       * Mostrartotalunidades
+       * @default false
+       */
+      mostrarTotalUnidades: boolean;
+      /**
+       * Usarcolorenportal
+       * @default false
+       */
+      usarColorEnPortal: boolean;
     };
     /** VotacionEntrada */
     VotacionEntrada: {
@@ -30626,6 +30733,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DatosFacturacionEsquema'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  obtener_presencia_comercial_api_v1_plataforma_presencia_comercial_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PresenciaComercialEsquema'];
+        };
+      };
+    };
+  };
+  guardar_presencia_comercial_api_v1_plataforma_presencia_comercial_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PresenciaComercialEsquema'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PresenciaComercialEsquema'];
         };
       };
       /** @description Validation Error */

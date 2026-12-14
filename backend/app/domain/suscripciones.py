@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import pairwise
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from app.core.errores import DatosInvalidos
 from app.domain.enums import (
     EstadoFacturaSuscripcion,
     EstadoSuscripcion,
@@ -542,3 +544,49 @@ def valor_mensual(factura: FacturaSuscripcion) -> Decimal:
     """Ingreso mensual equivalente de una factura (la anual se reparte en 12 meses)."""
     total = Decimal(factura.valor_total)
     return total / MESES_DEL_ANIO if factura.periodicidad == Periodicidad.ANUAL else total
+
+
+# -- página de venta de tuCasa -----------------------------------------------------------------
+
+MAX_URL_DEMO = 500
+# Por debajo de esta cantidad de conjuntos la página de venta no muestra cifras, aunque el
+# SUPER_ADMIN lo haya habilitado: unas pocas unidades no son prueba social.
+MIN_CONJUNTOS_CIFRAS_PUBLICAS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class PresenciaComercial:
+    """Datos comerciales que la página de venta muestra junto al contacto de tuCasa."""
+
+    # Solo dígitos con indicativo, como el WhatsApp de la página del conjunto.
+    whatsapp: str | None = None
+    # Enlace https para agendar una demostración.
+    url_demo: str | None = None
+    # Si la página de venta muestra cuántos conjuntos y viviendas atiende tuCasa.
+    mostrar_cifras_publicas: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ResumenPlataforma:
+    conjuntos_activos: int
+    viviendas_gestionadas: int
+
+
+def limpiar_url_demo(url: str | None) -> str | None:
+    """Enlace https sin espacios; vacío lo quita."""
+    texto = (url or "").strip()
+    if not texto:
+        return None
+    partes = urlsplit(texto)
+    if (
+        len(texto) > MAX_URL_DEMO
+        or partes.scheme.lower() != "https"
+        or not partes.hostname
+        or "." not in partes.hostname
+        or any(c.isspace() for c in texto)
+    ):
+        raise DatosInvalidos(
+            "URL_DEMO_INVALIDA",
+            "Escribe el enlace completo de la demostración, empezando por https://",
+        )
+    return "https://" + texto[len("https://") :]

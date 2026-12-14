@@ -31,6 +31,28 @@ class VitrinaEntrada(Esquema):
     documentos_publicos: list[UUID] = Field(default_factory=list, max_length=20)
     # Color principal de la página («#1565c0»); vacío deja el verde de tuCasa.
     color_principal: str | None = Field(default=None, max_length=20)
+    # Los campos siguientes son opcionales: si no se envían, se conserva lo guardado.
+    # Frase corta bajo el nombre del conjunto en el encabezado de la página.
+    lema: str | None = Field(default=None, max_length=140)
+    # Foto de la galería que va de portada; None deja la primera foto.
+    foto_portada_id: UUID | None = None
+    # Se guarda en solo dígitos con indicativo («+57 300 123 4567» → «573001234567»).
+    whatsapp_contacto: str | None = Field(default=None, max_length=20)
+    anio_construccion: int | None = Field(default=None, ge=1900, le=2100)
+    # Opcionales sin valor por defecto en el contrato: null o ausente conserva lo guardado.
+    mostrar_total_unidades: bool | None = None
+    # Si el portal interno del conjunto también usa el color de la página.
+    usar_color_en_portal: bool | None = None
+
+    def enviados(self) -> frozenset[str]:
+        """Campos que el cliente envió con valor; los booleanos en null cuentan como no
+        enviados."""
+        nulos = {
+            c
+            for c in ("mostrar_total_unidades", "usar_color_en_portal")
+            if getattr(self, c) is None
+        }
+        return frozenset(self.model_fields_set - nulos)
 
 
 class OrdenFotosEntrada(Esquema):
@@ -138,6 +160,12 @@ class VitrinaSalida(Esquema):
     color_principal: str | None
     # Versión de la imagen de portada (cambia con la imagen) o None si no tiene.
     banner_version: str | None
+    lema: str | None = None
+    foto_portada_id: UUID | None = None
+    whatsapp_contacto: str | None = None
+    anio_construccion: int | None = None
+    mostrar_total_unidades: bool = False
+    usar_color_en_portal: bool = False
 
     @classmethod
     def desde(cls, v: VistaVitrina) -> "VitrinaSalida":
@@ -166,6 +194,12 @@ class VitrinaSalida(Esquema):
             ],
             color_principal=vit.color_principal,
             banner_version=_version(vit.banner_archivo_id),
+            lema=vit.lema,
+            foto_portada_id=vit.foto_portada_id,
+            whatsapp_contacto=vit.whatsapp_contacto,
+            anio_construccion=vit.anio_construccion,
+            mostrar_total_unidades=vit.mostrar_total_unidades,
+            usar_color_en_portal=vit.usar_color_en_portal,
         )
 
 
@@ -191,6 +225,14 @@ class VitrinaPublicaSalida(Esquema):
     banner_version: str | None
     # Versión del logo (cambia con la imagen) o None si el conjunto no tiene logo.
     logo_version: str | None
+    lema: str | None = None
+    # Foto que va de portada en el encabezado; None: la primera de ``fotos``.
+    foto_portada_id: UUID | None = None
+    # Solo dígitos con indicativo, listo para ``https://wa.me/<numero>``.
+    whatsapp_contacto: str | None = None
+    anio_construccion: int | None = None
+    # Viviendas del conjunto; None si la administración no quiere mostrarlo.
+    total_viviendas: int | None = None
 
     @classmethod
     def desde(
@@ -218,4 +260,9 @@ class VitrinaPublicaSalida(Esquema):
             documentos=[DocumentoPublicoSalida.desde(d) for d in p.documentos],
             color_principal=p.vitrina.color_principal,
             banner_version=_version(p.vitrina.banner_archivo_id),
+            lema=p.vitrina.lema,
+            foto_portada_id=p.vitrina.foto_portada_id,
+            whatsapp_contacto=p.vitrina.whatsapp_contacto,
+            anio_construccion=p.vitrina.anio_construccion,
+            total_viviendas=p.total_viviendas,
         )

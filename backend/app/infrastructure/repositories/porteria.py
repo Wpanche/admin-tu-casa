@@ -417,6 +417,15 @@ class RepositorioAccesosPostgres(RepositorioBase):
         )
         return int(fila["n"])
 
+    async def visitantes_dentro(self, conjunto_id: UUID, desde: datetime) -> int:
+        fila = await self._uno_obligatorio(
+            "SELECT count(*) AS n FROM registros_acceso "
+            "WHERE conjunto_id = %s AND hora_salida IS NULL AND tipo = 'VISITANTE' "
+            "AND hora_entrada >= %s",
+            (conjunto_id, desde),
+        )
+        return int(fila["n"])
+
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int:
         return await self._ejecutar(
             """

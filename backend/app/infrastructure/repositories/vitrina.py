@@ -30,6 +30,12 @@ def _vitrina(f: Fila) -> Vitrina:
         documentos_publicos=tuple(f["documentos_publicos"]),
         color_principal=f["color_principal"],
         banner_archivo_id=f["banner_archivo_id"],
+        lema=f["lema"],
+        foto_portada_id=f["foto_portada_id"],
+        whatsapp_contacto=f["whatsapp_contacto"],
+        anio_construccion=f["anio_construccion"],
+        mostrar_total_unidades=f["mostrar_total_unidades"],
+        usar_color_en_portal=f["usar_color_en_portal"],
     )
 
 
@@ -83,8 +89,12 @@ class RepositorioVitrinaPostgres(RepositorioBase):
             INSERT INTO vitrinas (conjunto_id, direccion_web, publicada, descripcion, servicios,
                                   mostrar_direccion, correo_contacto, telefono_contacto,
                                   horario_atencion, sector, documentos_publicos,
-                                  color_principal, actualizada_por_id, actualizada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                  color_principal, lema, foto_portada_id,
+                                  whatsapp_contacto, anio_construccion,
+                                  mostrar_total_unidades, usar_color_en_portal,
+                                  actualizada_por_id, actualizada_en)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s)
             ON CONFLICT (conjunto_id) DO UPDATE SET
                 direccion_web = EXCLUDED.direccion_web,
                 publicada = EXCLUDED.publicada,
@@ -97,6 +107,12 @@ class RepositorioVitrinaPostgres(RepositorioBase):
                 sector = EXCLUDED.sector,
                 documentos_publicos = EXCLUDED.documentos_publicos,
                 color_principal = EXCLUDED.color_principal,
+                lema = EXCLUDED.lema,
+                foto_portada_id = EXCLUDED.foto_portada_id,
+                whatsapp_contacto = EXCLUDED.whatsapp_contacto,
+                anio_construccion = EXCLUDED.anio_construccion,
+                mostrar_total_unidades = EXCLUDED.mostrar_total_unidades,
+                usar_color_en_portal = EXCLUDED.usar_color_en_portal,
                 actualizada_por_id = EXCLUDED.actualizada_por_id,
                 actualizada_en = EXCLUDED.actualizada_en
             """,
@@ -113,6 +129,12 @@ class RepositorioVitrinaPostgres(RepositorioBase):
                 vitrina.sector,
                 list(vitrina.documentos_publicos),
                 vitrina.color_principal,
+                vitrina.lema,
+                vitrina.foto_portada_id,
+                vitrina.whatsapp_contacto,
+                vitrina.anio_construccion,
+                vitrina.mostrar_total_unidades,
+                vitrina.usar_color_en_portal,
                 usuario_id,
                 ahora,
             ),

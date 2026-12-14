@@ -24,6 +24,18 @@ MAX_HORARIO = 7
 MAX_LARGO_HORARIO = 80
 MAX_SECTOR = 1500
 MAX_DOCUMENTOS_PUBLICOS = 10
+MAX_LEMA = 140
+ANIO_CONSTRUCCION_MINIMO = 1900
+# WhatsApp: indicativo del país y número, solo dígitos (como lo piden los enlaces wa.me).
+LARGO_WHATSAPP = (8, 15)
+# Un número colombiano sin indicativo tiene 10 cifras: celular (3xx) o fijo (60x).
+_CIFRAS_NUMERO_CO = 10
+
+
+def _numero_colombiano(digitos: str) -> bool:
+    return len(digitos) == _CIFRAS_NUMERO_CO and digitos.startswith(("3", "60"))
+
+
 LARGO_CARGO = (3, 120)
 LARGO_DESCRIPCION_VACANTE = (10, MAX_DESCRIPCION)
 LARGO_COMO_POSTULAR = (5, 500)
@@ -63,6 +75,17 @@ class Vitrina:
     color_principal: str | None = None
     # Imagen de portada de la página (archivo del conjunto); None deja el fondo de color.
     banner_archivo_id: UUID | None = None
+    # Frase corta bajo el nombre del conjunto en el encabezado de la página.
+    lema: str | None = None
+    # Foto de la galería elegida como portada; None deja la primera foto.
+    foto_portada_id: UUID | None = None
+    # WhatsApp de contacto: solo dígitos con indicativo («573001234567»).
+    whatsapp_contacto: str | None = None
+    anio_construccion: int | None = None
+    # Si la página muestra cuántas viviendas tiene el conjunto.
+    mostrar_total_unidades: bool = False
+    # Si el portal interno del conjunto también usa el color de la página.
+    usar_color_en_portal: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +182,52 @@ def limpiar_color(color: str | None) -> str | None:
     return texto
 
 
+def limpiar_lema(lema: str | None) -> str | None:
+    """Lema en una sola línea, sin espacios repetidos; vacío lo quita."""
+    texto = " ".join((lema or "").split())
+    if not texto:
+        return None
+    if len(texto) > MAX_LEMA:
+        raise DatosInvalidos("LEMA_MUY_LARGO", f"El lema admite máximo {MAX_LEMA} caracteres")
+    return texto
+
+
+def limpiar_whatsapp(numero: str | None) -> str | None:
+    """Número de WhatsApp en solo dígitos con indicativo. Acepta espacios, guiones, puntos,
+    paréntesis y un «+» inicial; un celular colombiano de 10 cifras recibe el indicativo 57."""
+    texto = (numero or "").strip()
+    if not texto:
+        return None
+    sin_mas = texto[1:] if texto.startswith("+") else texto
+    digitos = re.sub(r"[\s().-]", "", sin_mas)
+    if not digitos.isascii() or not digitos.isdigit():
+        raise DatosInvalidos(
+            "WHATSAPP_INVALIDO", "El WhatsApp solo lleva números, con o sin el indicativo +57"
+        )
+    if _numero_colombiano(digitos):
+        if texto.startswith("+"):
+            # «+300…» o «+601…» olvidó el 57: el enlace de WhatsApp quedaría roto.
+            raise DatosInvalidos(
+                "WHATSAPP_INVALIDO", "Después del + va el indicativo del país: +57 300 123 4567"
+            )
+        digitos = f"57{digitos}"
+    if not LARGO_WHATSAPP[0] <= len(digitos) <= LARGO_WHATSAPP[1]:
+        raise DatosInvalidos(
+            "WHATSAPP_INVALIDO",
+            "Escribe el WhatsApp con su indicativo, por ejemplo +57 300 123 4567",
+        )
+    return digitos
+
+
+def validar_anio_construccion(anio: int | None, hoy: date) -> int | None:
+    if anio is not None and not ANIO_CONSTRUCCION_MINIMO <= anio <= hoy.year:
+        raise DatosInvalidos(
+            "ANIO_CONSTRUCCION_INVALIDO",
+            f"El año de construcción va de {ANIO_CONSTRUCCION_MINIMO} a {hoy.year}",
+        )
+    return anio
+
+
 def validar_contacto(correo: str | None, telefono: str | None) -> None:
     """El correo y el teléfono de contacto, si vienen, deben poder usarse."""
     if correo is not None and not _CORREO.match(correo):
@@ -181,9 +250,10 @@ def exigir_publicable(vitrina: Vitrina) -> None:
             "Para publicar, la descripción debe tener al menos "
             f"{MIN_DESCRIPCION_PUBLICAR} caracteres",
         )
-    if not vitrina.correo_contacto and not vitrina.telefono_contacto:
+    if not (vitrina.correo_contacto or vitrina.telefono_contacto or vitrina.whatsapp_contacto):
         raise DatosInvalidos(
-            "VITRINA_SIN_CONTACTO", "Para publicar, registra un correo o un teléfono de contacto"
+            "VITRINA_SIN_CONTACTO",
+            "Para publicar, registra un correo, un teléfono o un WhatsApp de contacto",
         )
 
 

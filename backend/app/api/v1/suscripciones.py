@@ -26,7 +26,11 @@ from app.api.schemas.suscripciones import (
     TarifaEntrada,
     TarifaSalida,
 )
-from app.api.schemas.tarifa_publica import CotizacionSalida, TarifaPublicaSalida
+from app.api.schemas.tarifa_publica import (
+    CotizacionSalida,
+    PresenciaComercialEsquema,
+    TarifaPublicaSalida,
+)
 from app.application import documentos_pdf, suscripciones, tarifa_publica
 from app.application.tarifa_publica import MAX_VIVIENDAS_COTIZACION
 from app.core.errores import NoEncontrado
@@ -80,6 +84,22 @@ async def guardar_datos_facturacion(
         uow, deps.reloj, super_admin, entrada.a_datos()
     )
     return DatosFacturacionEsquema.desde(datos)
+
+
+@router.get("/plataforma/presencia-comercial", response_model=PresenciaComercialEsquema)
+async def obtener_presencia_comercial(uow: Uow, _: SuperAdmin) -> PresenciaComercialEsquema:
+    """WhatsApp, enlace de demostración y cifras de la página de venta."""
+    return PresenciaComercialEsquema.desde(await tarifa_publica.presencia_comercial(uow))
+
+
+@router.put("/plataforma/presencia-comercial", response_model=PresenciaComercialEsquema)
+async def guardar_presencia_comercial(
+    uow: Uow, deps: Deps, super_admin: SuperAdmin, entrada: PresenciaComercialEsquema
+) -> PresenciaComercialEsquema:
+    datos = await tarifa_publica.guardar_presencia_comercial(
+        uow, deps.reloj, super_admin, entrada.a_datos()
+    )
+    return PresenciaComercialEsquema.desde(datos)
 
 
 @router.get("/plataforma/parametros-suscripcion", response_model=ParametrosSuscripcionEsquema)

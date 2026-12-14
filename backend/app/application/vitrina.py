@@ -29,8 +29,11 @@ from app.domain.vitrina import (
     exigir_publicable,
     limpiar_color,
     limpiar_horario,
+    limpiar_lema,
     limpiar_servicios,
+    limpiar_whatsapp,
     sugerir_direccion_web,
+    validar_anio_construccion,
     validar_contacto,
     validar_direccion_web,
     validar_vacante,
@@ -57,6 +60,34 @@ class DatosVitrina:
     sector: str = ""
     documentos_publicos: list[UUID] = field(default_factory=list)
     color_principal: str | None = None
+    lema: str | None = None
+    foto_portada_id: UUID | None = None
+    whatsapp_contacto: str | None = None
+    anio_construccion: int | None = None
+    mostrar_total_unidades: bool = False
+    usar_color_en_portal: bool = False
+    # Campos opcionales que el cliente envió. Los que no envió conservan lo guardado, para que
+    # un cliente que aún no los conoce no los borre al guardar. None: los envió todos.
+    enviados: frozenset[str] | None = None
+
+
+# Campos que se conservan si el cliente no los envía.
+_CONSERVABLES = (
+    "lema",
+    "foto_portada_id",
+    "whatsapp_contacto",
+    "anio_construccion",
+    "mostrar_total_unidades",
+    "usar_color_en_portal",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class IdentidadPortal:
+    """El color de la página del conjunto y si el portal interno también lo usa."""
+
+    color_principal: str | None = None
+    usar_color_en_portal: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +221,32 @@ def _texto_opcional(valor: str | None) -> str | None:
     return limpio or None
 
 
+def _con_lo_guardado(datos: DatosVitrina, anterior: Vitrina | None) -> DatosVitrina:
+    """Los campos opcionales que el cliente no envió toman el valor guardado."""
+    if datos.enviados is None or anterior is None:
+        return datos
+    previos = {c: getattr(anterior, c) for c in _CONSERVABLES if c not in datos.enviados}
+    return replace(datos, **previos)
+
+
+async def _validar_portada(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, foto_id: UUID | None
+) -> UUID | None:
+    if foto_id is not None and foto_id not in {f.id for f in await uow.vitrina.fotos(conjunto_id)}:
+        raise DatosInvalidos(
+            "FOTO_PORTADA_INVALIDA", "La portada debe ser una de las fotos de la página"
+        )
+    return foto_id
+
+
+async def identidad_portal(uow: UnidadDeTrabajo, conjunto_id: UUID) -> IdentidadPortal:
+    """El color de marca del conjunto para el portal; sin página guardada, el de tuCasa."""
+    vitrina = await uow.vitrina.de_conjunto(conjunto_id)
+    if vitrina is None:
+        return IdentidadPortal()
+    return IdentidadPortal(vitrina.color_principal, vitrina.usar_color_en_portal)
+
+
 async def guardar(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, datos: DatosVitrina, ahora: datetime
 ) -> VistaVitrina:
@@ -199,6 +256,7 @@ async def guardar(
     if await uow.vitrina.direccion_ocupada(direccion, conjunto.id):
         raise Conflicto("DIRECCION_WEB_OCUPADA", "Otro conjunto ya usa esa dirección web")
     anterior = await uow.vitrina.de_conjunto(conjunto.id)
+    datos = _con_lo_guardado(datos, anterior)
     vitrina = Vitrina(
         conjunto_id=conjunto.id,
         direccion_web=direccion,
@@ -213,6 +271,13 @@ async def guardar(
         sector=datos.sector.strip(),
         documentos_publicos=await _validar_documentos(uow, conjunto.id, datos.documentos_publicos),
         color_principal=limpiar_color(datos.color_principal),
+        banner_archivo_id=anterior.banner_archivo_id if anterior else None,
+        lema=limpiar_lema(datos.lema),
+        foto_portada_id=await _validar_portada(uow, conjunto.id, datos.foto_portada_id),
+        whatsapp_contacto=limpiar_whatsapp(datos.whatsapp_contacto),
+        anio_construccion=validar_anio_construccion(datos.anio_construccion, ahora.date()),
+        mostrar_total_unidades=datos.mostrar_total_unidades,
+        usar_color_en_portal=datos.usar_color_en_portal,
     )
     if len(vitrina.sector) > MAX_SECTOR:
         raise DatosInvalidos(
@@ -440,6 +505,8 @@ class VitrinaPublica:
     fotos: tuple[FotoVitrina, ...]
     vacantes: tuple[Vacante, ...]
     documentos: tuple[Documento, ...] = ()
+    # Viviendas activas del conjunto, solo si la administración decidió mostrarlas.
+    total_viviendas: int | None = None
 
 
 async def _publicada(uow: UnidadDeTrabajo, direccion_web: str) -> tuple[Conjunto, Vitrina]:
@@ -472,6 +539,11 @@ async def publica(uow: UnidadDeTrabajo, direccion_web: str, hoy: date) -> Vitrin
         fotos=tuple(await uow.vitrina.fotos(conjunto.id)),
         vacantes=tuple(v for v in await uow.vitrina.vacantes(conjunto.id) if v.abierta(hoy)),
         documentos=await documentos_publicados(uow, vitrina),
+        total_viviendas=(
+            await uow.suscripciones.viviendas_activas(conjunto.id)
+            if vitrina.mostrar_total_unidades
+            else None
+        ),
     )
 
 

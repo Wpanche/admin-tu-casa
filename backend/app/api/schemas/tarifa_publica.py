@@ -3,10 +3,12 @@
 from datetime import date
 from decimal import Decimal
 
+from pydantic import Field
+
 from app.api.schemas.base import Esquema
 from app.api.schemas.suscripciones import PasoSalida, TramoEsquema
 from app.application.tarifa_publica import Cotizacion, TarifaPublica
-from app.domain.suscripciones import Liquidacion
+from app.domain.suscripciones import MAX_URL_DEMO, Liquidacion, PresenciaComercial
 
 
 class PlanPublicoSalida(Esquema):
@@ -23,16 +25,54 @@ class ContactoPublicoSalida(Esquema):
     ciudad: str
     telefono: str | None
     email: str
+    # Solo dígitos con indicativo, listo para ``https://wa.me/<numero>``.
+    whatsapp: str | None = None
+    # Enlace https para agendar una demostración.
+    url_demo: str | None = None
+
+
+class ResumenPlataformaSalida(Esquema):
+    conjuntos_activos: int
+    viviendas_gestionadas: int
+
+
+class PresenciaComercialEsquema(Esquema):
+    """Lo que el SUPER_ADMIN configura para la página de venta."""
+
+    # Acepta «+57 300 123 4567»; se guarda en solo dígitos con indicativo.
+    whatsapp: str | None = Field(default=None, max_length=20)
+    url_demo: str | None = Field(default=None, max_length=MAX_URL_DEMO)
+    # Publica cuántos conjuntos y viviendas atiende tuCasa (si son al menos 3 conjuntos).
+    mostrar_cifras_publicas: bool = False
+
+    @classmethod
+    def desde(cls, p: PresenciaComercial) -> "PresenciaComercialEsquema":
+        return cls(
+            whatsapp=p.whatsapp,
+            url_demo=p.url_demo,
+            mostrar_cifras_publicas=p.mostrar_cifras_publicas,
+        )
+
+    def a_datos(self) -> PresenciaComercial:
+        return PresenciaComercial(self.whatsapp, self.url_demo, self.mostrar_cifras_publicas)
 
 
 class TarifaPublicaSalida(Esquema):
     plan: PlanPublicoSalida | None
     contacto: ContactoPublicoSalida | None
+    # Cifras reales de la plataforma; None si no se publican.
+    resumen_plataforma: ResumenPlataformaSalida | None = None
 
     @classmethod
     def desde(cls, t: TarifaPublica) -> "TarifaPublicaSalida":
-        p, c = t.plan, t.contacto
+        p, c, r = t.plan, t.contacto, t.resumen
         return cls(
+            resumen_plataforma=ResumenPlataformaSalida(
+                conjuntos_activos=r.conjuntos_activos,
+                viviendas_gestionadas=r.viviendas_gestionadas,
+            )
+            if r
+            else None,
             plan=PlanPublicoSalida(
                 nombre=p.nombre,
                 vigente_desde=p.vigente_desde,
@@ -47,7 +87,12 @@ class TarifaPublicaSalida(Esquema):
             if p
             else None,
             contacto=ContactoPublicoSalida(
-                nombre=c.razon_social, ciudad=c.ciudad, telefono=c.telefono, email=c.email
+                nombre=c.razon_social,
+                ciudad=c.ciudad,
+                telefono=c.telefono,
+                email=c.email,
+                whatsapp=t.presencia.whatsapp,
+                url_demo=t.presencia.url_demo,
             )
             if c
             else None,

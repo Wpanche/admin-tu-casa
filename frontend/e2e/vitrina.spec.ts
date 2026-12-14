@@ -36,6 +36,8 @@ function borrador(puedeEditar: boolean): Vitrina {
       { id: REGLAMENTO, titulo: 'Reglamento de propiedad horizontal', categoria: 'REGLAMENTO_PH' },
     ],
     puedeEditar,
+    mostrarTotalUnidades: false,
+    usarColorEnPortal: false,
   };
 }
 

@@ -1042,6 +1042,10 @@ class RepositorioAccesos(Protocol):
         """Ingresos registrados en portería entre dos instantes."""
         ...
 
+    async def visitantes_dentro(self, conjunto_id: UUID, desde: datetime) -> int:
+        """Visitantes que entraron desde ``desde`` y siguen sin salida registrada."""
+        ...
+
     async def anonimizar(self, conjunto_id: UUID, antes_de: datetime, cuando: datetime) -> int: ...
 
 

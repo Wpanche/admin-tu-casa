@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Header, Response, UploadFile
 from app.api.archivos import leer_limitado
 from app.api.deps import Contexto, Deps, Uow, requiere_roles
 from app.api.schemas.esquemas import ConjuntoSalida, MiembroSalida, UnidadSalida
-from app.application import conjuntos, logo_conjunto, unidades, usuarios
+from app.application import conjuntos, logo_conjunto, unidades, usuarios, vitrina
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import Rol
 
@@ -19,7 +19,10 @@ SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
 
 @router.get("/conjunto", response_model=ConjuntoSalida)
 async def conjunto_actual(uow: Uow, contexto: Contexto) -> ConjuntoSalida:
-    return ConjuntoSalida.desde(await conjuntos.obtener_conjunto(uow, contexto.conjunto_id))
+    return ConjuntoSalida.desde(
+        await conjuntos.obtener_conjunto(uow, contexto.conjunto_id),
+        await vitrina.identidad_portal(uow, contexto.conjunto_id),
+    )
 
 
 @router.get(

@@ -446,3 +446,186 @@ async def test_imagen_de_portada(cliente: httpx.AsyncClient, escenario: Escenari
     assert r.json()["bannerVersion"] is None
     sin = await cliente.get("/api/v1/publico/conjuntos/los-pinos/banner")
     assert sin.status_code == 404
+
+
+async def test_lema_whatsapp_anio_y_total_de_viviendas(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    borrador = (await cliente.get("/api/v1/vitrina", headers=c.de(c.admin))).json()
+    assert {
+        k: borrador[k]
+        for k in (
+            "lema",
+            "fotoPortadaId",
+            "whatsappContacto",
+            "anioConstruccion",
+            "mostrarTotalUnidades",
+            "usarColorEnPortal",
+        )
+    } == {
+        "lema": None,
+        "fotoPortadaId": None,
+        "whatsappContacto": None,
+        "anioConstruccion": None,
+        "mostrarTotalUnidades": False,
+        "usarColorEnPortal": False,
+    }
+
+    for cambios, codigo in (
+        ({"whatsappContacto": "trescientos"}, "WHATSAPP_INVALIDO"),
+        ({"anioConstruccion": _hoy().year + 1}, "ANIO_CONSTRUCCION_INVALIDO"),
+    ):
+        r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(**cambios))
+        assert (r.status_code, r.json()["codigo"]) == (422, codigo), r.text
+    # Límites de forma que corta el API antes de llegar al dominio.
+    for cambios in (
+        {"lema": "a" * 141},
+        {"anioConstruccion": 1899},
+        {"whatsappContacto": "1" * 21},
+    ):
+        r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(**cambios))
+        assert r.status_code == 422, cambios
+
+    # Un local no es vivienda: el total solo cuenta apartamentos y casas activos.
+    escenario.consultar(
+        "INSERT INTO unidades (conjunto_id, numero, tipo, coeficiente) "
+        "VALUES (%s, 'L1', 'LOCAL', 1) RETURNING id",
+        (c.id,),
+    )
+    escenario.unidad(c.id, "102")
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(
+            lema="  Vivir  bien, cerca de todo ",
+            whatsappContacto="300 123 4567",
+            anioConstruccion=2004,
+        ),
+    )
+    assert r.status_code == 200, r.text
+    guardada = r.json()
+    assert guardada["lema"] == "Vivir bien, cerca de todo"
+    assert guardada["whatsappContacto"] == "573001234567"
+    assert guardada["anioConstruccion"] == 2004
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["lema"] == "Vivir bien, cerca de todo"
+    assert publica["whatsappContacto"] == "573001234567"
+    assert publica["anioConstruccion"] == 2004
+    # Sin permiso de la administración no se publica cuántas viviendas tiene.
+    assert publica["totalViviendas"] is None
+
+    # Un cliente que aún no conoce los campos nuevos no los borra al guardar.
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(mostrarTotalUnidades=True)
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["lema"] == "Vivir bien, cerca de todo"
+    assert r.json()["whatsappContacto"] == "573001234567"
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["totalViviendas"] == 2
+
+    # Enviarlos vacíos sí los quita; el WhatsApp basta como único contacto para publicar.
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(
+            lema=None,
+            anioConstruccion=None,
+            correoContacto=None,
+            telefonoContacto=None,
+            mostrarTotalUnidades=False,
+        ),
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["lema"], r.json()["anioConstruccion"]) == (None, None)
+    assert r.json()["whatsappContacto"] == "573001234567"
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["totalViviendas"] is None
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(whatsappContacto="", correoContacto=None, telefonoContacto=None),
+    )
+    assert r.json()["codigo"] == "VITRINA_SIN_CONTACTO"
+
+
+async def test_foto_de_portada_elegida(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+    c = _conjunto(escenario)
+    fotos: list[str] = []
+    for nombre in ("Fachada", "Piscina"):
+        r = await cliente.post(
+            "/api/v1/vitrina/fotos",
+            headers=c.de(c.admin),
+            data={"descripcion": nombre},
+            files={"foto": (f"{nombre}.png", _PNG, "image/png")},
+        )
+        assert r.status_code == 201, r.text
+        fotos = [f["id"] for f in r.json()["fotos"]]
+    ajena = await cliente.post(
+        "/api/v1/vitrina/fotos",
+        headers=c.otro_admin.encabezados(c.otro_conjunto),
+        data={"descripcion": "De otro conjunto"},
+        files={"foto": ("otra.png", _PNG, "image/png")},
+    )
+    assert ajena.status_code == 201, ajena.text
+    for invalida in (ajena.json()["fotos"][0]["id"], "00000000-0000-0000-0000-000000000000"):
+        r = await cliente.put(
+            "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(fotoPortadaId=invalida)
+        )
+        assert (r.status_code, r.json()["codigo"]) == (422, "FOTO_PORTADA_INVALIDA")
+
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(fotoPortadaId=fotos[1])
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["fotoPortadaId"] == fotos[1]
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["fotoPortadaId"] == fotos[1]
+    assert fotos[1] in [f["id"] for f in publica["fotos"]]
+
+    # Si se borra la foto de portada, la página vuelve a la primera.
+    borrada = await cliente.delete(f"/api/v1/vitrina/fotos/{fotos[1]}", headers=c.de(c.admin))
+    assert borrada.status_code == 200, borrada.text
+    assert borrada.json()["fotoPortadaId"] is None
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["fotoPortadaId"] is None
+
+
+async def test_color_del_conjunto_en_el_portal(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    sin_pagina = (await cliente.get("/api/v1/conjunto", headers=c.de(c.residente))).json()
+    assert (sin_pagina["colorPrincipal"], sin_pagina["usarColorEnPortal"]) == (None, False)
+
+    r = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(colorPrincipal="#6A1B9A")
+    )
+    assert r.status_code == 200, r.text
+    conjunto = (await cliente.get("/api/v1/conjunto", headers=c.de(c.residente))).json()
+    # El color existe, pero el portal sigue con el de tuCasa hasta que la administración lo pida.
+    assert (conjunto["colorPrincipal"], conjunto["usarColorEnPortal"]) == ("#6a1b9a", False)
+
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(colorPrincipal="#6A1B9A", usarColorEnPortal=True),
+    )
+    assert r.json()["usarColorEnPortal"] is True
+    for persona in (c.admin, c.consejero, c.residente):
+        conjunto = (await cliente.get("/api/v1/conjunto", headers=c.de(persona))).json()
+        assert (conjunto["colorPrincipal"], conjunto["usarColorEnPortal"]) == ("#6a1b9a", True)
+    # Un null (lo que envía un cliente que no conoce el campo) conserva lo guardado.
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(colorPrincipal="#6A1B9A", usarColorEnPortal=None, mostrarTotalUnidades=None),
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["usarColorEnPortal"], r.json()["mostrarTotalUnidades"]) == (True, False)
+    # Otro conjunto no hereda el color.
+    otro = (
+        await cliente.get("/api/v1/conjunto", headers=c.otro_admin.encabezados(c.otro_conjunto))
+    ).json()
+    assert (otro["colorPrincipal"], otro["usarColorEnPortal"]) == (None, False)
