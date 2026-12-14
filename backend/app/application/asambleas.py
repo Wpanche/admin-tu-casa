@@ -1115,6 +1115,55 @@ async def revocar_poder(
     await _publicar(uow, asamblea)
 
 
+async def revocar_poderes_de_saliente(
+    uow: UnidadDeTrabajo,
+    actor_id: UUID | None,
+    conjunto_id: UUID,
+    unidad_id: UUID,
+    usuario_id: UUID,
+    sale_del_conjunto: bool,
+    ahora: datetime,
+) -> None:
+    """Quien deja la unidad ya no representa a nadie ni deja a otro representándola.
+
+    Se revocan los poderes vigentes de asambleas aún no instaladas que otorgó o recibió para la
+    unidad y, si sale del conjunto, los que recibió de cualquier unidad: sin cuenta no podría
+    entrar, y como cada unidad tiene un solo poder vigente, la unidad quedaría sin quórum sin que
+    su propietario lo note. Los de una asamblea en curso no se tocan (la asistencia y los votos
+    ya registrados son de la sesión)."""
+    revocados = await uow.asambleas.revocar_poderes_de_saliente(
+        conjunto_id,
+        unidad_id,
+        usuario_id,
+        como_apoderado_en_todo_el_conjunto=sale_del_conjunto,
+        cuando=ahora,
+    )
+    for poder_id, asamblea_id in revocados:
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="PODER_REVOCADO",
+                entidad="poder_asamblea",
+                entidad_id=str(poder_id),
+                usuario_id=actor_id,
+                conjunto_id=conjunto_id,
+                datos={
+                    "motivo": "SALIDA_DE_LA_UNIDAD",
+                    "usuarioId": str(usuario_id),
+                    "asambleaId": str(asamblea_id),
+                },
+            )
+        )
+    for asamblea_id in {a for _, a in revocados}:
+        await uow.eventos.publicar(
+            EventoTiempoReal(
+                conjunto_id=conjunto_id,
+                tipo=EVENTO_ASAMBLEA,
+                roles=frozenset(Rol),
+                datos={"asambleaId": str(asamblea_id)},
+            )
+        )
+
+
 async def url_poder(
     uow: UnidadDeTrabajo,
     almacen: AlmacenArchivos,

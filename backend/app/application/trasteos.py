@@ -180,7 +180,11 @@ async def listar(
     habitadas = contexto.unidades_habitadas
     if not habitadas:
         raise AccesoDenegado("NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve sus trasteos")
-    return await uow.trasteos.listar(contexto.conjunto_id, habitadas, fecha, estados)
+    # Desde que ve el historial de la unidad: el arrendatario nuevo no ve el personal (con
+    # documentos) de las mudanzas del ocupante anterior (Ley 1581).
+    return await uow.trasteos.listar(
+        contexto.conjunto_id, habitadas, fecha, estados, contexto.historial_de(habitadas)
+    )
 
 
 async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> Sequence[Trasteo]:
@@ -198,7 +202,11 @@ async def del_dia(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -
 async def _trasteo(uow: UnidadDeTrabajo, contexto: ContextoConjunto, trasteo_id: UUID) -> Trasteo:
     trasteo = await uow.trasteos.por_id(contexto.conjunto_id, trasteo_id, bloquear=True)
     visible = trasteo is not None and (
-        contexto.tiene_rol(Rol.ADMIN, Rol.GUARD) or contexto.habita(trasteo.unidad_id)
+        contexto.tiene_rol(Rol.ADMIN, Rol.GUARD)
+        or (
+            contexto.habita(trasteo.unidad_id)
+            and contexto.ve_historial(trasteo.unidad_id, trasteo.creado_en)
+        )
     )
     if trasteo is None or not visible:
         raise NoEncontrado("TRASTEO_NO_ENCONTRADO", "El trasteo no existe")

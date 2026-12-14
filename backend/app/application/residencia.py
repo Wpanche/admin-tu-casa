@@ -7,6 +7,8 @@
 - Cuando ese arriendo termina no se revierte solo: la administración recibe un aviso y la ficha
   de la unidad lo muestra por confirmar hasta que use «Cambiar residencia».
 - Los familiares siguen la residencia del titular de su hogar.
+- Nadie agenda reservas ni visitas para después de su último día en la unidad
+  (``exigir_dentro_de_residencia``): llegada la fecha, ya no puede usarlas ni recibirlas.
 """
 
 import logging
@@ -28,6 +30,23 @@ from app.domain.enums import OrigenResidencia, Rol, TipoResidente
 from app.domain.puertos import UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
+
+
+def exigir_dentro_de_residencia(contexto: ContextoConjunto, unidad_id: UUID, fecha: date) -> None:
+    """La fecha de una reserva o visita no pasa del último día del usuario en la unidad."""
+    fin = contexto.fin_de_residencia(unidad_id)
+    if fin is None or fecha <= fin:
+        return
+    if contexto.es_arriendo(unidad_id):
+        raise DatosInvalidos(
+            "FECHA_POSTERIOR_AL_ARRIENDO",
+            f"Tu arriendo termina el {fin:%d/%m/%Y}. Si lo renovaste, pide al propietario o a la "
+            "administración que actualicen la fecha.",
+        )
+    raise DatosInvalidos(
+        "FECHA_POSTERIOR_A_LA_RESIDENCIA",
+        f"Tu periodo en la unidad termina el {fin:%d/%m/%Y}",
+    )
 
 
 @dataclass(frozen=True, slots=True)

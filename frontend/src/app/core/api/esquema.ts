@@ -13677,7 +13677,12 @@ export interface components {
       /** Excedida */
       excedida: boolean;
     };
-    /** OcupanteSalida */
+    /**
+     * OcupanteSalida
+     * @description Ocupante de una unidad. El correo y el estado de la cuenta (``email``, ``cuentaActiva``,
+     *     ``correoSuprimido``) solo van a la administración y a la propia persona; para los demás
+     *     ocupantes son nulos (``residentes.ve_datos_de_cuenta``).
+     */
     OcupanteSalida: {
       /**
        * Membresiaid
@@ -13692,7 +13697,7 @@ export interface components {
       /** Nombrecompleto */
       nombreCompleto: string;
       /** Email */
-      email: string;
+      email: string | null;
       rol: components['schemas']['Rol'];
       tipoResidente: components['schemas']['TipoResidente'] | null;
       /** Unidad */
@@ -13704,12 +13709,9 @@ export interface components {
       /** Activo */
       activo: boolean;
       /** Cuentaactiva */
-      cuentaActiva: boolean;
-      /**
-       * Correosuprimido
-       * @default false
-       */
-      correoSuprimido: boolean;
+      cuentaActiva: boolean | null;
+      /** Correosuprimido */
+      correoSuprimido: boolean | null;
       /** Hogardeid */
       hogarDeId: string | null;
       /**
@@ -14225,6 +14227,8 @@ export interface components {
       politicaDatosPublicada: boolean;
       /** Mfarequerido */
       mfaRequerido: boolean;
+      /** Arriendoterminadoel */
+      arriendoTerminadoEl?: string | null;
     };
     /**
      * Periodicidad
@@ -17531,7 +17535,8 @@ export interface components {
     };
     /**
      * VisitaSalida
-     * @description Vista del residente: incluye el QR y el código corto para compartirlos.
+     * @description Vista del residente: incluye el QR y el código corto para compartirlos, solo mientras
+     *     la visita sirve para entrar (``visitas.codigos_visibles``); si no, son nulos.
      */
     VisitaSalida: {
       /**
@@ -17556,13 +17561,10 @@ export interface components {
       telefonoVisitante: string | null;
       /** Placavehiculo */
       placaVehiculo: string | null;
-      /**
-       * Codigoqr
-       * Format: uuid
-       */
-      codigoQr: string;
+      /** Codigoqr */
+      codigoQr: string | null;
       /** Codigocorto */
-      codigoCorto: string;
+      codigoCorto: string | null;
       /**
        * Fechainicio
        * Format: date-time

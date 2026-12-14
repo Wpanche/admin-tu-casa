@@ -111,6 +111,20 @@ class RepositorioAsambleas(Protocol):
 
     async def revocar_poder(self, poder_id: UUID, cuando: datetime) -> None: ...
 
+    async def revocar_poderes_de_saliente(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        usuario_id: UUID,
+        *,
+        como_apoderado_en_todo_el_conjunto: bool,
+        cuando: datetime,
+    ) -> Sequence[tuple[UUID, UUID]]:
+        """Revoca los poderes vigentes de asambleas aún no instaladas que la persona otorgó o
+        recibió para la unidad (y, si sale del conjunto, los que recibió de cualquier unidad).
+        Devuelve ``(poder_id, asamblea_id)`` de los revocados."""
+        ...
+
     async def contar_poderes_de(
         self, asamblea_id: UUID, usuario_id: UUID | None, documento: str
     ) -> int:

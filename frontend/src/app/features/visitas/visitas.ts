@@ -131,7 +131,7 @@ const HORAS_SUGERIDAS = 4;
                 <td>{{ v.fechaInicio | date: 'dd/MM HH:mm' }} – {{ v.fechaFin | date: 'dd/MM HH:mm' }}</td>
                 <td>{{ estados[v.estado] }}</td>
                 <td class="whitespace-nowrap">
-                  @if (v.estado === 'PENDIENTE' && v.origen === 'PREVIA') {
+                  @if (v.estado === 'PENDIENTE' && v.origen === 'PREVIA' && v.codigoQr) {
                     <button mat-button type="button" (click)="verQr(v)">Ver QR</button>
                     <button mat-button type="button" [disabled]="ocupado()" (click)="cancelar(v)">Cancelar</button>
                   }

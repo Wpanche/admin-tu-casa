@@ -5,7 +5,7 @@ Los casos de uso dependen de estas abstracciones; las implementaciones
 ``app.api.deps``.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -561,6 +561,14 @@ class RepositorioMembresias(Protocol):
         explicarle que la suscripción se canceló)."""
         ...
 
+    async def fin_de_arriendo_terminado(
+        self, usuario_id: UUID, conjunto_id: UUID | None = None
+    ) -> date | None:
+        """Último día del arriendo más reciente que ya terminó de la persona en el conjunto (o
+        en cualquiera, si no se indica), como arrendatario o familiar de su hogar, para
+        explicarle por qué ya no entra."""
+        ...
+
     async def por_id(self, conjunto_id: UUID, membresia_id: UUID) -> Membresia | None: ...
 
     async def miembros(self, conjunto_id: UUID) -> Sequence[MiembroConjunto]: ...
@@ -813,8 +821,11 @@ class VencimientoMascota:
 
 class RepositorioMascotas(Protocol):
     async def listar(
-        self, conjunto_id: UUID, unidad_id: UUID | None = None
-    ) -> Sequence[Mascota]: ...
+        self, conjunto_id: UUID, unidad_id: UUID | None = None, desde: date | None = None
+    ) -> Sequence[Mascota]:
+        """Mascotas activas; ``desde``: solo las registradas desde esa fecha (el historial que
+        ve el residente)."""
+        ...
 
     async def por_id(self, conjunto_id: UUID, mascota_id: UUID) -> Mascota | None: ...
 
@@ -829,6 +840,13 @@ class RepositorioMascotas(Protocol):
     ) -> Mascota: ...
 
     async def desactivar(self, conjunto_id: UUID, mascota_id: UUID) -> None: ...
+
+    async def desactivar_registradas_desde(
+        self, conjunto_id: UUID, unidad_id: UUID, desde: date
+    ) -> Sequence[UUID]:
+        """Da de baja las mascotas activas de la unidad registradas desde esa fecha; devuelve
+        las afectadas."""
+        ...
 
     async def vencimientos(self, conjunto_id: UUID, hasta: date) -> Sequence[VencimientoMascota]:
         """Vacunas o pólizas vencidas o que vencen hasta la fecha dada."""
@@ -986,8 +1004,10 @@ class RepositorioVisitas(Protocol):
         desde: datetime | None = None,
         hasta: datetime | None = None,
         estados: frozenset[EstadoVisita] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
     ) -> Sequence[AutorizacionVisita]:
-        """Autorizaciones de las unidades cuya franja se cruza con [desde, hasta]."""
+        """Autorizaciones de las unidades cuya franja se cruza con [desde, hasta].
+        ``historial``: por unidad, desde qué fecha de creación se ven (``None``: todas)."""
         ...
 
     async def cambiar_estado(
@@ -1070,7 +1090,10 @@ class RepositorioCorrespondencia(Protocol):
         conjunto_id: UUID,
         unidad_ids: frozenset[UUID] | None = None,
         estado: EstadoCorrespondencia | None = None,
-    ) -> Sequence[Correspondencia]: ...
+        historial: Mapping[UUID, date | None] | None = None,
+    ) -> Sequence[Correspondencia]:
+        """``historial``: por unidad, desde qué fecha de recepción se ve (``None``: toda)."""
+        ...
 
     async def entregar(
         self,
@@ -1130,7 +1153,10 @@ class RepositorioTrasteos(Protocol):
         unidad_ids: frozenset[UUID] | None = None,
         fecha: date | None = None,
         estados: frozenset[EstadoTrasteo] | None = None,
-    ) -> Sequence[Trasteo]: ...
+        historial: Mapping[UUID, date | None] | None = None,
+    ) -> Sequence[Trasteo]:
+        """``historial``: por unidad, desde qué fecha de solicitud se ven (``None``: todos)."""
+        ...
 
     async def resolver(
         self,
@@ -1181,7 +1207,9 @@ class RepositorioTrasteos(Protocol):
     async def cancelar_de_solicitante(
         self, conjunto_id: UUID, unidad_id: UUID, solicitado_por_id: UUID
     ) -> int:
-        """Cancela los trasteos solicitados o aprobados que esa persona pidió para la unidad."""
+        """Cancela los trasteos solicitados o aprobados que esa persona pidió para la unidad,
+        salvo los de salida: la mudanza es justo lo que sigue al fin de la residencia y la
+        portería debe seguir viéndola."""
         ...
 
 

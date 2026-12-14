@@ -111,6 +111,20 @@ class RepositorioReservas(Protocol):
         inicio del plazo para pagarlo (no se borran después)."""
         ...
 
+    async def cancelar_futuras_sin_pago(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        solicitante_id: UUID,
+        resuelta_por_id: UUID | None,
+        motivo: str,
+        cuando: datetime,
+    ) -> Sequence[UUID]:
+        """Cancela las reservas activas que la persona hizo para la unidad y que aún no
+        empiezan, si no tienen pago reportado ni recaudado (las que tienen dinero siguen su
+        curso con la administración). Devuelve las canceladas."""
+        ...
+
     async def registrar_devolucion(self, nueva: NuevaDevolucion) -> None:
         """Devolución calculada al cancelar una reserva pagada (PENDIENTE o SIN_DEVOLUCION)."""
         ...

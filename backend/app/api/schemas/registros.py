@@ -61,6 +61,13 @@ class InvitacionGuardaEntrada(Esquema):
 
 
 class OcupanteSalida(MiembroSalida):
+    """Ocupante de una unidad. El correo y el estado de la cuenta (``email``, ``cuentaActiva``,
+    ``correoSuprimido``) solo van a la administración y a la propia persona; para los demás
+    ocupantes son nulos (``residentes.ve_datos_de_cuenta``)."""
+
+    email: str | None  # type: ignore[assignment]
+    cuenta_activa: bool | None  # type: ignore[assignment]
+    correo_suprimido: bool | None  # type: ignore[assignment]
     reside_en_unidad: bool
     hogar_de_id: UUID | None
     fecha_inicio: date
@@ -69,11 +76,18 @@ class OcupanteSalida(MiembroSalida):
 
     @classmethod
     def desde(
-        cls, miembro: MiembroConjunto, suprimidos: frozenset[str] = frozenset()
+        cls,
+        miembro: MiembroConjunto,
+        suprimidos: frozenset[str] = frozenset(),
+        *,
+        con_datos_de_cuenta: bool = True,
     ) -> "OcupanteSalida":
         m = miembro.membresia
+        base = MiembroSalida.desde(miembro, suprimidos).model_dump()
+        if not con_datos_de_cuenta:
+            base.update(email=None, cuenta_activa=None, correo_suprimido=None)
         return cls(
-            **MiembroSalida.desde(miembro, suprimidos).model_dump(),
+            **base,
             hogar_de_id=m.hogar_de_id,
             fecha_inicio=m.fecha_inicio,
             fecha_fin=m.fecha_fin,
