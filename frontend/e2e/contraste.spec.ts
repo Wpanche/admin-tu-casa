@@ -124,5 +124,51 @@ for (const esquema of ['dark', 'light'] as const) {
       });
     }, PARES);
     expect(filas.filter((f) => !f.ok)).toEqual([]);
+
+    // Verifica el contraste real pintado en el lienzo de contenido, el menú lateral oscuro y la
+    // barra superior: evita regresiones si cambia el fondo heredado de algún contenedor.
+    const superficies = await page.evaluate(() => {
+      const aRgb = (c: string): number[] => {
+        const cv = document.createElement('canvas').getContext('2d')!;
+        cv.fillStyle = c;
+        cv.fillRect(0, 0, 1, 1);
+        return Array.from(cv.getImageData(0, 0, 1, 1).data);
+      };
+      const lum = ([r, g, b]: number[]) => {
+        const f = (v: number) => {
+          v /= 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const medir = (nombre: string, fgColor: string, bgColor: string) => {
+        const la = lum(aRgb(fgColor)),
+          lb = lum(aRgb(bgColor));
+        const razon = Math.round(((Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)) * 100) / 100;
+        return { nombre, fgColor, bgColor, razon, ok: razon >= 4.5 };
+      };
+      const contenido = document.querySelector('mat-sidenav-content')!;
+      const h1 = document.querySelector('main h1');
+      const menuItem = document.querySelector('.mat-drawer a[mat-list-item] .mdc-list-item__primary-text');
+      const drawer = document.querySelector('.mat-drawer')!;
+      const salida = [
+        medir('Lienzo contenido', getComputedStyle(contenido).color, getComputedStyle(contenido).backgroundColor),
+      ];
+      if (h1) {
+        // Si el h1 está dentro de .tc-bienvenida usa su propio fondo; si no, el del lienzo.
+        const contenedorTitulo = h1.closest('.tc-bienvenida') ?? contenido;
+        const bgTitulo = getComputedStyle(contenedorTitulo).backgroundColor;
+        if (bgTitulo && bgTitulo !== 'rgba(0, 0, 0, 0)') {
+          salida.push(medir('Título principal', getComputedStyle(h1).color, bgTitulo));
+        }
+      }
+      if (menuItem) {
+        salida.push(
+          medir('Ítem menú lateral', getComputedStyle(menuItem).color, getComputedStyle(drawer).backgroundColor),
+        );
+      }
+      return salida;
+    });
+    expect(superficies.filter((s) => !s.ok)).toEqual([]);
   });
 }

@@ -756,12 +756,46 @@ html {
   }
 }
 
+// En escritorio el contenedor forma un marco oscuro arquitectónico y el área de trabajo flota
+// como un lienzo redondeado con su propio fondo del tema (nunca hereda el fondo del marco).
+@media (min-width: 1024px) {
+  .mat-drawer-container.tc-shell-marco {
+    background: light-dark(#0c1d14, #070d0a);
+  }
+
+  .tc-shell-marco > .mat-drawer-content {
+    margin-block: 10px;
+    margin-inline-end: 10px;
+    height: calc(100% - 20px);
+    box-sizing: border-box;
+    border-radius: 20px;
+    border: 1px solid color-mix(in oklab, var(--mat-sys-outline-variant) 75%, transparent);
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface);
+    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.45);
+    overflow-x: hidden;
+  }
+
+  .tc-shell-marco.tc-menu-compacto {
+    --mat-sidenav-container-width: 4.75rem;
+  }
+}
+
+.tc-shell-marco > .mat-drawer-content {
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+}
+
 .mat-mdc-form-field.mat-focused .mdc-text-field--filled {
-  box-shadow: inset 0 0 0 2px var(--mat-sys-primary) !important;
+  box-shadow:
+    inset 0 0 0 1.5px var(--mat-sys-primary),
+    0 0 0 4px color-mix(in oklab, var(--mat-sys-primary) 14%, transparent) !important;
 }
 
 .mat-mdc-form-field.mat-form-field-invalid .mdc-text-field--filled {
-  box-shadow: inset 0 0 0 2px var(--mat-sys-error) !important;
+  box-shadow:
+    inset 0 0 0 1.5px var(--mat-sys-error),
+    0 0 0 4px color-mix(in oklab, var(--mat-sys-error) 14%, transparent) !important;
 }
 
 .mdc-text-field--filled.mdc-text-field--disabled {
@@ -1660,6 +1694,250 @@ dialog.tc-lightbox {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Primitivas Bento de producto: encabezados de entidad, directorios con avatar, tarjetas de
+// documentos y paleta de comandos (⌘K).
+// ---------------------------------------------------------------------------------------------
+.tc-hero-entidad {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+  padding: 1.5rem 1.75rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--tc-radio-xl);
+  background:
+    radial-gradient(
+      36rem 18rem at 100% 0%,
+      color-mix(in oklab, var(--mat-sys-primary) 9%, transparent),
+      transparent 65%
+    ),
+    var(--mat-sys-surface-container-lowest);
+  box-shadow: var(--tc-sombra-1);
+}
+
+.tc-monograma {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    var(--mat-sys-primary) 0%,
+    color-mix(in oklab, var(--mat-sys-primary) 72%, #0a2015) 100%
+  );
+  color: var(--mat-sys-on-primary);
+  font-family: #{$fuente-editorial};
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  box-shadow: var(--tc-sombra-1);
+}
+
+.tc-anclas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 999px;
+    background: var(--mat-sys-surface-container-low);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-label-large);
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      border-color var(--tc-duracion-corta) var(--tc-curva),
+      background var(--tc-duracion-corta) var(--tc-curva);
+
+    &:hover {
+      border-color: var(--mat-sys-primary);
+      background: var(--tc-seleccion);
+    }
+
+    mat-icon {
+      width: 1rem;
+      height: 1rem;
+      font-size: 1rem;
+      color: var(--mat-sys-primary);
+    }
+  }
+}
+
+.tc-lista-entidades {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tc-entidad-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--tc-radio-m);
+  background: var(--mat-sys-surface);
+  transition:
+    border-color var(--tc-duracion-corta) var(--tc-curva),
+    box-shadow var(--tc-duracion-corta) var(--tc-curva);
+
+  &:hover {
+    border-color: color-mix(in oklab, var(--mat-sys-primary) 38%, var(--mat-sys-outline-variant));
+    box-shadow: var(--tc-sombra-1);
+  }
+}
+
+.tc-avatar-sm {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--mat-sys-label-large);
+  font-weight: 700;
+}
+
+.tc-doc-icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+.tc-estado-punto {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+
+  &::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+// Paleta de comandos rápida (⌘K / Ctrl+K) sobre `<dialog closedby="any">`.
+dialog.tc-paleta-dialog {
+  width: min(38rem, 92vw);
+  max-height: min(34rem, 80dvh);
+  margin: min(12dvh, 6rem) auto auto;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--tc-radio-xl);
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  box-shadow: 0 32px 72px -18px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+
+  &::backdrop {
+    background: color-mix(in oklab, var(--mat-sys-scrim) 52%, transparent);
+    backdrop-filter: blur(5px);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 160ms var(--tc-curva),
+      transform 160ms var(--tc-curva),
+      display 160ms allow-discrete,
+      overlay 160ms allow-discrete;
+
+    &[open] {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+      }
+    }
+  }
+}
+
+.tc-paleta-entrada {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-body-large);
+    outline: none;
+  }
+}
+
+.tc-paleta-lista {
+  max-height: 24rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.5rem;
+  list-style: none;
+}
+
+.tc-paleta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  border: 0;
+  border-radius: var(--tc-radio-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible,
+  &.tc-paleta-activa {
+    background: var(--tc-seleccion);
+    outline: none;
+  }
+}
+
+.tc-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 6px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface-variant);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
 // Modo de colores forzados (Windows High Contrast): asegura bordes visibles cuando desaparecen
 // sombras y degradados.
 @media (forced-colors: active) {
@@ -1668,7 +1946,10 @@ dialog.tc-lightbox {
   .tc-kpi,
   .tc-eyebrow,
   .tc-pastilla,
-  dialog.tc-lightbox {
+  .tc-hero-entidad,
+  .tc-entidad-fila,
+  dialog.tc-lightbox,
+  dialog.tc-paleta-dialog {
     border: 1px solid CanvasText;
   }
 

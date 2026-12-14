@@ -8,8 +8,11 @@ function altoPosterior(elemento: HTMLElement, hasta: HTMLElement): number {
     const estilo = getComputedStyle(nodo);
     alto += parseFloat(estilo.marginBottom) || 0;
     for (let hermano = nodo.nextElementSibling; hermano; hermano = hermano.nextElementSibling) {
-      const caja = hermano.getBoundingClientRect();
       const margenes = getComputedStyle(hermano);
+      // Lo que va fuera del flujo no queda debajo: las pestañas inactivas de un mat-tab-group se
+      // superponen a la activa con position: absolute y tienen su mismo alto.
+      if (margenes.position === 'absolute' || margenes.position === 'fixed') continue;
+      const caja = hermano.getBoundingClientRect();
       alto += caja.height + (parseFloat(margenes.marginTop) || 0) + (parseFloat(margenes.marginBottom) || 0);
     }
     if (nodo.parentElement && nodo.parentElement !== hasta) {
