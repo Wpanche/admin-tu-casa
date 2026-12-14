@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -53,39 +54,66 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
+    MatIconModule,
     MatInputModule,
     MatSelectModule,
     VALIDACION,
     TABLA_FILTRABLE,
   ],
   template: `
-    <section class="mt-6" aria-labelledby="suscripcion">
-      <h2 id="suscripcion" class="text-lg">Suscripción a tuCasa</h2>
+    <section class="tc-panel" id="suscripcion" aria-labelledby="titulo-suscripcion">
+      <div class="tc-panel-cabecera">
+        <span class="tc-panel-icono" aria-hidden="true"><mat-icon>receipt</mat-icon></span>
+        <h2 id="titulo-suscripcion">Suscripción a tuCasa</h2>
+      </div>
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
       @if (detalle(); as d) {
         @let s = d.suscripcion;
-        <p>
-          <span
-            class="tc-pastilla"
-            [class.tc-mal]="s.estado === 'EN_MORA' || s.estado === 'SUSPENDIDA'"
-          >
-            {{ nombresEstado[s.estado] }}
-          </span>
-          · {{ nombresPeriodicidad[s.periodicidad] }} · desde
-          {{ s.fechaInicio | date: 'dd/MM/yyyy' }} · {{ d.viviendas }} viviendas
-          @if (s.finPrueba) {
-            · prueba hasta {{ s.finPrueba | date: 'dd/MM/yyyy' }}
-          }
-        </p>
+        <dl class="tc-kpis">
+          <div class="tc-kpi">
+            <dt>Estado</dt>
+            <dd class="!text-base">
+              <span
+                class="tc-pastilla tc-estado-punto"
+                [class.tc-ok]="s.estado === 'ACTIVA'"
+                [class.tc-espera]="s.estado === 'PRUEBA'"
+                [class.tc-mal]="s.estado === 'EN_MORA' || s.estado === 'SUSPENDIDA'"
+              >
+                {{ nombresEstado[s.estado] }}
+              </span>
+            </dd>
+          </div>
+          <div class="tc-kpi">
+            <dt>Periodicidad</dt>
+            <dd>{{ nombresPeriodicidad[s.periodicidad] }}</dd>
+          </div>
+          <div class="tc-kpi">
+            <dt>Viviendas facturables</dt>
+            <dd>{{ d.viviendas }}</dd>
+          </div>
+          <div class="tc-kpi">
+            <dt>{{ s.finPrueba ? 'Prueba hasta' : 'Inicio' }}</dt>
+            <dd>
+              {{ (s.finPrueba ?? s.fechaInicio) | date: 'dd/MM/yyyy' }}
+            </dd>
+          </div>
+        </dl>
+
         @if (s.reanudadaDesde && s.estado !== 'CANCELADA') {
-          <p class="m-0 text-sm">
-            Reactivada: el cobro se reanudó el {{ s.reanudadaDesde | date: 'dd/MM/yyyy' }}.
-          </p>
+          <div class="tc-nota">
+            <mat-icon aria-hidden="true">restart_alt</mat-icon>
+            <p>Reactivada: el cobro se reanudó el {{ s.reanudadaDesde | date: 'dd/MM/yyyy' }}.</p>
+          </div>
         }
         @if (s.estado === 'CANCELADA') {
-          <p>Cancelada el {{ s.canceladaEn | date: 'dd/MM/yyyy' }}: {{ s.motivoCancelacion }}</p>
+          <div class="tc-nota tc-nota-atencion">
+            <mat-icon aria-hidden="true">cancel</mat-icon>
+            <p>
+              Cancelada el {{ s.canceladaEn | date: 'dd/MM/yyyy' }}: {{ s.motivoCancelacion }}
+            </p>
+          </div>
           @if (pendientes()) {
             <p class="tc-error" role="alert" data-facturas-pendientes>{{ pendientes() }}</p>
           }
@@ -95,7 +123,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             </button>
           </div>
         } @else {
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-3">
             <mat-form-field>
               <mat-label>Periodicidad</mat-label>
               <mat-select
@@ -119,27 +147,99 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             </button>
           </div>
         }
-
-        <h3 class="mt-4 text-base">Condiciones negociadas</h3>
-        <ul class="m-0 list-none p-0">
-          @for (c of d.condiciones; track c.id) {
-            <li class="flex flex-wrap items-center gap-2">
-              {{ nombresCondicion[c.tipo] }}: {{ c.valor }} ·
-              {{ c.vigenteDesde | date: 'dd/MM/yyyy' }} a
-              {{ c.vigenteHasta ? (c.vigenteHasta | date: 'dd/MM/yyyy') : 'sin fin' }} ·
-              {{ c.motivo }} (aprobó {{ c.aprobadaPorNombre }})
-              @if (!c.vigenteHasta && s.estado !== 'CANCELADA') {
-                <button mat-button type="button" (click)="elegirCondicion(c)">Terminar</button>
+      } @else if (cargada()) {
+        <div class="tc-nota" role="note" data-gracia>
+          <mat-icon aria-hidden="true">info</mat-icon>
+          <p>
+            Este conjunto aún no tiene suscripción.
+            @if (graciaHasta(); as hasta) {
+              @if (hasta < hoy) {
+                Su prueba terminó el {{ hasta | date: 'dd/MM/yyyy' }}: la administración está en
+                solo lectura hasta que crees la suscripción.
+              } @else {
+                Está en prueba hasta el {{ hasta | date: 'dd/MM/yyyy' }}; después la administración
+                quedará en solo lectura hasta que crees la suscripción.
               }
-            </li>
-          } @empty {
-            <li>Sin condiciones: aplica la tarifa base.</li>
-          }
-        </ul>
+            }
+          </p>
+        </div>
+        <form
+          [formGroup]="nueva"
+          class="flex max-w-xl flex-wrap items-center gap-3"
+          (ngSubmit)="crear()"
+        >
+          <mat-form-field>
+            <mat-label>Periodicidad</mat-label>
+            <mat-select formControlName="periodicidad">
+              @for (p of periodicidades; track p) {
+                <mat-option [value]="p">{{ nombresPeriodicidad[p] }}</mat-option>
+              }
+            </mat-select>
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Fecha de inicio</mat-label>
+            <input
+              matInput
+              [matDatepicker]="selectorFecha5"
+              formControlName="fechaInicio"
+              [min]="hoy"
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha5" />
+            <mat-datepicker #selectorFecha5 />
+            <mat-error tcErrorCampo></mat-error>
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="ocupado()">Crear suscripción</button>
+        </form>
+      }
+    </section>
+
+    @if (detalle(); as d) {
+      @let s = d.suscripcion;
+      <section class="tc-panel" id="condiciones-negociadas" aria-labelledby="titulo-condiciones">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>handshake</mat-icon></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="titulo-condiciones">Condiciones negociadas</h2>
+            <p class="tc-secundario m-0 mt-0.5 text-sm">
+              Ajustes pactados sobre la tarifa base del conjunto.
+            </p>
+          </div>
+          <span class="tc-pastilla">{{ d.condiciones.length }} registradas</span>
+        </div>
+
+        @if (d.condiciones.length > 0) {
+          <ul class="tc-lista-entidades mb-4">
+            @for (c of d.condiciones; track c.id) {
+              <li class="tc-entidad-fila">
+                <div class="min-w-0">
+                  <p class="m-0 flex flex-wrap items-center gap-2 font-semibold">
+                    <span>{{ nombresCondicion[c.tipo] }}: {{ c.valor }}</span>
+                    <span class="tc-pastilla tc-info">
+                      {{ c.vigenteDesde | date: 'dd/MM/yyyy' }} →
+                      {{ c.vigenteHasta ? (c.vigenteHasta | date: 'dd/MM/yyyy') : 'sin fin' }}
+                    </span>
+                  </p>
+                  <p class="tc-secundario m-0 mt-0.5 text-sm">
+                    {{ c.motivo }} · aprobó {{ c.aprobadaPorNombre }}
+                  </p>
+                </div>
+                @if (!c.vigenteHasta && s.estado !== 'CANCELADA') {
+                  <button mat-stroked-button type="button" (click)="elegirCondicion(c)">
+                    Terminar
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="tc-secundario mb-4 mt-0 text-sm">Sin condiciones: aplica la tarifa base.</p>
+        }
+
         @if (condicionATerminar(); as c) {
           <form
             [formGroup]="fin"
-            class="mt-2 flex flex-wrap items-center gap-2"
+            class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-solid bg-[var(--mat-sys-surface-container-low)] p-3"
             (ngSubmit)="terminarCondicion(c)"
           >
             <mat-form-field>
@@ -160,13 +260,15 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             </button>
           </form>
         }
+
         @if (s.estado !== 'CANCELADA') {
           <form
             [formGroup]="condicion"
-            class="mt-2 flex max-w-4xl flex-col gap-1"
+            class="flex flex-col gap-1 rounded-2xl border border-solid bg-[var(--mat-sys-surface-container-low)] p-4"
             (ngSubmit)="registrarCondicion()"
           >
-            <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-4">
+            <h3 class="mb-2 mt-0 text-base font-semibold">Nueva condición negociada</h3>
+            <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2 lg:grid-cols-4">
               <mat-form-field>
                 <mat-label>Condición</mat-label>
                 <mat-select formControlName="tipo">
@@ -218,8 +320,14 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             </div>
           </form>
         }
+      </section>
 
-        <h3 class="mt-4 text-base">Facturas</h3>
+      <section class="tc-panel" id="facturas-suscripcion" aria-labelledby="titulo-facturas">
+        <div class="tc-panel-cabecera">
+          <span class="tc-panel-icono" aria-hidden="true"><mat-icon>receipt_long</mat-icon></span>
+          <h2 id="titulo-facturas">Facturas</h2>
+          <span class="tc-pastilla">{{ facturas().length }} emitidas</span>
+        </div>
         <tc-barra-tabla [tabla]="tablaFacturas" etiqueta="Buscar factura por número o estado" />
         <div class="tc-tabla-contenedor" tabindex="0">
           <table class="tc-tabla w-full">
@@ -238,16 +346,25 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             <tbody>
               @for (f of tablaFacturas.filas(); track f.id) {
                 <tr>
-                  <td>{{ f.numero }}</td>
+                  <td class="font-semibold">#{{ f.numero }}</td>
                   <td>
                     {{ f.periodoDesde | date: 'dd/MM/yyyy' }} a
                     {{ f.periodoHasta | date: 'dd/MM/yyyy' }}
                   </td>
                   <td>{{ f.cantidadViviendas }}</td>
                   <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
-                  <td class="tc-num">{{ pesos(f.saldo) }}</td>
+                  <td class="tc-num font-semibold">{{ pesos(f.saldo) }}</td>
                   <td>{{ f.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
-                  <td>{{ nombresEstadoFactura[f.estado] }}</td>
+                  <td>
+                    <span
+                      class="tc-pastilla"
+                      [class.tc-ok]="f.estado === 'PAGADA'"
+                      [class.tc-mal]="f.estado === 'VENCIDA'"
+                      [class.tc-espera]="f.estado === 'PENDIENTE'"
+                    >
+                      {{ nombresEstadoFactura[f.estado] }}
+                    </span>
+                  </td>
                   <td class="whitespace-nowrap">
                     <button mat-button type="button" (click)="verFactura(f)">Detalle</button>
                     <button mat-button type="button" (click)="descargar(f)">PDF</button>
@@ -256,7 +373,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
               } @empty {
                 @if (facturas().length === 0) {
                   <tr>
-                    <td colspan="8">Sin facturas todavía.</td>
+                    <td colspan="8" class="tc-secundario py-6 text-center">Sin facturas todavía.</td>
                   </tr>
                 }
               }
@@ -266,12 +383,18 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
 
         @if (factura(); as df) {
           @let f = df.factura;
-          <article class="tc-tarjeta mt-3 max-w-3xl" aria-labelledby="factura-detalle">
-            <h4 id="factura-detalle" class="m-0 text-base font-medium">
-              Factura {{ f.numero }} · {{ nombresEstadoFactura[f.estado] }}
-            </h4>
+          <article
+            class="mt-4 rounded-2xl border border-solid bg-[var(--mat-sys-surface-container-low)] p-5"
+            aria-labelledby="factura-detalle"
+          >
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 id="factura-detalle" class="m-0 text-lg font-semibold">
+                Factura {{ f.numero }} · {{ nombresEstadoFactura[f.estado] }}
+              </h3>
+              <button mat-button type="button" (click)="factura.set(null)">Cerrar detalle</button>
+            </div>
             <div
-              class="tc-tabla-contenedor mt-2"
+              class="tc-tabla-contenedor"
               role="region"
               aria-label="Facturas de la suscripción"
               tabindex="0"
@@ -283,7 +406,7 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                       <td>
                         {{ p.concepto }}
                         @if (p.negociado) {
-                          <span class="tc-pastilla">negociado</span>
+                          <span class="tc-pastilla tc-info ms-1">negociado</span>
                         }
                       </td>
                       <td class="tc-num">{{ pesos(p.valor) }}</td>
@@ -291,33 +414,37 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
                   }
                   <tr>
                     <th scope="row">Total</th>
-                    <td class="tc-num">{{ pesos(f.valorTotal) }}</td>
+                    <td class="tc-num font-bold">{{ pesos(f.valorTotal) }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
             @if (f.motivoAnulacion) {
-              <p>Anulada: {{ f.motivoAnulacion }}</p>
+              <p class="tc-error mt-3">Anulada: {{ f.motivoAnulacion }}</p>
             }
-            <h5 class="mb-1 mt-3 text-sm font-medium">Pagos</h5>
-            <ul class="m-0 list-none p-0 text-sm">
+            <h4 class="mb-2 mt-4 text-sm font-semibold uppercase tracking-wide">Pagos</h4>
+            <ul class="tc-lista-entidades">
               @for (p of df.pagos; track p.id) {
-                <li>
-                  {{ p.fechaPago | date: 'dd/MM/yyyy' }} · {{ pesos(p.monto) }} ·
-                  {{ nombresMetodo[p.metodo] }} {{ p.referencia }} · registró
-                  {{ p.registradoPorNombre }}
+                <li class="tc-entidad-fila text-sm">
+                  <span>
+                    <strong>{{ pesos(p.monto) }}</strong> · {{ nombresMetodo[p.metodo] }}
+                    {{ p.referencia }}
+                  </span>
+                  <span class="tc-secundario">
+                    {{ p.fechaPago | date: 'dd/MM/yyyy' }} · registró {{ p.registradoPorNombre }}
+                  </span>
                 </li>
               } @empty {
-                <li>Sin pagos.</li>
+                <li class="tc-secundario text-sm">Sin pagos.</li>
               }
             </ul>
             @if (f.saldo > 0 && f.estado !== 'ANULADA') {
               <form
                 [formGroup]="pago"
-                class="mt-2 flex flex-col gap-1"
+                class="mt-4 flex flex-col gap-1 border-t border-solid pt-4"
                 (ngSubmit)="registrarPago(f)"
               >
-                <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-4">
+                <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-2 lg:grid-cols-4">
                   <mat-form-field>
                     <mat-label>Monto</mat-label>
                     <span matTextPrefix>$&nbsp;</span>
@@ -365,49 +492,8 @@ const NUMERO = /^\d{1,13}(\.\d{1,2})?$/;
             }
           </article>
         }
-      } @else if (cargada()) {
-        <p class="tc-aviso" role="note" data-gracia>
-          Este conjunto aún no tiene suscripción.
-          @if (graciaHasta(); as hasta) {
-            @if (hasta < hoy) {
-              Su prueba terminó el {{ hasta | date: 'dd/MM/yyyy' }}: la administración está en solo
-              lectura hasta que crees la suscripción.
-            } @else {
-              Está en prueba hasta el {{ hasta | date: 'dd/MM/yyyy' }}; después la administración
-              quedará en solo lectura hasta que crees la suscripción.
-            }
-          }
-        </p>
-        <form
-          [formGroup]="nueva"
-          class="flex max-w-xl flex-wrap items-center gap-2"
-          (ngSubmit)="crear()"
-        >
-          <mat-form-field>
-            <mat-label>Periodicidad</mat-label>
-            <mat-select formControlName="periodicidad">
-              @for (p of periodicidades; track p) {
-                <mat-option [value]="p">{{ nombresPeriodicidad[p] }}</mat-option>
-              }
-            </mat-select>
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
-          <mat-form-field>
-            <mat-label>Fecha de inicio</mat-label>
-            <input
-              matInput
-              [matDatepicker]="selectorFecha5"
-              formControlName="fechaInicio"
-              [min]="hoy"
-            />
-            <mat-datepicker-toggle matIconSuffix [for]="selectorFecha5" />
-            <mat-datepicker #selectorFecha5 />
-            <mat-error tcErrorCampo></mat-error>
-          </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="ocupado()">Crear suscripción</button>
-        </form>
-      }
-    </section>
+      </section>
+    }
   `,
 })
 export class SeccionSuscripcion {
