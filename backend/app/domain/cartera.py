@@ -419,16 +419,23 @@ class ResultadoImputacion:
     sobrante: int
 
 
-def imputar(monto: int, cuentas: Sequence[SaldoCuenta]) -> ResultadoImputacion:
+def imputar(
+    monto: int, cuentas: Sequence[SaldoCuenta], primero: UUID | None = None
+) -> ResultadoImputacion:
     """De la cuenta más antigua a la más reciente; en cada una, intereses y luego capital.
 
-    Lo que no alcanza a imputarse queda como saldo a favor (``sobrante``).
+    ``primero`` es la cuenta que eligió quien paga, cuando la regla le permite elegir (el
+    arrendatario): se imputa antes que las demás. Lo que no alcanza a imputarse queda como
+    saldo a favor (``sobrante``).
     """
     if monto <= 0:
         raise ValueError("El monto debe ser positivo")
     restante = monto
     aplicaciones: list[Imputacion] = []
-    for cuenta in sorted(cuentas, key=lambda c: (c.fecha_vencimiento, c.periodo)):
+    orden = sorted(
+        cuentas, key=lambda c: (c.cuenta_cobro_id != primero, c.fecha_vencimiento, c.periodo)
+    )
+    for cuenta in orden:
         if restante == 0:
             break
         interes = min(restante, max(cuenta.saldo_interes, 0))
@@ -459,6 +466,9 @@ class NuevoPagoCuota:
     proveedor_externo: str | None = None
     id_externo: str | None = None
     movimiento_bancario_id: UUID | None = None
+    # Pago de un arrendatario o de su familiar: primer periodo al que se puede imputar (el
+    # primero que ve). ``None``: cualquier cuenta, de la más antigua a la más reciente.
+    imputar_desde_periodo: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -488,6 +498,9 @@ class PagoCuota:
     creado_en: datetime
     # Lo que el pago aprobado no ha imputado: saldo a favor de la unidad.
     sin_imputar: int = 0
+    imputar_desde_periodo: str | None = None
+    # Periodo de la cuenta que eligió quien pagó (para decidir quién ve el pago).
+    cuenta_periodo: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

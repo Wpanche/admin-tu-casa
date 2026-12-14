@@ -2119,6 +2119,25 @@ class RepositorioPagosCuota(Protocol):
         """Pagos aprobados con monto sin imputar, del más antiguo al más reciente."""
         ...
 
+    async def posible_duplicado(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        monto: int,
+        referencia: str | None,
+        fecha_pago: date | None,
+    ) -> PagoCuota | None:
+        """Pago aprobado o en revisión de la unidad por el mismo monto y con la misma referencia
+        (sin distinguir mayúsculas) o, si se indica ``fecha_pago``, del mismo día."""
+        ...
+
+    async def pendiente_pasarela_reciente(
+        self, conjunto_id: UUID, unidad_id: UUID, monto: int, desde: datetime
+    ) -> PagoCuota | None:
+        """El enlace de Wompi más reciente de la unidad por ese monto, creado desde ``desde`` y
+        aún sin resolver."""
+        ...
+
     async def pendientes_pasarela(self, antes_de: datetime) -> Sequence[PagoCuota]: ...
 
     async def totales_por_canal(

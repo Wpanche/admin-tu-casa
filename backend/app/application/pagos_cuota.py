@@ -18,9 +18,15 @@ from uuid import UUID
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos, pesos
 from app.application.cartera import (
+    ROLES_LECTURA,
+    exigir_acceso_cartera,
     exigir_admin,
+    exigir_cuenta_visible,
     exigir_finanzas_de,
+    exigir_pago_visible,
     imputar_pago,
+    pago_visible_desde,
+    periodo_visible_desde,
     publicar_cambio,
     recalcular_estado_cartera,
     unidades_con_finanzas,
@@ -31,7 +37,6 @@ from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import AplicacionPago, NuevoPagoCuota, PagoCuota
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
-    ROLES_DE_CONTROL,
     CanalCuotas,
     CanalPagoCuota,
     EstadoPagoCuota,
@@ -54,6 +59,14 @@ from app.domain.puertos import (
 PREFIJO_REFERENCIA = "cuota-"
 _CENTAVOS = 100
 _MAX_REFERENCIA = 60
+# Tope de un pago registrado a mano: diez mil millones de pesos. Por encima es un error de
+# digitación (y más allá del rango de la base daría un error del servidor).
+MONTO_MAXIMO = 10_000_000_000
+# Un pago manual no puede tener fecha de hace más de un año: cambiaría la mora ya liquidada.
+_DIAS_ATRAS_MAXIMO = 365
+# Un enlace de Wompi sin usar se reutiliza durante este tiempo si se pide otro por el mismo
+# valor: cada clic en «Pagar en línea» no deja un pago pendiente nuevo (ni dos checkouts).
+_MINUTOS_REUSO_ENLACE = 30
 _ESTADO_POR_TRANSACCION = {
     EstadoTransaccion.DECLINED: EstadoPagoCuota.RECHAZADO,
     EstadoTransaccion.ERROR: EstadoPagoCuota.RECHAZADO,
@@ -80,8 +93,48 @@ async def _exigir_canal(
 def _validar_pago(monto: int, fecha_pago: date, hoy: date) -> None:
     if monto <= 0:
         raise DatosInvalidos("MONTO_INVALIDO", "El monto debe ser mayor que cero")
+    if monto > MONTO_MAXIMO:
+        raise DatosInvalidos(
+            "MONTO_INVALIDO", f"El monto no puede superar {pesos(MONTO_MAXIMO)}; revisa el valor"
+        )
     if fecha_pago > hoy:
         raise DatosInvalidos("FECHA_FUTURA", "La fecha del pago no puede ser futura")
+    if fecha_pago < hoy - timedelta(days=_DIAS_ATRAS_MAXIMO):
+        raise DatosInvalidos(
+            "FECHA_MUY_ANTIGUA", "La fecha del pago no puede ser de hace más de un año"
+        )
+
+
+async def _exigir_no_duplicado(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    datos: "DatosPagoManual",
+    referencia: str | None,
+    *,
+    misma_fecha: bool,
+) -> None:
+    """Un pago aprobado o en revisión de la misma unidad, por el mismo monto y con la misma
+    referencia (o, en efectivo, del mismo día) es casi siempre el mismo pago registrado dos veces
+    (doble clic, o dos copropietarios que reportan la misma transferencia). Se pide confirmarlo:
+    un pago aprobado no se puede anular."""
+    if datos.confirmar_duplicado:
+        return
+    previo = await uow.pagos_cuota.posible_duplicado(
+        conjunto_id,
+        datos.unidad_id,
+        datos.monto,
+        referencia,
+        datos.fecha_pago if misma_fecha else None,
+    )
+    if previo is not None:
+        estado = "aprobado" if previo.estado == EstadoPagoCuota.APROBADO else "en revisión"
+        raise Conflicto(
+            "PAGO_POSIBLEMENTE_DUPLICADO",
+            f"Ya hay un pago {estado} de {previo.unidad_etiqueta} por {pesos(previo.monto)} del "
+            f"{previo.fecha_pago:%d/%m/%Y}"
+            + (f" con la referencia {previo.referencia}" if previo.referencia else "")
+            + ". Si de verdad es otro pago, confírmalo para registrarlo.",
+        )
 
 
 def _referencia(parametro: str, valor: str | None, *, obligatoria: bool) -> str | None:
@@ -98,14 +151,29 @@ def _referencia(parametro: str, valor: str | None, *, obligatoria: bool) -> str 
 
 
 async def _cuenta_de_unidad(
-    uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID, cuenta_id: UUID | None
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID, cuenta_id: UUID | None
 ) -> UUID | None:
+    """La cuenta elegida debe ser de la unidad y visible para quien paga (el arrendatario no
+    elige una deuda anterior a su arriendo)."""
     if cuenta_id is None:
         return None
-    cuenta = await uow.cuentas_cobro.por_id(conjunto_id, cuenta_id)
+    cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, cuenta_id)
     if cuenta is None or cuenta.unidad_id != unidad_id:
         raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    if not contexto.tiene_rol(Rol.ADMIN):
+        await exigir_cuenta_visible(uow, contexto, cuenta)
     return cuenta_id
+
+
+async def _imputar_desde(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> str | None:
+    """Primer periodo al que se imputa el pago de quien lo registra: el arrendatario y su
+    familiar, desde el inicio del arriendo; los demás, sin límite. Se fija al registrar: al
+    aprobar, el arriendo pudo haber terminado."""
+    if contexto.tiene_rol(Rol.ADMIN):
+        return None
+    return await periodo_visible_desde(uow, contexto, unidad_id)
 
 
 def _exigir_pagador(contexto: ContextoConjunto, unidad_id: UUID) -> None:
@@ -127,6 +195,8 @@ class DatosPagoManual:
     metodo: MetodoPagoCuota
     referencia: str | None
     cuenta_cobro_id: UUID | None
+    # Quien registra ya vio el aviso de posible duplicado y confirma que es otro pago.
+    confirmar_duplicado: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +278,9 @@ async def registrar_comprobante(
         MetodoPagoCuota.OTRO,
     }:
         raise DatosInvalidos("METODO_INVALIDO", "Método no válido para un comprobante")
-    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    referencia = _referencia("la referencia", datos.referencia, obligatoria=False)
+    cuenta_id = await _cuenta_de_unidad(uow, contexto, datos.unidad_id, datos.cuenta_cobro_id)
+    await _exigir_no_duplicado(uow, conjunto_id, datos, referencia, misma_fecha=False)
     archivo = await guardar_archivo(
         uow,
         almacen,
@@ -231,11 +303,12 @@ async def registrar_comprobante(
             monto=datos.monto,
             canal=CanalPagoCuota.COMPROBANTE,
             metodo=datos.metodo,
-            referencia=_referencia("la referencia", datos.referencia, obligatoria=False),
+            referencia=referencia,
             comprobante_archivo_id=archivo.id,
             estado=EstadoPagoCuota.EN_REVISION,
             fecha_pago=datos.fecha_pago,
             creado_en=reloj.ahora(),
+            imputar_desde_periodo=await _imputar_desde(uow, contexto, datos.unidad_id),
         )
     )
     await _avisar_revision(uow, notificaciones, contexto, pago)
@@ -262,7 +335,8 @@ async def registrar_pago_llave(
     referencia = _referencia(
         "la referencia de la transferencia", datos.referencia, obligatoria=True
     )
-    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    cuenta_id = await _cuenta_de_unidad(uow, contexto, datos.unidad_id, datos.cuenta_cobro_id)
+    await _exigir_no_duplicado(uow, conjunto_id, datos, referencia, misma_fecha=False)
     archivo_id = None
     if soporte is not None:
         archivo = await guardar_archivo(
@@ -292,6 +366,7 @@ async def registrar_pago_llave(
             estado=EstadoPagoCuota.EN_REVISION,
             fecha_pago=datos.fecha_pago,
             creado_en=reloj.ahora(),
+            imputar_desde_periodo=await _imputar_desde(uow, contexto, datos.unidad_id),
         )
     )
     await _avisar_revision(uow, notificaciones, contexto, pago)
@@ -312,7 +387,9 @@ async def registrar_efectivo(
     _validar_pago(datos.monto, datos.fecha_pago, hoy)
     if await uow.unidades.por_id(conjunto_id, datos.unidad_id) is None:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
-    cuenta_id = await _cuenta_de_unidad(uow, conjunto_id, datos.unidad_id, datos.cuenta_cobro_id)
+    cuenta_id = await _cuenta_de_unidad(uow, contexto, datos.unidad_id, datos.cuenta_cobro_id)
+    referencia = _referencia("la referencia", datos.referencia, obligatoria=False)
+    await _exigir_no_duplicado(uow, conjunto_id, datos, referencia, misma_fecha=True)
     ahora = reloj.ahora()
     pago = await uow.pagos_cuota.crear(
         NuevoPagoCuota(
@@ -323,7 +400,7 @@ async def registrar_efectivo(
             monto=datos.monto,
             canal=CanalPagoCuota.EFECTIVO,
             metodo=MetodoPagoCuota.EFECTIVO,
-            referencia=_referencia("la referencia", datos.referencia, obligatoria=False),
+            referencia=referencia,
             comprobante_archivo_id=None,
             estado=EstadoPagoCuota.EN_REVISION,
             fecha_pago=datos.fecha_pago,
@@ -520,11 +597,39 @@ async def iniciar_pago_wompi(
         cuentas = [c for c in cuentas if c.id == cuenta_id]
         if not cuentas:
             raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta no existe o ya está pagada")
+    imputar_desde = await _imputar_desde(uow, contexto, unidad_id)
+    if imputar_desde is not None:
+        # El arrendatario paga en línea solo lo que ve: las cuentas desde su arriendo.
+        cuentas = [c for c in cuentas if c.periodo >= imputar_desde]
     monto = sum(c.saldo_pendiente for c in cuentas)
     if monto <= 0:
         raise Conflicto("SIN_SALDO", "No hay saldo pendiente por pagar")
     cuenta = await cuenta_wompi(uow, pasarela.secretos, conjunto_id)
     ahora = reloj.ahora()
+    vigencia = timedelta(minutes=min(_MINUTOS_REUSO_ENLACE, pasarela.minutos_enlace))
+    previo = await uow.pagos_cuota.pendiente_pasarela_reciente(
+        conjunto_id, unidad_id, monto, ahora - vigencia
+    )
+    if previo is not None and previo.referencia_pasarela is not None:
+        if previo.id_externo is not None:
+            # Ya hay una transacción en curso con ese enlace (un PSE que el banco no confirma):
+            # abrir otro checkout podría cobrar dos veces.
+            raise Conflicto(
+                "PAGO_EN_PROCESO",
+                "Ya tienes un pago en línea en proceso por este valor; espera la confirmación "
+                "del banco antes de intentarlo de nuevo",
+            )
+        expira = (previo.creado_en + timedelta(minutes=pasarela.minutos_enlace)).astimezone(
+            ahora.tzinfo
+        )
+        url = pasarela.wompi.url_checkout(
+            cuenta,
+            previo.referencia_pasarela,
+            monto * _CENTAVOS,
+            f"{url_retorno.rstrip('/')}/cartera/pagos/{previo.id}",
+            expira,
+        )
+        return EnlacePagoCuota(pago=previo, url=url, expira=expira)
     referencia = f"{PREFIJO_REFERENCIA}{uuid.uuid4().hex}"
     pago = await uow.pagos_cuota.crear(
         NuevoPagoCuota(
@@ -542,6 +647,7 @@ async def iniciar_pago_wompi(
             creado_en=ahora,
             referencia_pasarela=referencia,
             wompi_modo=cuenta.modo,
+            imputar_desde_periodo=imputar_desde,
         )
     )
     expira = ahora + timedelta(minutes=pasarela.minutos_enlace)
@@ -667,31 +773,43 @@ async def conciliar_pagos_cuota_wompi(
 async def obtener_pago(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, pago_id: UUID
 ) -> PagoCuota:
+    """El pago (y su comprobante, recibo y aplicaciones) lo ven la administración, los órganos
+    de control y quien ve las finanzas de la unidad; el arrendatario y su familiar, solo los
+    pagos desde su arriendo o los que registraron ellos (404 en los demás)."""
     pago = await uow.pagos_cuota.por_id(contexto.conjunto_id, pago_id)
     if pago is None:
         raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
-    if not contexto.tiene_rol(*ROLES_DE_CONTROL) and pago.unidad_id not in unidades_con_finanzas(
-        contexto
-    ):
-        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    await exigir_pago_visible(uow, contexto, pago)
     return pago
 
 
 async def listar_pagos(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, filtro: FiltroPagos
 ) -> list[PagoCuota]:
+    exigir_acceso_cartera(contexto)
     if filtro.unidad_id is not None:
         exigir_finanzas_de(contexto, filtro.unidad_id)
-    elif not contexto.tiene_rol(*ROLES_DE_CONTROL):
+    elif not contexto.tiene_rol(*ROLES_LECTURA):
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Indica la unidad")
-    return list(await uow.pagos_cuota.listar(contexto.conjunto_id, filtro))
+    pagos = list(await uow.pagos_cuota.listar(contexto.conjunto_id, filtro))
+    if filtro.unidad_id is None:
+        return pagos
+    desde = await periodo_visible_desde(uow, contexto, filtro.unidad_id)
+    return [p for p in pagos if pago_visible_desde(p, desde, contexto.usuario.id)]
 
 
 async def aplicaciones(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, pago_id: UUID
 ) -> list[AplicacionPago]:
+    """Aplicaciones del pago; el arrendatario no ve las que fueron a cuentas anteriores a su
+    arriendo (un pago del propietario pudo cubrir deudas viejas)."""
     pago = await obtener_pago(uow, contexto, pago_id)
-    return list(await uow.pagos_cuota.aplicaciones(pago.id))
+    desde = await periodo_visible_desde(uow, contexto, pago.unidad_id)
+    return [
+        a
+        for a in await uow.pagos_cuota.aplicaciones(pago.id)
+        if desde is None or a.periodo >= desde
+    ]
 
 
 async def url_comprobante(

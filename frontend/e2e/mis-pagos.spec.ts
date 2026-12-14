@@ -6,7 +6,7 @@ import type {
   PagoCuota,
 } from '../src/app/core/api/tipos';
 import { reserva } from './soporte/datos';
-import { Escenario, UNIDAD_ID, fechaEn, perfil } from './soporte/escenario';
+import { Escenario, UNIDAD_ID, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 const ESTADO_CUENTA: EstadoCuentaCartera = {
   unidadId: UNIDAD_ID,
@@ -209,7 +209,16 @@ test.describe('Mis pagos', () => {
       .en('GET', '/cartera/pagos', () => [])
       .en('GET', '/reservas/alquileres', () => [])
       .en('GET', '/parqueaderos/mio/cobros', () => [])
-      .en('POST', '/cartera/pagos/llave', () => pagoCuota({ estado: 'EN_REVISION' }));
+      // El primer envío parece repetido; al confirmarlo se registra.
+      .en('POST', '/cartera/pagos/llave', () =>
+        e.enviadas('POST', '/cartera/pagos/llave').length === 1
+          ? errorApi(
+              409,
+              'PAGO_POSIBLEMENTE_DUPLICADO',
+              'Ya hay un pago en revisión de Torre 1 101 por $320.000 con la referencia M123.',
+            )
+          : pagoCuota({ estado: 'EN_REVISION' }),
+      );
     await e.iniciar('/mis-pagos');
 
     await page
@@ -239,12 +248,26 @@ test.describe('Mis pagos', () => {
     await valor.fill('1500000');
     await expect(valor).toHaveValue('1.500.000');
     await valor.fill('320000');
-    await dialogo.getByRole('button', { name: 'Avisar que ya pagué' }).click();
+    // En Bre-B el número de la transacción es obligatorio (máximo 60 caracteres, como el API).
+    const avisar = dialogo.getByRole('button', { name: 'Avisar que ya pagué' });
+    await expect(avisar).toBeDisabled();
+    const referencia = dialogo.getByRole('textbox', { name: 'Número de la transacción' });
+    await expect(referencia).toHaveAttribute('maxlength', '60');
+    await referencia.fill('M123');
+    await avisar.click();
+    // Parece repetido: se confirma que es otro pago y se reenvía.
+    const confirmacion = page.getByRole('dialog', { name: '¿Es un pago diferente?' });
+    await expect(confirmacion).toContainText('con la referencia M123');
+    await confirmacion.getByRole('button', { name: 'Sí, registrarlo' }).click();
     await expect(dialogo).toBeHidden();
     await expect(
       page.getByText('Pago registrado. La administración lo revisa y te envía el recibo.'),
     ).toBeVisible();
-    expect(e.enviadas('POST', '/cartera/pagos/llave')).toHaveLength(1);
+    const envios = e.enviadas('POST', '/cartera/pagos/llave');
+    expect(envios).toHaveLength(2);
+    expect(envios[0].cuerpo).toMatchObject({ referencia: 'M123', monto: '320000' });
+    expect(envios[0].cuerpo).not.toHaveProperty('confirmarDuplicado');
+    expect(envios[1].cuerpo).toMatchObject({ referencia: 'M123', confirmarDuplicado: 'true' });
   });
 
   test('sin pendientes muestra que está al día', async ({ page }) => {

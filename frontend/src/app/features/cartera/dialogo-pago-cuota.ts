@@ -28,6 +28,7 @@ import { VALIDACION } from '../../shared/validacion';
 import { CampoArchivo } from '../../shared/campo-archivo';
 import { SELECTOR_FECHA } from '../../shared/selector-fecha';
 import { CampoPesos } from '../../shared/campo-pesos';
+import { registrarConfirmandoDuplicado } from './pago-duplicado';
 
 export interface DatosPagoCuota {
   readonly estado: EstadoCuentaCartera;
@@ -62,6 +63,9 @@ const METODOS_COMPROBANTE: readonly MetodoPagoCuota[] = [
   'DAVIPLATA',
   'OTRO',
 ];
+
+/** Máximo de caracteres de la referencia del pago (el mismo del backend). */
+const MAX_REFERENCIA = 60;
 
 /** `elegir`: forma de pago; `instrucciones`: qué hacer en el banco; `avisar`: registrar el pago. */
 type Paso = 'elegir' | 'instrucciones' | 'avisar';
@@ -208,18 +212,20 @@ type Paso = 'elegir' | 'instrucciones' | 'avisar';
               <mat-icon>edit</mat-icon> Pagué otro valor u otro día
             </button>
           }
+          <!-- El valor, el día y el método vienen llenos y se ocultan hasta que se pide cambiarlos;
+               en Bre-B el número de la transacción siempre se ve: el backend lo exige. -->
           <form
             [formGroup]="formulario"
             class="grid grid-cols-1 gap-x-3 sm:grid-cols-2"
-            [hidden]="!editando()"
+            [hidden]="!editando() && canal() !== 'LLAVE_BRE_B'"
           >
-            <mat-form-field>
+            <mat-form-field [hidden]="!editando()">
               <mat-label>Valor que pagaste</mat-label>
               <input tcPesos="texto" matInput formControlName="monto" />
               <span matTextPrefix>$&nbsp;</span>
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
-            <mat-form-field>
+            <mat-form-field [hidden]="!editando()">
               <mat-label>Día en que pagaste</mat-label>
               <input
                 matInput
@@ -232,7 +238,7 @@ type Paso = 'elegir' | 'instrucciones' | 'avisar';
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
             @if (canal() === 'COMPROBANTE') {
-              <mat-form-field>
+              <mat-form-field [hidden]="!editando()">
                 <mat-label>Cómo pagaste</mat-label>
                 <mat-select formControlName="metodo">
                   @for (m of metodos; track m) {
@@ -242,9 +248,23 @@ type Paso = 'elegir' | 'instrucciones' | 'avisar';
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             }
-            <mat-form-field>
-              <mat-label>Número de la transacción (opcional)</mat-label>
-              <input matInput formControlName="referencia" maxlength="80" />
+            <mat-form-field [hidden]="!editando() && canal() !== 'LLAVE_BRE_B'">
+              <mat-label>
+                {{
+                  canal() === 'LLAVE_BRE_B'
+                    ? 'Número de la transacción'
+                    : 'Número de la transacción (opcional)'
+                }}
+              </mat-label>
+              <input
+                matInput
+                formControlName="referencia"
+                [maxlength]="maxReferencia"
+                [required]="canal() === 'LLAVE_BRE_B'"
+              />
+              @if (canal() === 'LLAVE_BRE_B') {
+                <mat-hint>Lo ves en el comprobante que te muestra tu banco</mat-hint>
+              }
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
           </form>
@@ -434,6 +454,7 @@ export class DialogoPagoCuota {
   protected readonly datos = inject<DatosPagoCuota>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<DialogoPagoCuota, boolean>>(MatDialogRef);
   private readonly api = inject(CarteraApi);
+  private readonly dialogo = inject(MatDialog);
   protected readonly opciones = OPCION_CANAL;
   protected readonly metodos = METODOS_COMPROBANTE;
   protected readonly nombreMetodo = NOMBRE_METODO;
@@ -457,20 +478,37 @@ export class DialogoPagoCuota {
     ],
     fechaPago: [this.hoy, Validators.required],
     metodo: ['TRANSFERENCIA' as MetodoPagoCuota, Validators.required],
-    referencia: [''],
+    referencia: ['', Validators.maxLength(MAX_REFERENCIA)],
   });
+  protected readonly maxReferencia = MAX_REFERENCIA;
   protected readonly puedeVolver = computed(() => {
     const paso = this.paso();
     if (paso === 'elegir') return false;
     return !this.unico || (paso === 'avisar' && this.canal() === 'LLAVE_BRE_B');
   });
 
+  constructor() {
+    this.ajustarReferencia(this.canal());
+  }
+
   private pasoInicial(canal: CanalCuotas | null): Paso {
     return canal === 'COMPROBANTE' ? 'avisar' : 'instrucciones';
   }
 
+  /** En Bre-B la referencia de la transferencia es obligatoria (así se concilia con el banco). */
+  private ajustarReferencia(canal: CanalCuotas | null): void {
+    const control = this.formulario.controls.referencia;
+    control.setValidators(
+      canal === 'LLAVE_BRE_B'
+        ? [Validators.required, Validators.maxLength(MAX_REFERENCIA)]
+        : Validators.maxLength(MAX_REFERENCIA),
+    );
+    control.updateValueAndValidity();
+  }
+
   protected elegir(canal: CanalCuotas): void {
     this.canal.set(canal);
+    this.ajustarReferencia(canal);
     this.error.set(null);
     this.paso.set(this.pasoInicial(canal));
   }
@@ -524,20 +562,21 @@ export class DialogoPagoCuota {
     this.enviando.set(true);
     this.error.set(null);
     try {
-      const pago: PagoManual = {
-        unidadId: this.datos.estado.unidadId,
-        monto,
-        fechaPago: valores.fechaPago,
-        referencia: valores.referencia.trim() || null,
-        cuentaCobroId: null,
-      };
       const archivo = this.archivo();
-      if (canal === 'COMPROBANTE' && archivo) {
-        await this.api.registrarComprobante(pago, valores.metodo, archivo);
-      } else {
-        await this.api.registrarPagoLlave(pago, archivo);
-      }
-      this.ref.close(true);
+      const registrado = await registrarConfirmandoDuplicado(this.dialogo, (confirmarDuplicado) => {
+        const pago: PagoManual = {
+          unidadId: this.datos.estado.unidadId,
+          monto,
+          fechaPago: valores.fechaPago,
+          referencia: valores.referencia.trim() || null,
+          cuentaCobroId: null,
+          confirmarDuplicado,
+        };
+        return canal === 'COMPROBANTE' && archivo
+          ? this.api.registrarComprobante(pago, valores.metodo, archivo)
+          : this.api.registrarPagoLlave(pago, archivo);
+      });
+      if (registrado !== null) this.ref.close(true);
     } catch (e) {
       this.error.set(mensajeDeError(e));
     } finally {

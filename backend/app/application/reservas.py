@@ -28,6 +28,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import ROUND_DOWN, Decimal
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
@@ -428,6 +429,15 @@ async def resolver(
         pagada_en,
         aprobada_en=ahora if estado == EstadoReserva.APROBADA else None,
     )
+    calculo = None
+    if estado == EstadoReserva.RECHAZADA and _tiene_pago(reserva):
+        # Rechazada con el pago ya reportado: el dinero entró (o pudo entrar) a las cuentas del
+        # conjunto y debe quedar la devolución. Si la transferencia no llegó, la administración
+        # usa antes «Devolver pago».
+        calculo = await _registrar_devolucion(
+            uow, reserva, detalle or "Reserva rechazada", contexto.usuario.id, True, ahora
+        )
+        await _avisar_devolucion_pendiente(uow, notificaciones, reserva, calculo, "Se rechazó")
     datos: dict[str, object] = {"motivo": detalle} if detalle else {}
     if pagada_en is not None:
         datos["valorRecaudado"] = reserva.valor
@@ -457,7 +467,11 @@ async def resolver(
             f"{franja}. Paga {_pesos(reserva.valor)} y envía el comprobante para confirmarla.",
         ),
         EstadoReserva.CONFIRMADA: ("Reserva confirmada", franja),
-        EstadoReserva.RECHAZADA: ("Reserva rechazada", f"{franja}. Motivo: {detalle}"),
+        EstadoReserva.RECHAZADA: (
+            "Reserva rechazada",
+            f"{franja}. Motivo: {detalle}"
+            + (f". {_texto_devolucion(calculo)}" if calculo is not None else ""),
+        ),
     }[estado]
     await _avisar_solicitante(
         uow,
@@ -635,28 +649,48 @@ def _texto_devolucion(calculo: CalculoDevolucion) -> str:
     )
 
 
+def _tiene_pago(reserva: Reserva) -> bool:
+    """Hay dinero de quien reservó en el conjunto: el pago se confirmó o se reportó con su
+    comprobante y la administración no lo ha devuelto por no poder verificarlo."""
+    return reserva.pagada or reserva.pago_reportado_en is not None
+
+
+def _devolucion_completa(valor: int, inicio: datetime, ahora: datetime) -> CalculoDevolucion:
+    """Todo lo pagado, aunque la franja ya haya empezado (una reserva que vence porque nadie
+    confirmó el pago reportado)."""
+    horas = (Decimal(int((inicio - ahora).total_seconds())) / 3600).quantize(
+        Decimal("0.01"), ROUND_DOWN
+    )
+    return CalculoDevolucion(valor, max(horas, Decimal(0)), _DEVOLUCION_COMPLETA[0], valor)
+
+
 async def _registrar_devolucion(
     uow: UnidadDeTrabajo,
-    contexto: ContextoConjunto,
     reserva: Reserva,
     motivo: str,
+    usuario_id: UUID | None,
     por_administracion: bool,
     ahora: datetime,
 ) -> CalculoDevolucion:
+    """Calcula y registra la devolución del alquiler. La política del conjunto solo aplica si
+    cancela quien reservó una reserva confirmada; si la cancela, rechaza o vence la
+    administración (o la tarea), o el pago reportado nunca se confirmó, se devuelve todo."""
     inicio = datetime.combine(reserva.fecha, reserva.hora_inicio, tzinfo=ahora.tzinfo)
-    if por_administracion:
+    completa = por_administracion or not reserva.pagada
+    if completa:
         tramos: Sequence[TramoDevolucion] = _DEVOLUCION_COMPLETA
+        calculo = _devolucion_completa(reserva.valor, inicio, ahora)
     else:
-        tramos = (await uow.zonas.configuracion(contexto.conjunto_id)).tramos_devolucion
-    calculo = calcular_devolucion(reserva.valor, tramos, inicio, ahora)
+        tramos = (await uow.zonas.configuracion(reserva.conjunto_id)).tramos_devolucion
+        calculo = calcular_devolucion(reserva.valor, tramos, inicio, ahora)
     await uow.reservas.registrar_devolucion(
         NuevaDevolucion(
-            conjunto_id=contexto.conjunto_id,
+            conjunto_id=reserva.conjunto_id,
             reserva_id=reserva.id,
             calculo=calculo,
             motivo=motivo,
             detalle=_detalle_calculo(calculo, tramos, inicio, ahora, por_administracion),
-            creada_por_id=contexto.usuario.id,
+            creada_por_id=usuario_id,
             creada_en=ahora,
         )
     )
@@ -665,8 +699,8 @@ async def _registrar_devolucion(
             accion="RESERVA_DEVOLUCION_CALCULADA",
             entidad="reserva_zona",
             entidad_id=str(reserva.id),
-            usuario_id=contexto.usuario.id,
-            conjunto_id=contexto.conjunto_id,
+            usuario_id=usuario_id,
+            conjunto_id=reserva.conjunto_id,
             datos={
                 "valorPagado": calculo.valor_pagado,
                 "porcentaje": calculo.tramo.porcentaje,
@@ -674,10 +708,35 @@ async def _registrar_devolucion(
                 "valor": calculo.valor,
                 "estado": calculo.estado,
                 "motivo": motivo,
+                "pagoConfirmado": reserva.pagada,
             },
         )
     )
     return calculo
+
+
+async def _avisar_devolucion_pendiente(
+    uow: UnidadDeTrabajo,
+    notificaciones: Notificador,
+    reserva: Reserva,
+    calculo: CalculoDevolucion,
+    que_paso: str,
+) -> None:
+    if calculo.valor <= 0:
+        return
+    await _avisar_admin(
+        uow,
+        notificaciones,
+        reserva.conjunto_id,
+        AvisoInmediato(
+            tipo="RESERVA_REEMBOLSO",
+            titulo=f"Devolución pendiente: {reserva.zona_nombre}",
+            cuerpo=f"{que_paso} la reserva de {reserva.unidad_etiqueta} del "
+            f"{reserva.fecha:%d/%m/%Y}; devuelve {_pesos(calculo.valor)} y márcala pagada.",
+            ruta="/zonas-comunes",
+            etiqueta=f"reserva-{reserva.id}",
+        ),
+    )
 
 
 async def cancelar(
@@ -694,7 +753,8 @@ async def cancelar(
     ``ahora`` va en la zona horaria del conjunto. Si el alquiler ya se había recaudado, se
     calcula la devolución con la política del conjunto (o completa, si cancela la
     administración), se avisa a quien reservó con el valor y, si hay algo que devolver, a la
-    administración para que la pague."""
+    administración para que la pague. Si el pago estaba reportado pero aún sin confirmar, se
+    devuelve todo: la reserva nunca quedó en firme."""
     reserva = await _reserva(uow, contexto, reserva_id)
     es_admin = contexto.tiene_rol(Rol.ADMIN)
     if not es_admin and not any(puede_reservar(m) for m in contexto.residencias(reserva.unidad_id)):
@@ -727,24 +787,12 @@ async def cancelar(
         )
     )
     calculo = (
-        await _registrar_devolucion(uow, contexto, reserva, detalle, es_admin, ahora)
-        if reserva.pagada
+        await _registrar_devolucion(uow, reserva, detalle, contexto.usuario.id, es_admin, ahora)
+        if _tiene_pago(reserva)
         else None
     )
-    if calculo is not None and calculo.valor > 0:
-        await _avisar_admin(
-            uow,
-            notificaciones,
-            contexto.conjunto_id,
-            AvisoInmediato(
-                tipo="RESERVA_REEMBOLSO",
-                titulo=f"Devolución pendiente: {reserva.zona_nombre}",
-                cuerpo=f"Se canceló la reserva de {reserva.unidad_etiqueta} del "
-                f"{reserva.fecha:%d/%m/%Y}; devuelve {_pesos(calculo.valor)} y márcala pagada.",
-                ruta="/zonas-comunes",
-                etiqueta=f"reserva-{reserva.id}",
-            ),
-        )
+    if calculo is not None:
+        await _avisar_devolucion_pendiente(uow, notificaciones, reserva, calculo, "Se canceló")
     # Si el alquiler ya se facturó electrónicamente y se devuelve todo, la factura se anula
     # (README, 6.22). Si el conjunto retiene una parte, esa parte sigue siendo ingreso y la
     # factura no se anula.
@@ -926,6 +974,12 @@ async def _vencer(
             datos={"motivo": motivo},
         )
     )
+    devolucion = ""
+    if _tiene_pago(reserva):
+        # Venció con el pago reportado sin confirmar: no es imputable a quien pagó.
+        calculo = await _registrar_devolucion(uow, reserva, motivo, None, True, ahora_local)
+        await _avisar_devolucion_pendiente(uow, notificaciones, reserva, calculo, "Venció")
+        devolucion = f" {_texto_devolucion(calculo)}"
     await _avisar_solicitante(
         uow,
         notificaciones,
@@ -934,7 +988,7 @@ async def _vencer(
             tipo="RESERVA_VENCIDA",
             titulo=f"Reserva vencida: {reserva.zona_nombre}",
             cuerpo=f"La reserva del {reserva.fecha:%d/%m/%Y} de {reserva.hora_inicio:%H:%M} a "
-            f"{reserva.hora_fin:%H:%M} se liberó. {motivo}.",
+            f"{reserva.hora_fin:%H:%M} se liberó. {motivo}.{devolucion}",
             ruta="/zonas-comunes",
             etiqueta=f"reserva-{reserva.id}",
         ),

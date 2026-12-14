@@ -12,10 +12,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
 import type { CuentaCobro, DetalleCuenta } from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
+import { confirmar } from '../../shared/dialogo-confirmacion';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
 import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './formato-cartera';
+import { registrarConfirmandoDuplicado } from './pago-duplicado';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Vacio } from '../../shared/vacio';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
@@ -46,17 +48,29 @@ import { porcentajeTexto } from '../../shared/formato';
         </mat-form-field>
         <mat-checkbox name="conSaldo" [(ngModel)]="conSaldo">Solo con saldo</mat-checkbox>
         <button mat-stroked-button type="submit" [disabled]="cargando()">Consultar</button>
-        @if (esAdmin()) {
-          <button
-            mat-flat-button
-            type="button"
-            [disabled]="ocupado() || !periodo"
-            (click)="facturar()"
-          >
-            Facturar {{ periodo }}
-          </button>
-        }
       </form>
+      @if (esAdmin()) {
+        <!-- Solo se factura el mes actual o el anterior: un periodo viejo crea cuentas y correos
+             que no se pueden deshacer. -->
+        <form class="flex flex-wrap items-center gap-3" (ngSubmit)="facturar()">
+          <mat-form-field>
+            <mat-label>Mes a facturar</mat-label>
+            <input
+              matInput
+              type="month"
+              name="periodoFacturar"
+              required
+              [min]="mesAnterior"
+              [max]="mesActual"
+              [(ngModel)]="periodoFacturar"
+            />
+            <mat-hint>El mes actual o el anterior</mat-hint>
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="ocupado() || !periodoFacturable()">
+            Facturar {{ periodoFacturar }}
+          </button>
+        </form>
+      }
       @if (cargando()) {
         <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
       }
@@ -220,6 +234,11 @@ export class CarteraCuentas implements OnInit {
   private readonly dialogo = inject(MatDialog);
   private readonly aviso = inject(MatSnackBar);
   protected periodo = periodoDe(new Date());
+  protected readonly mesActual = periodoDe(new Date());
+  protected readonly mesAnterior = periodoDe(
+    new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1),
+  );
+  protected periodoFacturar = this.mesActual;
   protected conSaldo = false;
   protected readonly cuentas = signal<CuentaCobro[]>([]);
   protected readonly tabla = new FiltroTabla<CuentaCobro>(this.cuentas, [
@@ -255,9 +274,37 @@ export class CarteraCuentas implements OnInit {
     }
   }
 
+  /** El backend solo factura el mes actual o el anterior (`PERIODO_NO_PERMITIDO`). */
+  protected periodoFacturable(): boolean {
+    const p = this.periodoFacturar;
+    return !!p && p >= this.mesAnterior && p <= this.mesActual;
+  }
+
   protected facturar(): Promise<void> {
+    const periodo = this.periodoFacturar;
+    if (!this.periodoFacturable()) return Promise.resolve();
     return this.accion(async () => {
-      const r = await this.api.facturar(this.periodo, false);
+      const vista = await this.api.vistaPreviaFacturacion(periodo);
+      if (vista.unidadesPorFacturar === 0) {
+        this.aviso.open(
+          `Todas las unidades ya tienen la cuenta de cobro de ${periodo}.`,
+          'Cerrar',
+          { duration: 6000 },
+        );
+        return;
+      }
+      const unidades =
+        vista.unidadesPorFacturar === 1 ? '1 unidad' : `${vista.unidadesPorFacturar} unidades`;
+      const confirmado = await confirmar(this.dialogo, {
+        titulo: `¿Facturar ${periodo}?`,
+        mensaje:
+          `Se generará la cuenta de cobro de ${periodo} para ${unidades} y se enviará por correo ` +
+          'a sus residentes. Las cuentas emitidas no se pueden anular desde la aplicación.',
+        accion: 'Facturar',
+      });
+      if (!confirmado) return;
+      const r = await this.api.facturar(periodo, false);
+      this.periodo = periodo;
       this.aviso.open(
         `Periodo ${r.periodo}: ${r.creadas} cuentas nuevas (${r.existentes} ya existían) por ${formatearPesos(r.totalFacturado)}.`,
         'Cerrar',
@@ -289,13 +336,17 @@ export class CarteraCuentas implements OnInit {
       return;
     }
     await this.accion(async () => {
-      const pago = await this.api.registrarEfectivo({
-        unidadId: c.unidadId,
-        monto,
-        fechaPago: aFechaLocal(new Date()),
-        referencia: null,
-        cuentaCobroId: c.id,
-      });
+      const pago = await registrarConfirmandoDuplicado(this.dialogo, (confirmarDuplicado) =>
+        this.api.registrarEfectivo({
+          unidadId: c.unidadId,
+          monto,
+          fechaPago: aFechaLocal(new Date()),
+          referencia: null,
+          cuentaCobroId: c.id,
+          confirmarDuplicado,
+        }),
+      );
+      if (pago === null) return;
       this.aviso.open(`Pago registrado. Recibo ${pago.recibo ?? ''}`.trim(), 'Cerrar', {
         duration: 5000,
       });

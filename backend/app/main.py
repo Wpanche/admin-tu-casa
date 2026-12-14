@@ -794,6 +794,21 @@ def _construir(app: FastAPI) -> FastAPI:
             content={"codigo": "DATOS_INVALIDOS", "mensaje": "Algún dato no es válido"},
         )
 
+    @app.exception_handler(pg_errors.NumericValueOutOfRange)
+    async def manejar_fuera_de_rango(
+        _: Request, error: pg_errors.NumericValueOutOfRange
+    ) -> JSONResponse:
+        # Respaldo: un número más grande de lo que cabe en la columna (un monto con ceros de
+        # más) es un dato inválido de quien lo envió, no un error del servidor.
+        _log.warning("Valor fuera de rango en la base: %s", error.diag.message_primary)
+        return JSONResponse(
+            status_code=422,
+            content={
+                "codigo": "VALOR_FUERA_DE_RANGO",
+                "mensaje": "Un valor es demasiado grande; revisa las cifras",
+            },
+        )
+
     @app.exception_handler(pg_errors.ExclusionViolation)
     async def manejar_cruce(_: Request, __: pg_errors.ExclusionViolation) -> JSONResponse:
         # Respaldo de la base cuando dos peticiones reservan la misma franja a la vez.

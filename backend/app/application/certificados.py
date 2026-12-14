@@ -11,14 +11,17 @@ from uuid import UUID
 
 from app.application.avisos import Avisos
 from app.application.cartera import (
+    certificado_visible,
+    exigir_acceso_cartera,
     exigir_admin,
-    exigir_finanzas_de,
+    inicio_visible,
+    periodo_visible_desde,
     publicar_cambio,
     unidades_con_finanzas,
 )
 from app.application.documentos_pdf import codigo_verificacion
 from app.application.notificaciones import ServicioNotificaciones
-from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import CertificadoCartera
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
@@ -70,6 +73,26 @@ async def _exigir_paz_y_salvo(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id
         )
 
 
+async def _exigir_paz_y_salvo_del_arriendo(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> None:
+    """El arrendatario no ve las deudas anteriores a su arriendo; si la unidad no tiene paz y
+    salvo solo por ellas, se le explica en vez de decirle que tiene un saldo que no ve."""
+    desde = await periodo_visible_desde(uow, contexto, unidad_id)
+    if desde is None:
+        return
+    cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(contexto.conjunto_id, unidad_id)
+    visibles = sum(c.saldo_pendiente for c in cuentas if c.periodo >= desde)
+    anteriores = sum(c.saldo_pendiente for c in cuentas if c.periodo < desde)
+    if visibles == 0 and anteriores > 0:
+        raise Conflicto(
+            "DEUDA_ANTERIOR_AL_ARRIENDO",
+            "Estás al día desde el inicio de tu arriendo, pero la unidad tiene deudas anteriores "
+            "a él y no puede recibir paz y salvo. Esas deudas le corresponden al propietario: "
+            "pídele que se ponga al día o consulta con la administración",
+        )
+
+
 async def solicitar(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -78,11 +101,22 @@ async def solicitar(
     unidad_id: UUID,
     tipo: TipoCertificado,
 ) -> CertificadoCartera:
+    """Solicitan la administración o quien ve las finanzas de la unidad. El consejo, el
+    auditor y el revisor fiscal leen los certificados, pero no los piden: no son de su unidad
+    y la solicitud llega a la administración como si fueran sus dueños."""
     conjunto_id = contexto.conjunto_id
-    exigir_finanzas_de(contexto, unidad_id)
+    if not contexto.tiene_rol(Rol.ADMIN) and unidad_id not in unidades_con_finanzas(contexto):
+        if contexto.tiene_rol(*ROLES_DE_CONTROL):
+            raise AccesoDenegado(
+                "ROL_INSUFICIENTE",
+                "Los certificados los solicitan la administración o los residentes de la unidad",
+            )
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
     if await uow.unidades.por_id(conjunto_id, unidad_id) is None:
         raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
     if tipo == TipoCertificado.PAZ_Y_SALVO:
+        if not contexto.tiene_rol(Rol.ADMIN):
+            await _exigir_paz_y_salvo_del_arriendo(uow, contexto, unidad_id)
         await _exigir_paz_y_salvo(uow, conjunto_id, unidad_id)
     pendientes = await uow.certificados.listar(
         conjunto_id, frozenset({unidad_id}), EstadoCertificado.SOLICITADO
@@ -247,8 +281,28 @@ async def listar(
     contexto: ContextoConjunto,
     estado: EstadoCertificado | None,
 ) -> list[CertificadoCartera]:
-    unidades = None if contexto.tiene_rol(*ROLES_DE_CONTROL) else unidades_con_finanzas(contexto)
-    return list(await uow.certificados.listar(contexto.conjunto_id, unidades, estado))
+    """El arrendatario y su familiar no ven los certificados que se pidieron antes de su
+    arriendo (el certificado de deuda del propietario, por ejemplo)."""
+    exigir_acceso_cartera(contexto)
+    if contexto.tiene_rol(*ROLES_DE_CONTROL):
+        return list(await uow.certificados.listar(contexto.conjunto_id, None, estado))
+    unidades = unidades_con_finanzas(contexto)
+    desde = {u: await inicio_visible(uow, contexto, u) for u in unidades}
+    return [
+        c
+        for c in await uow.certificados.listar(contexto.conjunto_id, unidades, estado)
+        if certificado_visible(c, desde.get(c.unidad_id), contexto.usuario.id)
+    ]
+
+
+async def obtener(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, certificado_id: UUID
+) -> CertificadoCartera:
+    visibles = await listar(uow, contexto, None)
+    certificado = next((c for c in visibles if c.id == certificado_id), None)
+    if certificado is None:
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "El certificado no existe")
+    return certificado
 
 
 @dataclass(frozen=True, slots=True)

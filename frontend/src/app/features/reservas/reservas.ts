@@ -522,7 +522,8 @@ function hora(valor: unknown): string {
                   r.solicitanteNombre
                 }})
                 <span class="tc-secundario block"
-                  >{{ pct(r.devolucion?.porcentaje ?? 0) }} de {{ pesos(r.valor) }} · cancelada el
+                  >{{ pct(r.devolucion?.porcentaje ?? 0) }} de {{ pesos(r.valor) }} ·
+                  {{ r.estado === 'RECHAZADA' ? 'rechazada' : 'cancelada' }} el
                   {{ r.devolucion?.creadaEn | date: 'dd/MM/yyyy HH:mm' }} ·
                   {{ r.devolucion?.motivo }}</span
                 >
