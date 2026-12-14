@@ -79,6 +79,25 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
     >
     <mat-sidenav-container class="h-full">
       <mat-sidenav #menu [mode]="angosta() ? 'over' : 'side'" [opened]="!angosta()">
+        <div class="tc-menu-marca">
+          <div class="flex items-center gap-2.5">
+            <span class="tc-menu-emblema" aria-hidden="true">
+              <mat-icon>home_work</mat-icon>
+            </span>
+            <div class="min-w-0">
+              <p class="tc-menu-wordmark">tuCasa</p>
+              <p class="tc-menu-sub">Portal residencial</p>
+            </div>
+          </div>
+          @if (sesion.conjuntoActivo(); as activo) {
+            <div class="tc-menu-conjunto">
+              <span class="tc-menu-etiqueta">Conjunto activo</span>
+              <span class="truncate text-sm font-semibold text-white" [title]="activo.nombre">{{
+                activo.nombre
+              }}</span>
+            </div>
+          }
+        </div>
         @if (sesion.conjuntos().length > 0) {
           <mat-nav-list aria-label="Menú del conjunto" class="pb-2">
             @for (s of seccionesConjunto(); track s.grupo; let primera = $first) {
@@ -148,17 +167,24 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                 <mat-icon>menu</mat-icon>
               </button>
             }
-            <span class="inline-flex min-w-0 items-center gap-2 font-medium">
+            <span class="inline-flex min-w-0 items-center gap-2.5 font-semibold tracking-tight">
               @if (logo.url(); as url) {
                 <img
                   class="tc-logo-barra"
                   [src]="url"
                   [alt]="'Logo de ' + (sesion.conjuntoActivo()?.nombre ?? 'el conjunto')"
                 />
-              } @else {
-                <mat-icon aria-hidden="true">home_work</mat-icon>
+              } @else if (angosta()) {
+                <span class="tc-insignia-barra" aria-hidden="true">
+                  <mat-icon>home_work</mat-icon>
+                </span>
               }
-              tuCasa
+              <span [class.sr-only]="!angosta() && !!sesion.conjuntoActivo()">tuCasa</span>
+              @if (!angosta() && sesion.conjuntoActivo(); as c) {
+                @if (sesion.conjuntos().length === 1) {
+                  <span class="tc-barra-conjunto truncate" [title]="c.nombre">{{ c.nombre }}</span>
+                }
+              }
             </span>
             <span class="min-w-0 flex-1"></span>
             @if (sesion.conjuntos().length > 1) {
@@ -173,10 +199,6 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
                   }
                 </mat-select>
               </mat-form-field>
-            } @else if (sesion.conjuntoActivo(); as c) {
-              <span class="hidden min-w-0 truncate text-sm sm:inline" [title]="c.nombre">{{
-                c.nombre
-              }}</span>
             }
             <tc-campana />
             <button
@@ -210,20 +232,31 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
               }
             </mat-menu>
             <button
-              mat-icon-button
               type="button"
-              class="shrink-0"
+              class="tc-boton-cuenta shrink-0"
               [matMenuTriggerFor]="cuenta"
               aria-label="Mi cuenta"
               matTooltip="Mi cuenta"
             >
-              <mat-icon>account_circle</mat-icon>
+              <span class="tc-avatar-barra" aria-hidden="true">{{ inicialesUsuario() }}</span>
+              <span class="hidden max-w-36 truncate text-sm font-medium md:inline">
+                {{ sesion.perfil()?.usuario?.nombreCompleto }}
+              </span>
+              <mat-icon aria-hidden="true" class="!h-4 !w-4 !text-base opacity-70">expand_more</mat-icon>
             </button>
             <mat-menu #cuenta="matMenu">
-              <p class="m-0 px-4 py-2 text-sm">{{ sesion.perfil()?.usuario?.nombreCompleto }}</p>
-              @if (sesion.conjuntos().length === 1 && sesion.conjuntoActivo(); as c) {
-                <p class="tc-secundario m-0 px-4 pb-2 sm:hidden">{{ c.nombre }}</p>
-              }
+              <div class="tc-cuenta-cabecera">
+                <span class="tc-avatar-iniciales" aria-hidden="true">{{ inicialesUsuario() }}</span>
+                <div class="min-w-0">
+                  <p class="m-0 truncate text-sm font-semibold">
+                    {{ sesion.perfil()?.usuario?.nombreCompleto }}
+                  </p>
+                  @if (sesion.conjuntos().length === 1 && sesion.conjuntoActivo(); as c) {
+                    <p class="tc-secundario m-0 truncate text-xs sm:hidden">{{ c.nombre }}</p>
+                  }
+                </div>
+              </div>
+              <mat-divider class="!my-1" />
               <a mat-menu-item routerLink="/cuenta/perfil">Mi perfil</a>
               <a mat-menu-item routerLink="/cuenta/seguridad">Seguridad</a>
               <a mat-menu-item routerLink="/cuenta/mis-datos">Mis datos</a>
@@ -237,7 +270,7 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
           #principal
           id="contenido"
           tabindex="-1"
-          class="mx-auto box-border w-full max-w-[100rem] flex-1 p-4 outline-none"
+          class="mx-auto box-border w-full max-w-[100rem] flex-1 px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-7"
         >
           <tc-aviso-suscripcion />
           <tc-aviso-notificaciones />
@@ -257,23 +290,140 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
   `,
   styles: `
     mat-nav-list {
-      padding-inline: 0.5rem;
+      padding-inline: 0.625rem;
+    }
+
+    .tc-menu-marca {
+      display: grid;
+      gap: 0.875rem;
+      padding: 1.125rem 1rem 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .tc-menu-emblema {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 2.35rem;
+      height: 2.35rem;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #7fd3a2 0%, #4ea877 100%);
+      color: #0b2417;
+    }
+
+    .tc-menu-wordmark {
+      margin: 0;
+      font-family: 'Fraunces', 'Plus Jakarta Sans Variable', Georgia, serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+      line-height: 1.05;
+      color: #ffffff;
+    }
+
+    .tc-menu-sub {
+      margin: 0.1rem 0 0;
+      font-size: 0.75rem;
+      color: #9bb8a7;
+    }
+
+    .tc-menu-conjunto {
+      display: grid;
+      gap: 0.1rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: var(--tc-radio-m);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .tc-menu-etiqueta {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #8cb39c;
     }
 
     .tc-grupo-menu {
       margin: 0;
-      padding-inline: 0.5rem;
-      font: var(--mat-sys-label-medium);
-      color: var(--mat-sys-on-surface-variant);
+      padding-inline: 0.625rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #8cb39c;
     }
 
     .tc-contexto {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      margin: 0 0 0.25rem;
+      margin: 0 0 0.625rem;
+      padding: 0.25rem 0.85rem 0.25rem 0.25rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-lowest);
+      box-shadow: var(--tc-sombra-1);
       font: var(--mat-sys-label-large);
       color: var(--mat-sys-on-surface-variant);
+    }
+
+    .tc-insignia-barra {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: var(--tc-radio-s);
+      background: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
+    }
+
+    .tc-barra-conjunto {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--tc-barra-tinta);
+    }
+
+    .tc-boton-cuenta {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      height: 2.5rem;
+      padding: 0.2rem 0.65rem 0.2rem 0.25rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 999px;
+      background: var(--mat-sys-surface-container-lowest);
+      color: var(--tc-barra-tinta);
+      font: inherit;
+      cursor: pointer;
+      &:hover {
+        border-color: var(--mat-sys-primary);
+      }
+      &:focus-visible {
+        outline: 3px solid var(--mat-sys-primary);
+        outline-offset: 2px;
+      }
+    }
+
+    .tc-avatar-barra,
+    .tc-avatar-iniciales {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 50%;
+      background: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
+      font: var(--mat-sys-label-large);
+      font-weight: 700;
+    }
+
+    .tc-cuenta-cabecera {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      max-width: 16rem;
+      padding: 0.5rem 1rem;
     }
 
     .tc-logo-barra {
@@ -281,8 +431,8 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
       height: 2.25rem;
       max-width: 7rem;
       object-fit: contain;
-      /* Un logo oscuro sigue legible sobre la barra de color. */
       padding: 0.125rem 0.25rem;
+      border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--mat-sys-corner-small);
       background: #fff;
     }
@@ -294,8 +444,9 @@ const TEMAS: Record<PreferenciaTema, { texto: string; icono: string }> = {
       border-radius: 999px;
       text-align: center;
       font: var(--mat-sys-label-medium);
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
+      font-weight: 700;
+      background: #e6b37d;
+      color: #2b1804;
     }
 
     .tc-selector-conjunto {
@@ -352,6 +503,16 @@ export class Shell {
   protected readonly contexto = computed(() => {
     const entrada = entradaDeRuta(this.url(), [...this.menuConjunto(), ...MENU_PLATAFORMA]);
     return entrada && entrada.ruta !== '/inicio' ? entrada : null;
+  });
+
+  protected readonly inicialesUsuario = computed(() => {
+    const partes = (this.sesion.perfil()?.usuario?.nombreCompleto ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    return partes.length >= 2
+      ? `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase()
+      : (partes[0]?.slice(0, 2).toUpperCase() ?? 'TC');
   });
 
   constructor() {

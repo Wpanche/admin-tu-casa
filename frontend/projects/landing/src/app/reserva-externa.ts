@@ -95,8 +95,12 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
     <a class="tc-saltar" href="#contenido-reserva">Saltar al contenido</a>
     <header class="tc-re-barra">
       <div class="tc-re-ancho flex items-center justify-between gap-3">
-        <a class="tc-re-marca" [routerLink]="['/c', direccion()]">
+        <a class="tc-re-marca min-w-0" [routerLink]="['/c', direccion()]">
           <tc-marca-conjunto [vitrina]="vitrina()" [direccion]="direccion()" />
+        </a>
+        <a mat-button class="shrink-0" [routerLink]="['/c', direccion()]" aria-label="Volver al conjunto">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>
+          Volver
         </a>
       </div>
     </header>
@@ -109,16 +113,21 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
         <p>El conjunto no tiene una página pública con esta dirección o la retiró.</p>
         <a mat-flat-button routerLink="/">Conoce tuCasa</a>
       } @else if (creada(); as enlace) {
-        <h1 class="tc-re-titulo">Recibimos tu solicitud</h1>
-        <p class="tc-re-texto" role="status">
-          La administración de {{ vitrina()?.nombre }} la revisará y te escribirá al correo que
-          registraste. Si la aprueba, desde ese mismo enlace pagas para confirmarla.
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <a mat-flat-button [href]="enlace">Ver mi reserva</a>
-          <a mat-stroked-button [routerLink]="['/c', direccion()]"
-            >Volver a la página del conjunto</a
-          >
+        <div class="tc-tarjeta tc-re-exito">
+          <span class="tc-icono-grupo tc-grupo-hogar" aria-hidden="true">
+            <mat-icon>check_circle</mat-icon>
+          </span>
+          <h1 class="tc-re-titulo">Recibimos tu solicitud</h1>
+          <p class="tc-re-texto" role="status">
+            La administración de {{ vitrina()?.nombre }} la revisará y te escribirá al correo que
+            registraste. Si la aprueba, desde ese mismo enlace pagas para confirmarla.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button [href]="enlace">Ver mi reserva</a>
+            <a mat-stroked-button [routerLink]="['/c', direccion()]"
+              >Volver a la página del conjunto</a
+            >
+          </div>
         </div>
       } @else if (sinOferta()) {
         <h1 class="tc-re-titulo">Reservas para visitantes</h1>
@@ -374,7 +383,7 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
       display: flex;
       flex-direction: column;
       min-height: 100dvh;
-      background: var(--mat-sys-surface);
+      background: var(--mat-sys-surface-container-low);
       color: var(--mat-sys-on-surface);
     }
     .tc-re-ancho {
@@ -383,32 +392,52 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
     }
     main {
       flex: 1;
-      padding-block: clamp(1.5rem, 1rem + 2.5vw, 3rem);
+      padding-block: clamp(1.75rem, 1.25rem + 2.5vw, 3.25rem);
     }
     .tc-re-barra {
-      padding-block: 0.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      padding-block: 0.625rem;
+      background: color-mix(in oklab, var(--mat-sys-surface) 88%, transparent);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--mat-sys-outline-variant);
     }
     .tc-re-marca {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.625rem;
       min-height: 2.75rem;
       font: var(--mat-sys-title-large);
-      color: var(--mat-sys-primary);
+      font-weight: 700;
+      color: var(--mat-sys-on-surface);
       text-decoration: none;
       overflow-wrap: anywhere;
     }
     .tc-re-titulo {
       margin: 0 0 0.75rem;
       font: var(--mat-sys-headline-medium);
+      font-weight: 700;
+      letter-spacing: -0.015em;
       text-wrap: balance;
       overflow-wrap: anywhere;
     }
     .tc-re-texto {
       max-width: 65ch;
       margin: 0 0 1.5rem;
+      color: var(--mat-sys-on-surface-variant);
       text-wrap: pretty;
+    }
+    .tc-re-exito {
+      display: grid;
+      justify-items: start;
+      gap: 0.75rem;
+      padding: 1.75rem;
+      border-radius: var(--tc-radio-l);
+      .tc-re-titulo,
+      .tc-re-texto {
+        margin-bottom: 0;
+      }
     }
     .tc-re-formulario {
       display: flex;
@@ -421,12 +450,15 @@ function horasEnOrden(grupo: AbstractControl): ValidationErrors | null {
       gap: 0.25rem;
       min-width: 0;
       margin: 0 0 1rem;
-      padding: 1rem;
+      padding: 1.375rem;
       border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--mat-sys-corner-medium);
+      border-radius: var(--tc-radio-l);
+      background: var(--mat-sys-surface-container-lowest);
+      box-shadow: var(--tc-sombra-1);
       legend {
-        padding-inline: 0.25rem;
+        padding-inline: 0.5rem;
         font: var(--mat-sys-title-medium);
+        font-weight: 700;
       }
     }
     .tc-re-fila {

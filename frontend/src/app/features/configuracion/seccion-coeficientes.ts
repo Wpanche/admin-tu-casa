@@ -171,11 +171,11 @@ const BORRADOR_VACIO: Borrador = { unidades: {}, nuevas: [] };
       <form class="mt-4 flex flex-col gap-1" (ngSubmit)="agregarNueva()" aria-label="Agregar unidad">
         <h3 class="m-0 text-base">Agregar unidad</h3>
         <div class="flex flex-wrap items-start gap-2">
-          <mat-form-field class="w-full sm:w-32">
+          <mat-form-field class="w-full sm:w-28">
             <mat-label>Torre</mat-label>
             <input matInput name="torre" [(ngModel)]="nueva.torre" maxlength="40" />
           </mat-form-field>
-          <mat-form-field class="w-full sm:w-32">
+          <mat-form-field class="w-full sm:w-28">
             <mat-label>Número</mat-label>
             <input matInput name="numero" [(ngModel)]="nueva.numero" maxlength="40" required />
           </mat-form-field>

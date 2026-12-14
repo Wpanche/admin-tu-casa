@@ -45,8 +45,12 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
     <a class="tc-saltar" href="#contenido-registro">Saltar al contenido</a>
     <header class="tc-rp-barra">
       <div class="tc-rp-ancho flex items-center justify-between gap-3">
-        <a class="tc-rp-marca" [routerLink]="['/c', direccion()]">
+        <a class="tc-rp-marca min-w-0" [routerLink]="['/c', direccion()]">
           <tc-marca-conjunto [vitrina]="vitrina()" [direccion]="direccion()" />
+        </a>
+        <a mat-button class="shrink-0" [routerLink]="['/c', direccion()]" aria-label="Volver al conjunto">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>
+          Volver
         </a>
       </div>
     </header>
@@ -59,24 +63,31 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
         <p>El conjunto no tiene una página pública con esta dirección o la retiró.</p>
         <a mat-flat-button routerLink="/">Conoce tuCasa</a>
       } @else if (recibido()) {
-        <h1 class="tc-rp-titulo">Recibimos tu registro</h1>
-        <p class="tc-rp-texto" role="status">
-          La administración de {{ vitrina()?.nombre }} revisará tus documentos y te escribirá al
-          correo que registraste, tanto si te aprueba como si necesita algo más.
-        </p>
-        <a mat-stroked-button [routerLink]="['/c', direccion()]">Volver a la página del conjunto</a>
+        <div class="tc-tarjeta tc-rp-exito">
+          <span class="tc-icono-grupo tc-grupo-hogar" aria-hidden="true">
+            <mat-icon>check_circle</mat-icon>
+          </span>
+          <h1 class="tc-rp-titulo">Recibimos tu registro</h1>
+          <p class="tc-rp-texto" role="status">
+            La administración de {{ vitrina()?.nombre }} revisará tus documentos y te escribirá al
+            correo que registraste, tanto si te aprueba como si necesita algo más.
+          </p>
+          <a mat-stroked-button [routerLink]="['/c', direccion()]">Volver a la página del conjunto</a>
+        </div>
       } @else if (vitrina(); as v) {
-        <h1 class="tc-rp-titulo">Regístrate como proveedor de {{ v.nombre }}</h1>
-        <p class="tc-rp-texto">
-          Con el registro aprobado, la administración puede invitarte a sus licitaciones. Ten a mano
-          tu RUT en PDF; el certificado de cámara de comercio es opcional.
-        </p>
-        <form
-          [formGroup]="formulario"
-          (ngSubmit)="enviar()"
-          class="tc-rp-formulario"
-          aria-label="Registro de proveedor"
-        >
+        <div class="tc-tarjeta tc-rp-caja">
+          <p class="tc-eyebrow">Registro de proveedores</p>
+          <h1 class="tc-rp-titulo">Regístrate como proveedor de {{ v.nombre }}</h1>
+          <p class="tc-rp-texto">
+            Con el registro aprobado, la administración puede invitarte a sus licitaciones. Ten a
+            mano tu RUT en PDF; el certificado de cámara de comercio es opcional.
+          </p>
+          <form
+            [formGroup]="formulario"
+            (ngSubmit)="enviar()"
+            class="tc-rp-formulario"
+            aria-label="Registro de proveedor"
+          >
           <div class="tc-rp-fila">
             <mat-form-field>
               <mat-label>Razón social o nombre</mat-label>
@@ -167,6 +178,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
             </button>
           </div>
         </form>
+        </div>
       } @else if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
       }
@@ -185,7 +197,7 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
       display: flex;
       flex-direction: column;
       min-height: 100dvh;
-      background: var(--mat-sys-surface);
+      background: var(--mat-sys-surface-container-low);
       color: var(--mat-sys-on-surface);
     }
     .tc-rp-ancho {
@@ -194,37 +206,63 @@ const PATRON_NIT = /^[0-9]{5,15}(-[0-9])?$/;
     }
     main {
       flex: 1;
-      padding-block: clamp(1.5rem, 1rem + 2.5vw, 3rem);
+      padding-block: clamp(1.75rem, 1.25rem + 2.5vw, 3.25rem);
     }
     .tc-rp-barra {
-      padding-block: 0.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      padding-block: 0.625rem;
+      background: color-mix(in oklab, var(--mat-sys-surface) 88%, transparent);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--mat-sys-outline-variant);
     }
     .tc-rp-marca {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.625rem;
       min-height: 2.75rem;
       font: var(--mat-sys-title-large);
-      color: var(--mat-sys-primary);
+      font-weight: 700;
+      color: var(--mat-sys-on-surface);
       text-decoration: none;
       overflow-wrap: anywhere;
     }
     .tc-rp-titulo {
       margin: 0 0 0.75rem;
       font: var(--mat-sys-headline-medium);
+      font-weight: 700;
+      letter-spacing: -0.015em;
       text-wrap: balance;
       overflow-wrap: anywhere;
     }
     .tc-rp-texto {
       max-width: 65ch;
       margin: 0 0 1.5rem;
+      color: var(--mat-sys-on-surface-variant);
       text-wrap: pretty;
+    }
+    .tc-rp-caja {
+      box-sizing: border-box;
+      min-width: 0;
+      padding: clamp(1rem, 0.75rem + 1.5vw, 2rem);
+      border-radius: var(--tc-radio-l);
     }
     .tc-rp-formulario {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: 0.35rem;
+    }
+    .tc-rp-exito {
+      display: grid;
+      justify-items: start;
+      gap: 0.75rem;
+      padding: 1.75rem;
+      border-radius: var(--tc-radio-l);
+      .tc-rp-titulo,
+      .tc-rp-texto {
+        margin-bottom: 0;
+      }
     }
     .tc-rp-fila {
       display: grid;

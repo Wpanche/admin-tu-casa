@@ -17,13 +17,17 @@ import { MatIconModule } from '@angular/material/icon';
     :host {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
-      margin-block: 0.75rem;
-      padding: 1rem;
-      max-width: 40rem;
-      border: 1px dashed var(--mat-sys-outline-variant);
-      border-radius: 12px;
-      background: var(--mat-sys-surface-container-lowest);
+      gap: 1rem;
+      margin-block: 1rem;
+      padding: 1.25rem 1.5rem;
+      max-width: 42rem;
+      border: 1px dashed color-mix(in oklab, var(--mat-sys-primary) 28%, var(--mat-sys-outline-variant));
+      border-radius: var(--tc-radio-l);
+      background: color-mix(
+        in oklab,
+        var(--mat-sys-primary) 3%,
+        var(--mat-sys-surface-container-lowest)
+      );
       color: var(--mat-sys-on-surface-variant);
     }
 
@@ -32,10 +36,11 @@ import { MatIconModule } from '@angular/material/icon';
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      width: 2.5rem;
-      height: 2.5rem;
-      border-radius: 50%;
-      background: var(--mat-sys-surface-container-high);
+      width: 2.75rem;
+      height: 2.75rem;
+      border-radius: var(--tc-radio-m);
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
     }
   `,
 })
