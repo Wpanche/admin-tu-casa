@@ -9,7 +9,7 @@ import { ErrorApi } from '../api/tipos';
 import { AutenticacionService } from '../auth/autenticacion.service';
 import { CONFIGURACION } from '../config/configuracion';
 import { SesionService } from '../sesion/sesion.service';
-import { conjuntoInterceptor, erroresInterceptor, tokenInterceptor } from './interceptores';
+import { conjuntoInterceptor, erroresInterceptor, mensajeValidacionApi, tokenInterceptor } from './interceptores';
 
 const API = 'https://api.pruebas.example.com/api/v1';
 
@@ -74,5 +74,23 @@ describe('interceptores', () => {
     expect(error).toBeInstanceOf(ErrorApi);
     expect((error as ErrorApi).codigo).toBe('HABEAS_DATA_REQUERIDO');
     expect(navegar).toHaveBeenCalledWith(['/habeas-data']);
+  });
+});
+
+describe('mensajeValidacionApi', () => {
+  it('dice el campo y el límite de un 422 de validación', () => {
+    const largo = { detail: [{ type: 'string_too_long', loc: ['body', 'referencia'], ctx: { max_length: 60 } }] };
+    expect(mensajeValidacionApi(largo)).toBe('La referencia admite máximo 60 caracteres.');
+    const falta = { detail: [{ type: 'missing', loc: ['body', 'referencia'] }] };
+    expect(mensajeValidacionApi(falta)).toBe('Falta la referencia.');
+    const corto = { detail: [{ type: 'string_too_short', loc: ['body', 'placa'], ctx: { min_length: 3 } }] };
+    expect(mensajeValidacionApi(corto)).toBe('La placa debe tener al menos 3 caracteres.');
+  });
+
+  it('sin un campo conocido deja el mensaje general', () => {
+    expect(mensajeValidacionApi({ detail: [{ type: 'missing', loc: ['body', 'otro'] }] })).toBe(
+      'Revisa los datos ingresados.',
+    );
+    expect(mensajeValidacionApi(null)).toBe('Revisa los datos ingresados.');
   });
 });
