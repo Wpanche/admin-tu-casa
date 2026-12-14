@@ -61,6 +61,8 @@ class Vitrina:
     documentos_publicos: tuple[UUID, ...] = ()
     # Color principal de la página («#1565c0»); None deja el verde de tuCasa.
     color_principal: str | None = None
+    # Imagen de portada de la página (archivo del conjunto); None deja el fondo de color.
+    banner_archivo_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

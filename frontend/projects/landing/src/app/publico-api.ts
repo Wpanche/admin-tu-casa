@@ -113,6 +113,11 @@ export class PublicoApi {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/fotos/${encodeURIComponent(fotoId)}`;
   }
 
+  /** URL de la imagen de portada; la versión cambia con la imagen, así la caché no la retiene. */
+  urlBanner(direccionWeb: string, version: string): string {
+    return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/banner?v=${encodeURIComponent(version)}`;
+  }
+
   /** URL de un documento que la administración publicó (reglamento, manual de convivencia). */
   urlDocumento(direccionWeb: string, documentoId: string): string {
     return `${BASE}/conjuntos/${encodeURIComponent(direccionWeb)}/documentos/${encodeURIComponent(documentoId)}`;

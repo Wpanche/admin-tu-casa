@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { PortadaVitrina } from './portada-vitrina';
 import { ColorPagina } from './color-pagina';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -35,6 +36,7 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
     MatButtonModule,
     MatCheckboxModule,
     ColorPagina,
+    PortadaVitrina,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -171,7 +173,9 @@ const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
             }
           </form>
         </mat-tab>
-        <mat-tab label="Fotos">
+        <mat-tab label="Portada y fotos">
+          <tc-portada-vitrina [vitrina]="v" (cambio)="vitrina.set($event)" />
+          <h2 class="tc-titulo-seccion mb-0 mt-6">Fotos</h2>
           <tc-fotos-vitrina [vitrina]="v" (cambio)="vitrina.set($event)" />
         </mat-tab>
         <mat-tab label="Empleos">

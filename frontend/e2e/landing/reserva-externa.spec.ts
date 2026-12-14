@@ -36,6 +36,7 @@ const VITRINA: VitrinaPublica = {
   sector: '',
   documentos: [],
   colorPrincipal: null,
+  bannerVersion: null,
 };
 
 const OFERTA: OfertaExterna = {

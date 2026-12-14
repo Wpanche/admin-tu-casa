@@ -98,6 +98,12 @@ class VacanteSalida(VacantePublicaSalida):
         return cls(**base.model_dump(), cerrada_en=v.cerrada_en, creada_en=v.creada_en)
 
 
+def _version(archivo_id: UUID | None) -> str | None:
+    """La versión de una imagen es su archivo: al cambiarla, el enlace cambia y la caché no
+    la retiene."""
+    return archivo_id.hex[:16] if archivo_id else None
+
+
 class DocumentoPublicoSalida(Esquema):
     id: UUID
     titulo: str
@@ -130,6 +136,8 @@ class VitrinaSalida(Esquema):
     # Documentos que la administración puede elegir para publicar.
     documentos_publicables: list[DocumentoPublicoSalida]
     color_principal: str | None
+    # Versión de la imagen de portada (cambia con la imagen) o None si no tiene.
+    banner_version: str | None
 
     @classmethod
     def desde(cls, v: VistaVitrina) -> "VitrinaSalida":
@@ -157,6 +165,7 @@ class VitrinaSalida(Esquema):
                 DocumentoPublicoSalida.desde(d) for d in v.documentos_publicables
             ],
             color_principal=vit.color_principal,
+            banner_version=_version(vit.banner_archivo_id),
         )
 
 
@@ -178,6 +187,8 @@ class VitrinaPublicaSalida(Esquema):
     sector: str
     documentos: list[DocumentoPublicoSalida]
     color_principal: str | None
+    # Versión de la imagen de portada (cambia con la imagen) o None si no tiene.
+    banner_version: str | None
     # Versión del logo (cambia con la imagen) o None si el conjunto no tiene logo.
     logo_version: str | None
 
@@ -206,4 +217,5 @@ class VitrinaPublicaSalida(Esquema):
             sector=p.vitrina.sector,
             documentos=[DocumentoPublicoSalida.desde(d) for d in p.documentos],
             color_principal=p.vitrina.color_principal,
+            banner_version=_version(p.vitrina.banner_archivo_id),
         )

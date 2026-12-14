@@ -77,6 +77,44 @@ async def agregar_foto(
     return VitrinaSalida.desde(vista)
 
 
+@router.put("/vitrina/banner", response_model=VitrinaSalida)
+async def poner_banner(
+    uow: Uow, deps: Deps, contexto: Contexto, imagen: Annotated[UploadFile, File()]
+) -> VitrinaSalida:
+    """Imagen de portada de la página pública; reemplaza la anterior."""
+    vista = await vitrina.cambiar_banner(
+        uow,
+        deps.almacen,
+        deps.imagenes,
+        contexto,
+        (imagen.filename or "portada", await leer_limitado(imagen, deps.archivo_max_bytes)),
+        deps.archivo_max_bytes,
+    )
+    return VitrinaSalida.desde(vista)
+
+
+@router.delete("/vitrina/banner", response_model=VitrinaSalida)
+async def quitar_banner(uow: Uow, deps: Deps, contexto: Contexto) -> VitrinaSalida:
+    vista = await vitrina.cambiar_banner(
+        uow, deps.almacen, deps.imagenes, contexto, None, deps.archivo_max_bytes
+    )
+    return VitrinaSalida.desde(vista)
+
+
+@router.get(
+    "/vitrina/banner",
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+    response_class=Response,
+)
+async def banner(uow: Uow, deps: Deps, contexto: Contexto) -> Response:
+    leida = await vitrina.banner_interno(uow, deps.almacen, contexto)
+    return Response(
+        leida.contenido,
+        media_type=leida.tipo_contenido,
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 @router.put("/vitrina/fotos/orden", response_model=VitrinaSalida)
 async def ordenar_fotos(entrada: OrdenFotosEntrada, uow: Uow, contexto: Contexto) -> VitrinaSalida:
     return VitrinaSalida.desde(await vitrina.ordenar_fotos(uow, contexto, entrada.ids))
@@ -152,6 +190,22 @@ async def logo_publico(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> Res
     return Response(
         leido.contenido,
         media_type=leido.tipo_contenido,
+        headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@publico.get(
+    "/publico/conjuntos/{direccion_web}/banner",
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+    response_class=Response,
+)
+async def banner_publico(direccion_web: DireccionWeb, uow: Uow, deps: Deps) -> Response:
+    """Portada de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un
+    día."""
+    leida = await vitrina.banner_publico(uow, deps.almacen, direccion_web)
+    return Response(
+        leida.contenido,
+        media_type=leida.tipo_contenido,
         headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
     )
 

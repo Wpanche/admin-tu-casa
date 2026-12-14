@@ -27,6 +27,7 @@ const VITRINA: VitrinaPublica = {
   sector: '',
   documentos: [],
   colorPrincipal: null,
+  bannerVersion: null,
 };
 
 /** Campos de texto del multipart enviado (los archivos se reportan por nombre). */

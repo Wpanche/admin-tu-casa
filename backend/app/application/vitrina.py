@@ -279,6 +279,73 @@ async def agregar_foto(
     return await _vista(uow, contexto)
 
 
+async def cambiar_banner(
+    uow: UnidadDeTrabajo,
+    almacen: AlmacenArchivos,
+    limpiador: LimpiadorImagenes,
+    contexto: ContextoConjunto,
+    archivo: tuple[str, bytes] | None,
+    max_bytes: int,
+) -> VistaVitrina:
+    """Pone la imagen de portada de la página, o la quita con ``archivo=None``. La anterior se
+    borra del almacén al confirmar."""
+    _exigir_admin(contexto)
+    nuevo: UUID | None = None
+    if archivo is not None:
+        nombre, contenido = archivo
+        guardado = await guardar_archivo(
+            uow,
+            almacen,
+            contexto.conjunto_id,
+            contexto.usuario.id,
+            "vitrina",
+            nombre,
+            contenido,
+            (JPEG, PNG),
+            max_bytes,
+            limpiador,
+        )
+        nuevo = guardado.id
+    existe, previo = await uow.vitrina.cambiar_banner(contexto.conjunto_id, nuevo)
+    if not existe:
+        raise Conflicto(
+            "VITRINA_SIN_GUARDAR", "Guarda la ficha de la página antes de subir la portada"
+        )
+    if previo is not None:
+        for llave in await uow.archivos.eliminar(contexto.conjunto_id, [previo]):
+            uow.al_confirmar(partial(almacen.eliminar, llave))
+    return await _vista(uow, contexto)
+
+
+async def _leer_banner(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, vitrina: Vitrina | None
+) -> FotoPublica:
+    archivo_id = vitrina.banner_archivo_id if vitrina else None
+    archivo = (
+        await uow.archivos.por_id(vitrina.conjunto_id, archivo_id)
+        if vitrina is not None and archivo_id is not None
+        else None
+    )
+    if archivo is None:
+        raise NoEncontrado("BANNER_NO_ENCONTRADO", "La página no tiene imagen de portada")
+    return FotoPublica(await almacen.leer(archivo.llave), archivo.tipo_contenido)
+
+
+async def banner_interno(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto
+) -> FotoPublica:
+    """La portada para la vista previa del portal, aunque la página no esté publicada."""
+    _exigir_lector(contexto)
+    return await _leer_banner(uow, almacen, await uow.vitrina.de_conjunto(contexto.conjunto_id))
+
+
+async def banner_publico(
+    uow: UnidadDeTrabajo, almacen: AlmacenArchivos, direccion_web: str
+) -> FotoPublica:
+    _, vitrina = await _publicada(uow, direccion_web)
+    return await _leer_banner(uow, almacen, vitrina)
+
+
 async def quitar_foto(
     uow: UnidadDeTrabajo, almacen: AlmacenArchivos, contexto: ContextoConjunto, foto_id: UUID
 ) -> VistaVitrina:

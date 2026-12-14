@@ -393,3 +393,56 @@ async def test_color_principal_de_la_pagina(
     # Vacío vuelve al color de tuCasa.
     r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(colorPrincipal=""))
     assert r.json()["colorPrincipal"] is None
+
+
+async def test_imagen_de_portada(cliente: httpx.AsyncClient, escenario: Escenario) -> None:
+    c = _conjunto(escenario)
+    portada = {"imagen": ("portada.png", _PNG, "image/png")}
+
+    # Sin la ficha guardada no hay dónde poner la portada.
+    r = await cliente.put("/api/v1/vitrina/banner", headers=c.de(c.admin), files=portada)
+    assert r.status_code == 409, r.text
+    assert r.json()["codigo"] == "VITRINA_SIN_GUARDAR"
+
+    await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha())
+    assert (await cliente.get("/api/v1/vitrina", headers=c.de(c.admin))).json()[
+        "bannerVersion"
+    ] is None
+
+    # El consejo la consulta, pero no la cambia.
+    r = await cliente.put("/api/v1/vitrina/banner", headers=c.de(c.consejero), files=portada)
+    assert r.status_code == 403, r.text
+
+    r = await cliente.put("/api/v1/vitrina/banner", headers=c.de(c.admin), files=portada)
+    assert r.status_code == 200, r.text
+    primera = r.json()["bannerVersion"]
+    assert primera
+
+    publica = (await cliente.get("/api/v1/publico/conjuntos/los-pinos")).json()
+    assert publica["bannerVersion"] == primera
+    imagen = await cliente.get(f"/api/v1/publico/conjuntos/los-pinos/banner?v={primera}")
+    assert imagen.status_code == 200
+    assert imagen.headers["content-type"] == "image/png"
+    interna = await cliente.get("/api/v1/vitrina/banner", headers=c.de(c.consejero))
+    assert interna.status_code == 200
+
+    # Reemplazarla cambia la versión, así la caché del navegador no muestra la anterior.
+    r = await cliente.put("/api/v1/vitrina/banner", headers=c.de(c.admin), files=portada)
+    assert r.json()["bannerVersion"] not in (None, primera)
+
+    # Un PDF no sirve de portada.
+    r = await cliente.put(
+        "/api/v1/vitrina/banner",
+        headers=c.de(c.admin),
+        files={"imagen": ("portada.pdf", b"%PDF-1.4 nada", "application/pdf")},
+    )
+    assert r.status_code == 422, r.text
+
+    # Guardar la ficha no la borra; quitarla sí.
+    r = await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha())
+    assert r.json()["bannerVersion"]
+    r = await cliente.delete("/api/v1/vitrina/banner", headers=c.de(c.admin))
+    assert r.status_code == 200, r.text
+    assert r.json()["bannerVersion"] is None
+    sin = await cliente.get("/api/v1/publico/conjuntos/los-pinos/banner")
+    assert sin.status_code == 404

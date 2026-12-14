@@ -116,7 +116,14 @@ const CONTRATOS: Record<TipoContrato, string> = {
           </div>
         </section>
       } @else if (vitrina(); as v) {
-        <section class="tc-pc-heroe" aria-labelledby="titulo-conjunto">
+        <section
+          class="tc-pc-heroe"
+          [class.tc-pc-con-portada]="!!v.bannerVersion"
+          [style.--tc-portada]="
+            v.bannerVersion ? 'url(' + api.urlBanner(direccion(), v.bannerVersion) + ')' : null
+          "
+          aria-labelledby="titulo-conjunto"
+        >
           <div class="tc-pc-ancho">
             @if (v.logoVersion) {
               <img
@@ -564,6 +571,23 @@ const CONTRATOS: Record<TipoContrato, string> = {
     }
     .tc-pc-lema {
       font: var(--mat-sys-body-large);
+    }
+    .tc-pc-con-portada {
+      display: grid;
+      align-content: end;
+      min-height: clamp(18rem, 12rem + 22vw, 32rem);
+      color: #fff;
+      background:
+        linear-gradient(to top, #000c, #0006 55%, #0002),
+        var(--tc-portada) center / cover;
+      .tc-pc-ubicacion,
+      .tc-pc-ubicacion a {
+        color: inherit;
+      }
+      .tc-pc-titulo {
+        color: inherit;
+        text-shadow: 0 1px 8px #0008;
+      }
     }
     .tc-pc-seccion {
       padding-block: clamp(1.75rem, 1.25rem + 2.5vw, 3.5rem);

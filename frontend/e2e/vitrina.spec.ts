@@ -4,6 +4,12 @@ import { Escenario, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 const REGLAMENTO = '00000000-0000-4000-8000-0000000000d1';
 
+/** PNG de 1×1 para la portada. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+  'base64',
+);
+
 /** Borrador que entrega la API cuando el conjunto aún no guarda su página. */
 function borrador(puedeEditar: boolean): Vitrina {
   return {
@@ -25,6 +31,7 @@ function borrador(puedeEditar: boolean): Vitrina {
     sector: '',
     documentosPublicos: [],
     colorPrincipal: null,
+    bannerVersion: null,
     documentosPublicables: [
       { id: REGLAMENTO, titulo: 'Reglamento de propiedad horizontal', categoria: 'REGLAMENTO_PH' },
     ],
@@ -138,6 +145,40 @@ test.describe('Página pública del conjunto', () => {
     await expect(tabla.getByText('Abierta')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Publicar vacante' })).toHaveCount(0);
     await expect(tabla.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+  });
+
+  test('la administración sube la portada y la quita', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    const guardada = { ...borrador(true), guardada: true };
+    e.en('GET', '/vitrina', () => guardada)
+      .en('PUT', '/vitrina/banner', () => ({ ...guardada, bannerVersion: 'a1b2c3d4e5f6a7b8' }))
+      .en('DELETE', '/vitrina/banner', () => guardada);
+    await e.iniciar('/pagina-publica');
+    await page.getByRole('tab', { name: 'Portada y fotos' }).click();
+
+    await expect(page.getByText('Sin imagen de portada')).toBeVisible();
+    await page.getByLabel('Elegir imagen de portada').setInputFiles({
+      name: 'portada.png',
+      mimeType: 'image/png',
+      buffer: PNG,
+    });
+    await expect(page.getByRole('button', { name: 'Cambiar portada' })).toBeVisible();
+    expect(e.enviadas('PUT', '/vitrina/banner')[0].cuerpo).toEqual({ imagen: 'portada.png' });
+
+    await page.getByRole('button', { name: 'Quitar portada' }).click();
+    await expect(page.getByRole('button', { name: 'Subir portada' })).toBeVisible();
+    expect(e.enviadas('DELETE', '/vitrina/banner')).toHaveLength(1);
+  });
+
+  test('sin guardar la ficha no se puede subir la portada', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/vitrina', () => borrador(true));
+    await e.iniciar('/pagina-publica');
+    await page.getByRole('tab', { name: 'Portada y fotos' }).click();
+    await expect(
+      page.getByText('Guarda primero la ficha de la página para subir la portada.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Subir portada' })).toHaveCount(0);
   });
 
   test('la administración publica una vacante y la cierra', async ({ page }) => {

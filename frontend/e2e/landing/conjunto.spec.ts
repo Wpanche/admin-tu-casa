@@ -112,6 +112,7 @@ const VITRINA: VitrinaPublica = {
   sector: 'A dos cuadras del parque principal, con colegios y transporte cerca.',
   documentos: [{ id: 'd1', titulo: 'Manual de convivencia 2026', categoria: 'MANUAL_CONVIVENCIA' }],
   colorPrincipal: '#1565c0',
+  bannerVersion: 'b1c2d3e4f5a6b7c8',
 };
 
 /** PNG de 1×1 para responder las fotos. */
@@ -133,6 +134,9 @@ async function abrir(page: Page, vitrina: VitrinaPublica | null): Promise<void> 
         }),
   );
   await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/logo?v=*`, (r) =>
+    r.fulfill({ body: PNG, contentType: 'image/png' }),
+  );
+  await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/banner?v=*`, (r) =>
     r.fulfill({ body: PNG, contentType: 'image/png' }),
   );
   await page.route(`**/api/v1/publico/conjuntos/${DIRECCION}/fotos/*`, (r) =>
@@ -224,6 +228,14 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
       .getByRole('link', { name: 'Manual de convivencia 2026' }),
   ).toHaveAttribute('href', `/api/v1/publico/conjuntos/${DIRECCION}/documentos/d1`);
 
+  // La portada va de fondo en el encabezado, con su versión en el enlace.
+  const heroe = page.locator('.tc-pc-heroe');
+  await expect(heroe).toHaveClass(/tc-pc-con-portada/);
+  await expect(heroe).toHaveCSS(
+    'background-image',
+    new RegExp(`/api/v1/publico/conjuntos/${DIRECCION}/banner\\?v=b1c2d3e4f5a6b7c8`),
+  );
+
   // El color que eligió la administración tiñe la página y la barra del navegador.
   const pagina = page.locator('tc-pagina-conjunto');
   await expect(pagina).toHaveClass(/tc-tema-conjunto/);
@@ -245,8 +257,10 @@ test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
     sector: '',
     documentos: [],
     colorPrincipal: null,
+    bannerVersion: null,
   });
   await expect(page.locator('tc-pagina-conjunto')).not.toHaveClass(/tc-tema-conjunto/);
+  await expect(page.locator('.tc-pc-heroe')).not.toHaveClass(/tc-pc-con-portada/);
   await expect(page.getByText(VITRINA.ciudad)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en el mapa' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Trabaja con nosotros' })).toHaveCount(0);

@@ -64,6 +64,7 @@ function vitrina(puedeEditar: boolean): Vitrina {
     sector: '',
     documentosPublicos: [],
     colorPrincipal: null,
+    bannerVersion: null,
     documentosPublicables: [],
     puedeEditar,
   };
