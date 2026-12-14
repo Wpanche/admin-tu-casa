@@ -260,7 +260,11 @@ async def correspondencia(
         raise AccesoDenegado(
             "NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve su correspondencia"
         )
-    return await uow.correspondencia.listar(contexto.conjunto_id, habitadas, estado)
+    # Desde que ve el historial de la unidad: el arrendatario nuevo no ve los remitentes del
+    # ocupante anterior (Ley 1581).
+    return await uow.correspondencia.listar(
+        contexto.conjunto_id, habitadas, estado, contexto.historial_de(habitadas)
+    )
 
 
 async def entregar_correspondencia(
@@ -364,7 +368,11 @@ async def foto_correspondencia(
 ) -> str:
     registro = await uow.correspondencia.por_id(contexto.conjunto_id, correspondencia_id)
     if registro is None or not (
-        contexto.tiene_rol(Rol.GUARD, Rol.ADMIN) or contexto.habita(registro.unidad_id)
+        contexto.tiene_rol(Rol.GUARD, Rol.ADMIN)
+        or (
+            contexto.habita(registro.unidad_id)
+            and contexto.ve_historial(registro.unidad_id, registro.fecha_recepcion)
+        )
     ):
         raise NoEncontrado("CORRESPONDENCIA_NO_ENCONTRADA", "El registro no existe")
     return await url_de(almacen, registro.foto)

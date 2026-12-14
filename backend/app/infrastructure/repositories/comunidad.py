@@ -376,6 +376,31 @@ class RepositorioReservasPostgres(RepositorioBase):
         )
         return [_reserva(f) for f in filas]
 
+    async def cancelar_futuras_sin_pago(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        solicitante_id: UUID,
+        resuelta_por_id: UUID | None,
+        motivo: str,
+        cuando: datetime,
+    ) -> Sequence[UUID]:
+        # La franja es hora local: ``cuando`` se pasa a la zona horaria de la sesión, que es la
+        # del conjunto.
+        filas = await self._todos(
+            """
+            UPDATE reservas_zona
+               SET estado = 'CANCELADA', resuelta_por_id = %s, motivo = %s, actualizada_en = %s
+             WHERE conjunto_id = %s AND unidad_id = %s AND solicitante_id = %s
+               AND estado IN ('PENDIENTE_PAGO', 'APROBADA', 'CONFIRMADA')
+               AND pagada_en IS NULL AND pago_reportado_en IS NULL
+               AND fecha_reserva + hora_inicio > %s::timestamptz::timestamp
+            RETURNING id
+            """,
+            (resuelta_por_id, motivo, cuando, conjunto_id, unidad_id, solicitante_id, cuando),
+        )
+        return [f["id"] for f in filas]
+
     async def resolver(
         self,
         conjunto_id: UUID,

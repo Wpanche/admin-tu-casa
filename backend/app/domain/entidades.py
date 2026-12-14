@@ -239,7 +239,32 @@ class ContextoConjunto:
     @property
     def historial_por_unidad(self) -> dict[UUID, date | None]:
         """``historial_desde`` de cada unidad del usuario."""
-        return {u: self.historial_desde(u) for u in self.unidad_ids}
+        return self.historial_de(self.unidad_ids)
+
+    def historial_de(self, unidad_ids: frozenset[UUID]) -> dict[UUID, date | None]:
+        """``historial_desde`` de las unidades dadas (por ejemplo, solo las que habita)."""
+        return {u: self.historial_desde(u) for u in unidad_ids}
+
+    def fin_de_residencia(self, unidad_id: UUID) -> date | None:
+        """Último día del usuario en la unidad (``None``: sin fecha de fin).
+
+        Con varias membresías en la unidad cuenta la que termina más tarde; los familiares
+        heredan la fecha de fin del titular de su hogar al ser invitados."""
+        residencias = self.residencias(unidad_id)
+        if not residencias or any(m.fecha_fin is None for m in residencias):
+            return None
+        return max(m.fecha_fin for m in residencias if m.fecha_fin is not None)
+
+    def es_arriendo(self, unidad_id: UUID) -> bool:
+        """Si el usuario está en la unidad por un arriendo (arrendatario o su familiar)."""
+        return any(
+            m.tipo_residente == TipoResidente.ARRENDATARIO
+            or (
+                m.tipo_residente == TipoResidente.FAMILIAR
+                and m.titular_tipo == TipoResidente.ARRENDATARIO
+            )
+            for m in self.residencias(unidad_id)
+        )
 
     def ve_historial(self, unidad_id: UUID, creado_en: datetime) -> bool:
         """Si el registro de la unidad creado en ``creado_en`` (hora local del conjunto) es
@@ -363,6 +388,9 @@ class Mascota:
     datos: DatosMascota
     carne_vacunas: Archivo | None
     poliza: Archivo | None
+    # Hora local del conjunto: con ella se decide si el residente la ve
+    # (``ContextoConjunto.ve_historial``).
+    creada_en: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -28,7 +28,10 @@ SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
 
 @router.get("/unidades/{unidad_id}/ocupantes", response_model=list[OcupanteSalida])
 async def ocupantes(unidad_id: UUID, uow: Uow, contexto: Contexto) -> list[OcupanteSalida]:
-    return [OcupanteSalida.desde(m) for m in await residentes.ocupantes(uow, contexto, unidad_id)]
+    return [
+        OcupanteSalida.desde(m, con_datos_de_cuenta=residentes.ve_datos_de_cuenta(contexto, m))
+        for m in await residentes.ocupantes(uow, contexto, unidad_id)
+    ]
 
 
 @router.post("/unidades/{unidad_id}/ocupantes", response_model=OcupanteSalida, status_code=201)
@@ -56,7 +59,9 @@ async def invitar_ocupante(
         ),
         deps.hoy(),
     )
-    return OcupanteSalida.desde(miembro)
+    return OcupanteSalida.desde(
+        miembro, con_datos_de_cuenta=residentes.ve_datos_de_cuenta(contexto, miembro)
+    )
 
 
 @router.post("/unidades/{unidad_id}/traspaso", response_model=list[OcupanteSalida], status_code=201)

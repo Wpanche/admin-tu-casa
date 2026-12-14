@@ -16,7 +16,7 @@ from app.domain.entidades import (
 )
 from app.domain.enums import CategoriaDocumento, EstadoVehiculo, TipoVehiculo
 from app.domain.puertos import TipoVencimiento, VencimientoMascota
-from app.infrastructure.repositories.base import Fila, RepositorioBase
+from app.infrastructure.repositories.base import Fila, Filtros, RepositorioBase
 
 _COLUMNAS_ARCHIVO = (
     "id, conjunto_id, llave, nombre, tipo_contenido, tamano_bytes, hash_sha256, subido_en"
@@ -506,7 +506,7 @@ class RepositorioRequisitosVehiculoPostgres(RepositorioBase):
 
 _CONSULTA_MASCOTAS = f"""
     SELECT m.id, m.conjunto_id, m.unidad_id, m.nombre, m.especie, m.raza,
-           m.potencialmente_peligrosa, m.vacunas_vigentes_hasta, m.poliza_vence,
+           m.potencialmente_peligrosa, m.vacunas_vigentes_hasta, m.poliza_vence, m.creado_en,
            {_columnas_archivo("c", "c_")}, {_columnas_archivo("p", "p_")}
       FROM mascotas m
       LEFT JOIN archivos c ON c.id = m.carne_vacunas_archivo_id
@@ -529,6 +529,7 @@ def _mascota(fila: Fila) -> Mascota:
         ),
         carne_vacunas=_archivo_opcional(fila, "c_"),
         poliza=_archivo_opcional(fila, "p_"),
+        creada_en=fila["creado_en"],
     )
 
 
@@ -565,18 +566,19 @@ def _vencimiento(fila: Fila) -> VencimientoMascota:
 
 
 class RepositorioMascotasPostgres(RepositorioBase):
-    async def listar(self, conjunto_id: UUID, unidad_id: UUID | None = None) -> Sequence[Mascota]:
-        if unidad_id is None:
-            filas = await self._todos(
-                f"{_CONSULTA_MASCOTAS} WHERE m.conjunto_id = %s AND m.activa ORDER BY m.nombre",
-                (conjunto_id,),
-            )
-        else:
-            filas = await self._todos(
-                f"{_CONSULTA_MASCOTAS} WHERE m.conjunto_id = %s AND m.unidad_id = %s "
-                "AND m.activa ORDER BY m.nombre",
-                (conjunto_id, unidad_id),
-            )
+    async def listar(
+        self, conjunto_id: UUID, unidad_id: UUID | None = None, desde: date | None = None
+    ) -> Sequence[Mascota]:
+        filtros = Filtros("m.conjunto_id = %s", conjunto_id)
+        filtros.y("m.activa")
+        if unidad_id is not None:
+            filtros.y("m.unidad_id = %s", unidad_id)
+        if desde is not None:
+            # ``creado_en`` es timestamptz: la fecha se compara a la medianoche del conjunto.
+            filtros.y("m.creado_en >= %s::date", desde)
+        filas = await self._todos(
+            f"{_CONSULTA_MASCOTAS} WHERE {filtros.sql} ORDER BY m.nombre", filtros.parametros
+        )
         return [_mascota(fila) for fila in filas]
 
     async def por_id(self, conjunto_id: UUID, mascota_id: UUID) -> Mascota | None:
@@ -649,6 +651,17 @@ class RepositorioMascotasPostgres(RepositorioBase):
             "UPDATE mascotas SET activa = false WHERE conjunto_id = %s AND id = %s",
             (conjunto_id, mascota_id),
         )
+
+    async def desactivar_registradas_desde(
+        self, conjunto_id: UUID, unidad_id: UUID, desde: date
+    ) -> Sequence[UUID]:
+        filas = await self._todos(
+            "UPDATE mascotas SET activa = false "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND activa AND creado_en >= %s::date "
+            "RETURNING id",
+            (conjunto_id, unidad_id, desde),
+        )
+        return [f["id"] for f in filas]
 
     async def vencimientos(self, conjunto_id: UUID, hasta: date) -> Sequence[VencimientoMascota]:
         filas = await self._todos(

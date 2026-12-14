@@ -633,12 +633,26 @@ async def mascotas(
     if unidad_id is None:
         raise DatosInvalidos("UNIDAD_REQUERIDA", "Indica la unidad")
     _exigir_edicion(contexto, unidad_id)
-    return await uow.mascotas.listar(contexto.conjunto_id, unidad_id)
+    # El residente ve las registradas desde que ve el historial de la unidad: el arrendatario
+    # nuevo no ve las mascotas del ocupante anterior.
+    return await uow.mascotas.listar(
+        contexto.conjunto_id, unidad_id, contexto.historial_desde(unidad_id)
+    )
 
 
 async def _mascota(uow: UnidadDeTrabajo, contexto: ContextoConjunto, mascota_id: UUID) -> Mascota:
     mascota = await uow.mascotas.por_id(contexto.conjunto_id, mascota_id)
-    if mascota is None or not _puede_editar(contexto, mascota.unidad_id):
+    visible = mascota is not None and (
+        contexto.tiene_rol(Rol.ADMIN)
+        or (
+            bool(contexto.residencias(mascota.unidad_id))
+            and (
+                mascota.creada_en is None
+                or contexto.ve_historial(mascota.unidad_id, mascota.creada_en)
+            )
+        )
+    )
+    if mascota is None or not visible:
         raise NoEncontrado("MASCOTA_NO_ENCONTRADA", "La mascota no existe")
     return mascota
 

@@ -639,12 +639,15 @@ async def test_terminar_ocupante_cancela_sus_visitas_y_trasteos(
     del_arrendatario = await _registrar_visita(cliente, arrendatario, conjunto, unidad)
     del_propietario = await _registrar_visita(cliente, residente, conjunto, unidad)
     manana = dependencias.hoy() + timedelta(days=1)
-    trasteo = escenario.consultar(
-        "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
-        "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, 'SALIDA', "
-        "%s, '08:00', '12:00', 'TRK321', '[]'::jsonb, 'APROBADO') RETURNING id",
-        (conjunto, unidad, arrendatario.id, manana),
-    )
+    trasteos = {
+        tipo: escenario.consultar(
+            "INSERT INTO trasteos (conjunto_id, unidad_id, solicitado_por_id, tipo, fecha, "
+            "hora_inicio, hora_fin, placa_vehiculo, personal, estado) VALUES (%s, %s, %s, %s, "
+            "%s, %s, %s, 'TRK321', '[]'::jsonb, 'APROBADO') RETURNING id",
+            (conjunto, unidad, arrendatario.id, tipo, manana, inicio, fin),
+        )
+        for tipo, inicio, fin in (("SALIDA", "08:00", "12:00"), ("ENTRADA", "13:00", "17:00"))
+    }
 
     terminado = await cliente.post(
         f"/api/v1/ocupantes/{membresia}/terminar", headers=admin.encabezados(conjunto)
@@ -656,9 +659,13 @@ async def test_terminar_ocupante_cancela_sus_visitas_y_trasteos(
         for v in (del_arrendatario["id"], del_propietario["id"])
     }
     assert estados == {del_arrendatario["id"]: "CANCELADO", del_propietario["id"]: "PENDIENTE"}
-    assert escenario.consultar("SELECT estado FROM trasteos WHERE id = %s", (trasteo,)) == (
-        "CANCELADO"
-    )
+    # La mudanza de salida sigue programada (es justo lo que sigue al fin del arriendo); la
+    # de entrada se cancela.
+    estados_trasteo = {
+        tipo: escenario.consultar("SELECT estado FROM trasteos WHERE id = %s", (t,))
+        for tipo, t in trasteos.items()
+    }
+    assert estados_trasteo == {"SALIDA": "APROBADO", "ENTRADA": "CANCELADO"}
     ingreso = await cliente.post(
         f"/api/v1/porteria/visitas/{del_arrendatario['id']}/ingreso",
         headers=guarda.encabezados(conjunto),

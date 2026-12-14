@@ -719,6 +719,28 @@ class RepositorioMembresiasPostgres(RepositorioBase):
         )
         return bool(fila["existe"])
 
+    async def fin_de_arriendo_terminado(
+        self, usuario_id: UUID, conjunto_id: UUID | None = None
+    ) -> date | None:
+        # Terminado: su fecha de fin ya pasó, o se cerró hoy mismo (un retiro anticipado). Una
+        # membresía solo desactivada (reactivable) no cuenta.
+        fila = await self._uno(
+            """
+            SELECT max(m.fecha_fin) AS fin
+              FROM membresias m
+              JOIN conjuntos c ON c.id = m.conjunto_id AND c.activo
+              LEFT JOIN membresias t ON t.id = m.hogar_de_id
+             WHERE m.usuario_id = %s AND (%s::uuid IS NULL OR m.conjunto_id = %s::uuid)
+               AND m.rol = 'RESIDENT'
+               AND (m.tipo_residente = 'ARRENDATARIO'
+                    OR (m.tipo_residente = 'FAMILIAR' AND t.tipo_residente = 'ARRENDATARIO'))
+               AND (m.fecha_fin < current_date
+                    OR (m.terminada_en IS NOT NULL AND m.fecha_fin <= current_date))
+            """,
+            (usuario_id, conjunto_id, conjunto_id),
+        )
+        return fila["fin"] if fila else None
+
     async def por_id(self, conjunto_id: UUID, membresia_id: UUID) -> Membresia | None:
         fila = await self._uno(
             f"SELECT {_COLUMNAS_MEMBRESIA} FROM membresias m "

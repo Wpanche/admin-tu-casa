@@ -11,12 +11,13 @@ import re
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from uuid import UUID
 
 from app.application.eventos_domicilios import encolar_aviso
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.registros import normalizar_placa
+from app.application.residencia import exigir_dentro_de_residencia
 from app.core.errores import (
     AccesoDenegado,
     Conflicto,
@@ -61,6 +62,7 @@ _HORIZONTE_DIA = timedelta(hours=12)
 _MAX_NOMBRE = 120
 _MIN_NOMBRE = 2
 _VIGENTES = frozenset({EstadoVisita.PENDIENTE, EstadoVisita.ESPERANDO_RESIDENTE})
+_SIN_CODIGO = frozenset({EstadoVisita.CANCELADO, EstadoVisita.RECHAZADO, EstadoVisita.EXPIRADO})
 _METODOS_CON_AUTORIZACION = frozenset(
     {
         MetodoValidacion.QR,
@@ -176,7 +178,11 @@ async def _visita_de_residente(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
 ) -> AutorizacionVisita:
     visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id, bloquear=True)
-    if visita is None or not contexto.residencias(visita.unidad_id):
+    if (
+        visita is None
+        or not contexto.residencias(visita.unidad_id)
+        or not contexto.ve_historial(visita.unidad_id, visita.creada_en)
+    ):
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
     _exigir_habitante(contexto, visita.unidad_id)
     return visita
@@ -193,11 +199,15 @@ async def registrar_visita(
     visitante: DatosVisitante,
     fecha_inicio: datetime,
     fecha_fin: datetime,
+    zona: tzinfo = UTC,
 ) -> AutorizacionVisita:
+    """``zona``: la del conjunto, para comparar la franja con el último día del residente."""
     _exigir_habitante(contexto, unidad_id)
     await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
     if fecha_fin <= fecha_inicio:
         raise DatosInvalidos("FRANJA_INVALIDA", "La hora final debe ser posterior a la inicial")
+    # Pasado su último día en la unidad, quien autoriza ya no está para responder por la visita.
+    exigir_dentro_de_residencia(contexto, unidad_id, fecha_fin.astimezone(zona).date())
     ahora = reloj.ahora()
     if fecha_fin <= ahora:
         raise DatosInvalidos("FRANJA_VENCIDA", "La franja de la visita ya pasó")
@@ -235,18 +245,35 @@ async def registrar_visita(
 async def historial(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
 ) -> Sequence[AutorizacionVisita]:
+    """Las visitas de la unidad desde que el residente ve su historial: el arrendatario nuevo no
+    ve los visitantes (con documento y teléfono) del ocupante anterior (Ley 1581)."""
     _exigir_habitante(contexto, unidad_id)
-    return await uow.visitas.de_unidades(contexto.conjunto_id, frozenset({unidad_id}))
+    unidades = frozenset({unidad_id})
+    return await uow.visitas.de_unidades(
+        contexto.conjunto_id, unidades, historial=contexto.historial_de(unidades)
+    )
 
 
 async def visita_de_residente(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, autorizacion_id: UUID
 ) -> AutorizacionVisita:
     visita = await uow.visitas.por_id(contexto.conjunto_id, autorizacion_id)
-    if visita is None or not contexto.residencias(visita.unidad_id):
+    if (
+        visita is None
+        or not contexto.residencias(visita.unidad_id)
+        or not contexto.ve_historial(visita.unidad_id, visita.creada_en)
+    ):
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
     _exigir_habitante(contexto, visita.unidad_id)
     return visita
+
+
+def codigos_visibles(visita: AutorizacionVisita, ahora: datetime) -> bool:
+    """Si el residente puede ver el QR y el código corto: solo mientras sirvan para entrar.
+
+    De una visita cancelada, rechazada, expirada o cuya franja ya pasó no se devuelven: no
+    hay nada que compartir y no deben circular códigos viejos."""
+    return visita.estado not in _SIN_CODIGO and visita.fecha_fin >= ahora
 
 
 async def en_porteria(

@@ -107,7 +107,9 @@ import { coeficienteLegible } from '../../shared/coeficientes';
                   <tr>
                     <td>
                       {{ o.nombreCompleto }}
-                      <span class="tc-secundario block">{{ o.email }}</span>
+                      @if (o.email) {
+                        <span class="tc-secundario block">{{ o.email }}</span>
+                      }
                     </td>
                     <td>
                       {{ tiposResidente[o.tipoResidente!] }}
@@ -577,7 +579,13 @@ export class UnidadDetalle {
 
   protected puedeTerminar(o: Ocupante): boolean {
     if (o.tipoResidente === 'PROPIETARIO') {
-      return (this.esAdmin() || this.esPropietario()) && this.propietariosVigentes() > 1;
+      if (this.propietariosVigentes() <= 1) return false;
+      if (this.esAdmin()) return true;
+      // Quien no vive en la unidad no retira al copropietario que sí vive en ella (lo hace la
+      // administración).
+      const esPropio = o.usuarioId === this.usuarioId();
+      const habita = this.propias().some((p) => p.resideEnUnidad);
+      return this.esPropietario() && (esPropio || !o.resideEnUnidad || habita);
     }
     if (this.esAdmin()) return true;
     const propios = new Set(this.propias().map((p) => p.membresiaId));

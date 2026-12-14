@@ -463,6 +463,39 @@ class RepositorioAsambleasPostgres(RepositorioBase):
             (cuando, poder_id),
         )
 
+    async def revocar_poderes_de_saliente(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        usuario_id: UUID,
+        *,
+        como_apoderado_en_todo_el_conjunto: bool,
+        cuando: datetime,
+    ) -> Sequence[tuple[UUID, UUID]]:
+        filas = await self._todos(
+            """
+            UPDATE poderes_asamblea p
+               SET revocado_en = %s
+              FROM asambleas a
+             WHERE a.id = p.asamblea_id AND a.conjunto_id = p.conjunto_id
+               AND p.conjunto_id = %s AND a.estado = 'CONVOCADA' AND p.revocado_en IS NULL
+               AND ((p.unidad_id = %s
+                     AND (p.otorgado_por_id = %s OR p.apoderado_usuario_id = %s))
+                    OR (%s AND p.apoderado_usuario_id = %s))
+            RETURNING p.id, p.asamblea_id
+            """,
+            (
+                cuando,
+                conjunto_id,
+                unidad_id,
+                usuario_id,
+                usuario_id,
+                como_apoderado_en_todo_el_conjunto,
+                usuario_id,
+            ),
+        )
+        return [(f["id"], f["asamblea_id"]) for f in filas]
+
     async def contar_poderes_de(
         self, asamblea_id: UUID, usuario_id: UUID | None, documento: str
     ) -> int:

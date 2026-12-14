@@ -1,5 +1,6 @@
 """Resolución del usuario actual y de su contexto en un conjunto."""
 
+from datetime import date
 from uuid import UUID
 
 from app.core.errores import AccesoDenegado, NoEncontrado
@@ -15,6 +16,13 @@ async def usuario_actual(uow: UnidadDeTrabajo, identidad: Identidad) -> Usuario:
     if not usuario.activo:
         raise AccesoDenegado("USUARIO_INACTIVO", "La cuenta está desactivada")
     return usuario
+
+
+def mensaje_arriendo_terminado(fin: date) -> str:
+    return (
+        f"Tu arriendo terminó el {fin:%d/%m/%Y}. Si lo renovaste, pide al propietario o a la "
+        "administración que lo actualicen."
+    )
 
 
 def es_super_admin(identidad: Identidad) -> bool:
@@ -35,6 +43,11 @@ async def contexto_en_conjunto(
             raise AccesoDenegado(
                 "SUSCRIPCION_CANCELADA", "La suscripción de este conjunto a tuCasa está cancelada"
             )
+        # Al arrendatario (o su familiar) cuyo arriendo terminó se le dice desde cuándo, en vez
+        # del error genérico: solo lo ve quien vivió allí, no revela nada a un extraño.
+        fin_arriendo = await uow.membresias.fin_de_arriendo_terminado(usuario.id, conjunto_id)
+        if fin_arriendo is not None:
+            raise AccesoDenegado("ARRIENDO_TERMINADO", mensaje_arriendo_terminado(fin_arriendo))
         # Mismo error si el conjunto no existe o si no pertenece a él:
         # no revela qué conjuntos existen.
         raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "No tienes acceso a este conjunto")

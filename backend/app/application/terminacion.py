@@ -1,8 +1,19 @@
 """Salida de un residente: lo que pasa cuando su membresía termina o se desactiva.
 
 - El hogar del titular (sus familiares, incluso los que aún no empiezan) sale con él.
-- Las visitas vigentes que registró cada uno y sus trasteos por hacer se cancelan: sin
-  membresía ya no puede autorizar ingresos a la unidad.
+- Las visitas vigentes que registró cada uno y sus trasteos de entrada por hacer se cancelan:
+  sin membresía ya no puede autorizar ingresos a la unidad. Los trasteos de SALIDA ya
+  programados siguen en pie: la mudanza es justo lo que sigue al fin de la residencia y la
+  portería debe seguir viéndolos.
+- Las reservas de zonas comunes que hizo cada uno y aún no empiezan se cancelan si no tienen
+  pago reportado ni recaudado. Las que tienen dinero de por medio siguen su curso: la
+  administración decide la cancelación y la devolución (``reservas.cancelar``).
+- Los poderes de asamblea que otorgó o recibió para la unidad, en asambleas aún no
+  instaladas, se revocan (y los que recibió de otras unidades, si sale del conjunto): la
+  unidad no queda representada por alguien que ya no puede entrar.
+- Si termina el arriendo (con su hogar), las mascotas de la unidad registradas durante el
+  arriendo se dan de baja: en ese periodo solo su hogar vivía allí
+  (``residencia.aplicar_arriendo``). El registro no guarda de qué hogar es cada mascota.
 - Los vehículos que registró cada uno en la unidad se desactivan.
 - Los emprendimientos activos que publicó cada uno se retiran si ya no reside (comercio
   vecinal): no siguen publicados con el contacto de alguien que dejó el conjunto.
@@ -15,6 +26,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
+from app.application.asambleas import revocar_poderes_de_saliente
 from app.application.avisos import Avisos
 from app.application.comercio import retirar_de_autor_sin_residencia
 from app.application.configuracion.motor import MotorConfiguracion
@@ -22,7 +34,7 @@ from app.application.cuentas import deshabilitar_si_sin_membresias
 from app.application.efectos import EfectosDiferidos
 from app.application.organos import retirar_del_consejo_sin_propiedad
 from app.application.residencia import avisar_fin_de_arriendo
-from app.domain.entidades import MiembroConjunto
+from app.domain.entidades import EventoAuditoria, MiembroConjunto
 from app.domain.enums import TipoResidente
 from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
 
@@ -63,12 +75,24 @@ async def dar_de_baja_residente(
             )
         else:
             await uow.membresias.cambiar_estado(conjunto_id, miembro.membresia.id, False)
+    for miembro in afectados:
         unidad_id = miembro.membresia.unidad_id
         if unidad_id is not None:
             usuario_id = miembro.usuario.id
             await uow.visitas.cancelar_de_creador(conjunto_id, unidad_id, usuario_id)
             await uow.trasteos.cancelar_de_solicitante(conjunto_id, unidad_id, usuario_id)
             await uow.vehiculos.desactivar_de_registrador(conjunto_id, unidad_id, usuario_id)
+            await _cancelar_reservas_sin_pago(uow, actor_id, miembro, unidad_id, ahora)
+            # Ya terminada su membresía: si no le queda otra en el conjunto, sale de él.
+            sale_del_conjunto = not await uow.membresias.activas_en_conjunto(
+                usuario_id, conjunto_id
+            )
+            await revocar_poderes_de_saliente(
+                uow, actor_id, conjunto_id, unidad_id, usuario_id, sale_del_conjunto, ahora
+            )
+    if terminar:
+        # Una desactivación se puede revertir: las mascotas solo salen si el arriendo termina.
+        await _dar_de_baja_mascotas_del_arriendo(uow, actor_id, objetivo)
     for miembro in afectados:
         await retirar_de_autor_sin_residencia(
             uow, actor_id, conjunto_id, miembro.usuario.id, hoy, ahora
@@ -83,3 +107,56 @@ async def dar_de_baja_residente(
     for miembro in afectados:
         await deshabilitar_si_sin_membresias(uow, identidad, efectos, miembro.usuario)
     return afectados
+
+
+_MOTIVO_RESERVA = "Terminó la residencia en la unidad de quien reservó"
+
+
+async def _cancelar_reservas_sin_pago(
+    uow: UnidadDeTrabajo,
+    actor_id: UUID | None,
+    miembro: MiembroConjunto,
+    unidad_id: UUID,
+    ahora: datetime,
+) -> None:
+    canceladas = await uow.reservas.cancelar_futuras_sin_pago(
+        miembro.membresia.conjunto_id,
+        unidad_id,
+        miembro.usuario.id,
+        actor_id,
+        _MOTIVO_RESERVA,
+        ahora,
+    )
+    for reserva_id in canceladas:
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="RESERVA_CANCELADA",
+                entidad="reserva_zona",
+                entidad_id=str(reserva_id),
+                usuario_id=actor_id,
+                conjunto_id=miembro.membresia.conjunto_id,
+                datos={"motivo": _MOTIVO_RESERVA, "membresia": str(miembro.membresia.id)},
+            )
+        )
+
+
+async def _dar_de_baja_mascotas_del_arriendo(
+    uow: UnidadDeTrabajo, actor_id: UUID | None, objetivo: MiembroConjunto
+) -> None:
+    """Solo cuando sale el arrendatario titular, que se lleva a todo su hogar."""
+    m = objetivo.membresia
+    if m.tipo_residente != TipoResidente.ARRENDATARIO or m.unidad_id is None:
+        return
+    for mascota_id in await uow.mascotas.desactivar_registradas_desde(
+        m.conjunto_id, m.unidad_id, m.fecha_inicio
+    ):
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="RETIRAR_MASCOTA",
+                entidad="mascota",
+                entidad_id=str(mascota_id),
+                usuario_id=actor_id,
+                conjunto_id=m.conjunto_id,
+                datos={"motivo": "FIN_DEL_ARRIENDO", "membresia": str(m.id)},
+            )
+        )

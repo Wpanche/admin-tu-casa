@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from app.core.errores import Conflicto
 from app.domain.entidades import MembresiaDetallada, Usuario
@@ -12,10 +13,15 @@ from app.domain.puertos import ProveedorIdentidad, UnidadDeTrabajo
 class Perfil:
     usuario: Usuario
     membresias: Sequence[MembresiaDetallada]
+    # Sin membresías vigentes: último día del arriendo que terminó, para explicarle a quien
+    # entra por qué ya no tiene acceso (``None`` si no aplica).
+    arriendo_terminado_el: date | None = None
 
 
 async def consultar_perfil(uow: UnidadDeTrabajo, usuario: Usuario) -> Perfil:
-    return Perfil(usuario=usuario, membresias=await uow.membresias.activas_de_usuario(usuario.id))
+    membresias = await uow.membresias.activas_de_usuario(usuario.id)
+    fin = None if membresias else await uow.membresias.fin_de_arriendo_terminado(usuario.id)
+    return Perfil(usuario=usuario, membresias=membresias, arriendo_terminado_el=fin)
 
 
 def _limpiar(valor: str | None) -> str | None:

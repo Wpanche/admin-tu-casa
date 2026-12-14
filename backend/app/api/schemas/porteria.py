@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field, StringConstraints
 from app.api.schemas.base import Esquema
 from app.api.schemas.registros import VehiculoSalida
 from app.application.porteria import FichaUnidad, ResultadoBusqueda
-from app.application.visitas import enmascarar_telefono
+from app.application.visitas import codigos_visibles, enmascarar_telefono
 from app.domain.entidades import Unidad
 from app.domain.enums import (
     CategoriaMinuta,
@@ -64,7 +64,8 @@ class RespuestaVisitaEntrada(Esquema):
 
 
 class VisitaSalida(Esquema):
-    """Vista del residente: incluye el QR y el código corto para compartirlos."""
+    """Vista del residente: incluye el QR y el código corto para compartirlos, solo mientras
+    la visita sirve para entrar (``visitas.codigos_visibles``); si no, son nulos."""
 
     id: UUID
     unidad_id: UUID
@@ -74,8 +75,8 @@ class VisitaSalida(Esquema):
     documento_visitante: str | None
     telefono_visitante: str | None
     placa_vehiculo: str | None
-    codigo_qr: UUID
-    codigo_corto: str
+    codigo_qr: UUID | None
+    codigo_corto: str | None
     fecha_inicio: datetime
     fecha_fin: datetime
     origen: OrigenVisita
@@ -84,7 +85,8 @@ class VisitaSalida(Esquema):
     creada_en: datetime
 
     @classmethod
-    def desde(cls, v: AutorizacionVisita) -> "VisitaSalida":
+    def desde(cls, v: AutorizacionVisita, ahora: datetime) -> "VisitaSalida":
+        con_codigos = codigos_visibles(v, ahora)
         return cls(
             id=v.id,
             unidad_id=v.unidad_id,
@@ -94,8 +96,8 @@ class VisitaSalida(Esquema):
             documento_visitante=v.documento_visitante,
             telefono_visitante=v.telefono_visitante,
             placa_vehiculo=v.placa_vehiculo,
-            codigo_qr=v.codigo_qr,
-            codigo_corto=v.codigo_corto,
+            codigo_qr=v.codigo_qr if con_codigos else None,
+            codigo_corto=v.codigo_corto if con_codigos else None,
             fecha_inicio=v.fecha_inicio,
             fecha_fin=v.fecha_fin,
             origen=v.origen,

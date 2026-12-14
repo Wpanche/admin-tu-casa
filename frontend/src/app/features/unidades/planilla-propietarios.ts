@@ -357,14 +357,24 @@ export class PlanillaPropietarios {
     for (const [indice, unidad] of pendientes.entries()) {
       const f = this.borrador()[unidad.id];
       try {
+        const email = f.correo.trim().toLowerCase();
         const ocupante = await this.api.invitarOcupante(unidad.id, {
           tipo: 'PROPIETARIO',
           nombreCompleto: f.nombre.trim(),
-          email: f.correo.trim().toLowerCase(),
+          email,
           resideEnUnidad: f.reside,
         });
         invitados++;
-        this.propietarios.update((lista) => [...lista, { ...ocupante, unidadId: unidad.id }]);
+        // La administración siempre recibe el correo y el estado de la cuenta; los valores por
+        // defecto solo satisfacen el tipo (el API los anula para los demás ocupantes).
+        const miembro: Miembro = {
+          ...ocupante,
+          email: ocupante.email ?? email,
+          cuentaActiva: ocupante.cuentaActiva ?? true,
+          correoSuprimido: ocupante.correoSuprimido ?? false,
+          unidadId: unidad.id,
+        };
+        this.propietarios.update((lista) => [...lista, miembro]);
         this.borrador.update((b) => sinClave(b, unidad.id));
         this.resultados.update((r) => ({ ...r, [unidad.id]: { ok: true, mensaje: 'Invitado' } }));
       } catch (error) {

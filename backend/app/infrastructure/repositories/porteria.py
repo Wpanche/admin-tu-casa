@@ -1,6 +1,6 @@
 """Repositorios de portería (SQL explícito, sin ORM)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID
@@ -225,9 +225,12 @@ class RepositorioVisitasPostgres(RepositorioBase):
         desde: datetime | None = None,
         hasta: datetime | None = None,
         estados: frozenset[EstadoVisita] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
     ) -> Sequence[AutorizacionVisita]:
         filtros = _Filtros("v.conjunto_id = %s", conjunto_id)
         filtros.y("v.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("v.unidad_id", "v.creada_en", historial)
         if desde is not None:
             filtros.y("v.fecha_fin >= %s", desde)
         if hasta is not None:
@@ -501,10 +504,13 @@ class RepositorioCorrespondenciaPostgres(RepositorioBase):
         conjunto_id: UUID,
         unidad_ids: frozenset[UUID] | None = None,
         estado: EstadoCorrespondencia | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
     ) -> Sequence[Correspondencia]:
         filtros = _Filtros("c.conjunto_id = %s", conjunto_id)
         if unidad_ids is not None:
             filtros.y("c.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("c.unidad_id", "c.fecha_recepcion", historial)
         if estado is not None:
             filtros.y("c.estado = %s", str(estado))
         filas = await self._todos(
@@ -748,10 +754,13 @@ class RepositorioTrasteosPostgres(RepositorioBase):
         unidad_ids: frozenset[UUID] | None = None,
         fecha: date | None = None,
         estados: frozenset[EstadoTrasteo] | None = None,
+        historial: Mapping[UUID, date | None] | None = None,
     ) -> Sequence[Trasteo]:
         filtros = _Filtros("t.conjunto_id = %s", conjunto_id)
         if unidad_ids is not None:
             filtros.y("t.unidad_id = ANY(%s)", list(unidad_ids))
+        if historial is not None:
+            filtros.historial("t.unidad_id", "t.creado_en", historial)
         if fecha is not None:
             filtros.y("t.fecha = %s", fecha)
         if estados is not None:
@@ -869,7 +878,7 @@ class RepositorioTrasteosPostgres(RepositorioBase):
         return await self._ejecutar(
             "UPDATE trasteos SET estado = 'CANCELADO' "
             "WHERE conjunto_id = %s AND unidad_id = %s AND solicitado_por_id = %s "
-            "AND estado IN ('SOLICITADO', 'APROBADO')",
+            "AND estado IN ('SOLICITADO', 'APROBADO') AND tipo <> 'SALIDA'",
             (conjunto_id, unidad_id, solicitado_por_id),
         )
 

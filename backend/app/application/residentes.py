@@ -6,6 +6,13 @@
 - El arrendatario invita a los familiares de su hogar.
 - Cuando un residente hace un cambio, la administración recibe un aviso por correo.
 - Terminar un arriendo (o la residencia del titular) termina también a su hogar.
+- Un copropietario puede retirar a otro, salvo que quien retira no viva en la unidad y el otro
+  sí: sacar de su casa a quien la habita queda en manos de la administración (con soporte).
+- El arriendo no empieza más de ``DIAS_MAX_INICIO_RETROACTIVO`` días antes de hoy ni dura más
+  de ``ANIOS_MAX_ARRIENDO`` años: su inicio fija desde cuándo el arrendatario ve el historial
+  de la unidad (``Membresia.historial_desde``), y un inicio inventado le mostraría lo que
+  radicaron o reservaron los ocupantes anteriores (Ley 1581: finalidad y circulación
+  restringida).
 - Registrar un arriendo vigente pasa a no residentes a los propietarios que residían en la
   unidad (``residencia.aplicar_arriendo``).
 """
@@ -13,7 +20,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from app.application.avisos import Avisos
@@ -37,6 +44,9 @@ from app.domain.puertos import EstadoCuenta, ProveedorIdentidad, UnidadDeTrabajo
 
 _log = logging.getLogger(__name__)
 
+DIAS_MAX_INICIO_RETROACTIVO = 60
+ANIOS_MAX_ARRIENDO = 10
+
 
 @dataclass(frozen=True, slots=True)
 class Invitacion:
@@ -55,6 +65,41 @@ def _es_titular_de_hogar(m: Membresia) -> bool:
         m.tipo_residente == TipoResidente.ARRENDATARIO
         or (m.tipo_residente == TipoResidente.PROPIETARIO and m.reside_en_unidad)
     )
+
+
+def _sumar_anios(fecha: date, anios: int) -> date:
+    """La misma fecha ``anios`` después (el 29 de febrero pasa al 28 si el año no es bisiesto)."""
+    try:
+        return fecha.replace(year=fecha.year + anios)
+    except ValueError:
+        return fecha.replace(year=fecha.year + anios, day=28)
+
+
+def _validar_periodo_arriendo(fecha_inicio: date | None, fecha_fin: date, hoy: date) -> None:
+    inicio = fecha_inicio or hoy
+    limite = hoy - timedelta(days=DIAS_MAX_INICIO_RETROACTIVO)
+    if inicio < limite:
+        raise DatosInvalidos(
+            "FECHA_INICIO_MUY_ANTIGUA",
+            f"El arriendo puede empezar como máximo {DIAS_MAX_INICIO_RETROACTIVO} días antes de "
+            f"hoy (desde el {limite:%d/%m/%Y}). El arrendatario ve el historial de la unidad "
+            "desde esa fecha.",
+        )
+    if fecha_fin > _sumar_anios(inicio, ANIOS_MAX_ARRIENDO):
+        raise DatosInvalidos(
+            "PERIODO_MUY_LARGO",
+            f"El arriendo puede durar como máximo {ANIOS_MAX_ARRIENDO} años",
+        )
+
+
+def ve_datos_de_cuenta(contexto: ContextoConjunto, miembro: MiembroConjunto) -> bool:
+    """Si quien consulta ve el correo y el estado de la cuenta de un ocupante.
+
+    Solo la administración (gestiona las cuentas) y la propia persona. Los demás ocupantes de la
+    unidad ven nombre, tipo y periodo: el correo del propietario no le concierne al
+    arrendatario, ni el estado técnico de su cuenta (Ley 1581: circulación restringida).
+    """
+    return contexto.tiene_rol(Rol.ADMIN) or miembro.usuario.id == contexto.usuario.id
 
 
 def _descripcion(m: MiembroConjunto, accion: str) -> str:
@@ -145,6 +190,7 @@ async def invitar_residente(
             raise DatosInvalidos("FECHA_FIN_REQUERIDA", "Indica hasta cuándo va el arriendo")
         if fecha_fin < (fecha_inicio or hoy) or fecha_fin < hoy:
             raise DatosInvalidos("PERIODO_INVALIDO", "La fecha de fin del arriendo no es válida")
+        _validar_periodo_arriendo(fecha_inicio, fecha_fin, hoy)
         if await uow.membresias.buscar(
             contexto.conjunto_id,
             unidad_id=unidad_id,
@@ -309,6 +355,8 @@ async def terminar_ocupante(
     _exigir_acceso_a_unidad(contexto, objetivo.membresia.unidad_id)
     if not m.activo:
         return
+    # Con qué calidad se hace el retiro: queda en la auditoría.
+    retirado_por = "ADMINISTRACION"
     if not contexto.tiene_rol(Rol.ADMIN):
         propias = contexto.residencias(objetivo.membresia.unidad_id)
         ids_propios = {p.id for p in propias}
@@ -322,6 +370,27 @@ async def terminar_ocupante(
         )
         if not permitido:
             raise AccesoDenegado("SIN_PERMISO", "No puedes terminar a este ocupante")
+        if m.id in ids_propios:
+            retirado_por = "PROPIA_PERSONA"
+        elif m.tipo_residente == TipoResidente.PROPIETARIO:
+            retirado_por = "COPROPIETARIO"
+        elif m.tipo_residente == TipoResidente.ARRENDATARIO:
+            retirado_por = "PROPIETARIO"
+        else:
+            retirado_por = "TITULAR_DEL_HOGAR"
+        # Quien no vive en la unidad no saca de ella a un copropietario que la habita: con la
+        # membresía se va su hogar y, si no tiene más, su cuenta. Eso lo decide la
+        # administración con soporte (separaciones, sucesiones).
+        if (
+            retirado_por == "COPROPIETARIO"
+            and m.reside_en_unidad
+            and not contexto.habita(objetivo.membresia.unidad_id)
+        ):
+            raise AccesoDenegado(
+                "SIN_PERMISO",
+                "No puedes retirar a un copropietario que vive en la unidad porque tú no vives "
+                "en ella. Si debe salir, pídeselo a la administración con el soporte.",
+            )
     if m.tipo_residente == TipoResidente.PROPIETARIO:
         await _exigir_otro_propietario(
             uow, contexto.conjunto_id, objetivo.membresia.unidad_id, {m.id}
@@ -341,7 +410,14 @@ async def terminar_ocupante(
             terminar=True,
         )
         for miembro in terminados:
-            await _auditar_salida(uow, miembro, contexto.usuario.id, "TERMINAR_OCUPANTE")
+            await _auditar_salida(
+                uow,
+                miembro,
+                contexto.usuario.id,
+                "TERMINAR_OCUPANTE",
+                retirado_por=retirado_por,
+                membresia_retiro_id=m.id,
+            )
         await _avisar_si_residente(
             uow,
             avisos,
@@ -500,8 +576,26 @@ async def traspasar_propiedad(
 
 
 async def _auditar_salida(
-    uow: UnidadDeTrabajo, miembro: MiembroConjunto, actor_id: UUID | None, accion: str
+    uow: UnidadDeTrabajo,
+    miembro: MiembroConjunto,
+    actor_id: UUID | None,
+    accion: str,
+    *,
+    retirado_por: str | None = None,
+    membresia_retiro_id: UUID | None = None,
 ) -> None:
+    """``usuario_id`` es quien hizo la salida; ``retiradoPor`` dice con qué calidad (la
+    administración, un copropietario o la propia persona o su titular de hogar) y
+    ``membresiaRetirada`` qué membresía se terminó (los familiares salen con su titular)."""
+    datos: dict[str, object] = {
+        "usuarioId": str(miembro.usuario.id),
+        "tipo": str(miembro.membresia.tipo_residente),
+        "unidadId": str(miembro.membresia.unidad_id),
+    }
+    if retirado_por is not None:
+        datos["retiradoPor"] = retirado_por
+    if membresia_retiro_id is not None:
+        datos["membresiaRetirada"] = str(membresia_retiro_id)
     await uow.auditoria.registrar(
         EventoAuditoria(
             accion=accion,
@@ -509,7 +603,7 @@ async def _auditar_salida(
             entidad_id=str(miembro.membresia.id),
             usuario_id=actor_id,
             conjunto_id=miembro.membresia.conjunto_id,
-            datos={"usuarioId": str(miembro.usuario.id)},
+            datos=datos,
         )
     )
 

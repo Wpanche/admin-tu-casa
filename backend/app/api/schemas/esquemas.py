@@ -77,6 +77,8 @@ class PerfilSalida(Esquema):
     politica_datos_aceptada: bool
     politica_datos_publicada: bool
     mfa_requerido: bool
+    # Sin membresías vigentes porque terminó su arriendo: desde cuándo (la app se lo explica).
+    arriendo_terminado_el: date | None = None
 
 
 class PerfilEntrada(Esquema):

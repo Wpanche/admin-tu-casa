@@ -32,7 +32,7 @@ export function mensajeParaVisitante(visita: Visita, conjunto: string): string {
         <qrcode
           role="img"
           aria-label="Código QR de la visita"
-          [qrdata]="visita.codigoQr"
+          [qrdata]="visita.codigoQr ?? ''"
           [width]="240"
           [margin]="2"
           errorCorrectionLevel="M"
