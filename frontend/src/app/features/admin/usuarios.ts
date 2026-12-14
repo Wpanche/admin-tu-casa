@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -34,28 +34,47 @@ const ESTADO_CUENTA: Record<string, string> = {
   UNCONFIRMED: 'sin confirmar',
 };
 
-/** ADMIN: usuarios del conjunto y gestión de sus cuentas. */
+/**
+ * ADMIN: usuarios del conjunto y gestión de sus cuentas. Con `soloGuardas` (dato de la ruta
+ * «Personal de seguridad») muestra y gestiona solo a los guardas de portería.
+ */
 @Component({
   selector: 'tc-usuarios',
   imports: [MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, MatTooltipModule, Vacio, TABLA_FILTRABLE],
   template: `
-    <div class="flex items-center justify-between gap-2">
-      <h1 class="text-2xl">Usuarios del conjunto</h1>
-      <button mat-stroked-button type="button" (click)="invitarGuarda()">Invitar guarda</button>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl">{{ soloGuardas() ? 'Personal de seguridad' : 'Usuarios del conjunto' }}</h1>
+      @if (soloGuardas()) {
+        <button mat-flat-button type="button" (click)="invitarGuarda()"><mat-icon aria-hidden="true">person_add</mat-icon> Invitar guarda</button>
+      } @else {
+        <button mat-stroked-button type="button" (click)="invitarGuarda()">Invitar guarda</button>
+      }
     </div>
-    <p class="text-sm">Los residentes se invitan desde la ficha de cada unidad.</p>
+    @if (soloGuardas()) {
+      <p class="max-w-3xl text-sm">
+        Cada guarda entra con su propio correo y contraseña, y solo ve lo de portería: minuta,
+        visitantes, correspondencia y trasteos. Si un guarda deja de trabajar en el conjunto,
+        desactívalo para que no pueda volver a entrar.
+      </p>
+    } @else {
+      <p class="text-sm">Los residentes se invitan desde la ficha de cada unidad.</p>
+    }
     @if (cargando()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
     }
     @if (error()) {
       <p class="tc-error" role="alert">{{ error() }}</p>
     }
-    @if (!cargando() && !error() && miembros().length === 0) {
-      <tc-vacio icono="group">No hay usuarios registrados.</tc-vacio>
+    @if (!cargando() && !error() && visibles().length === 0) {
+      @if (soloGuardas()) {
+        <tc-vacio icono="security">Aún no hay guardas. Invita al primero con «Invitar guarda».</tc-vacio>
+      } @else {
+        <tc-vacio icono="group">No hay usuarios registrados.</tc-vacio>
+      }
     }
-    @if (miembros().length > 0) {
-      <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por nombre, correo o unidad" />
-      <div class="tc-tabla-contenedor" role="region" aria-label="Usuarios del conjunto" tabindex="0">
+    @if (visibles().length > 0) {
+      <tc-barra-tabla [tabla]="tabla" [etiqueta]="soloGuardas() ? 'Buscar por nombre o correo' : 'Buscar por nombre, correo o unidad'" />
+      <div class="tc-tabla-contenedor" role="region" [attr.aria-label]="soloGuardas() ? 'Personal de seguridad' : 'Usuarios del conjunto'" tabindex="0">
       <table mat-table [dataSource]="tabla.filas()">
         <ng-container matColumnDef="nombre">
           <th mat-header-cell *matHeaderCellDef tcColumna="nombre" [tabla]="tabla">Nombre</th>
@@ -96,8 +115,8 @@ const ESTADO_CUENTA: Record<string, string> = {
             </mat-menu>
           </td>
         </ng-container>
-        <tr mat-header-row *matHeaderRowDef="columnas"></tr>
-        <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
+        <tr mat-header-row *matHeaderRowDef="columnas()"></tr>
+        <tr mat-row *matRowDef="let fila; columns: columnas()"></tr>
       </table>
       </div>
     }
@@ -109,10 +128,18 @@ export class Usuarios {
   private readonly avisos = inject(MatSnackBar);
   private readonly dialogo = inject(MatDialog);
 
-  protected readonly columnas = ['nombre', 'rol', 'estado', 'acciones'];
+  /** Solo los guardas de portería (ruta «Personal de seguridad»). */
+  readonly soloGuardas = input(false);
+
+  protected readonly columnas = computed(() =>
+    this.soloGuardas() ? ['nombre', 'estado', 'acciones'] : ['nombre', 'rol', 'estado', 'acciones'],
+  );
   protected readonly miembros = signal<Miembro[]>([]);
+  protected readonly visibles = computed(() =>
+    this.soloGuardas() ? this.miembros().filter((m) => m.rol === 'GUARD') : this.miembros(),
+  );
   protected readonly tabla = new FiltroTabla<Miembro>(
-    this.miembros,
+    this.visibles,
     [
       { clave: 'nombre', titulo: 'Nombre', valor: (m) => m.nombreCompleto, filtro: 'texto' },
       { clave: 'rol', titulo: 'Rol', valor: (m) => this.nombreRol(m) },

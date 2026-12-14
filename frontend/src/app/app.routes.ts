@@ -441,6 +441,13 @@ export const routes: Routes = [
             title: 'Usuarios · tuCasa',
           },
           {
+            path: 'admin/seguridad',
+            canActivate: [rolGuard],
+            data: { roles: ['ADMIN'], soloGuardas: true },
+            loadComponent: () => import('./features/admin/usuarios').then((m) => m.Usuarios),
+            title: 'Personal de seguridad · tuCasa',
+          },
+          {
             path: 'suscripcion',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
