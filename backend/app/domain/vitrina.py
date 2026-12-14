@@ -44,6 +44,10 @@ _DIRECCION_WEB = re.compile(r"^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$")
 _CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 LARGO_TELEFONO = (7, 20)
+# Teléfono de contacto: dígitos con espacios, guiones, puntos, paréntesis, un «+» inicial y,
+# al final, una extensión («ext 12», «ext. 12» o «x12»).
+_TELEFONO = re.compile(r"^\+?[0-9][0-9\s().-]*(?:\s*(?:ext\.?|x)\s*[0-9]{1,6})?$", re.IGNORECASE)
+MIN_DIGITOS_TELEFONO = 7
 
 
 class TipoContrato(StrEnum):
@@ -228,16 +232,39 @@ def validar_anio_construccion(anio: int | None, hoy: date) -> int | None:
     return anio
 
 
-def validar_contacto(correo: str | None, telefono: str | None) -> None:
-    """El correo y el teléfono de contacto, si vienen, deben poder usarse."""
-    if correo is not None and not _CORREO.match(correo):
-        raise DatosInvalidos("CORREO_INVALIDO", "Escribe un correo de contacto válido")
-    if telefono is not None and not LARGO_TELEFONO[0] <= len(telefono) <= LARGO_TELEFONO[1]:
+def limpiar_telefono_contacto(telefono: str | None) -> str | None:
+    """Teléfono de contacto tal como se mostrará, sin espacios repetidos; vacío lo quita.
+
+    Solo admite números con sus separadores habituales y una extensión al final: un texto libre
+    («llámenos ya») no sirve para marcar.
+    """
+    texto = " ".join((telefono or "").split())
+    if not texto:
+        return None
+    if not LARGO_TELEFONO[0] <= len(texto) <= LARGO_TELEFONO[1]:
         raise DatosInvalidos(
             "TELEFONO_INVALIDO",
             f"El teléfono de contacto debe tener entre {LARGO_TELEFONO[0]} y "
             f"{LARGO_TELEFONO[1]} caracteres",
         )
+    principal = re.split(r"(?i)ext|x", texto)[0]
+    if (
+        not texto.isascii()
+        or not _TELEFONO.match(texto)
+        or sum(c.isdigit() for c in principal) < MIN_DIGITOS_TELEFONO
+    ):
+        raise DatosInvalidos(
+            "TELEFONO_INVALIDO",
+            "El teléfono de contacto solo lleva números, por ejemplo 601 234 5678 o "
+            "+57 300 123 4567 (puede terminar en «ext 12»)",
+        )
+    return texto
+
+
+def validar_contacto(correo: str | None) -> None:
+    """El correo de contacto, si viene, debe poder usarse."""
+    if correo is not None and not _CORREO.match(correo):
+        raise DatosInvalidos("CORREO_INVALIDO", "Escribe un correo de contacto válido")
 
 
 def exigir_publicable(vitrina: Vitrina) -> None:
