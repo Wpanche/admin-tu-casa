@@ -147,9 +147,9 @@ async def test_copropietario_no_residente_no_retira_al_que_vive_en_la_unidad(
     assert auditoria["usuario"] == str(c.residente.id)
     assert auditoria["datos"]["retiradoPor"] == "COPROPIETARIO"
     assert auditoria["datos"]["usuarioId"] == str(otro.id)
-    # Sin otra membresía, su cuenta se deshabilita.
+    # Sin otra membresía, su cuenta queda inactiva: solo conserva el ingreso a «Mis datos».
     assert escenario.consultar("SELECT activo FROM usuarios WHERE id = %s", (otro.id,)) is False
-    assert identidad.cuentas[otro.sub].habilitada is False
+    assert ("cerrar_sesiones", otro.sub) in identidad.llamadas
 
 
 async def test_administracion_retira_al_copropietario_residente(

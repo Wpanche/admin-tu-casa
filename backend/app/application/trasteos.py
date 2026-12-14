@@ -1,14 +1,17 @@
 """Trasteos (sección 6.19).
 
 El residente (propietario residente o arrendatario) los solicita dentro de los días y horarios
-del conjunto; si el conjunto lo exige, la administración los aprueba. La mora nunca bloquea un
-trasteo: aquí no se consulta la cartera. La portería ve los del día, verifica el personal,
-marca inicio y fin y anota novedades o daños.
+del conjunto; si el conjunto lo exige, la administración los aprueba. El arrendatario aún no
+tiene acceso antes de que empiece su arriendo: el trasteo de ENTRADA lo agenda a su nombre la
+administración o un propietario de la unidad, desde ``DIAS_TRASTEO_ANTES_DEL_ARRIENDO`` días
+antes del inicio y sin pasar del fin del arriendo; luego él lo ve en su lista. La mora nunca
+bloquea un trasteo: aquí no se consulta la cartera. La portería ve los del día, verifica el
+personal, marca inicio y fin y anota novedades o daños.
 """
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
@@ -16,11 +19,13 @@ from app.application.notificaciones import ServicioNotificaciones
 from app.application.registros import normalizar_placa
 from app.application.visitas import normalizar_documento
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
-from app.domain.entidades import ContextoConjunto, Membresia
+from app.domain.entidades import ContextoConjunto, EventoAuditoria, Membresia, MiembroConjunto
 from app.domain.enums import EstadoTrasteo, Rol, TipoResidente, TipoTrasteo
 from app.domain.porteria import DatosTrasteo, PersonaTrasteo, Trasteo
 from app.domain.puertos import AlmacenArchivos, AvisoInmediato, LimpiadorImagenes, UnidadDeTrabajo
 
+# Cuántos días antes de que empiece el arriendo puede ser el trasteo de entrada.
+DIAS_TRASTEO_ANTES_DEL_ARRIENDO = 7
 _MAX_PERSONAL = 30
 _MAX_TEXTO = 2000
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
@@ -131,22 +136,37 @@ async def solicitar(
     hoy: date,
     hora_local: time,
 ) -> Trasteo:
+    solicitante_id = contexto.usuario.id
     if not any(_puede_solicitar(m) for m in contexto.residencias(unidad_id)):
-        raise AccesoDenegado(
-            "SOLO_RESIDENTES",
-            "Solo el propietario que reside o el arrendatario pueden solicitar trasteos",
-        )
+        arrendatario = await _arrendatario_por_llegar(uow, contexto, unidad_id, datos, hoy)
+        if arrendatario is None:
+            raise AccesoDenegado(
+                "SOLO_RESIDENTES",
+                "Solo el propietario que reside o el arrendatario pueden solicitar trasteos",
+            )
+        solicitante_id = arrendatario.usuario.id
     limpio = _limpiar(datos)
     requiere_aprobacion = await _validar_horario(uow, contexto.conjunto_id, limpio, hoy, hora_local)
     await _exigir_sin_cruce(uow, contexto.conjunto_id, limpio)
     trasteo = await uow.trasteos.crear(
         contexto.conjunto_id,
         unidad_id,
-        contexto.usuario.id,
+        solicitante_id,
         limpio,
         EstadoTrasteo.SOLICITADO if requiere_aprobacion else EstadoTrasteo.APROBADO,
         None,
     )
+    if solicitante_id != contexto.usuario.id:
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="TRASTEO_A_NOMBRE_DEL_ARRENDATARIO",
+                entidad="trasteo",
+                entidad_id=str(trasteo.id),
+                usuario_id=contexto.usuario.id,
+                conjunto_id=contexto.conjunto_id,
+                datos={"arrendatario": str(solicitante_id), "fecha": limpio.fecha.isoformat()},
+            )
+        )
     if requiere_aprobacion:
         await _avisar(
             uow,
@@ -163,6 +183,47 @@ async def solicitar(
             ),
         )
     return trasteo
+
+
+async def _arrendatario_por_llegar(
+    uow: UnidadDeTrabajo,
+    contexto: ContextoConjunto,
+    unidad_id: UUID,
+    datos: DatosTrasteo,
+    hoy: date,
+) -> MiembroConjunto | None:
+    """El arrendatario cuyo arriendo de la unidad aún no empieza, si quien agenda es la
+    administración o un propietario de la unidad y el trasteo es de entrada."""
+    es_propietario = any(
+        m.tipo_residente == TipoResidente.PROPIETARIO for m in contexto.residencias(unidad_id)
+    )
+    if datos.tipo != TipoTrasteo.ENTRADA or not (contexto.tiene_rol(Rol.ADMIN) or es_propietario):
+        return None
+    arriendo = next(
+        (
+            a
+            for a in await uow.membresias.buscar(
+                contexto.conjunto_id,
+                unidad_id=unidad_id,
+                tipo_residente=TipoResidente.ARRENDATARIO,
+                incluir_fuera_de_vigencia=True,
+            )
+            if a.membresia.fecha_inicio > hoy
+        ),
+        None,
+    )
+    if arriendo is None:
+        return None
+    m = arriendo.membresia
+    desde = m.fecha_inicio - timedelta(days=DIAS_TRASTEO_ANTES_DEL_ARRIENDO)
+    if datos.fecha < desde or (m.fecha_fin is not None and datos.fecha > m.fecha_fin):
+        raise DatosInvalidos(
+            "FECHA_FUERA_DEL_ARRIENDO",
+            f"El arriendo empieza el {m.fecha_inicio:%d/%m/%Y}: el trasteo de entrada puede ser "
+            f"desde el {desde:%d/%m/%Y}"
+            + (f" y hasta el {m.fecha_fin:%d/%m/%Y}" if m.fecha_fin is not None else ""),
+        )
+    return arriendo
 
 
 async def listar(
@@ -182,8 +243,14 @@ async def listar(
         raise AccesoDenegado("NO_RESIDE_EN_UNIDAD", "Solo quien vive en la unidad ve sus trasteos")
     # Desde que ve el historial de la unidad: el arrendatario nuevo no ve el personal (con
     # documentos) de las mudanzas del ocupante anterior (Ley 1581).
+    # Sí ve el trasteo de entrada que se agendó a su nombre antes de empezar su arriendo.
     return await uow.trasteos.listar(
-        contexto.conjunto_id, habitadas, fecha, estados, contexto.historial_de(habitadas)
+        contexto.conjunto_id,
+        habitadas,
+        fecha,
+        estados,
+        contexto.historial_de(habitadas),
+        contexto.usuario.id,
     )
 
 
@@ -205,7 +272,11 @@ async def _trasteo(uow: UnidadDeTrabajo, contexto: ContextoConjunto, trasteo_id:
         contexto.tiene_rol(Rol.ADMIN, Rol.GUARD)
         or (
             contexto.habita(trasteo.unidad_id)
-            and contexto.ve_historial(trasteo.unidad_id, trasteo.creado_en)
+            and (
+                contexto.ve_historial(trasteo.unidad_id, trasteo.creado_en)
+                # El de entrada que se agendó a su nombre antes de empezar su arriendo.
+                or trasteo.solicitado_por_id == contexto.usuario.id
+            )
         )
     )
     if trasteo is None or not visible:

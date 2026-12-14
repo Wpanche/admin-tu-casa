@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Request
 
-from app.api.deps import Deps, IdentidadActual, Uow, UsuarioActual
+from app.api.deps import Deps, IdentidadActual, Uow, UsuarioActual, UsuarioTitular
 from app.api.schemas.esquemas import (
     AceptacionEntrada,
     MembresiaSalida,
@@ -21,8 +21,10 @@ router = APIRouter(tags=["cuenta"])
 
 @router.get("/me", response_model=PerfilSalida)
 async def consultar_perfil(
-    uow: Uow, deps: Deps, identidad: IdentidadActual, usuario: UsuarioActual
+    uow: Uow, deps: Deps, identidad: IdentidadActual, usuario: UsuarioTitular
 ) -> PerfilSalida:
+    """También para quien terminó su residencia (sin membresías vigentes): ve por qué ya no
+    entra (``arriendoTerminadoEl``) y llega a «Mis datos»."""
     datos = await perfil.consultar_perfil(uow, usuario)
     consentimiento = await habeas_data.estado_consentimiento(uow, deps.reloj, usuario)
     super_admin = es_super_admin(identidad)
@@ -55,7 +57,7 @@ async def sincronizar_email(uow: Uow, deps: Deps, usuario: UsuarioActual) -> Usu
 
 
 @router.get("/politica-datos/vigente", response_model=PoliticaVigenteSalida)
-async def politica_vigente(uow: Uow, deps: Deps, usuario: UsuarioActual) -> PoliticaVigenteSalida:
+async def politica_vigente(uow: Uow, deps: Deps, usuario: UsuarioTitular) -> PoliticaVigenteSalida:
     estado = await habeas_data.estado_consentimiento(uow, deps.reloj, usuario)
     return PoliticaVigenteSalida(
         politica=PoliticaSalida.desde(estado.politica) if estado.politica else None,
@@ -65,7 +67,7 @@ async def politica_vigente(uow: Uow, deps: Deps, usuario: UsuarioActual) -> Poli
 
 @router.post("/politica-datos/aceptaciones", status_code=204)
 async def aceptar_politica(
-    request: Request, uow: Uow, deps: Deps, usuario: UsuarioActual, entrada: AceptacionEntrada
+    request: Request, uow: Uow, deps: Deps, usuario: UsuarioTitular, entrada: AceptacionEntrada
 ) -> None:
     await habeas_data.aceptar_politica(
         uow,

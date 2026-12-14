@@ -159,8 +159,9 @@ async def test_traspaso_de_propiedad_con_fecha_de_venta(
             escenario.consultar("SELECT fecha_fin FROM membresias WHERE id = %s", (membresia,))
             == venta
         )
-    assert identidad.cuentas[vendedor.sub].habilitada is False
-    assert identidad.cuentas[familiar_sub].habilitada is False
+    # Sin conjuntos, conservan solo el ingreso a «Mis datos» (Ley 1581).
+    for sub in (vendedor.sub, familiar_sub):
+        assert ("cerrar_sesiones", sub) in identidad.llamadas
     assert (
         escenario.consultar(
             "SELECT count(*) FROM audit_log WHERE accion = 'TRASPASO_PROPIEDAD' "

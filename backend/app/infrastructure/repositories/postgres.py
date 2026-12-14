@@ -328,16 +328,24 @@ class RepositorioUsuariosPostgres(RepositorioBase):
         )
         return _usuario(fila)
 
-    async def cambiar_activo(self, usuario_id: UUID, activo: bool) -> Usuario:
+    async def cambiar_activo(
+        self, usuario_id: UUID, activo: bool, *, solo_titular: bool = False
+    ) -> Usuario:
         fila = await self._uno_obligatorio(
             f"""
-            UPDATE usuarios SET activo = %s, actualizado_en = now()
+            UPDATE usuarios SET activo = %s, acceso_solo_titular = %s, actualizado_en = now()
              WHERE id = %s
             RETURNING {_COLUMNAS_USUARIO}
             """,
-            (activo, usuario_id),
+            (activo, solo_titular and not activo, usuario_id),
         )
         return _usuario(fila)
+
+    async def acceso_solo_titular(self, usuario_id: UUID) -> bool:
+        fila = await self._uno(
+            "SELECT acceso_solo_titular FROM usuarios WHERE id = %s", (usuario_id,)
+        )
+        return bool(fila and fila["acceso_solo_titular"])
 
     async def tiene_membresia_de_control(self, usuario_id: UUID) -> bool:
         fila = await self._uno_obligatorio(
@@ -872,6 +880,45 @@ class RepositorioMembresiasPostgres(RepositorioBase):
             (hoy,),
         )
         return [_membresia(fila) for fila in filas]
+
+    async def cambiar_fin_arriendo(
+        self, conjunto_id: UUID, membresia_id: UUID, fecha_fin: date
+    ) -> None:
+        # Los familiares del hogar heredaron la fecha del titular: la siguen, salvo el que
+        # tenga una propia más corta que la nueva.
+        await self._ejecutar(
+            """
+            UPDATE membresias f
+               SET fecha_fin = %s
+              FROM membresias t
+             WHERE t.conjunto_id = %s AND t.id = %s
+               AND f.conjunto_id = t.conjunto_id AND f.activo
+               AND (f.id = t.id
+                    OR (f.hogar_de_id = t.id
+                        AND (f.fecha_fin IS NULL OR f.fecha_fin = t.fecha_fin
+                             OR f.fecha_fin > %s)))
+            """,
+            (fecha_fin, conjunto_id, membresia_id, fecha_fin),
+        )
+
+    async def arriendos_por_vencer(self, hoy: date, hasta: date) -> Sequence[Membresia]:
+        filas = await self._todos(
+            f"SELECT {_COLUMNAS_MEMBRESIA} FROM membresias m "
+            "WHERE m.activo AND m.tipo_residente = 'ARRENDATARIO' "
+            "AND m.fecha_inicio <= %s AND m.fecha_fin BETWEEN %s AND %s "
+            "AND m.aviso_vencimiento_para IS DISTINCT FROM m.fecha_fin "
+            "ORDER BY m.fecha_fin",
+            (hoy, hoy, hasta),
+        )
+        return [_membresia(fila) for fila in filas]
+
+    async def marcar_aviso_vencimiento(
+        self, conjunto_id: UUID, membresia_id: UUID, fecha_fin: date
+    ) -> None:
+        await self._ejecutar(
+            "UPDATE membresias SET aviso_vencimiento_para = %s WHERE conjunto_id = %s AND id = %s",
+            (fecha_fin, conjunto_id, membresia_id),
+        )
 
     async def arriendos_por_aplicar(self, hoy: date) -> Sequence[Membresia]:
         filas = await self._todos(

@@ -313,6 +313,33 @@ class Avisos:
             cuerpo,
         )
 
+    async def arriendo_por_vencer(
+        self,
+        uow: UnidadDeTrabajo,
+        conjunto: Conjunto,
+        arrendatario: MiembroConjunto,
+        destinatarios: Sequence[str],
+    ) -> None:
+        fin = arrendatario.membresia.fecha_fin
+        if fin is None:
+            return
+        cuerpo = (
+            f"El arriendo de {arrendatario.usuario.nombre_completo} en la unidad "
+            f"{arrendatario.unidad_etiqueta} termina el {_fecha(fin)}. Desde el día siguiente, "
+            "el arrendatario y su hogar ya no tendrán acceso a tuCasa en esta unidad.\n\n"
+            "Si el contrato se renovó, el propietario o la administración pueden prorrogarlo "
+            f"(«Prorrogar arriendo») en {self._url}/unidades/{arrendatario.membresia.unidad_id}"
+        )
+        await self._encolar(
+            uow,
+            conjunto.id,
+            "ARRIENDO_POR_VENCER",
+            destinatarios,
+            f"[{conjunto.nombre}] El arriendo de la unidad {arrendatario.unidad_etiqueta} "
+            f"termina el {_fecha(fin)}",
+            cuerpo,
+        )
+
     async def vencimiento_mascota(
         self,
         uow: UnidadDeTrabajo,

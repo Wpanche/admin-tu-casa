@@ -26,19 +26,29 @@ class Filtros:
         self.parametros.extend(parametros)
 
     def historial(
-        self, columna_unidad: str, columna_fecha: str, desde: Mapping[UUID, date | None]
+        self,
+        columna_unidad: str,
+        columna_fecha: str,
+        desde: Mapping[UUID, date | None],
+        *,
+        propias: tuple[str, UUID] | None = None,
     ) -> None:
         """Solo filas de las unidades dadas creadas desde su fecha (``None``: sin límite).
 
         ``columna_fecha`` es un ``timestamptz``: la fecha se compara a la medianoche en la zona
-        horaria de la sesión, que es la del conjunto."""
+        horaria de la sesión, que es la del conjunto. ``propias`` (columna, usuario): también
+        las filas de esas unidades que son de ese usuario, aunque sean anteriores."""
         unidades = list(desde)
+        propia = ""
+        parametros: list[object] = [unidades, [desde[u] for u in unidades]]
+        if propias is not None:
+            propia = f" OR {propias[0]} = %s"
+            parametros.append(propias[1])
         self.y(
             f"EXISTS (SELECT 1 FROM unnest(%s::uuid[], %s::date[]) AS h(unidad_id, desde) "
             f"WHERE h.unidad_id = {columna_unidad} "
-            f"AND (h.desde IS NULL OR {columna_fecha} >= h.desde))",
-            unidades,
-            [desde[u] for u in unidades],
+            f"AND (h.desde IS NULL OR {columna_fecha} >= h.desde{propia}))",
+            *parametros,
         )
 
     @property

@@ -1031,6 +1031,48 @@ async def _terminar_asignacion(
         )
 
 
+async def liberar_celdas_de_vehiculos_retirados(
+    uow: UnidadDeTrabajo,
+    actor_id: UUID | None,
+    conjunto_id: UUID,
+    vehiculo_ids: Sequence[UUID],
+    motivo: str,
+    ahora: datetime,
+) -> list[UUID]:
+    """Cierra las asignaciones vigentes (por sorteo o de la administración) de vehículos que
+    se dieron de baja: la celda queda libre para reasignarla. La asignación cerrada sigue en
+    el historial. Una celda privada asignada por propiedad es de la unidad: no se libera.
+    Devuelve los ids de las celdas liberadas."""
+    if not vehiculo_ids:
+        return []
+    liberadas: list[UUID] = []
+    unidades: set[UUID] = set()
+    for asignacion in await uow.parqueaderos.asignaciones_de_vehiculos(conjunto_id, vehiculo_ids):
+        if asignacion.origen == OrigenAsignacion.PROPIEDAD:
+            continue
+        await _terminar_asignacion(uow, conjunto_id, asignacion, ahora)
+        await uow.auditoria.registrar(
+            EventoAuditoria(
+                accion="LIBERAR_PARQUEADERO",
+                entidad="parqueadero",
+                entidad_id=str(asignacion.parqueadero_id),
+                usuario_id=actor_id,
+                conjunto_id=conjunto_id,
+                datos={
+                    "unidadId": str(asignacion.unidad_id),
+                    "vehiculoId": str(asignacion.vehiculo_id),
+                    "origen": asignacion.origen.value,
+                    "motivo": motivo,
+                },
+            )
+        )
+        liberadas.append(asignacion.parqueadero_id)
+        unidades.add(asignacion.unidad_id)
+    if liberadas:
+        await publicar(uow, conjunto_id, EVENTO_CELDAS, unidades)
+    return liberadas
+
+
 async def _celdas_para_sorteo(
     uow: UnidadDeTrabajo, conjunto_id: UUID, celda_ids: Sequence[UUID]
 ) -> list[Parqueadero]:
@@ -1063,6 +1105,18 @@ async def _validar_viviendas(
         unidad = await uow.unidades.por_id(conjunto_id, unidad_id)
         if unidad is None or not unidad.activa or unidad.tipo == TipoUnidad.PARQUEADERO:
             raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "Una de las unidades no existe")
+
+
+async def _validar_vehiculos(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, vehiculos: Sequence[VehiculoSorteo] | None
+) -> None:
+    """Un vehículo dado de baja después de publicar el compromiso (su dueño se fue de la
+    unidad) no puede ganar una celda."""
+    for vehiculo in vehiculos or ():
+        if await uow.vehiculos.por_id(conjunto_id, vehiculo.vehiculo_id) is None:
+            raise NoEncontrado(
+                "VEHICULO_NO_ENCONTRADO", "Uno de los vehículos inscritos se dio de baja"
+            )
 
 
 async def inscritos(uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date) -> list[Inscrito]:
@@ -1258,6 +1312,7 @@ async def ejecutar_compromiso_sorteo(
     try:
         celdas = await _celdas_para_sorteo(uow, conjunto_id, compromiso.celdas)
         await _validar_viviendas(uow, conjunto_id, sorted(set(unidad_de.values()), key=str))
+        await _validar_vehiculos(uow, conjunto_id, vehiculos)
     except (Conflicto, NoEncontrado) as error:
         raise Conflicto(
             "COMPROMISO_INVALIDO", f"{error.mensaje}. Anula el compromiso y publica uno nuevo"

@@ -271,7 +271,8 @@ async def test_consejero_que_deja_de_ser_propietario_sale_del_consejo(
         headers=admin.encabezados(conjunto),
     )
     assert aplicada.json()["estado"] == "APROBADA"
-    assert identidad.cuentas[propietario.sub].habilitada is False
+    # Sin conjuntos, conserva solo el ingreso a «Mis datos».
+    assert ("cerrar_sesiones", propietario.sub) in identidad.llamadas
     await despachar_cola(dependencias)
     asuntos = {(d, a) for d, a, _ in enviador.enviados}
     assert (
@@ -348,6 +349,12 @@ async def test_solo_quien_reside_registra_vehiculos_y_salen_con_quien_los_regist
         url, headers=admin.encabezados(conjunto), json={"placa": "ADM333", "tipo": "CARRO"}
     )
     assert del_admin.status_code == 201
+    # Registrado antes del arriendo: no es del hogar que sale. Los registrados durante el
+    # arriendo salen con él aunque los registrara la administración (test_fin_arriendo).
+    escenario.consultar(
+        "UPDATE vehiculos SET creado_en = now() - interval '30 days' WHERE id = %s RETURNING id",
+        (del_admin.json()["id"],),
+    )
 
     editar = await cliente.put(
         f"/api/v1/vehiculos/{propio.json()['id']}",

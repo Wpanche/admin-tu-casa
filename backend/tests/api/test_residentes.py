@@ -126,8 +126,10 @@ async def test_terminar_arriendo_termina_su_hogar(
     assert terminado.status_code == 204
     activos = await cliente.get(url, headers=admin.encabezados(conjunto))
     assert [o["tipoResidente"] for o in activos.json()] == ["PROPIETARIO"]
-    deshabilitadas = [c for c in identidad.cuentas.values() if not c.habilitada]
-    assert len(deshabilitadas) == 2
+    # Sus cuentas quedan inactivas (sin conjunto) con las sesiones cerradas, pero conservan
+    # el ingreso a «Mis datos» (Ley 1581): no se deshabilitan en el proveedor de identidad.
+    assert all(c.habilitada for c in identidad.cuentas.values())
+    assert len([ll for ll in identidad.llamadas if ll[0] == "cerrar_sesiones"]) == 2
 
 
 async def test_familiar_del_propietario_y_permiso_financiero(

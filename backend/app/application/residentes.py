@@ -13,6 +13,12 @@
   de la unidad (``Membresia.historial_desde``), y un inicio inventado le mostraría lo que
   radicaron o reservaron los ocupantes anteriores (Ley 1581: finalidad y circulación
   restringida).
+- El propietario o la administración prorrogan (o acortan) un arriendo activo cambiando su
+  fecha de fin (``cambiar_fin_arriendo``): nunca a antes de hoy ni a más de
+  ``ANIOS_MAX_ARRIENDO`` años desde su inicio; los familiares del hogar la siguen.
+- ``DIAS_AVISO_FIN_ARRIENDO`` días antes del fin, el arrendatario, los propietarios de la unidad
+  y la administración reciben un aviso, una sola vez por cada fecha de fin
+  (``avisar_arriendos_por_vencer``).
 - Registrar un arriendo vigente pasa a no residentes a los propietarios que residían en la
   unidad (``residencia.aplicar_arriendo``).
 """
@@ -46,6 +52,9 @@ _log = logging.getLogger(__name__)
 
 DIAS_MAX_INICIO_RETROACTIVO = 60
 ANIOS_MAX_ARRIENDO = 10
+# Cuántos días antes del fin del arriendo se avisa al arrendatario, al propietario y a la
+# administración.
+DIAS_AVISO_FIN_ARRIENDO = 15
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,6 +417,7 @@ async def terminar_ocupante(
             hoy,
             ahora,
             terminar=True,
+            conservar_acceso_titular=True,
         )
         for miembro in terminados:
             await _auditar_salida(
@@ -424,6 +434,97 @@ async def terminar_ocupante(
             contexto,
             "\n".join(_descripcion(t, "Salida") for t in terminados),
         )
+
+
+async def cambiar_fin_arriendo(
+    uow: UnidadDeTrabajo,
+    avisos: Avisos,
+    contexto: ContextoConjunto,
+    membresia_id: UUID,
+    fecha_fin: date,
+    hoy: date,
+) -> MiembroConjunto:
+    """Prorroga (o acorta) un arriendo activo: la renovación del contrato no obliga a
+    terminarlo y registrarlo de nuevo, que reiniciaría el historial del arrendatario."""
+    objetivo = await uow.membresias.miembro(contexto.conjunto_id, membresia_id)
+    if (
+        objetivo is None
+        or objetivo.membresia.tipo_residente != TipoResidente.ARRENDATARIO
+        or objetivo.membresia.unidad_id is None
+    ):
+        raise NoEncontrado("ARRIENDO_NO_ENCONTRADO", "El arriendo no existe en este conjunto")
+    m = objetivo.membresia
+    unidad_id = objetivo.membresia.unidad_id
+    _exigir_acceso_a_unidad(contexto, unidad_id)
+    if not contexto.tiene_rol(Rol.ADMIN) and not any(
+        p.tipo_residente == TipoResidente.PROPIETARIO for p in contexto.residencias(unidad_id)
+    ):
+        raise AccesoDenegado(
+            "SOLO_PROPIETARIO", "Solo el propietario o la administración prorrogan el arriendo"
+        )
+    if not m.activo:
+        raise Conflicto(
+            "ARRIENDO_TERMINADO",
+            "El arriendo ya terminó: para un contrato nuevo, registra el arriendo otra vez",
+        )
+    if fecha_fin < hoy or fecha_fin < m.fecha_inicio:
+        raise DatosInvalidos(
+            "PERIODO_INVALIDO", "La nueva fecha de fin no puede ser anterior a hoy ni al inicio"
+        )
+    if fecha_fin > _sumar_anios(m.fecha_inicio, ANIOS_MAX_ARRIENDO):
+        raise DatosInvalidos(
+            "PERIODO_MUY_LARGO",
+            f"El arriendo puede durar como máximo {ANIOS_MAX_ARRIENDO} años",
+        )
+    if fecha_fin == m.fecha_fin:
+        return objetivo
+    await uow.membresias.cambiar_fin_arriendo(contexto.conjunto_id, m.id, fecha_fin)
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="CAMBIAR_FIN_ARRIENDO",
+            entidad="membresia",
+            entidad_id=str(m.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=contexto.conjunto_id,
+            datos={
+                "unidadId": str(unidad_id),
+                "anterior": m.fecha_fin.isoformat() if m.fecha_fin else None,
+                "nuevo": fecha_fin.isoformat(),
+            },
+        )
+    )
+    await _avisar_si_residente(
+        uow,
+        avisos,
+        contexto,
+        f"Cambio de la fecha de fin del arriendo: {objetivo.usuario.nombre_completo}, unidad "
+        f"{objetivo.unidad_etiqueta}, del {m.fecha_fin:%d/%m/%Y} al {fecha_fin:%d/%m/%Y}.",
+    )
+    actualizado = await uow.membresias.miembro(contexto.conjunto_id, m.id)
+    return actualizado or objetivo
+
+
+async def avisar_arriendos_por_vencer(uow: UnidadDeTrabajo, avisos: Avisos, hoy: date) -> int:
+    """Tarea periódica: avisa del fin del arriendo al arrendatario, a los propietarios de la
+    unidad y a la administración, una vez por cada fecha de fin."""
+    enviados = 0
+    hasta = hoy + timedelta(days=DIAS_AVISO_FIN_ARRIENDO)
+    for arriendo in await uow.membresias.arriendos_por_vencer(hoy, hasta):
+        conjunto = await uow.conjuntos.por_id(arriendo.conjunto_id)
+        miembro = await uow.membresias.miembro(arriendo.conjunto_id, arriendo.id)
+        if conjunto is None or miembro is None or arriendo.fecha_fin is None:
+            continue
+        propietarios = await uow.membresias.buscar(
+            conjunto.id, unidad_id=arriendo.unidad_id, tipo_residente=TipoResidente.PROPIETARIO
+        )
+        administradores = await uow.membresias.buscar(conjunto.id, rol=Rol.ADMIN)
+        destinatarios = [m.usuario.email for m in (miembro, *propietarios, *administradores)]
+        await avisos.arriendo_por_vencer(uow, conjunto, miembro, destinatarios)
+        await uow.membresias.marcar_aviso_vencimiento(
+            arriendo.conjunto_id, arriendo.id, arriendo.fecha_fin
+        )
+        enviados += 1
+    return enviados
 
 
 async def _exigir_otro_propietario(
@@ -551,6 +652,7 @@ async def traspasar_propiedad(
                     ahora,
                     terminar=True,
                     fecha_fin=fecha,
+                    conservar_acceso_titular=True,
                 )
             )
         for miembro in terminados:
@@ -679,6 +781,7 @@ async def cerrar_arriendos_vencidos(
                     arriendo.fecha_fin or hoy,
                     ahora,
                     terminar=True,
+                    conservar_acceso_titular=True,
                 )
                 for terminado in terminados:
                     await _auditar_salida(uow, terminado, None, "CERRAR_ARRIENDO_VENCIDO")

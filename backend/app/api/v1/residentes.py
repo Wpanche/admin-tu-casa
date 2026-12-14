@@ -10,6 +10,7 @@ from app.api.schemas.esquemas import MiembroSalida
 from app.api.schemas.registros import (
     CambioResidenciaEntrada,
     EstadoCuentaSalida,
+    FinArriendoEntrada,
     InvitacionGuardaEntrada,
     InvitacionResidenteEntrada,
     OcupanteSalida,
@@ -107,6 +108,19 @@ async def terminar_ocupante(membresia_id: UUID, uow: Uow, deps: Deps, contexto: 
         membresia_id,
         deps.hoy(),
         deps.reloj.ahora(),
+    )
+
+
+@router.put("/ocupantes/{membresia_id}/fin-arriendo", response_model=OcupanteSalida)
+async def cambiar_fin_arriendo(
+    membresia_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: FinArriendoEntrada
+) -> OcupanteSalida:
+    """Prorroga (o acorta) el arriendo: el propietario de la unidad o la administración."""
+    miembro = await residentes.cambiar_fin_arriendo(
+        uow, deps.avisos, contexto, membresia_id, entrada.fecha_fin, deps.hoy()
+    )
+    return OcupanteSalida.desde(
+        miembro, con_datos_de_cuenta=residentes.ve_datos_de_cuenta(contexto, miembro)
     )
 
 
