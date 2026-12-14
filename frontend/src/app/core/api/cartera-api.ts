@@ -30,6 +30,7 @@ import type {
   TipoCertificado,
   TipoMovimientoFondo,
   Verificacion,
+  VistaPreviaFacturacion,
 } from './tipos';
 
 interface Descarga {
@@ -42,6 +43,8 @@ export interface PagoManual {
   readonly fechaPago: string;
   readonly referencia: string | null;
   readonly cuentaCobroId: string | null;
+  /** Ya se avisó del posible duplicado (409 `PAGO_POSIBLEMENTE_DUPLICADO`) y es otro pago. */
+  readonly confirmarDuplicado?: boolean;
 }
 
 export interface ColumnasExtracto {
@@ -119,6 +122,10 @@ export class CarteraApi {
     return this.descarga(`/cartera/cuentas/${cuentaId}/pdf`);
   }
 
+  vistaPreviaFacturacion(periodo: string): Promise<VistaPreviaFacturacion> {
+    return this.get('/cartera/facturacion/vista-previa', new HttpParams().set('periodo', periodo));
+  }
+
   facturar(periodo: string, forzar: boolean): Promise<ResumenFacturacion> {
     return this.post('/cartera/facturacion', { periodo, forzar });
   }
@@ -149,6 +156,7 @@ export class CarteraApi {
           metodo,
           referencia: datos.referencia,
           cuentaCobroId: datos.cuentaCobroId,
+          confirmarDuplicado: datos.confirmarDuplicado ? 'true' : null,
         },
         { archivo },
       ),
@@ -165,6 +173,7 @@ export class CarteraApi {
           fechaPago: datos.fechaPago,
           referencia: datos.referencia,
           cuentaCobroId: datos.cuentaCobroId,
+          confirmarDuplicado: datos.confirmarDuplicado ? 'true' : null,
         },
         { archivo: soporte },
       ),

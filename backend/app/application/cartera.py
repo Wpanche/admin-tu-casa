@@ -15,6 +15,7 @@ from app.domain.cartera import (
     TRAMOS_EDAD,
     AbonoCapital,
     AplicacionPago,
+    CertificadoCartera,
     CuentaCobro,
     InteresMes,
     ItemCuenta,
@@ -93,6 +94,14 @@ def unidades_con_finanzas(contexto: ContextoConjunto) -> frozenset[UUID]:
         and m.unidad_id is not None
         and (m.tipo_residente != TipoResidente.FAMILIAR or m.ve_finanzas)
     )
+
+
+def exigir_acceso_cartera(contexto: ContextoConjunto) -> None:
+    """Las consultas de cartera son para la administración, los órganos de control y los
+    residentes. Otro rol (el guarda) recibe 403 en vez de una lista vacía: así tampoco queda un
+    acceso sensible registrado que no corresponde."""
+    if not contexto.tiene_rol(*ROLES_LECTURA, Rol.RESIDENT):
+        raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
 
 
 def exigir_finanzas_de(contexto: ContextoConjunto, unidad_id: UUID) -> None:
@@ -299,6 +308,46 @@ async def _registrar_cuenta(
     return cuenta
 
 
+def exigir_periodo_facturable(periodo: str, hoy: date) -> None:
+    """Solo se factura el mes en curso o el inmediatamente anterior (por si la cuenta del mes no
+    se emitió a tiempo). Facturar un periodo más antiguo crea cuentas, aportes al fondo y correos
+    a todos los residentes que no se pueden deshacer."""
+    mes_actual = hoy.replace(day=1)
+    mes_anterior = (mes_actual - timedelta(days=1)).replace(day=1)
+    if inicio_periodo(periodo) > mes_actual:
+        raise DatosInvalidos("PERIODO_FUTURO", "No se puede facturar un periodo futuro")
+    if inicio_periodo(periodo) < mes_anterior:
+        raise DatosInvalidos(
+            "PERIODO_NO_PERMITIDO",
+            f"Solo se puede facturar el mes actual ({periodo_de(mes_actual)}) o el anterior "
+            f"({periodo_de(mes_anterior)})",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class VistaPreviaFacturacion:
+    periodo: str
+    unidades_por_facturar: int
+    existentes: int
+
+
+async def vista_previa_facturacion(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, periodo: str, hoy: date
+) -> VistaPreviaFacturacion:
+    """Cuántas unidades recibirían cuenta de cobro (y correo) si se factura el periodo: la
+    administración lo confirma antes de facturar."""
+    exigir_admin(contexto)
+    exigir_periodo_facturable(periodo, hoy)
+    conjunto_id = contexto.conjunto_id
+    activas = {u.id for u in await uow.unidades.listar(conjunto_id) if u.activa}
+    existentes = set(await uow.cuentas_cobro.periodos_existentes(conjunto_id, periodo))
+    return VistaPreviaFacturacion(
+        periodo=periodo,
+        unidades_por_facturar=len(activas - existentes),
+        existentes=len(existentes & activas),
+    )
+
+
 async def generar_facturacion(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -319,8 +368,7 @@ async def generar_facturacion(
             "CONJUNTO_EN_CONFIGURACION",
             "La facturación empieza cuando el conjunto entra en operación",
         )
-    if inicio_periodo(periodo) > hoy.replace(day=1):
-        raise DatosInvalidos("PERIODO_FUTURO", "No se puede facturar un periodo futuro")
+    exigir_periodo_facturable(periodo, hoy)
     configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
     unidades = [u for u in await uow.unidades.listar(conjunto_id) if u.activa]
     if not unidades:
@@ -589,6 +637,10 @@ async def imputar_pago(
     2. Imputa: cuenta más antigua primero; en cada una, intereses y luego capital.
     3. Vuelve a liquidar hasta hoy con el abono, que deja de causar intereses desde ``fecha``.
 
+    El pago de un arrendatario (o de su familiar) solo va a las cuentas que él ve, desde el
+    inicio de su arriendo (``imputar_desde_periodo``), y primero a la que eligió: nunca paga
+    deudas del propietario que no le muestran. Lo mismo vale para su saldo a favor.
+
     Devuelve lo que no se pudo imputar (saldo a favor).
     """
     conjunto_id = pago.conjunto_id
@@ -596,6 +648,11 @@ async def imputar_pago(
     cuentas = await uow.cuentas_cobro.con_saldo_de_unidad(
         conjunto_id, pago.unidad_id, bloquear=True
     )
+    desde = pago.imputar_desde_periodo
+    primero = None
+    if desde is not None:
+        cuentas = [c for c in cuentas if c.periodo >= desde]
+        primero = pago.cuenta_cobro_id
     previas: list[CuentaCobro] = []
     for cuenta in cuentas:
         previas.append(
@@ -610,6 +667,7 @@ async def imputar_pago(
             for c in previas
             if c.saldo_pendiente > 0
         ],
+        primero,
     )
     await uow.pagos_cuota.aplicar(pago.id, resultado.aplicaciones, fecha, ahora)
     por_cuenta = {c.id: c for c in previas}
@@ -650,19 +708,71 @@ async def aplicar_saldo_a_favor(
     return imputado
 
 
-async def saldo_a_favor(uow: UnidadDeTrabajo, conjunto_id: UUID, unidad_id: UUID) -> int:
-    return sum(
-        p.sin_imputar for p in await uow.pagos_cuota.con_saldo_a_favor(conjunto_id, unidad_id)
+async def saldo_a_favor(
+    uow: UnidadDeTrabajo,
+    conjunto_id: UUID,
+    unidad_id: UUID,
+    contexto: ContextoConjunto | None = None,
+) -> int:
+    """Saldo a favor de la unidad. Con ``contexto``, solo el de los pagos que ese usuario ve (el
+    arrendatario no ve los pagos del propietario anteriores a su arriendo)."""
+    pagos = await uow.pagos_cuota.con_saldo_a_favor(conjunto_id, unidad_id)
+    if contexto is not None:
+        desde = await periodo_visible_desde(uow, contexto, unidad_id)
+        pagos = [p for p in pagos if pago_visible_desde(p, desde, contexto.usuario.id)]
+    return sum(p.sin_imputar for p in pagos)
+
+
+def pago_visible_desde(pago: PagoCuota, desde: str | None, usuario_id: UUID) -> bool:
+    """Si quien ve la cartera desde el periodo ``desde`` ve el pago: lo registró él, o es del
+    periodo de su cuenta (o de su fecha, si no eligió cuenta) en adelante. Es la misma regla de
+    la copia de datos personales (habeas data)."""
+    if desde is None or pago.registrado_por_id == usuario_id:
+        return True
+    return (pago.cuenta_periodo or periodo_de(pago.fecha_pago)) >= desde
+
+
+async def exigir_pago_visible(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, pago: PagoCuota
+) -> None:
+    if not contexto.tiene_rol(*ROLES_LECTURA) and pago.unidad_id not in unidades_con_finanzas(
+        contexto
+    ):
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+    desde = await periodo_visible_desde(uow, contexto, pago.unidad_id)
+    if not pago_visible_desde(pago, desde, contexto.usuario.id):
+        raise NoEncontrado("PAGO_NO_ENCONTRADO", "El pago no existe")
+
+
+def certificado_visible(
+    certificado: CertificadoCartera, desde: date | None, usuario_id: UUID
+) -> bool:
+    """Si quien ve la cartera desde ``desde`` ve el certificado: lo pidió él o se pidió desde
+    esa fecha en adelante."""
+    return (
+        desde is None
+        or certificado.solicitado_por_id == usuario_id
+        or certificado.solicitado_en.date() >= desde
     )
 
 
-async def periodo_visible_desde(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
-) -> str | None:
-    """Primer periodo de cartera de la unidad que ve el usuario (``None``: todos).
+async def exigir_certificado_visible(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, certificado: CertificadoCartera
+) -> None:
+    exigir_finanzas_de(contexto, certificado.unidad_id)
+    desde = await inicio_visible(uow, contexto, certificado.unidad_id)
+    if not certificado_visible(certificado, desde, contexto.usuario.id):
+        raise NoEncontrado("CERTIFICADO_NO_ENCONTRADO", "El certificado no existe")
 
-    Un arrendatario (y el familiar de su hogar) no ve deudas anteriores al inicio de su arriendo
-    (README, sección 9); el propietario y los roles de control ven toda la historia.
+
+async def inicio_visible(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> date | None:
+    """Desde qué fecha ve el usuario la cartera de la unidad (``None``: toda la historia).
+
+    Un arrendatario (y el familiar de su hogar) no ve deudas, pagos ni certificados anteriores
+    al inicio de su arriendo (README, sección 9); el propietario y los roles de control ven toda
+    la historia.
     """
     if contexto.tiene_rol(*ROLES_LECTURA):
         return None
@@ -677,7 +787,15 @@ async def periodo_visible_desde(
             return None
         if titular.tipo_residente == TipoResidente.ARRENDATARIO:
             inicios.append(titular.fecha_inicio)
-    return periodo_de(min(inicios)) if inicios else None
+    return min(inicios) if inicios else None
+
+
+async def periodo_visible_desde(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
+) -> str | None:
+    """Primer periodo de cartera de la unidad que ve el usuario (``None``: todos)."""
+    inicio = await inicio_visible(uow, contexto, unidad_id)
+    return periodo_de(inicio) if inicio is not None else None
 
 
 async def exigir_cuenta_visible(
@@ -725,7 +843,7 @@ async def estado_de_cuenta_unidad(
         referencia_pago=await uow.cuentas_cobro.referencia_de(conjunto_id, unidad_id),
         saldo_pendiente=sum(c.saldo_pendiente for c in cuentas),
         saldo_vencido=sum(c.saldo_pendiente for c in cuentas if c.fecha_vencimiento < hoy),
-        saldo_a_favor=await saldo_a_favor(uow, conjunto_id, unidad_id),
+        saldo_a_favor=await saldo_a_favor(uow, conjunto_id, unidad_id, contexto),
         cuentas=sorted(cuentas, key=lambda c: c.periodo, reverse=True),
         dia_emision=configuracion.dia_emision,
         dia_limite_pago=configuracion.dia_limite_pago,
@@ -876,6 +994,7 @@ class DetalleCuenta:
 async def listar_cuentas(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, filtro: FiltroCuentas
 ) -> list[CuentaCobro]:
+    exigir_acceso_cartera(contexto)
     if filtro.unidad_id is not None:
         exigir_finanzas_de(contexto, filtro.unidad_id)
     elif not contexto.tiene_rol(*ROLES_LECTURA):

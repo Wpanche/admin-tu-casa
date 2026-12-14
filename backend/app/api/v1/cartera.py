@@ -41,6 +41,7 @@ from app.api.schemas.cartera import (
     TasaReferenciaEntrada,
     TasaReferenciaSalida,
     VerificacionSalida,
+    VistaPreviaFacturacionSalida,
 )
 from app.api.schemas.parqueaderos import PagoSalida
 from app.api.schemas.registros import DescargaSalida
@@ -56,7 +57,7 @@ from app.application import (
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo
 from app.application.cobros import Pasarela
 from app.application.lectores_extracto import MapeoColumnas
-from app.application.pagos_cuota import DatosPagoManual, Soporte
+from app.application.pagos_cuota import MONTO_MAXIMO, DatosPagoManual, Soporte
 from app.domain.cartera import NuevaTasaReferencia, periodo_de
 from app.domain.entidades import ContextoConjunto
 from app.domain.enums import (
@@ -154,6 +155,15 @@ async def pdf_cuenta(cuenta_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) 
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
 
 
+@router.get("/cartera/facturacion/vista-previa", response_model=VistaPreviaFacturacionSalida)
+async def vista_previa_facturacion(
+    uow: Uow, deps: Deps, contexto: SoloAdmin, periodo: Periodo
+) -> VistaPreviaFacturacionSalida:
+    """Cuántas unidades se facturarían en el periodo, para confirmarlo antes de facturar."""
+    vista = await cartera.vista_previa_facturacion(uow, contexto, periodo, deps.hoy())
+    return VistaPreviaFacturacionSalida.desde(vista)
+
+
 @router.post("/cartera/facturacion", response_model=ResumenFacturacionSalida)
 async def facturar(
     uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: FacturacionEntrada
@@ -189,11 +199,12 @@ async def registrar_comprobante(
     contexto: Contexto,
     archivo: Annotated[UploadFile, File()],
     unidad_id: Annotated[UUID, Form(alias="unidadId")],
-    monto: Annotated[int, Form(gt=0)],
+    monto: Annotated[int, Form(gt=0, le=MONTO_MAXIMO)],
     fecha_pago: Annotated[date, Form(alias="fechaPago")],
     metodo: Annotated[MetodoPagoCuota, Form()],
     referencia: Annotated[str | None, Form(max_length=60)] = None,
     cuenta_cobro_id: Annotated[UUID | None, Form(alias="cuentaCobroId")] = None,
+    confirmar_duplicado: Annotated[bool, Form(alias="confirmarDuplicado")] = False,
 ) -> PagoCuotaSalida:
     contenido = await leer_limitado(archivo, deps.archivo_max_bytes)
     pago = await pagos_cuota.registrar_comprobante(
@@ -203,7 +214,9 @@ async def registrar_comprobante(
         deps.reloj,
         deps.hoy(),
         contexto,
-        DatosPagoManual(unidad_id, monto, fecha_pago, metodo, referencia, cuenta_cobro_id),
+        DatosPagoManual(
+            unidad_id, monto, fecha_pago, metodo, referencia, cuenta_cobro_id, confirmar_duplicado
+        ),
         Soporte(archivo.filename or "comprobante", contenido, deps.archivo_max_bytes),
     )
     return PagoCuotaSalida.desde(pago)
@@ -215,11 +228,12 @@ async def registrar_pago_llave(
     deps: Deps,
     contexto: Contexto,
     unidad_id: Annotated[UUID, Form(alias="unidadId")],
-    monto: Annotated[int, Form(gt=0)],
+    monto: Annotated[int, Form(gt=0, le=MONTO_MAXIMO)],
     fecha_pago: Annotated[date, Form(alias="fechaPago")],
     referencia: Annotated[str, Form(min_length=1, max_length=60)],
     cuenta_cobro_id: Annotated[UUID | None, Form(alias="cuentaCobroId")] = None,
     archivo: Annotated[UploadFile | None, File()] = None,
+    confirmar_duplicado: Annotated[bool, Form(alias="confirmarDuplicado")] = False,
 ) -> PagoCuotaSalida:
     soporte = None
     if archivo is not None:
@@ -233,7 +247,13 @@ async def registrar_pago_llave(
         deps.hoy(),
         contexto,
         DatosPagoManual(
-            unidad_id, monto, fecha_pago, MetodoPagoCuota.BRE_B, referencia, cuenta_cobro_id
+            unidad_id,
+            monto,
+            fecha_pago,
+            MetodoPagoCuota.BRE_B,
+            referencia,
+            cuenta_cobro_id,
+            confirmar_duplicado,
         ),
         soporte,
     )
@@ -256,6 +276,7 @@ async def registrar_efectivo(
             MetodoPagoCuota.EFECTIVO,
             entrada.referencia,
             entrada.cuenta_cobro_id,
+            bool(entrada.confirmar_duplicado),
         ),
     )
     return PagoCuotaSalida.desde(pago)
@@ -570,14 +591,10 @@ async def anular_certificado(
 async def pdf_certificado(
     certificado_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
 ) -> DescargaSalida:
-    visibles = await certificados.listar(uow, contexto, None)
-    certificado = next((c for c in visibles if c.id == certificado_id), None)
-    tipo = (
-        _DOCUMENTO_CERTIFICADO[certificado.tipo]
-        if certificado
-        else TipoDocumentoGenerado.PAZ_Y_SALVO
+    certificado = await certificados.obtener(uow, contexto, certificado_id)
+    documento = await documentos_pdf.ultimo_de(
+        uow, contexto, _DOCUMENTO_CERTIFICADO[certificado.tipo], certificado_id
     )
-    documento = await documentos_pdf.ultimo_de(uow, contexto, tipo, certificado_id)
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
 
 

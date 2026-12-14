@@ -680,10 +680,12 @@ _CONSULTA_PAGOS = f"""
     SELECT p.*, {ETIQUETA_UNIDAD}, u.nombre_completo AS registrado_por_nombre,
            CASE WHEN p.estado = 'APROBADO' THEN p.monto - coalesce(
                (SELECT sum(a.monto_interes + a.monto_capital) FROM aplicaciones_pago a
-                 WHERE a.pago_id = p.id), 0) ELSE 0 END AS sin_imputar
+                 WHERE a.pago_id = p.id), 0) ELSE 0 END AS sin_imputar,
+           cc.periodo AS cuenta_periodo
       FROM pagos_cuota p
       JOIN unidades un ON un.id = p.unidad_id
       LEFT JOIN usuarios u ON u.id = p.registrado_por_id
+      LEFT JOIN cuentas_cobro cc ON cc.id = p.cuenta_cobro_id
 """
 
 
@@ -714,6 +716,8 @@ def _pago(fila: Fila) -> PagoCuota:
         numero_recibo=fila["numero_recibo"],
         creado_en=fila["creado_en"],
         sin_imputar=int(fila["sin_imputar"]),
+        imputar_desde_periodo=fila["imputar_desde_periodo"],
+        cuenta_periodo=fila["cuenta_periodo"],
     )
 
 
@@ -724,8 +728,8 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
             INSERT INTO pagos_cuota (conjunto_id, unidad_id, cuenta_cobro_id, registrado_por_id,
                 monto, canal, metodo, referencia, comprobante_archivo_id, estado, fecha_pago,
                 referencia_pasarela, wompi_modo, proveedor_externo, id_externo,
-                movimiento_bancario_id, creado_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                movimiento_bancario_id, creado_en, imputar_desde_periodo)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -746,6 +750,7 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
                 nuevo.id_externo,
                 nuevo.movimiento_bancario_id,
                 nuevo.creado_en,
+                nuevo.imputar_desde_periodo,
             ),
         )
         pago = await self.por_id(nuevo.conjunto_id, fila["id"])
@@ -919,6 +924,43 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
             (conjunto_id, unidad_id),
         )
         return [_pago(f) for f in filas]
+
+    async def posible_duplicado(
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        monto: int,
+        referencia: str | None,
+        fecha_pago: date | None,
+    ) -> PagoCuota | None:
+        if referencia is None and fecha_pago is None:
+            return None
+        fila = await self._uno(
+            f"""
+            {_CONSULTA_PAGOS}
+             WHERE p.conjunto_id = %s AND p.unidad_id = %s AND p.monto = %s
+               AND p.estado IN ('APROBADO', 'EN_REVISION')
+               AND ((%s::text IS NOT NULL AND lower(btrim(p.referencia)) = lower(%s::text))
+                    OR p.fecha_pago = %s::date)
+             ORDER BY p.creado_en DESC LIMIT 1
+            """,
+            (conjunto_id, unidad_id, monto, referencia, referencia, fecha_pago),
+        )
+        return _pago(fila) if fila else None
+
+    async def pendiente_pasarela_reciente(
+        self, conjunto_id: UUID, unidad_id: UUID, monto: int, desde: datetime
+    ) -> PagoCuota | None:
+        fila = await self._uno(
+            f"""
+            {_CONSULTA_PAGOS}
+             WHERE p.conjunto_id = %s AND p.unidad_id = %s AND p.monto = %s
+               AND p.canal = 'WOMPI' AND p.estado = 'PENDIENTE_PASARELA' AND p.creado_en >= %s
+             ORDER BY p.creado_en DESC LIMIT 1
+            """,
+            (conjunto_id, unidad_id, monto, desde),
+        )
+        return _pago(fila) if fila else None
 
     async def pendientes_pasarela(self, antes_de: datetime) -> Sequence[PagoCuota]:
         filas = await self._todos(

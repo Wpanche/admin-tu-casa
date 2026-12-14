@@ -14,12 +14,13 @@ from app.application.cartera import (
     EstadoCuentaUnidad,
     Indicadores,
     ResumenFacturacion,
+    VistaPreviaFacturacion,
 )
 from app.application.certificados import Verificacion
 from app.application.conciliacion_parqueadero import PagoLlaveConSugerencias
 from app.application.documentos_pdf import DocumentoConEnvios
 from app.application.extractos import PagoConSugerencias, ResultadoImportacion
-from app.application.pagos_cuota import EnlacePagoCuota, MediosPagoCuota
+from app.application.pagos_cuota import MONTO_MAXIMO, EnlacePagoCuota, MediosPagoCuota
 from app.domain.cartera import (
     AplicacionPago,
     CertificadoCartera,
@@ -230,6 +231,21 @@ class ResumenFacturacionSalida(Esquema):
         )
 
 
+class VistaPreviaFacturacionSalida(Esquema):
+    periodo: str
+    # Unidades activas sin cuenta del periodo: recibirán cuenta de cobro y correo.
+    unidades_por_facturar: int
+    existentes: int
+
+    @classmethod
+    def desde(cls, v: VistaPreviaFacturacion) -> "VistaPreviaFacturacionSalida":
+        return cls(
+            periodo=v.periodo,
+            unidades_por_facturar=v.unidades_por_facturar,
+            existentes=v.existentes,
+        )
+
+
 # -- pagos -----
 
 
@@ -281,10 +297,13 @@ class PagoCuotaSalida(Esquema):
 
 class EfectivoEntrada(Esquema):
     unidad_id: UUID
-    monto: int = Field(gt=0)
+    monto: int = Field(gt=0, le=MONTO_MAXIMO)
     fecha_pago: date
     referencia: str | None = Field(default=None, max_length=60)
     cuenta_cobro_id: UUID | None = None
+    # Confirma que no es el mismo pago de otro ya registrado (respuesta 409
+    # PAGO_POSIBLEMENTE_DUPLICADO). Opcional: sin él, se avisa del posible duplicado.
+    confirmar_duplicado: bool | None = None
 
 
 class PagoWompiEntrada(Esquema):

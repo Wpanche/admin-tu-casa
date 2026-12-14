@@ -2783,6 +2783,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/cartera/facturacion/vista-previa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Vista Previa Facturacion
+     * @description Cuántas unidades se facturarían en el periodo, para confirmarlo antes de facturar.
+     */
+    get: operations['vista_previa_facturacion_api_v1_cartera_facturacion_vista_previa_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cartera/facturacion': {
     parameters: {
       query?: never;
@@ -9578,6 +9598,11 @@ export interface components {
       referencia?: string | null;
       /** Cuentacobroid */
       cuentaCobroId?: string | null;
+      /**
+       * Confirmarduplicado
+       * @default false
+       */
+      confirmarDuplicado: boolean;
     };
     /** Body_registrar_correspondencia_api_v1_correspondencia_post */
     Body_registrar_correspondencia_api_v1_correspondencia_post: {
@@ -9647,6 +9672,11 @@ export interface components {
       cuentaCobroId?: string | null;
       /** Archivo */
       archivo?: string | null;
+      /**
+       * Confirmarduplicado
+       * @default false
+       */
+      confirmarDuplicado: boolean;
     };
     /** Body_registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post */
     Body_registrar_poder_api_v1_asambleas__asamblea_id__poderes_en_papel_post: {
@@ -11200,6 +11230,8 @@ export interface components {
       referencia?: string | null;
       /** Cuentacobroid */
       cuentaCobroId?: string | null;
+      /** Confirmarduplicado */
+      confirmarDuplicado?: boolean | null;
     };
     /** EgresoDesdeRadicadoEntrada */
     EgresoDesdeRadicadoEntrada: {
@@ -17550,6 +17582,15 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /** VistaPreviaFacturacionSalida */
+    VistaPreviaFacturacionSalida: {
+      /** Periodo */
+      periodo: string;
+      /** Unidadesporfacturar */
+      unidadesPorFacturar: number;
+      /** Existentes */
+      existentes: number;
     };
     /** VitrinaEntrada */
     VitrinaEntrada: {
@@ -24180,6 +24221,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  vista_previa_facturacion_api_v1_cartera_facturacion_vista_previa_get: {
+    parameters: {
+      query: {
+        periodo: string;
+      };
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VistaPreviaFacturacionSalida'];
         };
       };
       /** @description Validation Error */

@@ -23,9 +23,10 @@ from app.application.avisos import FIRMA_CORREO, pesos
 from app.application.cartera import (
     calcular_indicadores,
     exigir_admin,
+    exigir_certificado_visible,
     exigir_cuenta_visible,
-    exigir_finanzas_de,
     exigir_lectura,
+    exigir_pago_visible,
 )
 from app.core.errores import AccesoDenegado, NoEncontrado
 from app.domain.cartera import (
@@ -755,23 +756,6 @@ class DocumentoConEnvios:
     envios: tuple[EnvioDocumento, ...]
 
 
-async def _unidad_de_documento(uow: UnidadDeTrabajo, documento: DocumentoGenerado) -> UUID | None:
-    conjunto_id = documento.conjunto_id
-    if documento.tipo == TipoDocumentoGenerado.CUENTA_COBRO:
-        cuenta = await uow.cuentas_cobro.por_id(conjunto_id, documento.entidad_id)
-        return cuenta.unidad_id if cuenta else None
-    if documento.tipo == TipoDocumentoGenerado.RECIBO_PAGO:
-        pago = await uow.pagos_cuota.por_id(conjunto_id, documento.entidad_id)
-        return pago.unidad_id if pago else None
-    if documento.tipo in {
-        TipoDocumentoGenerado.PAZ_Y_SALVO,
-        TipoDocumentoGenerado.CERTIFICADO_DEUDA,
-    }:
-        certificado = await uow.certificados.por_id(conjunto_id, documento.entidad_id)
-        return certificado.unidad_id if certificado else None
-    return None
-
-
 async def documento_visible(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, documento_id: UUID
 ) -> DocumentoGenerado:
@@ -796,17 +780,35 @@ async def documento_visible(
         if not visible:
             raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
         return documento
-    if documento.tipo == TipoDocumentoGenerado.CUENTA_COBRO:
-        cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, documento.entidad_id)
-        if cuenta is None:
-            raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
-        await exigir_cuenta_visible(uow, contexto, cuenta)
-        return documento
-    unidad_id = await _unidad_de_documento(uow, documento)
-    if unidad_id is None:
-        raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
-    exigir_finanzas_de(contexto, unidad_id)
+    await _exigir_documento_de_cartera(uow, contexto, documento)
     return documento
+
+
+async def _exigir_documento_de_cartera(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, documento: DocumentoGenerado
+) -> None:
+    """Cuentas de cobro, recibos y certificados: quien ve las finanzas de la unidad, y el
+    arrendatario (y su familiar) solo los de su arriendo (README, sección 9)."""
+    conjunto_id = contexto.conjunto_id
+    if documento.tipo == TipoDocumentoGenerado.CUENTA_COBRO:
+        cuenta = await uow.cuentas_cobro.por_id(conjunto_id, documento.entidad_id)
+        if cuenta is not None:
+            await exigir_cuenta_visible(uow, contexto, cuenta)
+            return
+    elif documento.tipo == TipoDocumentoGenerado.RECIBO_PAGO:
+        pago = await uow.pagos_cuota.por_id(conjunto_id, documento.entidad_id)
+        if pago is not None:
+            await exigir_pago_visible(uow, contexto, pago)
+            return
+    elif documento.tipo in {
+        TipoDocumentoGenerado.PAZ_Y_SALVO,
+        TipoDocumentoGenerado.CERTIFICADO_DEUDA,
+    }:
+        certificado = await uow.certificados.por_id(conjunto_id, documento.entidad_id)
+        if certificado is not None:
+            await exigir_certificado_visible(uow, contexto, certificado)
+            return
+    raise NoEncontrado("DOCUMENTO_NO_ENCONTRADO", "El documento no existe")
 
 
 async def ultimo_de(
