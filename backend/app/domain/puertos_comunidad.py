@@ -154,7 +154,8 @@ class RepositorioReservas(Protocol):
     async def pendientes(self, conjunto_id: UUID) -> int: ...
 
     async def del_dia(self, conjunto_id: UUID, fecha: date) -> int:
-        """Reservas aprobadas o confirmadas de las zonas comunes para ese día."""
+        """Reservas confirmadas (aprobadas y pagadas si tienen costo) de las zonas comunes para
+        ese día: las mismas que portería espera."""
         ...
 
 

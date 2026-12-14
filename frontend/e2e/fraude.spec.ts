@@ -48,6 +48,7 @@ function conjunto(): Conjunto {
     telefono: null,
     emailAdministracion: null,
     etapa: 'EN_OPERACION',
+    usarColorEnPortal: false,
     activo: true,
   };
 }

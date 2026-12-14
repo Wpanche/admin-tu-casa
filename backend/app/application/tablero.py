@@ -44,7 +44,7 @@ class Tablero:
     # misma base que los indicadores de cartera); None si en el mes no se han emitido cuentas.
     recaudo_mes_porcentaje: float | None = None
     visitantes_activos_ahora: int = 0
-    # Reservas aprobadas o confirmadas de zonas comunes para hoy.
+    # Reservas confirmadas de zonas comunes para hoy (las que portería espera).
     reservas_hoy: int = 0
 
 

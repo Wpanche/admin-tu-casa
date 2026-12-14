@@ -616,6 +616,14 @@ async def test_color_del_conjunto_en_el_portal(
     for persona in (c.admin, c.consejero, c.residente):
         conjunto = (await cliente.get("/api/v1/conjunto", headers=c.de(persona))).json()
         assert (conjunto["colorPrincipal"], conjunto["usarColorEnPortal"]) == ("#6a1b9a", True)
+    # Un null (lo que envía un cliente que no conoce el campo) conserva lo guardado.
+    r = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(colorPrincipal="#6A1B9A", usarColorEnPortal=None, mostrarTotalUnidades=None),
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["usarColorEnPortal"], r.json()["mostrarTotalUnidades"]) == (True, False)
     # Otro conjunto no hereda el color.
     otro = (
         await cliente.get("/api/v1/conjunto", headers=c.otro_admin.encabezados(c.otro_conjunto))

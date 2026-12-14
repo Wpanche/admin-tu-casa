@@ -39,9 +39,20 @@ class VitrinaEntrada(Esquema):
     # Se guarda en solo dígitos con indicativo («+57 300 123 4567» → «573001234567»).
     whatsapp_contacto: str | None = Field(default=None, max_length=20)
     anio_construccion: int | None = Field(default=None, ge=1900, le=2100)
-    mostrar_total_unidades: bool = False
+    # Opcionales sin valor por defecto en el contrato: null o ausente conserva lo guardado.
+    mostrar_total_unidades: bool | None = None
     # Si el portal interno del conjunto también usa el color de la página.
-    usar_color_en_portal: bool = False
+    usar_color_en_portal: bool | None = None
+
+    def enviados(self) -> frozenset[str]:
+        """Campos que el cliente envió con valor; los booleanos en null cuentan como no
+        enviados."""
+        nulos = {
+            c
+            for c in ("mostrar_total_unidades", "usar_color_en_portal")
+            if getattr(self, c) is None
+        }
+        return frozenset(self.model_fields_set - nulos)
 
 
 class OrdenFotosEntrada(Esquema):

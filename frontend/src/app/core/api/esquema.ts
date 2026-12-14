@@ -17586,16 +17586,10 @@ export interface components {
       whatsappContacto?: string | null;
       /** Anioconstruccion */
       anioConstruccion?: number | null;
-      /**
-       * Mostrartotalunidades
-       * @default false
-       */
-      mostrarTotalUnidades: boolean;
-      /**
-       * Usarcolorenportal
-       * @default false
-       */
-      usarColorEnPortal: boolean;
+      /** Mostrartotalunidades */
+      mostrarTotalUnidades?: boolean | null;
+      /** Usarcolorenportal */
+      usarColorEnPortal?: boolean | null;
     };
     /**
      * VitrinaPublicaSalida

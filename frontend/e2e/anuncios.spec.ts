@@ -67,6 +67,8 @@ function vitrina(puedeEditar: boolean): Vitrina {
     bannerVersion: null,
     documentosPublicables: [],
     puedeEditar,
+    mostrarTotalUnidades: false,
+    usarColorEnPortal: false,
   };
 }
 

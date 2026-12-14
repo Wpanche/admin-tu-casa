@@ -520,8 +520,7 @@ class RepositorioReservasPostgres(RepositorioBase):
     async def del_dia(self, conjunto_id: UUID, fecha: date) -> int:
         fila = await self._uno_obligatorio(
             "SELECT count(*) AS total FROM reservas_zona "
-            "WHERE conjunto_id = %s AND fecha_reserva = %s "
-            "AND estado IN ('APROBADA', 'CONFIRMADA')",
+            "WHERE conjunto_id = %s AND fecha_reserva = %s AND estado = 'CONFIRMADA'",
             (conjunto_id, fecha),
         )
         return int(fila["total"])

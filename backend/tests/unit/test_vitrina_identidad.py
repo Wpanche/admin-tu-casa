@@ -33,8 +33,8 @@ def test_lema_en_una_linea_y_vacio_lo_quita() -> None:
         ("+57 (300) 123.4567", "573001234567"),
         ("573001234567", "573001234567"),
         ("+1 305 555 0100", "13055550100"),
-        # Con «+» no se adivina el indicativo aunque tenga 10 cifras.
-        ("+3001234567", "3001234567"),
+        # Un fijo colombiano también recibe el 57.
+        ("601 555 0000", "576015550000"),
         ("", None),
         (None, None),
     ],
@@ -46,7 +46,16 @@ def test_whatsapp_queda_en_solo_digitos_con_indicativo(
 
 
 @pytest.mark.parametrize(
-    "invalido", ["abc", "300 123 456x", "1234567", "+57 300 123 4567 999 9", "٣٠٠١٢٣٤٥٦٧"]
+    "invalido",
+    [
+        "abc",
+        "300 123 456x",
+        "1234567",
+        "+57 300 123 4567 999 9",
+        "+3001234567",
+        "+6015550000",
+        "٣٠٠١٢٣٤٥٦٧",
+    ],
 )
 def test_whatsapp_invalido(invalido: str) -> None:
     with pytest.raises(DatosInvalidos) as error:

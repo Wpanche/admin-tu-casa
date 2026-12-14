@@ -28,8 +28,14 @@ MAX_LEMA = 140
 ANIO_CONSTRUCCION_MINIMO = 1900
 # WhatsApp: indicativo del país y número, solo dígitos (como lo piden los enlaces wa.me).
 LARGO_WHATSAPP = (8, 15)
-# Un celular colombiano tiene 10 cifras y empieza por 3; sin indicativo se le agrega el 57.
-_CIFRAS_CELULAR_CO = 10
+# Un número colombiano sin indicativo tiene 10 cifras: celular (3xx) o fijo (60x).
+_CIFRAS_NUMERO_CO = 10
+
+
+def _numero_colombiano(digitos: str) -> bool:
+    return len(digitos) == _CIFRAS_NUMERO_CO and digitos.startswith(("3", "60"))
+
+
 LARGO_CARGO = (3, 120)
 LARGO_DESCRIPCION_VACANTE = (10, MAX_DESCRIPCION)
 LARGO_COMO_POSTULAR = (5, 500)
@@ -198,7 +204,12 @@ def limpiar_whatsapp(numero: str | None) -> str | None:
         raise DatosInvalidos(
             "WHATSAPP_INVALIDO", "El WhatsApp solo lleva números, con o sin el indicativo +57"
         )
-    if not texto.startswith("+") and len(digitos) == _CIFRAS_CELULAR_CO and digitos.startswith("3"):
+    if _numero_colombiano(digitos):
+        if texto.startswith("+"):
+            # «+300…» o «+601…» olvidó el 57: el enlace de WhatsApp quedaría roto.
+            raise DatosInvalidos(
+                "WHATSAPP_INVALIDO", "Después del + va el indicativo del país: +57 300 123 4567"
+            )
         digitos = f"57{digitos}"
     if not LARGO_WHATSAPP[0] <= len(digitos) <= LARGO_WHATSAPP[1]:
         raise DatosInvalidos(

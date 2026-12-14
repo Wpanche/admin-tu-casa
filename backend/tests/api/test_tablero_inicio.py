@@ -88,7 +88,7 @@ async def test_recaudo_visitantes_y_reservas_de_hoy(
     # Salida olvidada hace más de un día: ya no se cuenta como dentro.
     _visita(escenario, conjunto, u2, guarda, "VISITANTE", 30)
 
-    # -- reservas: solo las aprobadas o confirmadas de hoy.
+    # -- reservas: solo las confirmadas de hoy (las aprobadas sin pagar aún no van).
     zona = escenario.consultar(
         "INSERT INTO zonas_comunes (conjunto_id, nombre, capacidad, requiere_aprobacion, "
         "bloquear_si_en_mora, horario_apertura, horario_cierre, max_horas, anticipacion_dias) "
@@ -115,7 +115,7 @@ async def test_recaudo_visitantes_y_reservas_de_hoy(
     lleno = await tablero()
     assert lleno["recaudoMesPorcentaje"] == 75.0
     assert lleno["visitantesActivosAhora"] == 2
-    assert lleno["reservasHoy"] == 2
+    assert lleno["reservasHoy"] == 1
     # Lo que ya existía no cambia.
     assert lleno["accesosHoy"] == escenario.consultar(
         "SELECT count(*) FROM registros_acceso WHERE conjunto_id = %s "

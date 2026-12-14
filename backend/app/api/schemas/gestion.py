@@ -418,7 +418,7 @@ class TableroSalida(Esquema):
     recaudo_mes_porcentaje: float | None = None
     # Visitantes que entraron por portería en las últimas 24 horas y siguen sin salida.
     visitantes_activos_ahora: int = 0
-    # Reservas de zonas comunes aprobadas o confirmadas para hoy.
+    # Reservas de zonas comunes confirmadas para hoy (las que portería espera).
     reservas_hoy: int = 0
 
     @classmethod
