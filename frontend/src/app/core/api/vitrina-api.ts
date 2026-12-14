@@ -37,6 +37,22 @@ export class VitrinaApi {
     return firstValueFrom(this.http.delete<Vitrina>(this.ruta(`/fotos/${encodeURIComponent(id)}`)));
   }
 
+  /** Pone la imagen de portada de la página (reemplaza la anterior). */
+  ponerBanner(imagen: File): Promise<Vitrina> {
+    const datos = new FormData();
+    datos.append('imagen', imagen, imagen.name);
+    return firstValueFrom(this.http.put<Vitrina>(this.ruta('/banner'), datos));
+  }
+
+  quitarBanner(): Promise<Vitrina> {
+    return firstValueFrom(this.http.delete<Vitrina>(this.ruta('/banner')));
+  }
+
+  /** La portada como archivo, para la vista previa (aunque la página no esté publicada). */
+  banner(): Promise<Blob> {
+    return firstValueFrom(this.http.get(this.ruta('/banner'), { responseType: 'blob' }));
+  }
+
   /** La foto como archivo, para la vista previa (aunque la página no esté publicada). */
   foto(id: string): Promise<Blob> {
     return firstValueFrom(

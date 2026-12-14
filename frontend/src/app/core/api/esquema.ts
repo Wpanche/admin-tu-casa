@@ -7343,6 +7343,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/vitrina/banner': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Banner */
+    get: operations['banner_api_v1_vitrina_banner_get'];
+    /**
+     * Poner Banner
+     * @description Imagen de portada de la página pública; reemplaza la anterior.
+     */
+    put: operations['poner_banner_api_v1_vitrina_banner_put'];
+    post?: never;
+    /** Quitar Banner */
+    delete: operations['quitar_banner_api_v1_vitrina_banner_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/vitrina/fotos/orden': {
     parameters: {
       query?: never;
@@ -7458,6 +7480,27 @@ export interface paths {
      * @description Logo de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un día.
      */
     get: operations['logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/publico/conjuntos/{direccion_web}/banner': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Banner Publico
+     * @description Portada de la página pública. El enlace lleva la versión (``?v=``): puede guardarse un
+     *     día.
+     */
+    get: operations['banner_publico_api_v1_publico_conjuntos__direccion_web__banner_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -9308,6 +9351,11 @@ export interface components {
        * @default 0
        */
       retenciones: number;
+    };
+    /** Body_poner_banner_api_v1_vitrina_banner_put */
+    Body_poner_banner_api_v1_vitrina_banner_put: {
+      /** Imagen */
+      imagen: string;
     };
     /** Body_proponer_api_v1_consejo_cambios_post */
     Body_proponer_api_v1_consejo_cambios_post: {
@@ -17499,6 +17547,8 @@ export interface components {
       documentos: components['schemas']['DocumentoPublicoSalida'][];
       /** Colorprincipal */
       colorPrincipal: string | null;
+      /** Bannerversion */
+      bannerVersion: string | null;
       /** Logoversion */
       logoVersion: string | null;
     };
@@ -17544,6 +17594,8 @@ export interface components {
       documentosPublicables: components['schemas']['DocumentoPublicoSalida'][];
       /** Colorprincipal */
       colorPrincipal: string | null;
+      /** Bannerversion */
+      bannerVersion: string | null;
     };
     /** VotacionEntrada */
     VotacionEntrada: {
@@ -34029,6 +34081,104 @@ export interface operations {
       };
     };
   };
+  banner_api_v1_vitrina_banner_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  poner_banner_api_v1_vitrina_banner_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_poner_banner_api_v1_vitrina_banner_put'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  quitar_banner_api_v1_vitrina_banner_delete: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VitrinaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   ordenar_fotos_api_v1_vitrina_fotos_orden_put: {
     parameters: {
       query?: never;
@@ -34267,6 +34417,38 @@ export interface operations {
     };
   };
   logo_publico_api_v1_publico_conjuntos__direccion_web__logo_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        direccion_web: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': unknown;
+          'image/jpeg': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  banner_publico_api_v1_publico_conjuntos__direccion_web__banner_get: {
     parameters: {
       query?: never;
       header?: never;

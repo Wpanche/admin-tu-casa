@@ -29,6 +29,7 @@ def _vitrina(f: Fila) -> Vitrina:
         sector=f["sector"],
         documentos_publicos=tuple(f["documentos_publicos"]),
         color_principal=f["color_principal"],
+        banner_archivo_id=f["banner_archivo_id"],
     )
 
 
@@ -177,6 +178,24 @@ class RepositorioVitrinaPostgres(RepositorioBase):
             """,
             (list(ids), conjunto_id),
         )
+
+    async def cambiar_banner(
+        self, conjunto_id: UUID, archivo_id: UUID | None
+    ) -> tuple[bool, UUID | None]:
+        fila = await self._uno(
+            """
+            WITH previa AS (
+                SELECT conjunto_id, banner_archivo_id FROM vitrinas
+                 WHERE conjunto_id = %s FOR UPDATE
+            )
+            UPDATE vitrinas v SET banner_archivo_id = %s
+              FROM previa
+             WHERE v.conjunto_id = previa.conjunto_id
+            RETURNING previa.banner_archivo_id AS previo
+            """,
+            (conjunto_id, archivo_id),
+        )
+        return (fila is not None, fila["previo"] if fila else None)
 
     async def vacantes(self, conjunto_id: UUID) -> Sequence[Vacante]:
         filas = await self._todos(
