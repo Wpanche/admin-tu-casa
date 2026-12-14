@@ -37,6 +37,9 @@ from app.domain.enums import (
 from app.domain.porteria import (
     AVISO_VISITA_EN_PORTERIA,
     TIPOS_CORREO_PORTERIA,
+    TOLERANCIA_LLEGADA_ANTICIPADA,
+    VENTANA_INGRESO_TRAS_APROBACION,
+    VENTANA_PROTOCOLO_TRAS_ESPERA,
     AutorizacionVisita,
     ConfiguracionPorteria,
     FiltroAccesos,
@@ -59,6 +62,9 @@ _INTENTOS_CREACION = 20
 _VENTANA_INTENTOS = timedelta(minutes=1)
 # Horizonte de las visitas "del día" que ve la portería al buscar por unidad.
 _HORIZONTE_DIA = timedelta(hours=12)
+# Un código corto ya usado, cancelado o vencido se reconoce (y no cuenta como intento fallido)
+# si su franja terminó hace menos de esto; uno más viejo se trata como inexistente.
+_VENTANA_CODIGO_RECIENTE = timedelta(hours=24)
 _MAX_NOMBRE = 120
 _MIN_NOMBRE = 2
 _VIGENTES = frozenset({EstadoVisita.PENDIENTE, EstadoVisita.ESPERANDO_RESIDENTE})
@@ -323,17 +329,15 @@ async def responder_visita(
         raise Conflicto(
             "VISITA_VENCIDA", "Se agotó el tiempo de respuesta; la portería sigue el protocolo"
         )
-    configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
     await uow.visitas.cambiar_estado(
         contexto.conjunto_id,
         visita.id,
         EstadoVisita.PENDIENTE if aprobar else EstadoVisita.RECHAZADO,
         respondida_por_id=contexto.usuario.id,
         cuando=ahora,
-        # Al aprobar, la portería tiene el mismo tiempo de espera para registrar el ingreso.
-        fecha_fin=ahora + timedelta(minutes=configuracion.minutos_espera_aprobacion)
-        if aprobar
-        else None,
+        # Al aprobar, ``fecha_fin`` pasa a ser la ventana para registrar el ingreso; no limita
+        # la estadía del visitante (ver ``VENTANA_INGRESO_TRAS_APROBACION``).
+        fecha_fin=ahora + VENTANA_INGRESO_TRAS_APROBACION if aprobar else None,
     )
     return await visita_de_residente(uow, contexto, visita.id)
 
@@ -355,26 +359,35 @@ async def buscar_por_codigo(
 ) -> ResultadoCodigo:
     """Busca por QR (lo escribe la cámara o el lector físico) o por código corto.
 
-    Los intentos fallidos se registran y se limitan por guarda y por minuto. El resultado
-    vacío se devuelve en lugar de un error para que el intento quede guardado.
+    QR y código corto se comportan igual: si la visita existe se devuelve con su estado (usada,
+    cancelada, vencida) aunque ya no sirva, y eso no cuenta como intento fallido. Solo los
+    códigos inexistentes se registran como fallidos y se limitan por guarda en una ventana
+    deslizante de un minuto (frena adivinar códigos cortos). El QR no se puede adivinar, así
+    que se resuelve aun con el límite alcanzado. El resultado vacío se devuelve en lugar de un
+    error para que el intento quede guardado.
     """
     _exigir_guarda(contexto)
     ahora = reloj.ahora()
-    if await uow.accesos.intentos_fallidos(contexto.usuario.id, ahora - _VENTANA_INTENTOS) >= (
-        intentos_por_minuto
-    ):
-        raise DemasiadosIntentos(
-            "DEMASIADOS_INTENTOS", "Demasiados códigos no válidos; espera un minuto"
-        )
     texto = valor.strip()
+    try:
+        codigo_qr: UUID | None = UUID(texto)
+    except ValueError:
+        codigo_qr = None
+    if codigo_qr is None and await uow.accesos.intentos_fallidos(
+        contexto.usuario.id, ahora - _VENTANA_INTENTOS
+    ) >= (intentos_por_minuto):
+        raise DemasiadosIntentos(
+            "DEMASIADOS_INTENTOS",
+            "Demasiados códigos no válidos seguidos; espera un minuto o escanea el QR",
+        )
     autorizacion: AutorizacionVisita | None = None
     metodo: MetodoValidacion | None = None
-    try:
-        codigo_qr = UUID(texto)
-    except ValueError:
+    if codigo_qr is None:
         codigo = texto.upper().replace(" ", "").replace("-", "")
         if _CODIGO.match(codigo):
-            autorizacion = await uow.visitas.por_codigo_corto(contexto.conjunto_id, codigo)
+            autorizacion = await uow.visitas.por_codigo_corto(
+                contexto.conjunto_id, codigo, ahora - _VENTANA_CODIGO_RECIENTE
+            )
             metodo = MetodoValidacion.CODIGO_CORTO
     else:
         autorizacion = await uow.visitas.por_codigo_qr(contexto.conjunto_id, codigo_qr)
@@ -453,6 +466,40 @@ def _observaciones(texto: str | None) -> str | None:
     return " ".join(texto.split()) if texto and texto.strip() else None
 
 
+def _minutos(ventana: timedelta) -> int:
+    return int(ventana.total_seconds() // 60)
+
+
+def _exigir_ingreso_posible(visita: AutorizacionVisita, ahora: datetime) -> None:
+    """Explica por qué la autorización no sirve para entrar ahora (o no hace nada si sirve)."""
+    if visita.estado == EstadoVisita.USADO:
+        raise Conflicto("VISITA_USADA", "Esta autorización ya se usó")
+    if visita.vigente(ahora):
+        return
+    if visita.aprobada_en_porteria:
+        raise Conflicto(
+            "APROBACION_VENCIDA",
+            "La aprobación del residente venció: el ingreso se registra dentro de los "
+            f"{_minutos(VENTANA_INGRESO_TRAS_APROBACION)} minutos siguientes. "
+            "Pide una nueva aprobación",
+        )
+    motivo = {
+        EstadoVisita.CANCELADO: "El residente canceló esta visita",
+        EstadoVisita.RECHAZADO: "El residente rechazó esta visita",
+        EstadoVisita.ESPERANDO_RESIDENTE: "El residente aún no ha respondido",
+    }.get(visita.estado)
+    if motivo is None and visita.origen == OrigenVisita.EN_PORTERIA:
+        motivo = "Nadie respondió a tiempo; sigue el protocolo del conjunto"
+    elif motivo is None and ahora < visita.fecha_inicio - TOLERANCIA_LLEGADA_ANTICIPADA:
+        motivo = (
+            "La franja de la visita aún no empieza; el visitante puede entrar desde "
+            f"{_minutos(TOLERANCIA_LLEGADA_ANTICIPADA)} minutos antes"
+        )
+    elif motivo is None:
+        motivo = "La franja de la visita ya terminó"
+    raise Conflicto("VISITA_NO_VIGENTE", motivo)
+
+
 async def registrar_ingreso(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
@@ -469,10 +516,7 @@ async def registrar_ingreso(
     if visita is None:
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
     ahora = reloj.ahora()
-    if visita.estado == EstadoVisita.USADO:
-        raise Conflicto("VISITA_USADA", "Esta autorización ya se usó")
-    if not visita.vigente(ahora):
-        raise Conflicto("VISITA_NO_VIGENTE", "La autorización no está vigente en este momento")
+    _exigir_ingreso_posible(visita, ahora)
     if visita.origen == OrigenVisita.EN_PORTERIA:
         metodo = MetodoValidacion.APROBACION_RESIDENTE
     elif metodo not in _METODOS_CON_AUTORIZACION:
@@ -512,7 +556,8 @@ async def solicitar_aprobacion(
     if not residentes:
         raise Conflicto(
             "UNIDAD_SIN_RESIDENTES",
-            "Nadie de la unidad usa tuCasa; sigue el protocolo del conjunto",
+            "Nadie que viva en la unidad usa tuCasa; sigue el protocolo del conjunto y registra "
+            "el ingreso indicando quién lo autorizó",
         )
     datos = _limpiar(visitante)
     configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
@@ -572,11 +617,30 @@ async def aplicar_protocolo(
     if visita is None or visita.origen != OrigenVisita.EN_PORTERIA:
         raise NoEncontrado("VISITA_NO_ENCONTRADA", "La visita no existe")
     ahora = reloj.ahora()
+    if visita.estado == EstadoVisita.USADO:
+        raise Conflicto("VISITA_USADA", "Esta visita ya tiene el ingreso registrado")
+    if visita.estado == EstadoVisita.RECHAZADO:
+        raise Conflicto("VISITA_RECHAZADA", "El residente rechazó esta visita")
+    if visita.aprobada_en_porteria:
+        if visita.vigente(ahora):
+            raise Conflicto(
+                "VISITA_YA_RESPONDIDA", "El residente aprobó la visita; registra el ingreso"
+            )
+        raise Conflicto(
+            "APROBACION_VENCIDA",
+            "La aprobación del residente venció; pide una nueva aprobación",
+        )
     if visita.estado not in {EstadoVisita.ESPERANDO_RESIDENTE, EstadoVisita.EXPIRADO}:
         raise Conflicto("VISITA_YA_RESPONDIDA", "El residente ya respondió esta visita")
     if ahora < visita.fecha_fin:
         raise Conflicto(
             "ESPERA_EN_CURSO", "Aún corre el tiempo de espera de la respuesta del residente"
+        )
+    if ahora > visita.fecha_fin + VENTANA_PROTOCOLO_TRAS_ESPERA:
+        raise Conflicto(
+            "ESPERA_VENCIDA",
+            f"Esta solicitud venció hace más de {_minutos(VENTANA_PROTOCOLO_TRAS_ESPERA)} "
+            "minutos; pide una nueva aprobación al residente",
         )
     await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
     return await uow.accesos.crear(
@@ -609,14 +673,27 @@ async def registrar_manual(
     documento_verificado: bool,
     observaciones: str | None,
 ) -> RegistroAcceso:
-    """Domicilios y proveedores sin autorización previa, según el protocolo del conjunto."""
+    """Domicilios y proveedores sin autorización previa, según el protocolo del conjunto.
+
+    Un visitante solo entra así si nadie que viva en la unidad usa tuCasa (no hay a quién
+    pedirle la aprobación en la app): se exige la cédula verificada y la constancia de quién
+    autorizó el ingreso (por ejemplo, «autorizó por citófono: nombre»)."""
     _exigir_guarda(contexto)
-    if tipo == TipoAcceso.VISITANTE:
-        raise DatosInvalidos(
-            "VISITANTE_REQUIERE_AUTORIZACION",
-            "Los visitantes entran con autorización o con la aprobación del residente",
-        )
     await _unidad_activa(uow, contexto.conjunto_id, unidad_id)
+    if tipo == TipoAcceso.VISITANTE:
+        if await residentes_que_habitan(uow, contexto.conjunto_id, unidad_id):
+            raise DatosInvalidos(
+                "VISITANTE_REQUIERE_AUTORIZACION",
+                "Los visitantes entran con autorización o con la aprobación del residente",
+            )
+        if not documento or not documento.strip():
+            raise DatosInvalidos("DOCUMENTO_REQUERIDO", "Escribe el documento del visitante")
+        _exigir_documento(documento_verificado)
+        if _observaciones(observaciones) is None:
+            raise DatosInvalidos(
+                "AUTORIZANTE_REQUERIDO",
+                "Indica quién autorizó el ingreso (por ejemplo, «autorizó por citófono: nombre»)",
+            )
     return await uow.accesos.crear(
         NuevoRegistroAcceso(
             conjunto_id=contexto.conjunto_id,

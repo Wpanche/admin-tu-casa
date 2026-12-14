@@ -23,6 +23,7 @@ from app.domain.enums import (
     TipoTrasteo,
 )
 from app.domain.porteria import (
+    TOLERANCIA_LLEGADA_ANTICIPADA,
     AutorizacionVisita,
     ConfiguracionPorteria,
     Correspondencia,
@@ -199,11 +200,17 @@ class RepositorioVisitasPostgres(RepositorioBase):
         )
         return _visita(fila) if fila else None
 
-    async def por_codigo_corto(self, conjunto_id: UUID, codigo: str) -> AutorizacionVisita | None:
+    async def por_codigo_corto(
+        self, conjunto_id: UUID, codigo: str, recientes_desde: datetime
+    ) -> AutorizacionVisita | None:
+        # El código corto solo es único entre las visitas vigentes: si no hay una vigente, se
+        # devuelve la más reciente que lo usó (ya usada, cancelada o vencida) para que el guarda
+        # sepa por qué no sirve. Las viejas o anonimizadas no se consideran.
         fila = await self._uno(
             f"{_CONSULTA_VISITAS} WHERE v.conjunto_id = %s AND v.codigo_corto = %s "
-            "AND v.estado IN (%s, %s)",
-            (conjunto_id, codigo, *_VIGENTES),
+            "AND (v.estado IN (%s, %s) OR (v.fecha_fin >= %s AND v.anonimizado_en IS NULL)) "
+            "ORDER BY (v.estado IN (%s, %s)) DESC, v.creada_en DESC LIMIT 1",
+            (conjunto_id, codigo, *_VIGENTES, recientes_desde, *_VIGENTES),
         )
         return _visita(fila) if fila else None
 
@@ -214,7 +221,7 @@ class RepositorioVisitasPostgres(RepositorioBase):
             f"{_CONSULTA_VISITAS} WHERE v.conjunto_id = %s AND v.documento_visitante = %s "
             "AND v.estado = 'PENDIENTE' AND v.fecha_inicio <= %s AND v.fecha_fin >= %s "
             "ORDER BY v.fecha_inicio",
-            (conjunto_id, documento, ahora, ahora),
+            (conjunto_id, documento, ahora + TOLERANCIA_LLEGADA_ANTICIPADA, ahora),
         )
         return [_visita(f) for f in filas]
 

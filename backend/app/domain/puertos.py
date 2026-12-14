@@ -990,8 +990,11 @@ class RepositorioVisitas(Protocol):
     async def por_codigo_qr(self, conjunto_id: UUID, codigo: UUID) -> AutorizacionVisita | None: ...
 
     async def por_codigo_corto(
-        self, conjunto_id: UUID, codigo: str
-    ) -> AutorizacionVisita | None: ...
+        self, conjunto_id: UUID, codigo: str, recientes_desde: datetime
+    ) -> AutorizacionVisita | None:
+        """La visita vigente con ese código o, si no hay, la más reciente que lo usó y cuya
+        franja terminó después de ``recientes_desde``."""
+        ...
 
     async def vigentes_por_documento(
         self, conjunto_id: UUID, documento: str, ahora: datetime
