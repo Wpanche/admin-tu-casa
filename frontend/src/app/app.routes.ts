@@ -64,6 +64,13 @@ export const routes: Routes = [
     title: 'Sin acceso · tuCasa',
   },
   {
+    // Quien ya no tiene acceso a ningún conjunto sigue siendo titular de sus datos.
+    path: 'sin-acceso/mis-datos',
+    canActivate: [sesionGuard],
+    loadComponent: () => import('./features/acceso/mis-datos-sin-acceso').then((m) => m.MisDatosSinAcceso),
+    title: 'Mis datos · tuCasa',
+  },
+  {
     path: '',
     canActivate: [sesionGuard, mfaGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),

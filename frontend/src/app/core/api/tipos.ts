@@ -51,6 +51,7 @@ export type ResidenciaUnidad = Esquema<'ResidenciaUnidadSalida'>;
 export type PeriodoResidencia = Esquema<'PeriodoResidenciaSalida'>;
 export type OrigenResidencia = Esquema<'OrigenResidencia'>;
 export type CambioResidencia = Esquema<'CambioResidenciaEntrada'>;
+export type FinArriendo = Esquema<'FinArriendoEntrada'>;
 export type InvitacionGuarda = Esquema<'InvitacionGuardaEntrada'>;
 export type EstadoCuenta = Esquema<'EstadoCuentaSalida'>;
 export type Vehiculo = Esquema<'VehiculoSalida'>;
