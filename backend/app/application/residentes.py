@@ -291,12 +291,26 @@ async def invitar_guarda(
     nombre_completo: str,
 ) -> MiembroConjunto:
     existente = await uow.usuarios.por_email(email)
-    if existente is not None and await uow.membresias.existe_activa(
-        existente.id, contexto.conjunto_id, Rol.GUARD
-    ):
-        raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya es guarda de este conjunto")
+    if existente is not None:
+        if existente.id == contexto.usuario.id:
+            raise Conflicto(
+                "GUARDA_ES_ADMINISTRADOR",
+                "No puedes invitarte a ti mismo como guarda: quien administra no puede "
+                "controlar la portería",
+            )
+        activas = await uow.membresias.activas_en_conjunto(existente.id, contexto.conjunto_id)
+        if any(m.rol == Rol.GUARD for m in activas):
+            raise Conflicto("MEMBRESIA_EXISTENTE", "La persona ya es guarda de este conjunto")
+        if any(m.rol == Rol.RESIDENT for m in activas):
+            # Un ocupante como guarda aprobaría en portería las visitas de su propia unidad.
+            raise Conflicto(
+                "GUARDA_ES_RESIDENTE",
+                "Esta persona vive o tiene una unidad en el conjunto; no puede ser guarda "
+                "mientras sea ocupante",
+            )
+    nombre = nombre_completo.strip()
     async with efectos_diferidos() as efectos:
-        usuario = await registrar_cuenta(uow, identidad, efectos, email, nombre_completo.strip())
+        usuario = await registrar_cuenta(uow, identidad, efectos, email, nombre)
         membresia = await uow.membresias.crear(
             NuevaMembresia(
                 usuario_id=usuario.id,
@@ -312,6 +326,14 @@ async def invitar_guarda(
                 entidad_id=str(membresia.id),
                 usuario_id=contexto.usuario.id,
                 conjunto_id=contexto.conjunto_id,
+                datos={
+                    "email": usuario.email,
+                    "usuarioId": str(usuario.id),
+                    "nombreIndicado": nombre,
+                    # Una cuenta que ya existía conserva su nombre (es de la persona y se ve
+                    # en sus otros conjuntos).
+                    "cuentaExistente": existente is not None,
+                },
             )
         )
         miembro = await uow.membresias.miembro(contexto.conjunto_id, membresia.id)
