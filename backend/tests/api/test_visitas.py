@@ -829,7 +829,11 @@ async def test_propietario_no_residente_no_ve_visitas_de_la_unidad(
 
 
 async def _solicitar(
-    cliente: httpx.AsyncClient, guarda: Persona, conjunto: UUID, unidad: UUID
+    cliente: httpx.AsyncClient,
+    guarda: Persona,
+    conjunto: UUID,
+    unidad: UUID,
+    documento: str = "79123456",
 ) -> dict[str, object]:
     solicitud = await cliente.post(
         "/api/v1/porteria/visitas",
@@ -837,7 +841,7 @@ async def _solicitar(
         json={
             "unidadId": str(unidad),
             "nombreVisitante": "Carlos Ruiz",
-            "documentoVisitante": "79123456",
+            "documentoVisitante": documento,
             "placaVehiculo": "KLM456",
         },
     )
@@ -942,7 +946,7 @@ async def test_protocolo_solo_poco_despues_de_vencer_la_espera(
     """Una espera vencida hace días no sirve para justificar un ingreso de hoy."""
     _, guarda, _, conjunto, unidad, _ = _base(escenario)
     vieja = await _solicitar(cliente, guarda, conjunto, unidad)
-    reciente = await _solicitar(cliente, guarda, conjunto, unidad)
+    reciente = await _solicitar(cliente, guarda, conjunto, unidad, "80111222")
     escenario.consultar(
         "UPDATE autorizaciones_visita SET fecha_inicio = now() - interval '3 days', "
         "fecha_fin = now() - interval '3 days' + interval '3 minutes' WHERE id = %s RETURNING id",
@@ -1143,8 +1147,6 @@ async def test_visitante_que_llega_un_poco_antes_de_su_franja_puede_entrar(
         json={"metodo": "DOCUMENTO", "documentoVerificado": True},
     )
     assert ingreso.status_code == 201, ingreso.text
-
-
 
 
 def _avisos(escenario: Escenario, persona: Persona, tipo: str) -> int:
