@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutenticacionService, rutaDelPaso } from '../../core/auth/autenticacion.service';
@@ -12,9 +13,22 @@ import { VALIDACION } from '../../shared/validacion';
 
 @Component({
   selector: 'tc-login',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MarcoAuth, VALIDACION],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MarcoAuth,
+    VALIDACION,
+  ],
   template: `
-    <tc-marco-auth titulo="Ingresar a tuCasa" [cargando]="enviando()">
+    <tc-marco-auth
+      titulo="Ingresar a tuCasa"
+      subtitulo="Usa tu correo y contraseña registrados en el conjunto."
+      [cargando]="enviando()"
+    >
       <form [formGroup]="formulario" (ngSubmit)="ingresar()" class="flex flex-col gap-2">
         <mat-form-field>
           <mat-label>Correo electrónico</mat-label>
@@ -23,13 +37,28 @@ import { VALIDACION } from '../../shared/validacion';
         </mat-form-field>
         <mat-form-field>
           <mat-label>Contraseña</mat-label>
-          <input matInput type="password" formControlName="contrasena" autocomplete="current-password" />
+          <input
+            matInput
+            [type]="verClave() ? 'text' : 'password'"
+            formControlName="contrasena"
+            autocomplete="current-password"
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            [attr.aria-label]="verClave() ? 'Ocultar clave' : 'Mostrar clave'"
+            [attr.aria-pressed]="verClave()"
+            (click)="verClave.set(!verClave())"
+          >
+            <mat-icon>{{ verClave() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         @if (error()) {
           <p class="tc-error" role="alert">{{ error() }}</p>
         }
-        <button mat-flat-button type="submit" [disabled]="enviando()">Ingresar</button>
+        <button mat-flat-button type="submit" class="mt-1" [disabled]="enviando()">Ingresar</button>
         <a mat-button routerLink="/auth/recuperar">¿Olvidaste tu contraseña?</a>
       </form>
     </tc-marco-auth>
@@ -41,6 +70,7 @@ export class Login {
   private readonly ruta = inject(ActivatedRoute);
 
   protected readonly enviando = signal(false);
+  protected readonly verClave = signal(false);
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     email: ['', [Validators.required, Validators.email]],

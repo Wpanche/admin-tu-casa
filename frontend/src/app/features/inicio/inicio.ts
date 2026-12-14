@@ -124,146 +124,40 @@ const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
       }
     }
 
-    /* Bienvenida: dos halos suaves con los colores de la marca, sin imágenes. */
     .tc-bienvenida {
       container-type: inline-size;
-      position: relative;
-      overflow: hidden;
-      padding: 1.25rem 1.5rem;
-      border-radius: var(--tc-radio-l);
-      border: 1px solid color-mix(in oklab, var(--mat-sys-primary) 28%, transparent);
-      box-shadow: var(--tc-sombra-1);
+      padding: 1.625rem 1.75rem;
+      border-radius: var(--tc-radio-xl);
+      border: 1px solid rgba(127, 211, 162, 0.22);
+      box-shadow: var(--tc-sombra-2);
+      color: #f6f4ee;
       background:
-        radial-gradient(
-          circle at 100% 0%,
-          color-mix(in oklab, var(--mat-sys-tertiary) 22%, transparent),
-          transparent 45%
-        ),
-        radial-gradient(
-          circle at 0% 100%,
-          color-mix(in oklab, var(--mat-sys-primary) 14%, transparent),
-          transparent 55%
-        ),
-        color-mix(in oklab, var(--mat-sys-primary) 8%, var(--mat-sys-surface-container-lowest));
-
-      h1 {
-        color: var(--mat-sys-primary);
-        font-size: var(--tc-titulo-bienvenida);
-        line-height: 1.2;
-        letter-spacing: -0.01em;
-      }
+        radial-gradient(circle at 96% 8%, rgba(230, 179, 125, 0.24), transparent 46%),
+        radial-gradient(circle at 8% 100%, rgba(127, 211, 162, 0.2), transparent 52%),
+        linear-gradient(122deg, #112a1d 0%, #173b28 60%, #1d4932 100%);
+      h1 { color: #ffffff; font-size: var(--tc-titulo-bienvenida); line-height: 1.14; }
+    }
+    .tc-bienvenida-saludo { margin: 0 0 0.25rem; font: var(--mat-sys-label-large); font-weight: 600; color: #9de0b9; }
+    .tc-bienvenida-contenido { display: grid; gap: 0.25rem; }
+    .tc-bienvenida-fecha { display: inline-flex; align-items: center; gap: 0.35rem; width: fit-content; margin-top: 0.4rem; padding: 0.3rem 0.8rem; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #eef5f0; font-size: 0.8125rem; text-transform: capitalize; }
+    @container (min-width: 38rem) {
+      .tc-bienvenida-contenido { grid-template-columns: 1fr auto; align-items: end; column-gap: 1.5rem; }
+      .tc-bienvenida-fecha { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: center; }
     }
 
-    /* Con espacio suficiente, la fecha se alinea a la derecha del saludo. */
-    .tc-bienvenida-contenido {
-      display: grid;
-      gap: 0.125rem;
-    }
-
-    @container (min-width: 36rem) {
-      .tc-bienvenida-contenido {
-        grid-template-columns: 1fr auto;
-        align-items: end;
-        column-gap: 1.5rem;
-      }
-
-      .tc-bienvenida-fecha {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        align-self: end;
-        text-align: end;
-      }
-    }
-
-    .tc-urgente {
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
-    }
-
-    .tc-atajo {
-      flex-direction: row;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .tc-cifra {
-      font: var(--mat-sys-headline-medium);
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
-      margin-top: 0.25rem;
-    }
-
-    /* Por resolver y novedades: filas enlazadas con icono, texto y dato a la derecha. */
-    .tc-lista-inicio {
-      display: grid;
-      gap: 0.5rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    .tc-fila-inicio {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: 0.75rem;
-      background: var(--mat-sys-surface-container-lowest);
-      color: inherit;
-      text-decoration: none;
-    }
-
-    a.tc-fila-inicio[href]:hover {
-      background: var(--mat-sys-surface-container-low);
-    }
-
-    a.tc-fila-inicio[href]:focus-visible {
-      outline: 2px solid var(--mat-sys-primary);
-      outline-offset: 2px;
-    }
-
-    /* Pide atención (asamblea en curso, postulaciones abiertas): acento a la izquierda. */
-    .tc-fila-inicio.tc-destacada {
-      border-color: var(--mat-sys-primary);
-      border-inline-start-width: 4px;
-      background: var(--mat-sys-surface-container-low);
-    }
-
-    .tc-fila-inicio > .mat-icon {
-      flex: none;
-      color: var(--mat-sys-primary);
-    }
-
-    .tc-fila-texto {
-      display: grid;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .tc-cantidad-inicio {
-      min-width: 1.75rem;
-      padding: 0.125rem 0.5rem;
-      border-radius: 999px;
-      background: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
-      font: var(--mat-sys-label-large);
-      font-variant-numeric: tabular-nums;
-      text-align: center;
-    }
-
-    .tc-fecha-inicio {
-      flex: none;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    /* Rótulo del indicador: legible y distinto del detalle que va debajo de la cifra. */
-    .tc-indicador-rotulo {
-      font: var(--mat-sys-title-small);
-      color: var(--mat-sys-on-surface-variant);
-    }
+    .tc-urgente { background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+    .tc-atajo { flex-direction: row; align-items: center; gap: 0.75rem; }
+    .tc-cifra { font: var(--mat-sys-headline-medium); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin-top: 0.25rem; }
+    .tc-lista-inicio { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+    .tc-fila-inicio { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--mat-sys-outline-variant); border-radius: 0.75rem; background: var(--mat-sys-surface-container-lowest); color: inherit; text-decoration: none; }
+    a.tc-fila-inicio[href]:hover { background: var(--mat-sys-surface-container-low); }
+    a.tc-fila-inicio[href]:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+    .tc-fila-inicio.tc-destacada { border-color: var(--mat-sys-primary); border-inline-start-width: 4px; background: var(--mat-sys-surface-container-low); }
+    .tc-fila-inicio > .mat-icon { flex: none; color: var(--mat-sys-primary); }
+    .tc-fila-texto { display: grid; flex: 1; min-width: 0; }
+    .tc-cantidad-inicio { min-width: 1.75rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); font: var(--mat-sys-label-large); font-variant-numeric: tabular-nums; text-align: center; }
+    .tc-fecha-inicio { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tc-indicador-rotulo { font: var(--mat-sys-title-small); color: var(--mat-sys-on-surface-variant); }
   `,
   template: `
     @if (cargando()) {
@@ -276,11 +170,14 @@ const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
       </p>
     }
     @if (conjunto(); as conjunto) {
-      <header class="tc-bienvenida mb-4">
+      <header class="tc-bienvenida mb-6 max-w-5xl">
         <div class="tc-bienvenida-contenido">
-          <p class="m-0 font-medium">{{ saludo() }}</p>
+          <p class="tc-bienvenida-saludo">{{ saludo() }}</p>
           <h1 class="tc-titulo-pagina !m-0">{{ conjunto.nombre }}</h1>
-          <p class="tc-secundario tc-bienvenida-fecha m-0">{{ hoy }}</p>
+          <p class="tc-bienvenida-fecha m-0">
+            <mat-icon aria-hidden="true" class="!h-4 !w-4 !text-base text-[#7fd3a2]">calendar_today</mat-icon>
+            {{ hoy }}
+          </p>
         </div>
       </header>
       @if (pasosPendientes() !== null && conjunto.etapa === 'CONFIGURACION_INICIAL') {
@@ -475,54 +372,85 @@ const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
           </ul>
         </nav>
       }
-      <mat-card appearance="outlined" class="max-w-xl">
-        <mat-card-content>
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt class="font-medium">NIT</dt>
-            <dd class="m-0">{{ conjunto.nit }}</dd>
-            <dt class="font-medium">Dirección</dt>
-            <dd class="m-0">{{ conjunto.direccion }}, {{ conjunto.ciudad }}</dd>
-            @if (conjunto.telefono) {
-              <dt class="font-medium">Teléfono</dt>
-              <dd class="m-0">{{ conjunto.telefono }}</dd>
-            }
-            @if (conjunto.emailAdministracion) {
-              <dt class="font-medium">Administración</dt>
-              <dd class="m-0">{{ conjunto.emailAdministracion }}</dd>
-            }
-          </dl>
-        </mat-card-content>
-      </mat-card>
-      @if (cobertura(); as c) {
-        <mat-card appearance="outlined" class="mt-4 max-w-xl">
+      <div class="tc-bento-inferior">
+        <mat-card appearance="outlined">
           <mat-card-header>
-            <mat-card-title>Notificaciones push</mat-card-title>
-            <mat-card-subtitle
-              >Residentes que reciben los avisos urgentes de portería</mat-card-subtitle
-            >
+            <mat-card-title>Información del conjunto</mat-card-title>
           </mat-card-header>
-          <mat-card-content class="!pt-2">
-            <p class="m-0 text-2xl font-medium">{{ c.conPush }} de {{ c.total }}</p>
-            @if (c.total > c.conPush) {
-              <p class="m-0 text-sm">
-                Quienes no las tienen activas reciben por correo los avisos que admiten espera; las
-                visitas y llamadas solo las ven con la app abierta.
-              </p>
-            }
+          <mat-card-content class="!pt-3">
+            <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+              <dt class="tc-secundario font-medium">NIT</dt>
+              <dd class="m-0 font-medium">{{ conjunto.nit }}</dd>
+              <dt class="tc-secundario font-medium">Dirección</dt>
+              <dd class="m-0">{{ conjunto.direccion }}, {{ conjunto.ciudad }}</dd>
+              @if (conjunto.telefono) {
+                <dt class="tc-secundario font-medium">Teléfono</dt>
+                <dd class="m-0">{{ conjunto.telefono }}</dd>
+              }
+              @if (conjunto.emailAdministracion) {
+                <dt class="tc-secundario font-medium">Administración</dt>
+                <dd class="m-0 [overflow-wrap:anywhere]">{{ conjunto.emailAdministracion }}</dd>
+              }
+            </dl>
           </mat-card-content>
         </mat-card>
-      }
-      <h2 class="tc-titulo-seccion pt-6">Tus roles en este conjunto</h2>
-      <ul>
-        @for (m of sesion.membresiasActivas(); track m.id) {
-          <li>
-            {{ nombreRol[m.rol] }}
-            @if (m.unidad) {
-              · {{ m.unidad }}
-            }
-          </li>
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Tus roles en este conjunto</mat-card-title>
+          </mat-card-header>
+          <mat-card-content class="!pt-3">
+            <ul class="tc-roles-lista">
+              @for (m of sesion.membresiasActivas(); track m.id) {
+                <li class="tc-rol-chip">
+                  <mat-icon aria-hidden="true">badge</mat-icon>
+                  <span>
+                    {{ nombreRol[m.rol] }}
+                    @if (m.unidad) {
+                      · {{ m.unidad }}
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+          </mat-card-content>
+        </mat-card>
+
+        @if (cobertura(); as c) {
+          <mat-card appearance="outlined" class="md:col-span-2">
+            <mat-card-header>
+              <mat-card-title>Notificaciones push</mat-card-title>
+              <mat-card-subtitle
+                >Residentes que reciben los avisos urgentes de portería</mat-card-subtitle
+              >
+            </mat-card-header>
+            <mat-card-content class="!pt-3">
+              <div class="mb-2 flex items-baseline justify-between gap-2">
+                <p class="m-0 text-2xl font-bold">{{ c.conPush }} de {{ c.total }}</p>
+                @if (c.total > 0) {
+                  <span class="tc-pastilla tc-ok">
+                    {{ (c.conPush / c.total) * 100 | number: '1.0-0' }} %
+                  </span>
+                }
+              </div>
+              @if (c.total > 0) {
+                <mat-progress-bar
+                  mode="determinate"
+                  [value]="(c.conPush / c.total) * 100"
+                  aria-label="Cobertura de notificaciones push"
+                  class="mb-2"
+                />
+              }
+              @if (c.total > c.conPush) {
+                <p class="tc-secundario m-0 text-sm">
+                  Quienes no las tienen activas reciben por correo los avisos que admiten espera;
+                  las visitas y llamadas solo las ven con la app abierta.
+                </p>
+              }
+            </mat-card-content>
+          </mat-card>
         }
-      </ul>
+      </div>
       <!-- Al final y fuera del camino: solo residentes, se oculta con un clic. -->
       <tc-tarjeta-publicidad class="mt-6 block" />
     }

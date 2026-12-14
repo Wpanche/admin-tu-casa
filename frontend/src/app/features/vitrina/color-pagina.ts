@@ -54,7 +54,7 @@ export const COLORES_PAGINA: readonly { readonly valor: string; readonly nombre:
           <input
             type="color"
             aria-label="Otro color"
-            [value]="valor() || '#2e7d32'"
+            [value]="valor() || '#1b5e3c'"
             (input)="elegir($any($event.target).value)"
           />
           <mat-icon aria-hidden="true">{{ propio() ? 'check' : 'palette' }}</mat-icon>
@@ -87,7 +87,7 @@ export const COLORES_PAGINA: readonly { readonly valor: string; readonly nombre:
       }
     }
     .tc-muestra {
-      --tc-verde-tucasa: #2e7d32;
+      --tc-verde-tucasa: #1b5e3c;
       position: relative;
       display: grid;
       place-items: center;
