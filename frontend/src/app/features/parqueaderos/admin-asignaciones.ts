@@ -59,6 +59,27 @@ interface Fila {
       @if (!cargando() && !error() && filas().length === 0) {
         <p>No hay celdas privadas ni comunales.</p>
       }
+      @if (esAdmin() && !cargando() && !error()) {
+        <section class="mb-4" aria-labelledby="titulo-sin-celda">
+          <h3 id="titulo-sin-celda" class="mb-2 mt-0 text-base">
+            Vehículos sin celda ({{ sinCelda().length }})
+          </h3>
+          @if (sinCelda().length) {
+            <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+              @for (v of sinCelda(); track v.id) {
+                <li class="tc-pastilla">
+                  {{ v.placa }} · {{ vehiculos[v.tipo] }} · {{ etiquetas().get(v.unidadId) }}
+                  @if (v.estado === 'PENDIENTE') {
+                    (pendiente de aprobación)
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="tc-secundario m-0">Todos los vehículos registrados tienen celda.</p>
+          }
+        </section>
+      }
       @if (filas().length > 0) {
         <tc-barra-tabla [tabla]="tabla" etiqueta="Buscar por celda, zona o vivienda" />
         <div class="tc-tabla-contenedor" tabindex="0">
@@ -122,7 +143,7 @@ interface Fila {
                           Sí, liberar
                         </button>
                         <button mat-button type="button" (click)="porLiberar.set(null)">No</button>
-                      } @else {
+                      } @else if (f.asignacion || tiposSinCelda().has(f.celda.tipoVehiculo)) {
                         <button
                           mat-button
                           type="button"
@@ -202,6 +223,19 @@ export class AdminAsignaciones {
     this.unidades().filter((u) => u.activa && u.tipo !== 'PARQUEADERO'),
   );
 
+  protected readonly etiquetas = computed(
+    () => new Map(this.viviendas().map((u) => [u.id, `${u.torreBloque} ${u.numero}`])),
+  );
+  /** Vehículos de las viviendas (no rechazados) que no tienen ninguna celda asignada. */
+  protected readonly sinCelda = computed(() => {
+    const conCelda = new Set(this.asignaciones().map((a) => a.vehiculoId));
+    return this.vehiculosConjunto()
+      .filter((v) => v.estado !== 'RECHAZADO' && !conCelda.has(v.id) && this.etiquetas().has(v.unidadId))
+      .sort((a, b) => a.tipo.localeCompare(b.tipo) || a.placa.localeCompare(b.placa, 'es'));
+  });
+  /** Tipos de vehículo con algún vehículo sin celda: solo esas celdas libres se pueden asignar. */
+  protected readonly tiposSinCelda = computed(() => new Set(this.sinCelda().map((v) => v.tipo)));
+
   constructor() {
     effect(() => {
       if (this.sesion.conjuntoActivoId()) untracked(() => void this.cargar());
@@ -229,25 +263,18 @@ export class AdminAsignaciones {
   }
 
   /**
-   * Abre el diálogo de asignación con los vehículos del tipo de la celda que no tienen otra celda
+   * Abre el diálogo de asignación con los vehículos del tipo de la celda que no tienen celda
    * (el de la propia celda sí aparece, para poder reasignarla).
    */
   protected async elegir(celda: Celda): Promise<void> {
     this.porLiberar.set(null);
-    const conCelda = new Set(
-      this.asignaciones()
-        .filter((a) => a.parqueaderoId !== celda.id && a.vehiculoId)
-        .map((a) => a.vehiculoId),
-    );
+    const propio = this.asignaciones().find((a) => a.parqueaderoId === celda.id)?.vehiculoId;
     const viviendas = this.viviendas();
-    const deViviendas = new Set(viviendas.map((u) => u.id));
     const vehiculos = this.vehiculosConjunto()
       .filter(
         (v) =>
           v.tipo === celda.tipoVehiculo &&
-          v.estado !== 'RECHAZADO' &&
-          !conCelda.has(v.id) &&
-          deViviendas.has(v.unidadId),
+          (v.id === propio || this.sinCelda().some((s) => s.id === v.id)),
       )
       .sort((a, b) => a.placa.localeCompare(b.placa, 'es'));
     const ref = this.dialogo.open<DialogoAsignarCelda, DatosDialogoAsignarCelda, boolean>(
