@@ -35,6 +35,8 @@ from app.domain.enums import (
     TipoEventoDomicilios,
 )
 from app.domain.porteria import (
+    AVISO_INGRESO_DOMICILIO,
+    AVISO_INGRESO_VISITA,
     AVISO_VISITA_EN_PORTERIA,
     TIPOS_CORREO_PORTERIA,
     TOLERANCIA_LLEGADA_ANTICIPADA,
@@ -59,6 +61,11 @@ _CODIGO = re.compile(rf"^[{ALFABETO_CODIGO}]{{{LARGO_CODIGO}}}$")
 _DOCUMENTO = re.compile(r"^[A-Z0-9]{3,20}$")
 _TELEFONO = re.compile(r"^\+?[0-9]{7,15}$")
 _INTENTOS_CREACION = 20
+# Avisos de ingreso: una persona recibe a lo sumo uno de cada tipo en este lapso (una fiesta o
+# varios domicilios seguidos no deben dejar una ráfaga de avisos).
+VENTANA_AVISO_INGRESO = timedelta(minutes=5)
+# Solicitudes de aprobación esperando respuesta a la vez para una misma unidad.
+MAX_SOLICITUDES_PENDIENTES = 3
 _VENTANA_INTENTOS = timedelta(minutes=1)
 # Horizonte de las visitas "del día" que ve la portería al buscar por unidad.
 _HORIZONTE_DIA = timedelta(hours=12)
@@ -500,9 +507,44 @@ def _exigir_ingreso_posible(visita: AutorizacionVisita, ahora: datetime) -> None
     raise Conflicto("VISITA_NO_VIGENTE", motivo)
 
 
+_QUE_INGRESO = {
+    TipoAcceso.VISITANTE: "Tu visita",
+    TipoAcceso.DOMICILIO: "El domicilio",
+    TipoAcceso.PROVEEDOR: "El proveedor",
+}
+
+
+async def avisar_ingreso(
+    uow: UnidadDeTrabajo,
+    notificaciones: ServicioNotificaciones,
+    registro: RegistroAcceso,
+    ruta: str,
+) -> None:
+    """Avisa a quienes viven en la unidad que alguien entró por portería: así detectan un
+    ingreso que nadie esperaba. Agrupa con ``VENTANA_AVISO_INGRESO``."""
+    domicilio = registro.tipo == TipoAcceso.DOMICILIO
+    nombre = (registro.nombre_persona or "").strip()
+    await notificaciones.notificar(
+        uow,
+        registro.conjunto_id,
+        await residentes_que_habitan(uow, registro.conjunto_id, registro.unidad_id),
+        AvisoInmediato(
+            tipo=AVISO_INGRESO_DOMICILIO if domicilio else AVISO_INGRESO_VISITA,
+            titulo=f"{_QUE_INGRESO[registro.tipo]} entró al conjunto",
+            cuerpo=(f"{nombre} ingresó" if nombre else "Ingresó")
+            + " por portería. Si no lo esperabas, avisa en portería.",
+            ruta=ruta,
+            etiqueta=f"ingreso-{registro.unidad_id}",
+            respaldo_correo=False,
+        ),
+        ventana=VENTANA_AVISO_INGRESO,
+    )
+
+
 async def registrar_ingreso(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     autorizacion_id: UUID,
     metodo: MetodoValidacion,
@@ -523,7 +565,7 @@ async def registrar_ingreso(
         raise DatosInvalidos("METODO_INVALIDO", "Método de validación no válido")
     await _exigir_autorizante_vigente(uow, visita)
     await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
-    return await uow.accesos.crear(
+    registro = await uow.accesos.crear(
         NuevoRegistroAcceso(
             conjunto_id=contexto.conjunto_id,
             unidad_id=visita.unidad_id,
@@ -539,6 +581,10 @@ async def registrar_ingreso(
             hora_entrada=ahora,
         )
     )
+    # Si el residente acaba de aprobarla en portería, ya sabe que entra.
+    if visita.origen != OrigenVisita.EN_PORTERIA:
+        await avisar_ingreso(uow, notificaciones, registro, "/visitas")
+    return registro
 
 
 async def solicitar_aprobacion(
@@ -562,6 +608,26 @@ async def solicitar_aprobacion(
     datos = _limpiar(visitante)
     configuracion = await uow.configuracion_porteria.obtener(contexto.conjunto_id)
     ahora = reloj.ahora()
+    pendientes = [
+        v
+        for v in await uow.visitas.de_unidades(
+            contexto.conjunto_id,
+            frozenset({unidad_id}),
+            desde=ahora,
+            estados=frozenset({EstadoVisita.ESPERANDO_RESIDENTE}),
+        )
+        if v.origen == OrigenVisita.EN_PORTERIA and v.fecha_fin > ahora
+    ]
+    # Pedirla otra vez para el mismo visitante no repite el aviso: sigue la misma solicitud.
+    repetida = next((v for v in pendientes if _mismo_visitante(v, datos)), None)
+    if repetida is not None:
+        return repetida
+    if len(pendientes) >= MAX_SOLICITUDES_PENDIENTES:
+        raise Conflicto(
+            "SOLICITUDES_PENDIENTES",
+            f"La unidad ya tiene {len(pendientes)} visitantes esperando respuesta; espera a "
+            "que responda o sigue el protocolo del conjunto",
+        )
     visita = await _crear(
         uow,
         NuevaAutorizacion(
@@ -597,9 +663,16 @@ async def solicitar_aprobacion(
     return visita
 
 
+def _mismo_visitante(visita: AutorizacionVisita, datos: DatosVisitante) -> bool:
+    if datos.documento and visita.documento_visitante:
+        return datos.documento == visita.documento_visitante
+    return (visita.nombre_visitante or "").casefold() == datos.nombre.casefold()
+
+
 async def aplicar_protocolo(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     autorizacion_id: UUID,
     documento_verificado: bool,
@@ -643,7 +716,7 @@ async def aplicar_protocolo(
             "minutos; pide una nueva aprobación al residente",
         )
     await uow.visitas.cambiar_estado(contexto.conjunto_id, visita.id, EstadoVisita.USADO)
-    return await uow.accesos.crear(
+    registro = await uow.accesos.crear(
         NuevoRegistroAcceso(
             conjunto_id=contexto.conjunto_id,
             unidad_id=visita.unidad_id,
@@ -659,11 +732,15 @@ async def aplicar_protocolo(
             hora_entrada=ahora,
         )
     )
+    # Nadie respondió: el hogar se entera de que la visita entró por protocolo.
+    await avisar_ingreso(uow, notificaciones, registro, "/visitas")
+    return registro
 
 
 async def registrar_manual(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     unidad_id: UUID,
     tipo: TipoAcceso,
@@ -694,7 +771,7 @@ async def registrar_manual(
                 "AUTORIZANTE_REQUERIDO",
                 "Indica quién autorizó el ingreso (por ejemplo, «autorizó por citófono: nombre»)",
             )
-    return await uow.accesos.crear(
+    registro = await uow.accesos.crear(
         NuevoRegistroAcceso(
             conjunto_id=contexto.conjunto_id,
             unidad_id=unidad_id,
@@ -710,6 +787,13 @@ async def registrar_manual(
             hora_entrada=reloj.ahora(),
         )
     )
+    await avisar_ingreso(
+        uow,
+        notificaciones,
+        registro,
+        "/domicilios" if tipo == TipoAcceso.DOMICILIO else "/visitas",
+    )
+    return registro
 
 
 async def registrar_salida(

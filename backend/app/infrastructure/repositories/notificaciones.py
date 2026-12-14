@@ -61,6 +61,16 @@ class RepositorioNotificacionesPostgres(RepositorioBase):
         )
         return int(fila["total"])
 
+    async def recibio_desde(
+        self, usuario_id: UUID, conjunto_id: UUID | None, tipo: str, desde: datetime
+    ) -> bool:
+        fila = await self._uno_obligatorio(
+            "SELECT EXISTS (SELECT 1 FROM notificaciones WHERE usuario_id = %s "
+            "AND conjunto_id IS NOT DISTINCT FROM %s AND tipo = %s AND creada_en >= %s) AS hay",
+            (usuario_id, conjunto_id, tipo, desde),
+        )
+        return bool(fila["hay"])
+
     async def marcar_leida(self, notificacion_id: UUID, usuario_id: UUID, cuando: datetime) -> bool:
         fila = await self._uno(
             "UPDATE notificaciones SET leida_en = COALESCE(leida_en, %s) "

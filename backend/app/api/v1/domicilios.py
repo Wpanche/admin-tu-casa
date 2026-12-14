@@ -194,7 +194,7 @@ async def registrar_ingreso(
     entrada: IngresoDomicilioEntrada,
 ) -> DomicilioSalida:
     domicilio, _ = await domicilios.registrar_ingreso(
-        uow, deps.reloj, contexto, domicilio_id, entrada.a_datos()
+        uow, deps.reloj, deps.notificaciones, contexto, domicilio_id, entrada.a_datos()
     )
     return _salida(domicilio, contexto)
 

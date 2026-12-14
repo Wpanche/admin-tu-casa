@@ -156,11 +156,15 @@ class ServicioNotificaciones:
         conjunto_id: UUID | None,
         usuarios: Iterable[Usuario],
         aviso: AvisoInmediato,
+        ventana: timedelta | None = None,
     ) -> int:
         """Encola el aviso para cada persona una sola vez, en la transacción de ``uow``, y lo deja
         en su bandeja de la web (la campana), tenga o no push. Quien no tiene ningún dispositivo
         suscrito (ni canal adicional) recibe de una vez el correo de respaldo, si el aviso lo
-        admite. Devuelve cuántos avisos push quedaron en cola."""
+        admite. Devuelve cuántos avisos push quedaron en cola.
+
+        Con ``ventana``, quien ya recibió un aviso del mismo tipo en el conjunto dentro de ese
+        lapso no recibe otro: evita la ráfaga de avisos (p. ej. varios ingresos seguidos)."""
         datos = aviso_a_datos(aviso)
         encolados = 0
         vistos: set[UUID] = set()
@@ -169,6 +173,10 @@ class ServicioNotificaciones:
             if usuario.id in vistos or not usuario.activo:
                 continue
             vistos.add(usuario.id)
+            if ventana is not None and await uow.notificaciones.recibio_desde(
+                usuario.id, conjunto_id, aviso.tipo, ahora - ventana
+            ):
+                continue
             await uow.notificaciones.registrar(usuario.id, conjunto_id, aviso, ahora)
             if self._adicionales or await uow.suscripciones_push.de_usuario(usuario.id):
                 await uow.avisos_push.encolar(usuario.id, conjunto_id, aviso.tipo, datos, ahora)

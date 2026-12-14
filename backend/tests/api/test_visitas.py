@@ -1143,3 +1143,136 @@ async def test_visitante_que_llega_un_poco_antes_de_su_franja_puede_entrar(
         json={"metodo": "DOCUMENTO", "documentoVerificado": True},
     )
     assert ingreso.status_code == 201, ingreso.text
+
+
+
+
+def _avisos(escenario: Escenario, persona: Persona, tipo: str) -> int:
+    total: int = escenario.consultar(
+        "SELECT count(*) FROM notificaciones WHERE usuario_id = %s AND tipo = %s",
+        (persona.id, tipo),
+    )
+    return total
+
+
+async def test_el_residente_recibe_aviso_al_ingresar_su_visita_sin_rafaga(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    visita = await _registrar_visita(cliente, residente, conjunto, unidad)
+    ingreso = await cliente.post(
+        f"/api/v1/porteria/visitas/{visita['id']}/ingreso",
+        headers=guarda.encabezados(conjunto),
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert ingreso.status_code == 201, ingreso.text
+    assert _avisos(escenario, residente, "INGRESO_VISITA") == 1
+    titulo = escenario.consultar(
+        "SELECT titulo || ' | ' || cuerpo FROM notificaciones WHERE usuario_id = %s "
+        "AND tipo = 'INGRESO_VISITA'",
+        (residente.id,),
+    )
+    assert "Ana María Gómez" in titulo
+
+    # Una segunda visita a los pocos minutos no repite el aviso (ventana de agrupación).
+    otra = await _registrar_visita(cliente, residente, conjunto, unidad)
+    await cliente.post(
+        f"/api/v1/porteria/visitas/{otra['id']}/ingreso",
+        headers=guarda.encabezados(conjunto),
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert _avisos(escenario, residente, "INGRESO_VISITA") == 1
+
+    # Un domicilio sin anunciar es otro tipo de aviso: sí llega.
+    for _ in range(3):
+        domicilio = await cliente.post(
+            "/api/v1/porteria/accesos",
+            headers=guarda.encabezados(conjunto),
+            json={
+                "unidadId": str(unidad),
+                "tipo": "DOMICILIO",
+                "nombrePersona": "Mensajero",
+                "documentoVerificado": False,
+            },
+        )
+        assert domicilio.status_code == 201
+    assert _avisos(escenario, residente, "INGRESO_DOMICILIO") == 1
+
+    # Pasada la ventana, el siguiente ingreso vuelve a avisar.
+    escenario.consultar(
+        "UPDATE notificaciones SET creada_en = creada_en - interval '10 minutes' "
+        "WHERE usuario_id = %s RETURNING 1",
+        (residente.id,),
+    )
+    tercera = await _registrar_visita(cliente, residente, conjunto, unidad)
+    await cliente.post(
+        f"/api/v1/porteria/visitas/{tercera['id']}/ingreso",
+        headers=guarda.encabezados(conjunto),
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert _avisos(escenario, residente, "INGRESO_VISITA") == 2
+
+
+async def test_solicitudes_repetidas_no_generan_rafaga_de_avisos(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    ids = set()
+    for _ in range(12):
+        solicitud = await cliente.post(
+            "/api/v1/porteria/visitas",
+            headers=guarda.encabezados(conjunto),
+            json={
+                "unidadId": str(unidad),
+                "nombreVisitante": "Carlos Ruiz",
+                "documentoVisitante": "79.123.456",
+            },
+        )
+        assert solicitud.status_code == 201, solicitud.text
+        ids.add(solicitud.json()["id"])
+    # El mismo visitante sigue la misma solicitud: un solo aviso.
+    assert len(ids) == 1
+    assert _avisos(escenario, residente, "VISITA_EN_PORTERIA") == 1
+
+    # Visitantes distintos: a lo sumo MAX_SOLICITUDES_PENDIENTES esperando a la vez.
+    codigos = []
+    for i in range(5):
+        respuesta = await cliente.post(
+            "/api/v1/porteria/visitas",
+            headers=guarda.encabezados(conjunto),
+            json={
+                "unidadId": str(unidad),
+                "nombreVisitante": f"Visitante {i}",
+                "documentoVisitante": f"5000{i}",
+            },
+        )
+        codigos.append(respuesta.status_code)
+    assert codigos == [201, 201, 409, 409, 409]
+    assert _avisos(escenario, residente, "VISITA_EN_PORTERIA") == 3
+
+
+async def test_protocolo_avisa_al_hogar_que_la_visita_entro(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    _, guarda, residente, conjunto, unidad, _ = _base(escenario)
+    solicitud = await cliente.post(
+        "/api/v1/porteria/visitas",
+        headers=guarda.encabezados(conjunto),
+        json={
+            "unidadId": str(unidad),
+            "nombreVisitante": "Luisa Pérez",
+            "documentoVisitante": "52987654",
+        },
+    )
+    escenario.consultar(
+        "UPDATE autorizaciones_visita SET fecha_inicio = now() - interval '10 minutes', "
+        "fecha_fin = now() - interval '1 minute' WHERE id = %s RETURNING id",
+        (solicitud.json()["id"],),
+    )
+    protocolo = await cliente.post(
+        f"/api/v1/porteria/visitas/{solicitud.json()['id']}/protocolo",
+        headers=guarda.encabezados(conjunto),
+        json={"documentoVerificado": True, "observaciones": "Autorizó por citófono"},
+    )
+    assert protocolo.status_code == 201, protocolo.text
+    assert _avisos(escenario, residente, "INGRESO_VISITA") == 1

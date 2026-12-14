@@ -11,6 +11,7 @@ import type { Acceso, UnidadPorteria } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { AvisoPrivacidad } from './aviso-privacidad';
 import { VALIDACION } from '../../shared/validacion';
+import { documentoValido, LARGO_NOMBRE, limpiarDocumento, limpiarPlaca, placaValida } from './validacion-porteria';
 
 /** Ingreso manual de un domicilio o un proveedor hacia una unidad. */
 @Component({
@@ -37,7 +38,7 @@ import { VALIDACION } from '../../shared/validacion';
         </mat-button-toggle-group>
         <mat-form-field>
           <mat-label>Nombre</mat-label>
-          <input matInput formControlName="nombrePersona" autocomplete="off" cdkFocusInitial />
+          <input matInput formControlName="nombrePersona" maxlength="120" autocomplete="off" cdkFocusInitial />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <div class="flex gap-3">
@@ -48,7 +49,7 @@ import { VALIDACION } from '../../shared/validacion';
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Placa (opcional)</mat-label>
-            <input matInput formControlName="placa" autocomplete="off" />
+            <input matInput formControlName="placa" maxlength="10" autocomplete="off" autocapitalize="characters" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
@@ -77,14 +78,21 @@ export class DialogoAccesoManual {
   protected readonly error = signal('');
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     tipo: ['DOMICILIO' as 'DOMICILIO' | 'PROVEEDOR', Validators.required],
-    nombrePersona: ['', [Validators.required, Validators.maxLength(200)]],
-    documento: ['', Validators.pattern(/^[A-Za-z0-9.\- ]{3,30}$/)],
-    placa: ['', Validators.maxLength(10)],
+    nombrePersona: [
+      '',
+      [Validators.required, Validators.minLength(LARGO_NOMBRE.min), Validators.maxLength(LARGO_NOMBRE.max)],
+    ],
+    documento: ['', documentoValido],
+    placa: ['', placaValida],
     observaciones: [''],
     documentoVerificado: [false],
   });
 
   protected async registrar(): Promise<void> {
+    if (this.formulario.invalid) {
+      this.formulario.markAllAsTouched();
+      return;
+    }
     const v = this.formulario.getRawValue();
     this.ocupado.set(true);
     this.error.set('');
@@ -94,8 +102,8 @@ export class DialogoAccesoManual {
           unidadId: this.unidad.id,
           tipo: v.tipo,
           nombrePersona: v.nombrePersona.trim(),
-          documento: v.documento.replace(/[.\-\s]/g, '').toUpperCase() || null,
-          placa: v.placa.replace(/[\s-]/g, '').toUpperCase() || null,
+          documento: limpiarDocumento(v.documento) || null,
+          placa: limpiarPlaca(v.placa) || null,
           documentoVerificado: v.documentoVerificado,
           observaciones: v.observaciones.trim() || null,
         }),
