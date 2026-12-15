@@ -532,7 +532,16 @@ async def registrar_movimiento_fondo(
         )
         soporte_id = archivo.id
     movimiento = await cartera.registrar_movimiento_fondo(
-        uow, deps.reloj, contexto, tipo, valor, fecha, descripcion, acta_documento_id, soporte_id
+        uow,
+        deps.reloj,
+        contexto,
+        tipo,
+        valor,
+        fecha,
+        descripcion,
+        acta_documento_id,
+        soporte_id,
+        deps.hoy(),
     )
     return MovimientoFondoSalida.desde(movimiento)
 

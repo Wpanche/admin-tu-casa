@@ -48,9 +48,13 @@ export class DialogoGuarda {
     email: ['', [Validators.required, Validators.email]],
   });
 
+  /** Nombre que escribió el administrador (para avisar si la cuenta existente conserva otro). */
+  readonly nombreEscrito = signal('');
+
   protected async invitar(): Promise<void> {
     if (this.formulario.invalid) return;
     const { nombreCompleto, email } = this.formulario.getRawValue();
+    this.nombreEscrito.set(nombreCompleto.trim());
     this.ocupado.set(true);
     this.error.set('');
     try {

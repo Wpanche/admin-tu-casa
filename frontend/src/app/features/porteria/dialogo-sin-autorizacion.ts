@@ -10,6 +10,7 @@ import { type Acceso, ErrorApi, type UnidadPorteria, type VisitaPorteria } from 
 import { mensajeDeError } from '../../shared/errores';
 import { AvisoPrivacidad } from './aviso-privacidad';
 import { VALIDACION } from '../../shared/validacion';
+import { celularValido, documentoValido, LARGO_NOMBRE, limpiarDocumento, limpiarPlaca, placaValida } from './validacion-porteria';
 
 /**
  * Resultado: la solicitud de aprobación creada o, si nadie que viva en la unidad usa tuCasa,
@@ -37,7 +38,7 @@ export type ResultadoSinAutorizacion = VisitaPorteria | Acceso | undefined;
         <tc-aviso-privacidad class="mb-3" />
         <mat-form-field>
           <mat-label>Nombre</mat-label>
-          <input matInput formControlName="nombreVisitante" autocomplete="off" />
+          <input matInput formControlName="nombreVisitante" maxlength="120" autocomplete="off" />
           <mat-error tcErrorCampo></mat-error>
         </mat-form-field>
         <mat-form-field>
@@ -53,7 +54,7 @@ export type ResultadoSinAutorizacion = VisitaPorteria | Acceso | undefined;
           </mat-form-field>
           <mat-form-field class="flex-1">
             <mat-label>Placa (opcional)</mat-label>
-            <input matInput formControlName="placaVehiculo" autocomplete="off" />
+            <input matInput formControlName="placaVehiculo" maxlength="10" autocomplete="off" autocapitalize="characters" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         </div>
@@ -109,23 +110,30 @@ export class DialogoSinAutorizacion {
   /** La unidad no tiene a quién pedirle la aprobación en la app: se registra por protocolo. */
   protected readonly sinResidentes = signal(false);
   protected readonly formulario = inject(NonNullableFormBuilder).group({
-    nombreVisitante: ['', [Validators.required, Validators.maxLength(200)]],
-    documentoVisitante: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9.\- ]{3,30}$/)]],
-    telefonoVisitante: ['', Validators.pattern(/^\+?[0-9 ]{7,20}$/)],
-    placaVehiculo: ['', Validators.maxLength(10)],
+    nombreVisitante: [
+      '',
+      [Validators.required, Validators.minLength(LARGO_NOMBRE.min), Validators.maxLength(LARGO_NOMBRE.max)],
+    ],
+    documentoVisitante: ['', [Validators.required, documentoValido]],
+    telefonoVisitante: ['', celularValido],
+    placaVehiculo: ['', placaValida],
     autorizo: ['', Validators.maxLength(500)],
     documentoVerificado: [false],
   });
 
   private documento(): string {
-    return this.formulario.getRawValue().documentoVisitante.replace(/[.\-\s]/g, '').toUpperCase();
+    return limpiarDocumento(this.formulario.getRawValue().documentoVisitante);
   }
 
   private placa(): string | null {
-    return this.formulario.getRawValue().placaVehiculo.replace(/[\s-]/g, '').toUpperCase() || null;
+    return limpiarPlaca(this.formulario.getRawValue().placaVehiculo) || null;
   }
 
   protected async enviar(): Promise<void> {
+    if (this.formulario.invalid) {
+      this.formulario.markAllAsTouched();
+      return;
+    }
     const v = this.formulario.getRawValue();
     await this.ejecutar(async () => {
       try {
@@ -133,7 +141,7 @@ export class DialogoSinAutorizacion {
           unidadId: this.unidad.id,
           nombreVisitante: v.nombreVisitante.trim(),
           documentoVisitante: this.documento(),
-          telefonoVisitante: v.telefonoVisitante.replace(/\s/g, '') || null,
+          telefonoVisitante: v.telefonoVisitante.replace(/[\s\-()]/g, '') || null,
           placaVehiculo: this.placa(),
         });
       } catch (error) {

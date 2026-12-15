@@ -732,6 +732,54 @@ async def test_fondo_minimo_del_uno_por_ciento_y_saldo_cuadrado(
     assert {m["tipo"] for m in fondo["movimientos"]} == {"APORTE", "RENDIMIENTO"}
 
 
+async def test_fondo_valida_fechas_y_acepta_ajuste_a_la_baja(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    admin = c.admin.encabezados(c.id)
+    hoy = _hoy()
+    url = "/api/v1/cartera/fondo/movimientos"
+
+    def movimiento(tipo: str, valor: int, fecha: date) -> dict[str, str]:
+        return {
+            "tipo": tipo,
+            "valor": str(valor),
+            "fecha": fecha.isoformat(),
+            "descripcion": "Movimiento de prueba",
+        }
+
+    futura = await cliente.post(
+        url, headers=admin, data=movimiento("RENDIMIENTO", 100, hoy + timedelta(days=1))
+    )
+    assert (futura.status_code, futura.json()["codigo"]) == (422, "FECHA_FUTURA")
+    antigua = await cliente.post(
+        url, headers=admin, data=movimiento("RENDIMIENTO", 100, hoy - timedelta(days=366))
+    )
+    assert (antigua.status_code, antigua.json()["codigo"]) == (422, "FECHA_MUY_ANTIGUA")
+    rendimiento = await cliente.post(
+        url, headers=admin, data=movimiento("RENDIMIENTO", 1_000, hoy - timedelta(days=365))
+    )
+    assert rendimiento.status_code == 201, rendimiento.text
+
+    # Solo el ajuste admite valores negativos.
+    negativo = await cliente.post(url, headers=admin, data=movimiento("RENDIMIENTO", -100, hoy))
+    assert negativo.json()["codigo"] == "VALOR_INVALIDO"
+    sin_soporte = await cliente.post(url, headers=admin, data=movimiento("AJUSTE", -300, hoy))
+    assert (sin_soporte.status_code, sin_soporte.json()["codigo"]) == (422, "SOPORTE_REQUERIDO")
+    soporte = {"soporte": ("nota.pdf", b"%PDF-1.4 nota contable", "application/pdf")}
+    excesivo = await cliente.post(
+        url, headers=admin, data=movimiento("AJUSTE", -5_000, hoy), files=soporte
+    )
+    assert (excesivo.status_code, excesivo.json()["codigo"]) == (409, "FONDO_INSUFICIENTE")
+    ajuste = await cliente.post(
+        url, headers=admin, data=movimiento("AJUSTE", -300, hoy), files=soporte
+    )
+    assert ajuste.status_code == 201, ajuste.text
+    assert ajuste.json()["valor"] == -300
+    fondo = (await cliente.get("/api/v1/cartera/fondo", headers=admin)).json()
+    assert fondo["saldo"] == 700
+
+
 async def test_cuenta_de_cobro_llega_a_propietario_y_arrendatario_con_estado_de_entrega(
     cliente: httpx.AsyncClient,
     escenario: Escenario,

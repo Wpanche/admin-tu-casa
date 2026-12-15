@@ -33,6 +33,59 @@ export const conjuntoInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req.clone({ setHeaders: { 'X-Conjunto-Id': conjuntoId } }));
 };
 
+/** Nombre de los campos de la API en los mensajes de validación (con su artículo). */
+const NOMBRE_CAMPO: Readonly<Record<string, string>> = {
+  referencia: 'la referencia',
+  nombreVisitante: 'el nombre',
+  nombrePersona: 'el nombre',
+  nombreCompleto: 'el nombre',
+  documentoVisitante: 'el documento',
+  documento: 'el documento',
+  placaVehiculo: 'la placa',
+  placa: 'la placa',
+  telefonoVisitante: 'el teléfono',
+  telefonoContacto: 'el teléfono',
+  email: 'el correo',
+  descripcion: 'la descripción',
+  observaciones: 'las observaciones',
+  remitente: 'el remitente',
+  monto: 'el valor',
+  valor: 'el valor',
+  fecha: 'la fecha',
+  fechaPago: 'la fecha del pago',
+};
+
+interface ErrorPydantic {
+  readonly type?: string;
+  readonly loc?: readonly (string | number)[];
+  readonly ctx?: { readonly max_length?: number; readonly min_length?: number };
+}
+
+/**
+ * Mensaje de un 422 de validación de FastAPI (`detail: [{type, loc, ctx}]`): dice qué campo y qué
+ * corregir, en lugar de un «Revisa los datos ingresados» que no ayuda.
+ */
+export function mensajeValidacionApi(cuerpo: unknown): string {
+  const generico = 'Revisa los datos ingresados.';
+  if (typeof cuerpo !== 'object' || cuerpo === null || !('detail' in cuerpo)) return generico;
+  const detalle = (cuerpo as { detail: unknown }).detail;
+  const primero = Array.isArray(detalle) ? (detalle[0] as ErrorPydantic | undefined) : undefined;
+  const clave = primero?.loc?.at(-1);
+  const campo = typeof clave === 'string' ? NOMBRE_CAMPO[clave] : undefined;
+  if (!primero || !campo) return generico;
+  const Campo = campo.charAt(0).toUpperCase() + campo.slice(1);
+  switch (primero.type) {
+    case 'string_too_long':
+      return `${Campo} admite máximo ${primero.ctx?.max_length} caracteres.`;
+    case 'string_too_short':
+      return `${Campo} debe tener al menos ${primero.ctx?.min_length} caracteres.`;
+    case 'missing':
+      return `Falta ${campo}.`;
+    default:
+      return `Revisa ${campo}.`;
+  }
+}
+
 function aErrorApi(error: HttpErrorResponse): ErrorApi {
   const cuerpo: unknown = error.error;
   if (typeof cuerpo === 'object' && cuerpo !== null && 'codigo' in cuerpo && 'mensaje' in cuerpo) {
@@ -42,7 +95,7 @@ function aErrorApi(error: HttpErrorResponse): ErrorApi {
     return new ErrorApi(0, 'SIN_CONEXION', 'No hay conexión con el servidor.');
   }
   if (error.status === 422) {
-    return new ErrorApi(422, 'DATOS_INVALIDOS', 'Revisa los datos ingresados.');
+    return new ErrorApi(422, 'DATOS_INVALIDOS', mensajeValidacionApi(cuerpo));
   }
   return new ErrorApi(error.status, 'ERROR_INESPERADO', 'Ocurrió un error inesperado.');
 }

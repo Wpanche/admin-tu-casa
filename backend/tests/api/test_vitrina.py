@@ -172,6 +172,7 @@ async def test_publicar_exige_descripcion_y_contacto(
     for cambios, codigo in (
         ({"correoContacto": "admin@conjunto"}, "CORREO_INVALIDO"),
         ({"telefonoContacto": "123"}, "TELEFONO_INVALIDO"),
+        ({"telefonoContacto": "llámenos ya"}, "TELEFONO_INVALIDO"),
     ):
         invalido = await cliente.put(
             "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(**cambios)
@@ -182,6 +183,31 @@ async def test_publicar_exige_descripcion_y_contacto(
             "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(direccionWeb=invalida)
         )
         assert r.status_code == 422, invalida
+
+
+async def test_telefono_guardado_antes_de_la_validacion_no_bloquea_la_pagina(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = _conjunto(escenario)
+    assert (
+        await cliente.put("/api/v1/vitrina", headers=c.de(c.admin), json=_ficha())
+    ).status_code == 200
+    escenario.consultar(
+        "UPDATE vitrinas SET telefono_contacto = 'llámenos ya' WHERE conjunto_id = %s "
+        "RETURNING conjunto_id",
+        (c.id,),
+    )
+    # Guardar otros campos con el mismo teléfono sigue funcionando; cambiarlo exige uno válido.
+    igual = await cliente.put(
+        "/api/v1/vitrina",
+        headers=c.de(c.admin),
+        json=_ficha(telefonoContacto="llámenos ya", sector="Cerca del parque"),
+    )
+    assert igual.status_code == 200, igual.text
+    otro = await cliente.put(
+        "/api/v1/vitrina", headers=c.de(c.admin), json=_ficha(telefonoContacto="llame ya")
+    )
+    assert otro.json()["codigo"] == "TELEFONO_INVALIDO"
 
 
 async def test_la_direccion_web_es_unica(cliente: httpx.AsyncClient, escenario: Escenario) -> None:

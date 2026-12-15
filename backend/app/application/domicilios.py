@@ -26,7 +26,12 @@ from uuid import UUID
 from app.application.eventos_domicilios import encolar_aviso
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.registros import normalizar_placa
-from app.application.visitas import normalizar_documento, registrar_salida, residentes_que_habitan
+from app.application.visitas import (
+    avisar_ingreso,
+    normalizar_documento,
+    registrar_salida,
+    residentes_que_habitan,
+)
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoAutenticado, NoEncontrado
 from app.domain.domicilios import (
     HORAS_MAXIMAS_ADENTRO,
@@ -535,6 +540,7 @@ async def _domicilio(
 async def registrar_ingreso(
     uow: UnidadDeTrabajo,
     reloj: Reloj,
+    notificaciones: ServicioNotificaciones,
     contexto: ContextoConjunto,
     domicilio_id: UUID,
     datos: DatosIngreso,
@@ -586,6 +592,7 @@ async def registrar_ingreso(
     await uow.domicilios.cambiar_estado(domicilio_id, EstadoDomicilio.INGRESO, registro.id)
     actualizado = await _domicilio(uow, contexto, domicilio_id)
     await encolar_aviso(uow, actualizado, TipoEventoDomicilios.INGRESO, ahora)
+    await avisar_ingreso(uow, notificaciones, registro, "/domicilios")
     return actualizado, registro
 
 

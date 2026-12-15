@@ -384,6 +384,12 @@ class RepositorioNotificaciones(Protocol):
 
     async def sin_leer(self, usuario_id: UUID, conjunto_id: UUID | None) -> int: ...
 
+    async def recibio_desde(
+        self, usuario_id: UUID, conjunto_id: UUID | None, tipo: str, desde: datetime
+    ) -> bool:
+        """Si la persona recibió un aviso de ``tipo`` en el conjunto desde ``desde``."""
+        ...
+
     async def marcar_leida(self, notificacion_id: UUID, usuario_id: UUID, cuando: datetime) -> bool:
         """Marca una notificación propia; ``False`` si no existe o es de otra persona."""
         ...

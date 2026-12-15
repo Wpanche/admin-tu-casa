@@ -16,6 +16,44 @@ import { DialogoGuarda } from './dialogo-guarda';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 import { Vacio } from '../../shared/vacio';
+import { confirmar, type DatosConfirmacion } from '../../shared/dialogo-confirmacion';
+
+/** Roles que el ADMIN gestiona desde aquí (el backend responde 403 `ROL_NO_GESTIONABLE` al resto). */
+const ROLES_GESTIONABLES: ReadonlySet<Miembro['rol']> = new Set(['GUARD', 'RESIDENT']);
+
+/** Acciones que piden confirmación antes de ejecutarse: qué pasa y el botón que confirma. */
+function pedirConfirmacion(miembro: Miembro, accion: AccionMembresia): DatosConfirmacion | null {
+  const nombre = miembro.nombreCompleto;
+  if (accion === 'desactivar') {
+    return {
+      titulo: `¿Desactivar a ${nombre}?`,
+      mensaje:
+        miembro.rol === 'RESIDENT'
+          ? 'Perderá el acceso de inmediato. Como ocupante, también salen su hogar, sus visitas y trasteos pendientes, sus vehículos y su puesto en el consejo, si lo tiene.'
+          : 'Perderá el acceso de inmediato y no podrá volver a entrar hasta que lo reactives.',
+      accion: 'Desactivar',
+    };
+  }
+  if (accion === 'restablecer-mfa') {
+    return {
+      titulo: '¿Restablecer la verificación en dos pasos?',
+      mensaje: `${nombre} deberá configurar de nuevo su aplicación de verificación la próxima vez que entre. Hazlo solo si la persona te lo pidió.`,
+      accion: 'Restablecer',
+    };
+  }
+  return null;
+}
+
+/**
+ * Mensaje tras invitar un guarda. Una persona que ya tenía cuenta conserva su nombre (es suyo y se
+ * ve en sus otros conjuntos): se avisa con cuál quedó.
+ */
+export function mensajeInvitacion(invitado: Miembro, nombreEscrito: string): string {
+  const igual = invitado.nombreCompleto.trim().toLocaleLowerCase('es') === nombreEscrito.trim().toLocaleLowerCase('es');
+  return igual
+    ? 'Invitación enviada.'
+    : `Invitación enviada. Esta persona ya tenía cuenta; se conservó su nombre: ${invitado.nombreCompleto}.`;
+}
 
 const CONFIRMACION: Record<AccionMembresia, string> = {
   'reenviar-invitacion': 'Invitación reenviada.',
@@ -104,7 +142,11 @@ const ESTADO_CUENTA: Record<string, string> = {
               @if (m.correoSuprimido) {
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'quitar-supresion-correo')">Volver a enviarle correos</button>
               }
-              @if (m.activo) {
+              @if (!gestionable(m)) {
+                <p class="m-0 max-w-64 px-4 py-2 text-sm opacity-70">
+                  Los administradores, consejeros, auditores y revisores los gestiona tuCasa.
+                </p>
+              } @else if (m.activo) {
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'reenviar-invitacion')">Reenviar invitación</button>
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-contrasena')">Restablecer contraseña</button>
                 <button mat-menu-item type="button" (click)="ejecutar(m, 'restablecer-mfa')">Restablecer verificación en dos pasos</button>
@@ -172,8 +214,13 @@ export class Usuarios {
 
   protected async invitarGuarda(): Promise<void> {
     const ref = this.dialogo.open<DialogoGuarda, void, Miembro>(DialogoGuarda, { width: '28rem' });
-    if (await firstValueFrom(ref.afterClosed())) {
-      this.avisos.open('Invitación enviada.', 'Cerrar', { duration: 4000 });
+    // Se toma antes de cerrar: al cerrarse el diálogo su componentInstance queda en null.
+    const instancia = ref.componentInstance;
+    const invitado = await firstValueFrom(ref.afterClosed());
+    if (invitado) {
+      this.avisos.open(mensajeInvitacion(invitado, instancia.nombreEscrito()), 'Cerrar', {
+        duration: 8000,
+      });
       await this.cargar();
     }
   }
@@ -201,7 +248,13 @@ export class Usuarios {
     }
   }
 
+  protected gestionable(miembro: Miembro): boolean {
+    return ROLES_GESTIONABLES.has(miembro.rol);
+  }
+
   protected async ejecutar(miembro: Miembro, accion: AccionMembresia): Promise<void> {
+    const confirmacion = pedirConfirmacion(miembro, accion);
+    if (confirmacion && !(await confirmar(this.dialogo, confirmacion))) return;
     try {
       await this.api.accionSobreMembresia(miembro.membresiaId, accion);
       this.avisos.open(CONFIRMACION[accion], 'Cerrar', { duration: 4000 });

@@ -100,6 +100,9 @@ async def test_importacion_rechaza_archivos_grandes(
         files={"archivo": ("censo.csv", b"x" * 300_000, "text/csv")},
     )
     assert respuesta.json()["codigo"] == "ARCHIVO_MUY_GRANDE"
+    # Con el límite de pruebas (menos de 1 MB) el mensaje no dice «0 MB».
+    assert "0 MB" not in respuesta.json()["mensaje"]
+    assert "KB" in respuesta.json()["mensaje"]
 
 
 async def test_plantilla_de_unidades_y_carga_en_excel(
