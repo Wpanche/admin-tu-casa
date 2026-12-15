@@ -71,8 +71,8 @@ function enlaceHttps(control: AbstractControl): ValidationErrors | null {
         <mat-label>Enlace para agendar una demostración</mat-label>
         <input matInput type="url" formControlName="urlDemo" maxlength="500" autocomplete="off" />
         <mat-hint
-          >Tu agenda en línea (Calendly, Google Calendar…), empezando por https://. La página
-          muestra el botón «Agendar una demostración».</mat-hint
+          >Tu agenda en línea (Calendly, Google Calendar…); debe ser un enlace seguro (https). La
+          página muestra el botón «Agendar una demostración».</mat-hint
         >
         <mat-error tcErrorCampo></mat-error>
       </mat-form-field>
