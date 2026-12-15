@@ -1,20 +1,4 @@
-import { Amplify } from 'aws-amplify';
-import {
-  confirmResetPassword,
-  confirmSignIn,
-  confirmUserAttribute,
-  fetchAuthSession,
-  fetchMFAPreference,
-  resetPassword,
-  setUpTOTP,
-  signIn,
-  signOut,
-  updateMFAPreference,
-  updatePassword,
-  updateUserAttribute,
-  verifyTOTPSetup,
-  type SignInOutput,
-} from 'aws-amplify/auth';
+import type { SignInOutput } from 'aws-amplify/auth';
 import type { ConfiguracionApp } from '../config/configuracion';
 import {
   ErrorIdentidad,
@@ -28,16 +12,41 @@ import {
 /** Nombre con el que la cuenta aparece en la app autenticadora. */
 const EMISOR_TOTP = 'tuCasa';
 
+type AuthAmplify = typeof import('./amplify');
+
+let configuracion: ConfiguracionApp | null = null;
+let carga: Promise<AuthAmplify> | null = null;
+
+/**
+ * Amplify pesa cerca de 180 kB: se descarga aparte, no en el paquete inicial. La descarga empieza
+ * en `configurarCognito` (antes del arranque de Angular), así llega casi a la par con la app.
+ */
+function auth(): Promise<AuthAmplify> {
+  carga ??= import('./amplify')
+    .then((modulo) => {
+      if (!configuracion) throw new Error('Cognito sin configurar');
+      modulo.Amplify.configure({
+        Auth: {
+          Cognito: {
+            userPoolId: configuracion.cognito.userPoolId,
+            userPoolClientId: configuracion.cognito.clientId,
+            loginWith: { email: true },
+          },
+        },
+      });
+      return modulo;
+    })
+    .catch((error: unknown) => {
+      // Sin red, por ejemplo: el siguiente intento vuelve a descargarlo.
+      carga = null;
+      throw error;
+    });
+  return carga;
+}
+
 export function configurarCognito(config: ConfiguracionApp): void {
-  Amplify.configure({
-    Auth: {
-      Cognito: {
-        userPoolId: config.cognito.userPoolId,
-        userPoolClientId: config.cognito.clientId,
-        loginWith: { email: true },
-      },
-    },
-  });
+  configuracion = config;
+  auth().catch(() => undefined);
 }
 
 const MENSAJES: Record<MotivoErrorIdentidad, string> = {
@@ -103,6 +112,7 @@ export class ClienteCognito implements ClienteIdentidad {
 
   iniciarSesion(email: string, contrasena: string): Promise<PasoIngreso> {
     return traducir(async () => {
+      const { signIn, signOut } = await auth();
       if (await this.haySesion()) await signOut();
       this.emailEnCurso = email;
       return this.paso(await signIn({ username: email, password: contrasena }));
@@ -110,7 +120,10 @@ export class ClienteCognito implements ClienteIdentidad {
   }
 
   responderReto(respuesta: string): Promise<PasoIngreso> {
-    return traducir(async () => this.paso(await confirmSignIn({ challengeResponse: respuesta })));
+    return traducir(async () => {
+      const { confirmSignIn } = await auth();
+      return this.paso(await confirmSignIn({ challengeResponse: respuesta }));
+    });
   }
 
   private async paso(salida: SignInOutput): Promise<PasoIngreso> {
@@ -129,9 +142,11 @@ export class ClienteCognito implements ClienteIdentidad {
           },
         };
       case 'CONTINUE_SIGN_IN_WITH_MFA_SELECTION':
-      case 'CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION':
+      case 'CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION': {
         // tuCasa solo usa app autenticadora (TOTP).
+        const { confirmSignIn } = await auth();
         return this.paso(await confirmSignIn({ challengeResponse: 'TOTP' }));
+      }
       case 'CONFIRM_SIGN_IN_WITH_TOTP_CODE':
         return { tipo: 'VERIFICAR_MFA' };
       case 'RESET_PASSWORD':
@@ -147,6 +162,7 @@ export class ClienteCognito implements ClienteIdentidad {
 
   async tokenAcceso(): Promise<string | null> {
     try {
+      const { fetchAuthSession } = await auth();
       const sesion = await fetchAuthSession();
       return sesion.tokens?.accessToken.toString() ?? null;
     } catch {
@@ -155,11 +171,12 @@ export class ClienteCognito implements ClienteIdentidad {
   }
 
   cerrarSesion(global: boolean): Promise<void> {
-    return traducir(() => signOut({ global }));
+    return traducir(async () => (await auth()).signOut({ global }));
   }
 
   solicitarRecuperacion(email: string): Promise<void> {
     return traducir(async () => {
+      const { resetPassword } = await auth();
       try {
         await resetPassword({ username: email });
       } catch (error) {
@@ -170,39 +187,45 @@ export class ClienteCognito implements ClienteIdentidad {
   }
 
   confirmarRecuperacion(email: string, codigo: string, contrasena: string): Promise<void> {
-    return traducir(() =>
-      confirmResetPassword({ username: email, confirmationCode: codigo, newPassword: contrasena }),
-    );
+    return traducir(async () => {
+      const { confirmResetPassword } = await auth();
+      await confirmResetPassword({ username: email, confirmationCode: codigo, newPassword: contrasena });
+    });
   }
 
   cambiarContrasena(actual: string, nueva: string): Promise<void> {
-    return traducir(() => updatePassword({ oldPassword: actual, newPassword: nueva }));
+    return traducir(async () => (await auth()).updatePassword({ oldPassword: actual, newPassword: nueva }));
   }
 
   prepararTotp(email: string): Promise<ConfiguracionTotp> {
     return traducir(async () => {
-      const detalles = await setUpTOTP();
+      const detalles = await (await auth()).setUpTOTP();
       return { uri: detalles.getSetupUri(EMISOR_TOTP, email).toString(), secreto: detalles.sharedSecret };
     });
   }
 
   activarTotp(codigo: string): Promise<void> {
     return traducir(async () => {
+      const { verifyTOTPSetup, updateMFAPreference } = await auth();
       await verifyTOTPSetup({ code: codigo });
       await updateMFAPreference({ totp: 'PREFERRED' });
     });
   }
 
   desactivarTotp(): Promise<void> {
-    return traducir(() => updateMFAPreference({ totp: 'DISABLED' }));
+    return traducir(async () => (await auth()).updateMFAPreference({ totp: 'DISABLED' }));
   }
 
   totpActivo(): Promise<boolean> {
-    return traducir(async () => (await fetchMFAPreference()).enabled?.includes('TOTP') ?? false);
+    return traducir(async () => {
+      const { fetchMFAPreference } = await auth();
+      return (await fetchMFAPreference()).enabled?.includes('TOTP') ?? false;
+    });
   }
 
   cambiarEmail(email: string): Promise<ResultadoCambioEmail> {
     return traducir(async () => {
+      const { updateUserAttribute } = await auth();
       const salida = await updateUserAttribute({ userAttribute: { attributeKey: 'email', value: email } });
       return salida.nextStep.updateAttributeStep === 'CONFIRM_ATTRIBUTE_WITH_CODE'
         ? 'CONFIRMAR_CODIGO'
@@ -211,8 +234,9 @@ export class ClienteCognito implements ClienteIdentidad {
   }
 
   confirmarEmail(codigo: string): Promise<void> {
-    return traducir(() =>
-      confirmUserAttribute({ userAttributeKey: 'email', confirmationCode: codigo }),
-    );
+    return traducir(async () => {
+      const { confirmUserAttribute } = await auth();
+      await confirmUserAttribute({ userAttributeKey: 'email', confirmationCode: codigo });
+    });
   }
 }

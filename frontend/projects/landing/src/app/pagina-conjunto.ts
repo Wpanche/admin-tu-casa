@@ -692,37 +692,17 @@ const CONTRATOS: Record<TipoContrato, string> = {
     :host { display: block; min-height: 100dvh; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); }
     .tc-pc-marca { display: inline-flex; align-items: center; gap: 0.625rem; min-width: 0; font: var(--mat-sys-title-large); font-weight: 700; letter-spacing: -0.02em; color: var(--mat-sys-on-surface); overflow-wrap: anywhere; }
     .tc-pc-heroe {
-      padding-block: clamp(2.75rem, 2rem + 4.5vw, 5.25rem);
-      color: #f6f4ee;
-      background:
-        radial-gradient(50rem 26rem at 8% 0%, color-mix(in oklab, var(--mat-sys-primary) 34%, transparent), transparent 64%),
-        linear-gradient(135deg, color-mix(in oklab, var(--mat-sys-primary) 42%, #0c1410) 0%, color-mix(in oklab, var(--mat-sys-primary) 26%, #0b120e) 100%);
       .tc-pc-titulo { color: #ffffff; }
       .tc-pc-lema { color: #dce8e1; }
     }
-    /* Imagen de portada del conjunto: reemplaza el degradado, con un velo oscuro para leer. */
-    .tc-pc-heroe.tc-pc-con-portada {
-      background:
-        linear-gradient(to top, #000c, #0008 55%, #0004),
-        var(--tc-portada) center / cover;
-      .tc-pc-titulo { text-shadow: 0 1px 8px #0008; }
-    }
+    .tc-pc-con-portada .tc-pc-titulo { text-shadow: 0 1px 8px #0008; }
     .tc-pc-heroe-rejilla { display: grid; gap: 2rem; align-items: center; &.tc-con-portada { @media (min-width: 900px) { grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); } } }
-    .tc-pc-logo-marco { display: inline-flex; margin-bottom: 1rem; padding: 0.5rem 0.75rem; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--tc-radio-m); background: #fff; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); }
-    .tc-pc-logo { display: block; max-height: 4.5rem; max-width: min(14rem, 55vw); object-fit: contain; }
     .tc-pc-titulo { margin: 0 0 0.75rem; font-family: 'Fraunces', 'Plus Jakarta Sans Variable', Georgia, serif; font-size: clamp(2rem, 1.4rem + 2.4vw, 3.35rem); font-weight: 600; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
     .tc-pc-ubicacion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.625rem; margin: 0 0 1.125rem; color: #dbe7e0; mat-icon { color: #a7e4c2; } a { color: #ffffff; font-weight: 600; text-decoration-color: rgba(255, 255, 255, 0.6); } }
     .tc-pc-lema, .tc-pc-texto { max-width: 64ch; margin: 0; white-space: pre-line; text-wrap: pretty; }
     .tc-pc-lema { font: var(--mat-sys-body-large); color: var(--mat-sys-on-surface-variant); }
     .tc-pc-cta-claro { --mat-button-filled-container-color: #ffffff; --mat-button-filled-label-text-color: #0e2418; }
     .tc-pc-cta-borde { --mat-button-outlined-label-text-color: #f4f8f5; --mat-button-outlined-outline-color: rgba(244, 248, 245, 0.55); }
-    .tc-pc-portada {
-      position: relative; display: block; width: 100%; padding: 0; border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 22px; overflow: hidden; background: #0f1713; box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.5); cursor: pointer;
-      img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; transition: transform var(--tc-duracion-media) var(--tc-curva); }
-      &:hover img { @media (prefers-reduced-motion: no-preference) { transform: scale(1.03); } }
-      &:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
-    }
     .tc-pc-seccion { padding-block: clamp(2.25rem, 1.6rem + 3vw, 4.25rem); }
     .tc-pc-subtitulo { margin: 0 0 1.25rem; font-family: 'Fraunces', 'Plus Jakarta Sans Variable', Georgia, serif; font-size: clamp(1.55rem, 1.25rem + 1.1vw, 2.15rem); font-weight: 600; letter-spacing: -0.02em; }
     .tc-pc-fotos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1.125rem; }
