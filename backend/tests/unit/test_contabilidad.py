@@ -337,3 +337,68 @@ def test_devolucion_sin_iva_no_toca_el_iva() -> None:
 )
 def test_iva_proporcional(iva: int, devuelto: int, recaudado: int, esperado: int) -> None:
     assert iva_proporcional(iva, devuelto, recaudado) == esperado
+
+
+def test_anulacion_de_un_pago_reversa_el_recaudo_contra_el_canal() -> None:
+    libro = construir_libro(
+        "2026-11",
+        [
+            _hecho(
+                TipoHechoContable.ANULACION_RECAUDO,
+                300_000,
+                tercero=_PROPIETARIO,
+                clave="WOMPI",
+                aplicado=250_000,
+            ),
+            _hecho(TipoHechoContable.REVERSO_APLICACION, 80_000, tercero=_PROPIETARIO),
+        ],
+        _MAPEOS,
+    )
+    assert libro.faltantes == ()
+    assert all(a.cuadrado for a in libro.asientos)
+    assert {a.comprobante for a in libro.asientos} == {TipoComprobante.RECAUDO}
+    lineas = {(x.cuenta, x.debito, x.credito) for a in libro.asientos for x in a.lineas}
+    # Lo abonado vuelve a cartera, lo que era saldo a favor sale de él y el canal devuelve todo.
+    assert lineas == {
+        ("130505", 250_000, 0),
+        ("280505", 50_000, 0),
+        ("111010", 0, 300_000),
+        # Lo pagado a una cuenta anulada pasa de cartera a saldo a favor.
+        ("130505", 80_000, 0),
+        ("280505", 0, 80_000),
+    }
+
+
+def test_anulacion_de_una_cuenta_reversa_su_causacion_y_sus_intereses() -> None:
+    mapeos = [*_MAPEOS, _base(CuentaBase.INGRESO_INTERESES, "421005")]
+    cuenta = uuid.uuid4()
+    libro = construir_libro(
+        "2026-11",
+        [
+            HechoContable(
+                TipoHechoContable.ANULACION_CAUSACION,
+                cuenta,
+                date(2026, 11, 20),
+                "Cuenta de cobro 2026-8",
+                11_900,
+                _PROPIETARIO,
+                iva=1_900,
+            ),
+            _hecho(TipoHechoContable.ANULACION_INTERES, 7_000, tercero=_PROPIETARIO),
+            # Un ajuste a la baja de intereses de un mes cerrado.
+            _hecho(TipoHechoContable.INTERES, -3_000, tercero=_PROPIETARIO),
+        ],
+        mapeos,
+    )
+    assert libro.faltantes == ()
+    assert all(a.cuadrado for a in libro.asientos)
+    assert {a.comprobante for a in libro.asientos} == {TipoComprobante.CAUSACION}
+    lineas = [(x.cuenta, x.debito, x.credito) for a in libro.asientos for x in a.lineas]
+    assert ("417010", 10_000, 0) in lineas
+    assert ("240805", 1_900, 0) in lineas
+    assert ("130505", 0, 11_900) in lineas
+    assert ("421005", 7_000, 0) in lineas
+    assert ("130505", 0, 7_000) in lineas
+    assert ("421005", 3_000, 0) in lineas
+    assert ("130505", 0, 3_000) in lineas
+    assert all(x.debito >= 0 and x.credito >= 0 for a in libro.asientos for x in a.lineas)

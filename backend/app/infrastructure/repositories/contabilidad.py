@@ -54,6 +54,16 @@ _NOMBRE_TERCERO_UNIDAD = (
 # en el mes de la aprobación junto con su imputación, y nunca se pierde ni queda sin
 # contrapartida. Los pagos aprobados antes de registrar ``resuelto_en`` usan su fecha de pago.
 _APROBADO = "COALESCE((p.resuelto_en AT TIME ZONE %(zona)s)::date, p.fecha_pago)"
+# Un pago anulado después de aprobarse sigue en los meses en que se aprobó y aplicó: la
+# anulación es un reverso aparte, fechado el día en que se hizo.
+_CON_RECIBO = "(p.estado = 'APROBADO' OR p.anulado_en IS NOT NULL)"
+# Una aplicación creada y revertida en el mismo mes no se contabiliza (ni su abono ni su
+# reverso): así el recaudo del mes nunca abona más que el valor del pago.
+_APLICACION_CONTABLE = """(a.revertida_en IS NULL
+    OR date_trunc('month', a.revertida_en AT TIME ZONE %(zona)s)
+       <> date_trunc('month', a.creada_en AT TIME ZONE %(zona)s))"""
+_ANULADA = "(c.anulada_en AT TIME ZONE %(zona)s)::date"
+_ANULADO = "(p.anulado_en AT TIME ZONE %(zona)s)::date"
 
 _HECHOS = f"""
     SELECT 'CAUSACION' AS tipo, c.id AS documento_id, c.fecha_emision AS fecha,
@@ -75,15 +85,38 @@ _HECHOS = f"""
      WHERE c.conjunto_id = %(conjunto)s AND c.fecha_emision BETWEEN %(desde)s AND %(hasta)s
        AND i.valor > 0
     UNION ALL
+    -- El interés del mes es el liquidado, sin los ajustes que se le hicieron después de
+    -- cerrarlo (la anulación de un pago lo recalcula): esos ajustes se contabilizan en el mes
+    -- en que se hicieron, y el libro de un mes ya exportado no cambia.
     SELECT 'INTERES', c.id, %(hasta)s::date,
-           'Cuenta de cobro ' || c.anio || '-' || c.numero, im.valor,
+           'Cuenta de cobro ' || c.anio || '-' || c.numero,
+           im.valor - COALESCE((
+               SELECT sum(aj.valor) FROM ajustes_interes_mora aj
+                WHERE aj.cuenta_cobro_id = im.cuenta_cobro_id AND aj.periodo = im.periodo
+                  AND aj.fecha > %(hasta)s
+           ), 0),
            pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
       FROM intereses_mora im
       JOIN cuentas_cobro c ON c.id = im.cuenta_cobro_id
       JOIN unidades un ON un.id = c.unidad_id
       {_PROPIETARIO}
      WHERE c.conjunto_id = %(conjunto)s AND im.periodo = %(periodo)s
-       AND im.valor > 0
+       AND im.valor - COALESCE((
+               SELECT sum(aj.valor) FROM ajustes_interes_mora aj
+                WHERE aj.cuenta_cobro_id = im.cuenta_cobro_id AND aj.periodo = im.periodo
+                  AND aj.fecha > %(hasta)s
+           ), 0) <> 0
+    UNION ALL
+    SELECT 'INTERES', c.id, %(hasta)s::date,
+           'Cuenta de cobro ' || c.anio || '-' || c.numero, sum(aj.valor),
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
+      FROM ajustes_interes_mora aj
+      JOIN cuentas_cobro c ON c.id = aj.cuenta_cobro_id
+      JOIN unidades un ON un.id = c.unidad_id
+      {_PROPIETARIO}
+     WHERE c.conjunto_id = %(conjunto)s AND aj.fecha BETWEEN %(desde)s AND %(hasta)s
+     GROUP BY c.id, c.anio, c.numero, pr.documento, pr.nombre, un.torre_bloque, un.numero
+    HAVING sum(aj.valor) <> 0
     UNION ALL
     SELECT 'RECAUDO', p.id, {_APROBADO},
            'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo, p.monto,
@@ -92,12 +125,13 @@ _HECHOS = f"""
                SELECT sum(a.monto_interes + a.monto_capital)
                  FROM aplicaciones_pago a
                 WHERE a.pago_id = p.id AND (a.creada_en AT TIME ZONE %(zona)s)::date <= %(hasta)s
+                  AND {_APLICACION_CONTABLE}
            ), 0),
            0, 0
       FROM pagos_cuota p
       JOIN unidades un ON un.id = p.unidad_id
       {_PROPIETARIO}
-     WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
+     WHERE p.conjunto_id = %(conjunto)s AND {_CON_RECIBO}
        AND {_APROBADO} BETWEEN %(desde)s AND %(hasta)s
     UNION ALL
     SELECT 'APLICACION_SALDO', p.id, max((a.creada_en AT TIME ZONE %(zona)s)::date),
@@ -108,9 +142,69 @@ _HECHOS = f"""
       JOIN pagos_cuota p ON p.id = a.pago_id
       JOIN unidades un ON un.id = p.unidad_id
       {_PROPIETARIO}
-     WHERE p.conjunto_id = %(conjunto)s AND p.estado = 'APROBADO'
+     WHERE p.conjunto_id = %(conjunto)s AND {_CON_RECIBO}
        AND {_APROBADO} < %(desde)s
        AND (a.creada_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+       AND {_APLICACION_CONTABLE}
+     GROUP BY p.id, p.anio_recibo, p.numero_recibo, pr.documento, pr.nombre,
+              un.torre_bloque, un.numero
+    UNION ALL
+    -- Anulaciones (README, 6.4): reversos fechados el día en que se anuló.
+    SELECT 'ANULACION_CAUSACION', c.id, {_ANULADA},
+           'Cuenta de cobro ' || c.anio || '-' || c.numero, i.valor,
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, i.concepto_cobro_id::text, cc.nombre,
+           false, 0, COALESCE(fp.iva, 0)::bigint, 0
+      FROM cuentas_cobro c
+      JOIN cuenta_cobro_items i ON i.cuenta_cobro_id = c.id
+      LEFT JOIN conceptos_cobro cc ON cc.id = i.concepto_cobro_id
+      LEFT JOIN facturas_electronicas fp
+             ON fp.origen = 'COBRO_PARQUEADERO' AND fp.origen_id = i.cobro_parqueadero_id
+            AND fp.total = i.valor AND fp.estado <> 'ANULADA'
+      JOIN unidades un ON un.id = c.unidad_id
+      {_PROPIETARIO}
+     WHERE c.conjunto_id = %(conjunto)s AND c.anulada_en IS NOT NULL
+       AND {_ANULADA} BETWEEN %(desde)s AND %(hasta)s AND i.valor > 0
+    UNION ALL
+    SELECT 'ANULACION_INTERES', c.id, {_ANULADA},
+           'Cuenta de cobro ' || c.anio || '-' || c.numero, sum(im.valor),
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
+      FROM cuentas_cobro c
+      JOIN intereses_mora im ON im.cuenta_cobro_id = c.id
+      JOIN unidades un ON un.id = c.unidad_id
+      {_PROPIETARIO}
+     WHERE c.conjunto_id = %(conjunto)s AND c.anulada_en IS NOT NULL
+       AND {_ANULADA} BETWEEN %(desde)s AND %(hasta)s
+     GROUP BY c.id, c.anio, c.numero, c.anulada_en, pr.documento, pr.nombre,
+              un.torre_bloque, un.numero
+    HAVING sum(im.valor) > 0
+    UNION ALL
+    SELECT 'ANULACION_RECAUDO', p.id, {_ANULADO},
+           'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo, p.monto,
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, p.canal, p.canal, p.canal = 'EFECTIVO',
+           COALESCE((
+               SELECT sum(a.monto_interes + a.monto_capital)
+                 FROM aplicaciones_pago a
+                WHERE a.pago_id = p.id AND a.revertida_por = 'ANULACION_PAGO'
+                  AND {_APLICACION_CONTABLE}
+           ), 0),
+           0, 0
+      FROM pagos_cuota p
+      JOIN unidades un ON un.id = p.unidad_id
+      {_PROPIETARIO}
+     WHERE p.conjunto_id = %(conjunto)s AND p.anulado_en IS NOT NULL
+       AND {_ANULADO} BETWEEN %(desde)s AND %(hasta)s
+    UNION ALL
+    SELECT 'REVERSO_APLICACION', p.id, max((a.revertida_en AT TIME ZONE %(zona)s)::date),
+           'Recibo de pago ' || p.anio_recibo || '-' || p.numero_recibo,
+           sum(a.monto_interes + a.monto_capital),
+           pr.documento, {_NOMBRE_TERCERO_UNIDAD}, NULL, NULL, false, 0, 0, 0
+      FROM aplicaciones_pago a
+      JOIN pagos_cuota p ON p.id = a.pago_id
+      JOIN unidades un ON un.id = p.unidad_id
+      {_PROPIETARIO}
+     WHERE p.conjunto_id = %(conjunto)s AND a.revertida_por = 'ANULACION_CUENTA'
+       AND (a.revertida_en AT TIME ZONE %(zona)s)::date BETWEEN %(desde)s AND %(hasta)s
+       AND {_APLICACION_CONTABLE}
      GROUP BY p.id, p.anio_recibo, p.numero_recibo, pr.documento, pr.nombre,
               un.torre_bloque, un.numero
     UNION ALL

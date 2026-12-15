@@ -174,7 +174,9 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
                     <td>{{ c.periodo }}</td>
                     <td>{{ c.numero }}</td>
                     <td>{{ c.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
-                    <td class="tc-num">{{ pesos(c.valorCapital) }}</td>
+                    <td class="tc-num" [class.line-through]="c.estado === 'ANULADA'">
+                      {{ pesos(c.valorCapital) }}
+                    </td>
                     <td class="tc-num">{{ pesos(c.valorInteresMora) }}</td>
                     <td class="tc-num">{{ pesos(c.saldoPendiente) }}</td>
                     <td>
@@ -185,6 +187,9 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
                       >
                         {{ estadosCuenta[c.estado] }}
                       </span>
+                      @if (c.motivoAnulacion) {
+                        <span class="block text-sm">Motivo: {{ c.motivoAnulacion }}</span>
+                      }
                     </td>
                     <td>
                       <button
@@ -236,7 +241,9 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
                       >
                         {{ estadosPago[p.estado] }}
                       </span>
-                      @if (p.observacionAdmin) {
+                      @if (p.motivoAnulacion) {
+                        <span class="block text-sm">Motivo: {{ p.motivoAnulacion }}</span>
+                      } @else if (p.observacionAdmin) {
                         <span class="block text-sm">{{ p.observacionAdmin }}</span>
                       }
                     </td>

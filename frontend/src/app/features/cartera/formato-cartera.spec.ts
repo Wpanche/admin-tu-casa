@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leerMonto, periodoDe } from './formato-cartera';
+import { leerMonto, periodoDe, requiereDevolucion } from './formato-cartera';
 
 describe('formato-cartera', () => {
   it('calcula el periodo AAAA-MM de una fecha local', () => {
@@ -14,5 +14,13 @@ describe('formato-cartera', () => {
     expect(leerMonto('0')).toBeNull();
     expect(leerMonto('12,5')).toBeNull();
     expect(leerMonto('abc')).toBeNull();
+  });
+
+  it('exige declarar la devolución solo al anular pagos en línea o de recaudo bancario', () => {
+    expect(requiereDevolucion('WOMPI')).toBe(true);
+    expect(requiereDevolucion('RECAUDO_BANCARIO')).toBe(true);
+    expect(requiereDevolucion('EFECTIVO')).toBe(false);
+    expect(requiereDevolucion('COMPROBANTE')).toBe(false);
+    expect(requiereDevolucion('LLAVE_BRE_B')).toBe(false);
   });
 });

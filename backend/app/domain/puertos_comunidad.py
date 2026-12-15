@@ -315,6 +315,10 @@ class RepositorioConvivencia(Protocol):
 
     async def incluir_multa(self, conjunto_id: UUID, proceso_id: UUID, cuenta_id: UUID) -> None: ...
 
+    async def liberar_multas(self, conjunto_id: UUID, cuenta_id: UUID) -> int:
+        """Las multas de una cuenta anulada vuelven a quedar pendientes de facturar."""
+        ...
+
 
 class RepositorioProveedores(Protocol):
     async def listar(self, conjunto_id: UUID) -> Sequence[Proveedor]: ...

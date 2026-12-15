@@ -18,6 +18,7 @@ export const NOMBRE_ESTADO_CUENTA: Record<EstadoCuentaCobro, string> = {
   PAGO_PARCIAL: 'Pago parcial',
   PAGADA: 'Pagada',
   VENCIDA: 'Vencida',
+  ANULADA: 'Anulada',
 };
 
 export const NOMBRE_ESTADO_PAGO: Record<EstadoPagoCuota, string> = {
@@ -85,6 +86,14 @@ export const NOMBRE_DOCUMENTO: Record<TipoDocumentoGenerado, string> = {
   INFORME_TRANSPARENCIA: 'Informe de transparencia',
   FACTURA_SUSCRIPCION: 'Factura de suscripción',
 };
+
+/**
+ * Si anular un pago de este canal exige declarar la devolución (fecha y soporte): el dinero de
+ * la pasarela y del recaudo bancario se devuelve por fuera de tuCasa (`DEVOLUCION_REQUERIDA`).
+ */
+export function requiereDevolucion(canal: CanalPagoCuota): boolean {
+  return canal === 'WOMPI' || canal === 'RECAUDO_BANCARIO';
+}
 
 /** Periodo AAAA-MM de una fecha local. */
 export function periodoDe(fecha: Date): string {

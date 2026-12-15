@@ -500,6 +500,15 @@ class ServicioDocumentos:
                 "pagado": cuenta.capital_pagado + cuenta.interes_pagado,
                 "saldo": cuenta.saldo_pendiente,
             },
+            "anulacion": (
+                {
+                    "fecha": cuenta.anulada_en,
+                    "motivo": cuenta.motivo_anulacion,
+                    "por": cuenta.anulada_por_nombre,
+                }
+                if cuenta.anulada
+                else None
+            ),
             "items": [{"descripcion": i.descripcion, "valor": i.valor} for i in items],
             "intereses": [
                 {
@@ -526,6 +535,22 @@ class ServicioDocumentos:
             "wompi": CanalCuotas.WOMPI in recaudo.canales_cuotas and recaudo.wompi_activo,
             "url_pago": f"{self._url}/residente/cartera",
         }
+        if cuenta.anulada:
+            numero = f"{cuenta.anio}-{cuenta.numero:06d}"
+            return Contenido(
+                nombre_archivo=f"cuenta-cobro-{cuenta.periodo}-{cuenta.unidad_etiqueta}-anulada.pdf",
+                datos={**datos, "anteriores": [], "saldo_anterior": 0, "total_a_pagar": 0},
+                destinatarios=await correos_con_finanzas(uow, conjunto.id, cuenta.unidad_id),
+                asunto=f"Cuenta de cobro {numero} anulada · {cuenta.unidad_etiqueta}",
+                cuerpo=(
+                    f"La administración anuló la cuenta de cobro {numero} de la unidad "
+                    f"{cuenta.unidad_etiqueta} (periodo {cuenta.periodo}). Ya no debes pagarla; "
+                    "lo que hayas abonado a ella queda como saldo a favor de la unidad.\n\n"
+                    f"Motivo: {cuenta.motivo_anulacion}\n\n"
+                    f"Consulta tu estado de cuenta en {self._url}/residente/cartera"
+                ),
+                unidad_id=cuenta.unidad_id,
+            )
         cuerpo = (
             f"Adjuntamos la cuenta de cobro {cuenta.anio}-{cuenta.numero:06d} de la unidad "
             f"{cuenta.unidad_etiqueta} (periodo {cuenta.periodo}).\n\n"
@@ -550,7 +575,16 @@ class ServicioDocumentos:
         pago = await uow.pagos_cuota.por_id(conjunto.id, pago_id)
         if pago is None or pago.numero_recibo is None:
             return None
-        aplicaciones = await uow.pagos_cuota.aplicaciones(pago.id)
+        # Vigentes; en el recibo anulado, las que tenía al anularse (ya sin efecto).
+        aplicaciones = [
+            a
+            for a in await uow.pagos_cuota.aplicaciones(pago.id)
+            if (
+                a.revertida_por == "ANULACION_PAGO"
+                if pago.anulado_tras_aprobar
+                else a.revertida_en is None
+            )
+        ]
         desde = await periodo_arriendo_vigente(uow, conjunto.id, pago.unidad_id)
         pendientes = [
             c
@@ -568,8 +602,22 @@ class ServicioDocumentos:
                 "canal": pago.canal.value,
                 "metodo": pago.metodo.value,
                 "referencia": pago.referencia or pago.id_externo,
-                "saldo_a_favor": pago.sin_imputar,
+                "saldo_a_favor": (
+                    pago.monto - sum(a.monto for a in aplicaciones)
+                    if pago.anulado_tras_aprobar
+                    else pago.sin_imputar
+                ),
             },
+            "anulacion": (
+                {
+                    "fecha": pago.anulado_en,
+                    "motivo": pago.motivo_anulacion,
+                    "por": pago.anulado_por_nombre,
+                    "devolucion": pago.devolucion_fecha,
+                }
+                if pago.anulado_tras_aprobar
+                else None
+            ),
             "aplicaciones": [
                 {
                     "periodo": a.periodo,
@@ -580,6 +628,26 @@ class ServicioDocumentos:
             ],
             "saldo_pendiente": sum(c.saldo_pendiente for c in pendientes),
         }
+        if pago.anulado_tras_aprobar:
+            devolucion = (
+                f" La devolución se registró el {pago.devolucion_fecha:%d/%m/%Y}."
+                if pago.devolucion_fecha
+                else ""
+            )
+            return Contenido(
+                nombre_archivo=f"recibo-{numero}-anulado.pdf",
+                datos=datos,
+                destinatarios=await correos_con_finanzas(uow, conjunto.id, pago.unidad_id),
+                asunto=f"Recibo de pago {numero} anulado",
+                cuerpo=(
+                    f"La administración anuló el pago de {pesos(pago.monto)} del "
+                    f"{pago.fecha_pago:%d/%m/%Y} de la unidad {pago.unidad_etiqueta} (recibo "
+                    f"{numero}). Las cuentas que cubría vuelven a quedar pendientes.{devolucion}"
+                    f"\n\nMotivo: {pago.motivo_anulacion}\n\nConsulta tu estado de cuenta en "
+                    f"{self._url}/residente/cartera"
+                ),
+                unidad_id=pago.unidad_id,
+            )
         cuerpo = (
             f"Recibimos tu pago de {pesos(pago.monto)} del {pago.fecha_pago:%d/%m/%Y} para la "
             f"unidad {pago.unidad_etiqueta}. Adjuntamos el recibo {numero}."

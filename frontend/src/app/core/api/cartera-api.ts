@@ -122,6 +122,16 @@ export class CarteraApi {
     return this.descarga(`/cartera/cuentas/${cuentaId}/pdf`);
   }
 
+  /** Anula una cuenta de cobro: lo pagado a ella vuelve a ser saldo a favor de la unidad. */
+  anularCuenta(cuentaId: string, motivo: string): Promise<CuentaCobro> {
+    return this.post(`/cartera/cuentas/${cuentaId}/anulacion`, { motivo });
+  }
+
+  /** Factura de nuevo la unidad y el periodo de una cuenta anulada, con un número nuevo. */
+  refacturarCuenta(cuentaId: string, forzar: boolean): Promise<CuentaCobro> {
+    return this.post(`/cartera/cuentas/${cuentaId}/refacturacion`, { forzar });
+  }
+
   vistaPreviaFacturacion(periodo: string): Promise<VistaPreviaFacturacion> {
     return this.get('/cartera/facturacion/vista-previa', new HttpParams().set('periodo', periodo));
   }
@@ -205,6 +215,25 @@ export class CarteraApi {
 
   recibo(pagoId: string): Promise<string> {
     return this.descarga(`/cartera/pagos/${pagoId}/recibo`);
+  }
+
+  /**
+   * Anula un pago aprobado. En los pagos en línea y de recaudo bancario hay que declarar la
+   * devolución hecha por fuera de tuCasa: su fecha y el soporte.
+   */
+  anularPago(
+    pagoId: string,
+    datos: { motivo: string; devolucionFecha: string | null },
+    soporte: File | null,
+  ): Promise<PagoCuota> {
+    return this.post(
+      `/cartera/pagos/${pagoId}/anulacion`,
+      formulario({ motivo: datos.motivo, devolucionFecha: datos.devolucionFecha }, { soporte }),
+    );
+  }
+
+  soporteAnulacion(pagoId: string): Promise<string> {
+    return this.descarga(`/cartera/pagos/${pagoId}/soporte-anulacion`);
   }
 
   // -- bandeja y extractos ------------------------------------------------------------------

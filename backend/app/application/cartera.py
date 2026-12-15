@@ -433,6 +433,102 @@ async def generar_facturacion(
     )
 
 
+async def refacturar_cuenta(
+    uow: UnidadDeTrabajo,
+    reloj: Reloj,
+    hoy: date,
+    contexto: ContextoConjunto,
+    cuenta_id: UUID,
+    forzar: bool = False,
+) -> CuentaCobro:
+    """Vuelve a facturar la unidad y el periodo de una cuenta anulada: una cuenta nueva, con
+    número nuevo (el de la anulada no se reutiliza), con los conceptos vigentes y los cargos
+    pendientes de la unidad (las multas y el parqueadero que liberó la anulación). Solo para el
+    mes en curso o el anterior, como la facturación del conjunto."""
+    exigir_admin(contexto)
+    conjunto_id = contexto.conjunto_id
+    conjunto = await uow.conjuntos.bloquear(conjunto_id)
+    if conjunto is None:
+        raise NoEncontrado("CONJUNTO_NO_ENCONTRADO", "El conjunto no existe")
+    if conjunto.etapa != EtapaConjunto.EN_OPERACION:
+        raise Conflicto(
+            "CONJUNTO_EN_CONFIGURACION",
+            "La facturación empieza cuando el conjunto entra en operación",
+        )
+    anulada = await uow.cuentas_cobro.por_id(conjunto_id, cuenta_id)
+    if anulada is None:
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    if not anulada.anulada:
+        raise Conflicto("CUENTA_NO_ANULADA", "Solo se vuelve a facturar una cuenta anulada")
+    exigir_periodo_facturable(anulada.periodo, hoy)
+    vigente = await uow.cuentas_cobro.vigente_del_periodo(
+        conjunto_id, anulada.unidad_id, anulada.periodo
+    )
+    if vigente is not None:
+        raise Conflicto(
+            "CUENTA_YA_REFACTURADA",
+            f"La unidad ya tiene la cuenta {vigente.anio}-{vigente.numero:06d} del periodo "
+            f"{anulada.periodo}",
+        )
+    unidades = [u for u in await uow.unidades.listar(conjunto_id) if u.activa]
+    if not any(u.id == anulada.unidad_id for u in unidades):
+        raise Conflicto("UNIDAD_INACTIVA", "La unidad no está activa: no se le puede facturar")
+    await _validar_coeficientes(
+        uow, conjunto_id, unidades, anulada.periodo, contexto.usuario.id, forzar
+    )
+    configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
+    conceptos = await uow.configuracion_cartera.conceptos(conjunto_id, solo_activos=True)
+    lineas = lineas_por_concepto(
+        conceptos,
+        {u.id: u.coeficiente for u in unidades},
+        configuracion.porcentaje_fondo_imprevistos,
+    )
+    cargos = await _cargos_por_unidad(uow, conjunto_id)
+    renglones = tuple(lineas.get(anulada.unidad_id, [])) + tuple(cargos.get(anulada.unidad_id, []))
+    if not renglones:
+        raise Conflicto("SIN_CONCEPTOS", "No hay conceptos de cobro activos para la unidad")
+    ahora = reloj.ahora()
+    cuenta = await _registrar_cuenta(
+        uow,
+        NuevaCuentaCobro(
+            conjunto_id=conjunto_id,
+            unidad_id=anulada.unidad_id,
+            periodo=anulada.periodo,
+            fecha_emision=hoy,
+            fecha_vencimiento=max(
+                fecha_en_periodo(anulada.periodo, configuracion.dia_limite_pago), hoy
+            ),
+            lineas=renglones,
+            generada_por_id=contexto.usuario.id,
+            creada_en=ahora,
+            refactura_de_id=anulada.id,
+        ),
+        next((c.id for c in conceptos if c.es_fondo), None),
+        hoy,
+    )
+    if cuenta is None:
+        raise Conflicto("CUENTA_YA_REFACTURADA", "La unidad ya tiene la cuenta del periodo")
+    await uow.auditoria.registrar(
+        EventoAuditoria(
+            accion="REFACTURAR_CUENTA_COBRO",
+            entidad="cuenta_cobro",
+            entidad_id=str(cuenta.id),
+            usuario_id=contexto.usuario.id,
+            conjunto_id=conjunto_id,
+            datos={
+                "cuentaAnuladaId": str(anulada.id),
+                "cuentaAnulada": f"{anulada.anio}-{anulada.numero:06d}",
+                "cuenta": f"{cuenta.anio}-{cuenta.numero:06d}",
+                "unidadId": str(cuenta.unidad_id),
+                "periodo": cuenta.periodo,
+                "valorCapital": cuenta.valor_capital,
+            },
+        )
+    )
+    await publicar_cambio(uow, conjunto_id, {cuenta.unidad_id})
+    return await uow.cuentas_cobro.por_id(conjunto_id, cuenta.id) or cuenta
+
+
 async def facturacion_automatica(uow: UnidadDeTrabajo, reloj: Reloj, hoy: date) -> int:
     """Tarea programada: factura el mes en los conjuntos que lo tienen activado, a partir del
     día de emisión. Si los coeficientes no suman 100 no fuerza nada: el admin lo resuelve."""

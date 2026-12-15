@@ -422,3 +422,10 @@ class RepositorioConvivenciaPostgres(RepositorioConConsecutivos):
             "UPDATE procesos_sancion SET cuenta_cobro_id = %s WHERE conjunto_id = %s AND id = %s",
             (cuenta_id, conjunto_id, proceso_id),
         )
+
+    async def liberar_multas(self, conjunto_id: UUID, cuenta_id: UUID) -> int:
+        return await self._ejecutar(
+            "UPDATE procesos_sancion SET cuenta_cobro_id = NULL "
+            "WHERE conjunto_id = %s AND cuenta_cobro_id = %s",
+            (conjunto_id, cuenta_id),
+        )
