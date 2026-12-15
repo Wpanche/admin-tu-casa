@@ -323,7 +323,8 @@ class RepositorioVehiculosPostgres(RepositorioBase):
 
     async def desactivar(self, conjunto_id: UUID, vehiculo_id: UUID) -> None:
         await self._ejecutar(
-            "UPDATE vehiculos SET activo = false WHERE conjunto_id = %s AND id = %s",
+            "UPDATE vehiculos SET activo = false, solicita_parqueadero = false "
+            "WHERE conjunto_id = %s AND id = %s",
             (conjunto_id, vehiculo_id),
         )
 

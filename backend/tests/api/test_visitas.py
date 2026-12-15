@@ -5,6 +5,7 @@ from uuid import UUID
 import httpx
 
 from app.api.deps import Dependencias
+from app.application.visitas import MAX_DOCUMENTOS_SIN_RESULTADO_POR_MINUTO
 from app.domain.enums import Rol, TipoResidente
 from app.main import ejecutar_tareas_periodicas, procesar_avisos_push
 from tests.conftest import Escenario, Persona
@@ -1095,6 +1096,55 @@ async def test_qr_y_codigo_corto_igual_con_visitas_usadas_o_canceladas(
         "UPDATE intentos_codigo SET creado_en = creado_en - interval '61 seconds' RETURNING 1", ()
     )
     assert (await buscar(vigente["codigoCorto"])).status_code == 200
+
+
+async def test_busqueda_por_documento_limita_las_busquedas_sin_resultado(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    """H6: buscar por documento es otro camino para consultar visitantes. Las búsquedas sin
+    resultado se limitan por guarda en una ventana de un minuto, aparte de los códigos; las que
+    encuentran la visita no cuentan."""
+    _, guarda, residente, conjunto, unidad, politica = _base(escenario)
+    await _registrar_visita(cliente, residente, conjunto, unidad)
+    otro_guarda = escenario.con_consentimiento(escenario.persona(), politica)
+    escenario.membresia(otro_guarda, conjunto, Rol.GUARD)
+
+    async def buscar(documento: str, quien: Persona = guarda) -> httpx.Response:
+        return await cliente.get(
+            "/api/v1/porteria/visitas",
+            headers=quien.encabezados(conjunto),
+            params={"documento": documento},
+        )
+
+    # Encontrar la visita no cuenta, por muchas veces que se busque.
+    for _ in range(MAX_DOCUMENTOS_SIN_RESULTADO_POR_MINUTO + 2):
+        encontrada = await buscar("1020304050")
+        assert encontrada.status_code == 200, encontrada.text
+        assert len(encontrada.json()) == 1
+    for i in range(MAX_DOCUMENTOS_SIN_RESULTADO_POR_MINUTO):
+        vacia = await buscar(f"99000{i:03d}")
+        assert (vacia.status_code, vacia.json()) == (200, [])
+    # Ni los códigos cortos inexistentes comparten la cuenta.
+    codigo = await cliente.post(
+        "/api/v1/porteria/visitas/codigo",
+        headers=guarda.encabezados(conjunto),
+        json={"valor": "ZZZZZZ"},
+    )
+    assert codigo.status_code == 404, codigo.text
+
+    bloqueada = await buscar("1020304050")
+    assert bloqueada.status_code == 429, bloqueada.text
+    assert bloqueada.json()["codigo"] == "DEMASIADOS_INTENTOS"
+    assert "espera un minuto" in bloqueada.json()["mensaje"]
+    # El límite es por guarda.
+    assert (await buscar("1020304050", otro_guarda)).status_code == 200
+    # Y dura una ventana de un minuto.
+    escenario.consultar(
+        "UPDATE intentos_codigo SET creado_en = creado_en - interval '61 seconds' "
+        "WHERE tipo = 'DOCUMENTO' RETURNING 1",
+        (),
+    )
+    assert (await buscar("1020304050")).status_code == 200
 
 
 async def test_visitante_que_llega_un_poco_antes_de_su_franja_puede_entrar(

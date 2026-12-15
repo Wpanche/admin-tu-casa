@@ -165,6 +165,13 @@ class TipoAcceso(StrEnum):
     PROVEEDOR = "PROVEEDOR"
 
 
+class TipoIntentoPorteria(StrEnum):
+    """Búsqueda de portería sin resultado que cuenta para el límite de intentos del guarda."""
+
+    CODIGO = "CODIGO"
+    DOCUMENTO = "DOCUMENTO"
+
+
 class MetodoValidacion(StrEnum):
     QR = "QR"
     CODIGO_CORTO = "CODIGO_CORTO"

@@ -17,6 +17,7 @@ import type {
   ResidenciaUnidad,
   TipoAdjuntoMascota,
   TipoResidente,
+  Trasteo,
   Unidad,
   Vehiculo,
 } from '../../core/api/tipos';
@@ -38,6 +39,11 @@ import { confirmar } from '../../shared/dialogo-confirmacion';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
 import { DialogoFinArriendo, type DatosDialogoFinArriendo } from './dialogo-fin-arriendo';
 import { DialogoVehiculo, type DatosDialogoVehiculo } from './dialogo-vehiculo';
+import {
+  DialogoTrasteoEntrada,
+  type DatosDialogoTrasteoEntrada,
+} from '../trasteos/dialogo-trasteo-entrada';
+import { aFechaLocal } from '../../shared/fechas';
 import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
@@ -145,6 +151,9 @@ import { coeficienteLegible } from '../../shared/coeficientes';
                     <td class="whitespace-nowrap text-right">
                       @if (esAdmin() && o.tipoResidente === 'PROPIETARIO') {
                         <button mat-button type="button" (click)="cambiarResidencia(o)">Cambiar residencia</button>
+                      }
+                      @if (puedeAgendarEntrada(o)) {
+                        <button mat-button type="button" (click)="agendarEntrada(o)">Agendar trasteo de entrada</button>
                       }
                       @if (puedeProrrogar(o)) {
                         <button mat-button type="button" (click)="prorrogar(o)">Prorrogar arriendo</button>
@@ -617,6 +626,35 @@ export class UnidadDetalle {
   /** La renovación del contrato: el propietario de la unidad o la administración. */
   protected puedeProrrogar(o: Ocupante): boolean {
     return o.tipoResidente === 'ARRENDATARIO' && (this.esAdmin() || this.esPropietario());
+  }
+
+  /**
+   * El arrendatario cuyo arriendo aún no empieza no tiene acceso: su trasteo de entrada lo agenda
+   * a su nombre la administración o un propietario de la unidad.
+   */
+  protected puedeAgendarEntrada(o: Ocupante): boolean {
+    return (
+      o.tipoResidente === 'ARRENDATARIO' &&
+      o.fechaInicio > aFechaLocal(new Date()) &&
+      (this.esAdmin() || this.esPropietario())
+    );
+  }
+
+  protected async agendarEntrada(o: Ocupante): Promise<void> {
+    const unidad = this.unidad();
+    if (!unidad) return;
+    const ref = this.dialogo.open<DialogoTrasteoEntrada, DatosDialogoTrasteoEntrada, Trasteo>(DialogoTrasteoEntrada, {
+      data: {
+        unidadId: this.unidadId(),
+        etiquetaUnidad: `${unidad.torreBloque} ${unidad.numero}`,
+        arrendatario: o,
+      },
+      width: '44rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open(`Trasteo de entrada agendado a nombre de ${o.nombreCompleto}.`, 'Cerrar', { duration: 4000 });
+    }
   }
 
   protected async prorrogar(o: Ocupante): Promise<void> {

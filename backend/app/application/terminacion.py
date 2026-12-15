@@ -36,12 +36,12 @@ from uuid import UUID
 
 from app.application.asambleas import revocar_poderes_de_saliente
 from app.application.avisos import Avisos
+from app.application.celdas_asignadas import liberar_celdas_de_vehiculos_retirados
 from app.application.comercio import retirar_de_autor_sin_residencia
 from app.application.configuracion.motor import MotorConfiguracion
 from app.application.cuentas import deshabilitar_si_sin_membresias
 from app.application.efectos import EfectosDiferidos
 from app.application.organos import retirar_del_consejo_sin_propiedad
-from app.application.parqueaderos import liberar_celdas_de_vehiculos_retirados
 from app.application.residencia import avisar_fin_de_arriendo
 from app.domain.entidades import EventoAuditoria, MiembroConjunto
 from app.domain.enums import TipoResidente

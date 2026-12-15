@@ -100,6 +100,7 @@ from app.domain.enums import (
     TipoCertificado,
     TipoCorrespondencia,
     TipoDocumentoGenerado,
+    TipoIntentoPorteria,
     TipoResidente,
     TipoSolicitud,
     TipoUnidad,
@@ -1095,10 +1096,19 @@ class RepositorioAccesos(Protocol):
         ...
 
     async def registrar_intento_fallido(
-        self, conjunto_id: UUID, guarda_id: UUID, cuando: datetime
+        self,
+        conjunto_id: UUID,
+        guarda_id: UUID,
+        cuando: datetime,
+        tipo: TipoIntentoPorteria = TipoIntentoPorteria.CODIGO,
     ) -> None: ...
 
-    async def intentos_fallidos(self, guarda_id: UUID, desde: datetime) -> int: ...
+    async def intentos_fallidos(
+        self,
+        guarda_id: UUID,
+        desde: datetime,
+        tipo: TipoIntentoPorteria = TipoIntentoPorteria.CODIGO,
+    ) -> int: ...
 
     async def contar(self, conjunto_id: UUID, desde: datetime, hasta: datetime) -> int:
         """Ingresos registrados en portería entre dos instantes."""

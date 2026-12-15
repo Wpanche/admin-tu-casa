@@ -213,8 +213,8 @@ async def actualizar_vehiculo(
 
 
 @router.delete("/vehiculos/{vehiculo_id}", status_code=204)
-async def retirar_vehiculo(vehiculo_id: UUID, uow: Uow, contexto: Contexto) -> None:
-    await registros.retirar_vehiculo(uow, contexto, vehiculo_id)
+async def retirar_vehiculo(vehiculo_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> None:
+    await registros.retirar_vehiculo(uow, contexto, vehiculo_id, deps.reloj.ahora())
 
 
 # -- mascotas ----------------------------------------------------------------------------

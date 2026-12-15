@@ -13,12 +13,13 @@ lo devuelve a revisión. Solo los aprobados participan en el sorteo de parqueade
 
 import re
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from uuid import UUID
 
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos
+from app.application.celdas_asignadas import liberar_celdas_de_vehiculos_retirados
 from app.application.notificaciones import ServicioNotificaciones
 from app.core.errores import AccesoDenegado, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
@@ -42,6 +43,8 @@ from app.domain.puertos import (
 
 # Con cuánta anticipación se avisa un vencimiento de vacunas o póliza.
 ANTICIPACION_VENCIMIENTO = timedelta(days=15)
+# Motivo con el que se audita la celda liberada al retirar un vehículo a mano.
+MOTIVO_RETIRO_VEHICULO = "RETIRO_DEL_VEHICULO"
 _PLACA = re.compile(r"^[A-Z0-9]{3,8}$")
 
 
@@ -202,12 +205,18 @@ async def actualizar_vehiculo(
 
 
 async def retirar_vehiculo(
-    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, vehiculo_id: UUID, ahora: datetime
 ) -> None:
+    """Da de baja el vehículo: sale del sorteo y, si tenía una celda asignada por sorteo o
+    por la administración, la celda queda libre (la asignación cerrada sigue en el
+    historial). Un compromiso de sorteo publicado que lo incluya ya no se puede ejecutar."""
     vehiculo = await _vehiculo(uow, contexto, vehiculo_id)
     await uow.vehiculos.desactivar(contexto.conjunto_id, vehiculo_id)
     await _auditar(
         uow, contexto, "RETIRAR_VEHICULO", "vehiculo", vehiculo.id, **_datos_vehiculo(vehiculo)
+    )
+    await liberar_celdas_de_vehiculos_retirados(
+        uow, contexto.usuario.id, contexto.conjunto_id, [vehiculo.id], MOTIVO_RETIRO_VEHICULO, ahora
     )
 
 
