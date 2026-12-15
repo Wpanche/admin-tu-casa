@@ -116,7 +116,7 @@ async def _exigir_no_duplicado(
     """Un pago aprobado o en revisión de la misma unidad, por el mismo monto y con la misma
     referencia (o, en efectivo, del mismo día) es casi siempre el mismo pago registrado dos veces
     (doble clic, o dos copropietarios que reportan la misma transferencia). Se pide confirmarlo:
-    un pago aprobado no se puede anular."""
+    anular un pago aprobado es un reverso que queda en la auditoría y se avisa a los órganos."""
     if datos.confirmar_duplicado:
         return
     previo = await uow.pagos_cuota.posible_duplicado(
@@ -160,6 +160,8 @@ async def _cuenta_de_unidad(
     cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, cuenta_id)
     if cuenta is None or cuenta.unidad_id != unidad_id:
         raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    if cuenta.anulada:
+        raise Conflicto("CUENTA_ANULADA", "La cuenta de cobro está anulada: no se paga")
     if not contexto.tiene_rol(Rol.ADMIN):
         await exigir_cuenta_visible(uow, contexto, cuenta)
     return cuenta_id

@@ -295,10 +295,12 @@ class RepositorioTasasReferenciaPostgres(RepositorioBase):
 _COLUMNAS_CUENTA = f"""
     c.id, c.conjunto_id, c.unidad_id, {ETIQUETA_UNIDAD}, c.periodo, c.anio, c.numero,
     c.fecha_emision, c.fecha_vencimiento, c.valor_capital, c.valor_interes_mora,
-    c.capital_pagado, c.interes_pagado, c.estado, c.creada_en
+    c.capital_pagado, c.interes_pagado, c.estado, c.creada_en, c.anulada_en,
+    c.motivo_anulacion, c.refactura_de_id, ua.nombre_completo AS anulada_por_nombre
 """
 _CONSULTA_CUENTAS = (
-    f"SELECT {_COLUMNAS_CUENTA} FROM cuentas_cobro c JOIN unidades un ON un.id = c.unidad_id"
+    f"SELECT {_COLUMNAS_CUENTA} FROM cuentas_cobro c JOIN unidades un ON un.id = c.unidad_id "
+    "LEFT JOIN usuarios ua ON ua.id = c.anulada_por_id"
 )
 
 
@@ -319,6 +321,10 @@ def _cuenta(fila: Fila) -> CuentaCobro:
         interes_pagado=int(fila["interes_pagado"]),
         estado=EstadoCuentaCobro(fila["estado"]),
         creada_en=fila["creada_en"],
+        anulada_en=fila["anulada_en"],
+        anulada_por_nombre=fila["anulada_por_nombre"],
+        motivo_anulacion=fila["motivo_anulacion"],
+        refactura_de_id=fila["refactura_de_id"],
     )
 
 
@@ -343,7 +349,8 @@ def _interes(fila: Fila) -> InteresMes:
 class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
     async def crear(self, nueva: NuevaCuentaCobro) -> CuentaCobro | None:
         existe = await self._uno(
-            "SELECT 1 FROM cuentas_cobro WHERE unidad_id = %s AND periodo = %s",
+            "SELECT 1 FROM cuentas_cobro WHERE unidad_id = %s AND periodo = %s "
+            "AND estado <> 'ANULADA'",
             (nueva.unidad_id, nueva.periodo),
         )
         if existe:
@@ -354,9 +361,9 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
             """
             INSERT INTO cuentas_cobro (conjunto_id, unidad_id, periodo, anio, numero,
                 fecha_emision, fecha_vencimiento, valor_capital, estado, generada_por_id,
-                creada_en)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (unidad_id, periodo) DO NOTHING
+                creada_en, refactura_de_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (unidad_id, periodo) WHERE estado <> 'ANULADA' DO NOTHING
             RETURNING id
             """,
             (
@@ -371,6 +378,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
                 str(EstadoCuentaCobro.PENDIENTE),
                 nueva.generada_por_id,
                 nueva.creada_en,
+                nueva.refactura_de_id,
             ),
         )
         if fila is None:
@@ -462,7 +470,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
     ) -> Sequence[CuentaCobro]:
         sql = (
             f"{_CONSULTA_CUENTAS} WHERE c.conjunto_id = %s AND c.unidad_id = %s "
-            "AND c.estado <> 'PAGADA' ORDER BY c.fecha_vencimiento, c.periodo"
+            "AND c.estado NOT IN ('PAGADA', 'ANULADA') ORDER BY c.fecha_vencimiento, c.periodo"
         )
         if bloquear:
             sql += " FOR UPDATE OF c"
@@ -504,7 +512,8 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
     async def vencidas_con_saldo(self, conjunto_id: UUID, hoy: date) -> Sequence[CuentaCobro]:
         filas = await self._todos(
             f"{_CONSULTA_CUENTAS} WHERE c.conjunto_id = %s AND c.fecha_vencimiento < %s "
-            "AND c.valor_capital > c.capital_pagado ORDER BY c.unidad_id, c.fecha_vencimiento",
+            "AND c.valor_capital > c.capital_pagado AND c.estado <> 'ANULADA' "
+            "ORDER BY c.unidad_id, c.fecha_vencimiento",
             (conjunto_id, hoy),
         )
         return [_cuenta(f) for f in filas]
@@ -562,7 +571,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
         filas = await self._todos(
             """
             SELECT a.fecha, a.monto_capital FROM aplicaciones_pago a
-             WHERE a.cuenta_cobro_id = %s AND a.monto_capital > 0
+             WHERE a.cuenta_cobro_id = %s AND a.monto_capital > 0 AND a.revertida_en IS NULL
              ORDER BY a.fecha
             """,
             (cuenta_id,),
@@ -599,6 +608,59 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
             (cuenta_id, cobro_id),
         )
 
+    async def liberar_cargos(self, conjunto_id: UUID, cuenta_id: UUID) -> int:
+        return await self._ejecutar(
+            "UPDATE cobros_parqueadero SET cuenta_cobro_id = NULL "
+            "WHERE conjunto_id = %s AND cuenta_cobro_id = %s",
+            (conjunto_id, cuenta_id),
+        )
+
+    async def anular(
+        self,
+        conjunto_id: UUID,
+        cuenta_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            """
+            UPDATE cuentas_cobro
+               SET estado = 'ANULADA', capital_pagado = 0, interes_pagado = 0,
+                   anulada_por_id = %s, anulada_en = %s, motivo_anulacion = %s
+             WHERE id = %s AND conjunto_id = %s
+            """,
+            (usuario_id, cuando, motivo, cuenta_id, conjunto_id),
+        )
+
+    async def vigente_del_periodo(
+        self, conjunto_id: UUID, unidad_id: UUID, periodo: str
+    ) -> CuentaCobro | None:
+        fila = await self._uno(
+            f"{_CONSULTA_CUENTAS} WHERE c.conjunto_id = %s AND c.unidad_id = %s "
+            "AND c.periodo = %s AND c.estado <> 'ANULADA'",
+            (conjunto_id, unidad_id, periodo),
+        )
+        return _cuenta(fila) if fila else None
+
+    async def registrar_ajuste_interes(
+        self,
+        cuenta_id: UUID,
+        periodo: str,
+        fecha: date,
+        valor: int,
+        pago_id: UUID | None,
+        cuando: datetime,
+    ) -> None:
+        await self._ejecutar(
+            """
+            INSERT INTO ajustes_interes_mora
+                (cuenta_cobro_id, periodo, fecha, valor, pago_id, creado_en)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (cuenta_id, periodo, fecha, valor, pago_id, cuando),
+        )
+
     async def cambiar_estado_cartera(
         self, conjunto_id: UUID, unidad_id: UUID, estado: EstadoCartera
     ) -> None:
@@ -611,7 +673,7 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
         filas = await self._todos(
             """
             SELECT DISTINCT unidad_id FROM cuentas_cobro
-             WHERE conjunto_id = %s AND estado <> 'PAGADA'
+             WHERE conjunto_id = %s AND estado NOT IN ('PAGADA', 'ANULADA')
             UNION
             SELECT id FROM unidades WHERE conjunto_id = %s AND estado_cartera = 'EN_MORA'
             """,
@@ -662,7 +724,8 @@ class RepositorioCuentasCobroPostgres(_RepositorioConConsecutivos):
                    coalesce(sum(capital_pagado), 0) AS recaudado,
                    count(*) AS cuentas,
                    count(*) FILTER (WHERE estado = 'PAGADA') AS pagadas
-              FROM cuentas_cobro WHERE conjunto_id = %s AND periodo = %s
+              FROM cuentas_cobro
+             WHERE conjunto_id = %s AND periodo = %s AND estado <> 'ANULADA'
             """,
             (conjunto_id, periodo),
         )
@@ -680,11 +743,12 @@ _CONSULTA_PAGOS = f"""
     SELECT p.*, {ETIQUETA_UNIDAD}, u.nombre_completo AS registrado_por_nombre,
            CASE WHEN p.estado = 'APROBADO' THEN p.monto - coalesce(
                (SELECT sum(a.monto_interes + a.monto_capital) FROM aplicaciones_pago a
-                 WHERE a.pago_id = p.id), 0) ELSE 0 END AS sin_imputar,
-           cc.periodo AS cuenta_periodo
+                 WHERE a.pago_id = p.id AND a.revertida_en IS NULL), 0) ELSE 0 END AS sin_imputar,
+           cc.periodo AS cuenta_periodo, ua.nombre_completo AS anulado_por_nombre
       FROM pagos_cuota p
       JOIN unidades un ON un.id = p.unidad_id
       LEFT JOIN usuarios u ON u.id = p.registrado_por_id
+      LEFT JOIN usuarios ua ON ua.id = p.anulado_por_id
       LEFT JOIN cuentas_cobro cc ON cc.id = p.cuenta_cobro_id
 """
 
@@ -718,6 +782,12 @@ def _pago(fila: Fila) -> PagoCuota:
         sin_imputar=int(fila["sin_imputar"]),
         imputar_desde_periodo=fila["imputar_desde_periodo"],
         cuenta_periodo=fila["cuenta_periodo"],
+        anulado_en=fila["anulado_en"],
+        anulado_por_id=fila["anulado_por_id"],
+        anulado_por_nombre=fila["anulado_por_nombre"],
+        motivo_anulacion=fila["motivo_anulacion"],
+        devolucion_fecha=fila["devolucion_fecha"],
+        soporte_anulacion_archivo_id=fila["soporte_anulacion_archivo_id"],
     )
 
 
@@ -881,7 +951,7 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
         filas = await self._todos(
             f"""
             SELECT a.id, a.pago_id, a.cuenta_cobro_id, c.periodo, a.monto_interes,
-                   a.monto_capital, a.fecha
+                   a.monto_capital, a.fecha, a.revertida_en, a.revertida_por
               FROM aplicaciones_pago a JOIN cuentas_cobro c ON c.id = a.cuenta_cobro_id
              WHERE a.{columna} = %s ORDER BY a.creada_en, c.periodo
             """,
@@ -896,12 +966,56 @@ class RepositorioPagosCuotaPostgres(_RepositorioConConsecutivos):
                 monto_interes=int(f["monto_interes"]),
                 monto_capital=int(f["monto_capital"]),
                 fecha=f["fecha"],
+                revertida_en=f["revertida_en"],
+                revertida_por=f["revertida_por"],
             )
             for f in filas
         ]
 
     async def aplicaciones(self, pago_id: UUID) -> Sequence[AplicacionPago]:
         return await self._aplicaciones("pago_id", pago_id)
+
+    async def revertir_aplicaciones(
+        self, aplicacion_ids: Sequence[UUID], motivo: str, cuando: datetime
+    ) -> None:
+        if not aplicacion_ids:
+            return
+        await self._ejecutar(
+            "UPDATE aplicaciones_pago SET revertida_en = %s, revertida_por = %s "
+            "WHERE id = ANY(%s) AND revertida_en IS NULL",
+            (cuando, motivo, list(aplicacion_ids)),
+        )
+
+    async def anular(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        devolucion_fecha: date | None,
+        soporte_archivo_id: UUID | None,
+        cuando: datetime,
+    ) -> None:
+        """Anula el pago aprobado: conserva el recibo y la aprobación, y lo desliga del
+        movimiento del extracto (que vuelve a quedar sin conciliar)."""
+        await self._ejecutar(
+            """
+            UPDATE pagos_cuota
+               SET estado = 'ANULADO', anulado_por_id = %s, anulado_en = %s,
+                   motivo_anulacion = %s, devolucion_fecha = %s,
+                   soporte_anulacion_archivo_id = %s, movimiento_bancario_id = NULL
+             WHERE id = %s AND conjunto_id = %s
+            """,
+            (
+                usuario_id,
+                cuando,
+                motivo,
+                devolucion_fecha,
+                soporte_archivo_id,
+                pago_id,
+                conjunto_id,
+            ),
+        )
 
     async def aplicaciones_de_cuenta(self, cuenta_id: UUID) -> Sequence[AplicacionPago]:
         return await self._aplicaciones("cuenta_cobro_id", cuenta_id)
@@ -1043,6 +1157,13 @@ class RepositorioFondoPostgres(RepositorioBase):
             (conjunto_id,),
         )
         return int(fila["saldo"])
+
+    async def aporte_de_cuenta(self, cuenta_id: UUID) -> MovimientoFondo | None:
+        fila = await self._uno(
+            "SELECT * FROM movimientos_fondo WHERE cuenta_cobro_id = %s AND tipo = 'APORTE'",
+            (cuenta_id,),
+        )
+        return _movimiento_fondo(fila) if fila else None
 
     async def saldo_al(self, conjunto_id: UUID, fecha: date) -> int:
         fila = await self._uno_obligatorio(
@@ -1198,6 +1319,13 @@ class RepositorioExtractosPostgres(RepositorioBase):
             (movimiento_id, conjunto_id),
         )
 
+    async def desmarcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None:
+        await self._ejecutar(
+            "UPDATE movimientos_bancarios SET conciliado = false "
+            "WHERE id = %s AND conjunto_id = %s",
+            (movimiento_id, conjunto_id),
+        )
+
 
 # -- certificados -----------------------------------------------------------------------------
 
@@ -1343,12 +1471,17 @@ class RepositorioCertificadosPostgres(RepositorioBase):
         )
 
     async def emitidos_desde(
-        self, conjunto_id: UUID, unidad_id: UUID, fecha: date
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        fecha: date,
+        tipo: TipoCertificado | None = None,
     ) -> Sequence[CertificadoCartera]:
         filas = await self._todos(
             f"{_CONSULTA_CERTIFICADOS} WHERE k.conjunto_id = %s AND k.unidad_id = %s "
-            "AND k.estado = 'EMITIDO' AND k.fecha_corte >= %s",
-            (conjunto_id, unidad_id, fecha),
+            "AND k.estado = 'EMITIDO' AND k.fecha_corte >= %s "
+            "AND (%s::text IS NULL OR k.tipo = %s::text)",
+            (conjunto_id, unidad_id, fecha, tipo and str(tipo), tipo and str(tipo)),
         )
         return [_certificado(f) for f in filas]
 

@@ -259,6 +259,8 @@ class NuevaCuentaCobro:
     lineas: tuple[LineaFacturable, ...]
     generada_por_id: UUID | None
     creada_en: datetime
+    # Cuenta anulada que esta reemplaza (refacturación de la unidad y el periodo).
+    refactura_de_id: UUID | None = None
 
     @property
     def valor_capital(self) -> int:
@@ -282,14 +284,23 @@ class CuentaCobro:
     interes_pagado: int
     estado: EstadoCuentaCobro
     creada_en: datetime
+    anulada_en: datetime | None = None
+    anulada_por_nombre: str | None = None
+    motivo_anulacion: str | None = None
+    refactura_de_id: UUID | None = None
+
+    @property
+    def anulada(self) -> bool:
+        return self.estado == EstadoCuentaCobro.ANULADA
 
     @property
     def saldo_capital(self) -> int:
-        return self.valor_capital - self.capital_pagado
+        # La cuenta anulada no se cobra: su saldo es cero.
+        return 0 if self.anulada else self.valor_capital - self.capital_pagado
 
     @property
     def saldo_interes(self) -> int:
-        return self.valor_interes_mora - self.interes_pagado
+        return 0 if self.anulada else self.valor_interes_mora - self.interes_pagado
 
     @property
     def saldo_pendiente(self) -> int:
@@ -501,6 +512,18 @@ class PagoCuota:
     imputar_desde_periodo: str | None = None
     # Periodo de la cuenta que eligió quien pagó (para decidir quién ve el pago).
     cuenta_periodo: str | None = None
+    # Anulación del pago ya aprobado (el enlace de Wompi vencido también queda ANULADO, pero
+    # sin estos datos y sin recibo).
+    anulado_en: datetime | None = None
+    anulado_por_id: UUID | None = None
+    anulado_por_nombre: str | None = None
+    motivo_anulacion: str | None = None
+    devolucion_fecha: date | None = None
+    soporte_anulacion_archivo_id: UUID | None = None
+
+    @property
+    def anulado_tras_aprobar(self) -> bool:
+        return self.anulado_en is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -512,6 +535,13 @@ class AplicacionPago:
     monto_interes: int
     monto_capital: int
     fecha: date
+    # Revertida al anular el pago o la cuenta: deja de contar en los saldos.
+    revertida_en: datetime | None = None
+    revertida_por: str | None = None
+
+    @property
+    def monto(self) -> int:
+        return self.monto_interes + self.monto_capital
 
 
 # -- fondo de imprevistos ---------------------------------------------------------------------

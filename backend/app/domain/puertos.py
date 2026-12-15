@@ -2106,6 +2106,39 @@ class RepositorioCuentasCobro(Protocol):
 
     async def incluir_cargo(self, cobro_id: UUID, cuenta_id: UUID) -> None: ...
 
+    async def liberar_cargos(self, conjunto_id: UUID, cuenta_id: UUID) -> int:
+        """Los cargos de parqueadero de una cuenta anulada vuelven a quedar por facturar."""
+        ...
+
+    async def anular(
+        self,
+        conjunto_id: UUID,
+        cuenta_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        cuando: datetime,
+    ) -> None:
+        """Marca la cuenta ANULADA y deja en cero lo pagado (ya liberado como saldo a favor)."""
+        ...
+
+    async def vigente_del_periodo(
+        self, conjunto_id: UUID, unidad_id: UUID, periodo: str
+    ) -> CuentaCobro | None:
+        """La cuenta no anulada de la unidad en el periodo."""
+        ...
+
+    async def registrar_ajuste_interes(
+        self,
+        cuenta_id: UUID,
+        periodo: str,
+        fecha: date,
+        valor: int,
+        pago_id: UUID | None,
+        cuando: datetime,
+    ) -> None:
+        """Diferencia del interés de un mes ya cerrado, reconocida el día ``fecha``."""
+        ...
+
     async def cambiar_estado_cartera(
         self, conjunto_id: UUID, unidad_id: UUID, estado: EstadoCartera
     ) -> None: ...
@@ -2190,6 +2223,23 @@ class RepositorioPagosCuota(Protocol):
 
     async def aplicaciones(self, pago_id: UUID) -> Sequence[AplicacionPago]: ...
 
+    async def revertir_aplicaciones(
+        self, aplicacion_ids: Sequence[UUID], motivo: str, cuando: datetime
+    ) -> None:
+        """Marca las aplicaciones como revertidas (``ANULACION_PAGO`` o ``ANULACION_CUENTA``)."""
+        ...
+
+    async def anular(
+        self,
+        conjunto_id: UUID,
+        pago_id: UUID,
+        usuario_id: UUID,
+        motivo: str,
+        devolucion_fecha: date | None,
+        soporte_archivo_id: UUID | None,
+        cuando: datetime,
+    ) -> None: ...
+
     async def aplicaciones_de_cuenta(self, cuenta_id: UUID) -> Sequence[AplicacionPago]: ...
 
     async def con_saldo_a_favor(
@@ -2230,6 +2280,8 @@ class RepositorioFondo(Protocol):
     async def listar(self, conjunto_id: UUID, limite: int = 500) -> Sequence[MovimientoFondo]: ...
 
     async def saldo(self, conjunto_id: UUID) -> int: ...
+
+    async def aporte_de_cuenta(self, cuenta_id: UUID) -> MovimientoFondo | None: ...
 
     async def saldo_al(self, conjunto_id: UUID, fecha: date) -> int:
         """Saldo con los movimientos fechados hasta ``fecha`` (inclusive)."""
@@ -2272,6 +2324,8 @@ class RepositorioExtractos(Protocol):
     ) -> Sequence[MovimientoBancario]: ...
 
     async def marcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None: ...
+
+    async def desmarcar_conciliado(self, conjunto_id: UUID, movimiento_id: UUID) -> None: ...
 
 
 class RepositorioCertificados(Protocol):
@@ -2318,9 +2372,14 @@ class RepositorioCertificados(Protocol):
     ) -> None: ...
 
     async def emitidos_desde(
-        self, conjunto_id: UUID, unidad_id: UUID, fecha: date
+        self,
+        conjunto_id: UUID,
+        unidad_id: UUID,
+        fecha: date,
+        tipo: TipoCertificado | None = None,
     ) -> Sequence[CertificadoCartera]:
-        """Certificados emitidos (no anulados) con fecha de corte igual o posterior."""
+        """Certificados emitidos (no anulados) con fecha de corte igual o posterior (de un tipo,
+        si se indica)."""
         ...
 
 

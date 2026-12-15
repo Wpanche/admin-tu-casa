@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from app.api.archivos import leer_limitado
 from app.api.deps import Contexto, Deps, SuperAdmin, Uow, requiere_roles
 from app.api.schemas.cartera import (
+    AnulacionCuentaEntrada,
     AplicacionSalida,
     AprobarPagoEntrada,
     CertificadoSalida,
@@ -35,6 +36,7 @@ from app.api.schemas.cartera import (
     Periodo,
     RechazoEntrada,
     RechazoPagoParqueaderoEntrada,
+    RefacturacionEntrada,
     ResultadoImportacionSalida,
     ResumenFacturacionSalida,
     SolicitudCertificadoEntrada,
@@ -47,6 +49,7 @@ from app.api.schemas.parqueaderos import PagoSalida
 from app.api.schemas.registros import DescargaSalida
 from app.application import (
     accesos_sensibles,
+    anulaciones_cartera,
     cartera,
     certificados,
     conciliacion_parqueadero,
@@ -153,6 +156,48 @@ async def pdf_cuenta(cuenta_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) 
         uow, contexto, TipoDocumentoGenerado.CUENTA_COBRO, cuenta_id
     )
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
+
+
+@router.post("/cartera/cuentas/{cuenta_id}/anulacion", response_model=CuentaCobroSalida)
+async def anular_cuenta(
+    cuenta_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: AnulacionCuentaEntrada
+) -> CuentaCobroSalida:
+    """Anula la cuenta: lo abonado vuelve a ser saldo a favor y se reaplica (README, 6.4)."""
+    cuenta = await anulaciones_cartera.anular_cuenta(
+        uow,
+        deps.notificaciones,
+        deps.avisos,
+        deps.reloj,
+        deps.hoy(),
+        contexto,
+        cuenta_id,
+        entrada.motivo,
+    )
+    return CuentaCobroSalida.desde(cuenta)
+
+
+@router.post(
+    "/cartera/cuentas/{cuenta_id}/refacturacion",
+    response_model=CuentaCobroSalida,
+    status_code=201,
+)
+async def refacturar_cuenta(
+    cuenta_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    entrada: RefacturacionEntrada | None = None,
+) -> CuentaCobroSalida:
+    """Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos)."""
+    cuenta = await cartera.refacturar_cuenta(
+        uow,
+        deps.reloj,
+        deps.hoy(),
+        contexto,
+        cuenta_id,
+        bool(entrada and entrada.forzar),
+    )
+    return CuentaCobroSalida.desde(cuenta)
 
 
 @router.get("/cartera/facturacion/vista-previa", response_model=VistaPreviaFacturacionSalida)
@@ -353,6 +398,45 @@ async def aplicaciones(pago_id: UUID, uow: Uow, contexto: Contexto) -> list[Apli
 async def comprobante(pago_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> DescargaSalida:
     return DescargaSalida(
         url=await pagos_cuota.url_comprobante(uow, deps.almacen, contexto, pago_id)
+    )
+
+
+@router.post("/cartera/pagos/{pago_id}/anulacion", response_model=PagoCuotaSalida)
+async def anular_pago(
+    pago_id: UUID,
+    uow: Uow,
+    deps: Deps,
+    contexto: SoloAdmin,
+    motivo: Annotated[str, Form(max_length=2000)],
+    devolucion_fecha: Annotated[date | None, Form(alias="devolucionFecha")] = None,
+    soporte: Annotated[UploadFile | None, File()] = None,
+) -> PagoCuotaSalida:
+    """Anula un pago aprobado. Wompi y recaudo bancario exigen la fecha y el soporte de la
+    devolución hecha por fuera de tuCasa (README, 6.4)."""
+    archivo = None
+    if soporte is not None:
+        contenido = await leer_limitado(soporte, deps.archivo_max_bytes)
+        archivo = Soporte(soporte.filename or "soporte", contenido, deps.archivo_max_bytes)
+    pago = await anulaciones_cartera.anular_pago(
+        uow,
+        deps.almacen,
+        deps.notificaciones,
+        deps.avisos,
+        deps.reloj,
+        deps.hoy(),
+        contexto,
+        pago_id,
+        anulaciones_cartera.DatosAnulacionPago(motivo, devolucion_fecha, archivo),
+    )
+    return PagoCuotaSalida.desde(pago)
+
+
+@router.get("/cartera/pagos/{pago_id}/soporte-anulacion", response_model=DescargaSalida)
+async def soporte_anulacion(
+    pago_id: UUID, uow: Uow, deps: Deps, contexto: Contexto
+) -> DescargaSalida:
+    return DescargaSalida(
+        url=await anulaciones_cartera.url_soporte(uow, deps.almacen, contexto, pago_id)
     )
 
 

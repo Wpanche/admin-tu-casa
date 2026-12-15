@@ -359,6 +359,9 @@ class PagoRevisado:
     movimiento_bancario_id: UUID | None
     resuelto_por_id: UUID | None
     resuelto_en: date | None
+    # Anulación del pago ya aprobado (quien lo aprobó queda en ``resuelto_por_id``).
+    anulado_por_id: UUID | None = None
+    anulado_en: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -690,13 +693,12 @@ def _anulaciones(d: DatosRevision, p: ParametrosRevision) -> list[SenalDetectada
             egresos[e.anulado_por_id].append(e.id)
     pagos: dict[UUID, list[UUID]] = defaultdict(list)
     for pago in d.pagos:
-        if (
-            pago.estado == "ANULADO"
-            and pago.resuelto_por_id is not None
-            and pago.resuelto_en
-            and d.en_periodo(pago.resuelto_en)
-        ):
-            pagos[pago.resuelto_por_id].append(pago.id)
+        # El pago aprobado que se anuló cuenta para quien lo anuló, el día de la anulación. Un
+        # enlace de Wompi vencido (sin persona) no es una anulación de nadie.
+        persona = pago.anulado_por_id or pago.resuelto_por_id
+        fecha = pago.anulado_en if pago.anulado_por_id else pago.resuelto_en
+        if pago.estado == "ANULADO" and persona is not None and fecha and d.en_periodo(fecha):
+            pagos[persona].append(pago.id)
     senales = []
     for persona in set(egresos) | set(pagos):
         total = len(egresos[persona]) + len(pagos[persona])

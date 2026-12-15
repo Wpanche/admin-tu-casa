@@ -7,6 +7,13 @@
   <div>Emitida el {{ cuenta.emision | fecha }}</div>
 {% endblock %}
 {% block contenido %}
+{% if anulacion %}
+<div class="anulado">
+  <div class="grande">ANULADA</div>
+  <div>Anulada el {{ anulacion.fecha | fecha }}{% if anulacion.por %} por {{ anulacion.por }}{% endif %}. Esta cuenta de cobro no se debe pagar; lo abonado a ella queda como saldo a favor de la unidad.</div>
+  <div class="texto">Motivo: {{ anulacion.motivo }}</div>
+</div>
+{% endif %}
 <div class="dos">
   <div class="caja">
     <div>Unidad</div><div class="grande">{{ cuenta.unidad }}</div>
@@ -50,11 +57,13 @@
 </table>
 {% endif %}
 
+{% if not anulacion %}
 <h2>Cómo pagar</h2>
 <div class="caja">
   {% if wompi %}<p>En línea (PSE, Nequi, tarjeta y otros medios) desde {{ url_pago }}.</p>{% endif %}
   {% if breb %}<p>Transferencia Bre-B a la llave <strong>{{ breb.llave }}</strong>{% if breb.tipo %} ({{ breb.tipo }}){% endif %}{% if breb.titular %}, titular {{ breb.titular }}{% endif %}{% if breb.nit %} (NIT {{ breb.nit }}){% endif %}{% if breb.banco %}, {{ breb.banco }}{% endif %}. Escribe la referencia <strong>{{ referencia }}</strong> en el mensaje y registra el pago en la app.</p>{% endif %}
   <p>Si consignas o transfieres a la cuenta del conjunto, usa la referencia <strong>{{ referencia }}</strong> y carga el comprobante en {{ url_pago }}.</p>
 </div>
+{% endif %}
 <p class="nota">Los pagos se aplican primero a intereses y luego a capital, a la cuenta más antigua (Código Civil, art. 1653). Los intereses de mora se liquidan a la tasa aprobada por la asamblea sin superar el máximo legal (Ley 675 de 2001, art. 30).</p>
 {% endblock %}

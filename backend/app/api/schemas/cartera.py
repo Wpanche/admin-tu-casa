@@ -73,6 +73,12 @@ class CuentaCobroSalida(Esquema):
     saldo_pendiente: int
     valor_total: int
     estado: EstadoCuentaCobro
+    # Anulación (estado ANULADA): cuándo, quién y por qué. El residente también la ve.
+    anulada_en: datetime | None
+    anulada_por_nombre: str | None
+    motivo_anulacion: str | None
+    # Cuenta anulada que esta reemplaza (refacturación).
+    refactura_de_id: UUID | None
 
     @classmethod
     def desde(cls, c: CuentaCobro) -> "CuentaCobroSalida":
@@ -91,6 +97,10 @@ class CuentaCobroSalida(Esquema):
             saldo_pendiente=c.saldo_pendiente,
             valor_total=c.valor_total,
             estado=c.estado,
+            anulada_en=c.anulada_en,
+            anulada_por_nombre=c.anulada_por_nombre,
+            motivo_anulacion=c.motivo_anulacion,
+            refactura_de_id=c.refactura_de_id,
         )
 
 
@@ -141,6 +151,8 @@ class AplicacionSalida(Esquema):
     monto_interes: int
     monto_capital: int
     fecha: date
+    # Revertida al anular el pago o la cuenta: ya no cuenta en los saldos.
+    revertida_en: datetime | None
 
     @classmethod
     def desde(cls, a: AplicacionPago) -> "AplicacionSalida":
@@ -151,6 +163,7 @@ class AplicacionSalida(Esquema):
             monto_interes=a.monto_interes,
             monto_capital=a.monto_capital,
             fecha=a.fecha,
+            revertida_en=a.revertida_en,
         )
 
 
@@ -268,6 +281,12 @@ class PagoCuotaSalida(Esquema):
     recibo: str | None
     saldo_a_favor: int
     creado_en: datetime
+    # Anulación del pago ya aprobado (el enlace de Wompi vencido queda ANULADO sin estos datos).
+    anulado_en: datetime | None
+    anulado_por_nombre: str | None
+    motivo_anulacion: str | None
+    devolucion_fecha: date | None
+    tiene_soporte_anulacion: bool
 
     @classmethod
     def desde(cls, p: PagoCuota) -> "PagoCuotaSalida":
@@ -292,6 +311,11 @@ class PagoCuotaSalida(Esquema):
             ),
             saldo_a_favor=p.sin_imputar,
             creado_en=p.creado_en,
+            anulado_en=p.anulado_en,
+            anulado_por_nombre=p.anulado_por_nombre,
+            motivo_anulacion=p.motivo_anulacion,
+            devolucion_fecha=p.devolucion_fecha,
+            tiene_soporte_anulacion=p.soporte_anulacion_archivo_id is not None,
         )
 
 
@@ -328,6 +352,16 @@ class AprobarPagoEntrada(Esquema):
 
 class RechazoEntrada(Esquema):
     observacion: Motivo
+
+
+class AnulacionCuentaEntrada(Esquema):
+    # Se valida en la aplicación (MOTIVO_REQUERIDO: de 10 a 500 caracteres).
+    motivo: str = Field(max_length=2000)
+
+
+class RefacturacionEntrada(Esquema):
+    # Facturar aunque la suma de coeficientes no sea 100 % (queda en auditoría).
+    forzar: bool | None = None
 
 
 # -- extractos -----

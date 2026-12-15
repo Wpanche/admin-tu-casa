@@ -717,12 +717,13 @@ class RepositorioFraudePostgres(RepositorioConConsecutivos):
         pagos = await self._todos(
             """
             SELECT id, fecha_pago, monto, canal, estado, movimiento_bancario_id, resuelto_por_id,
-                   resuelto_en::date AS resuelto_en
+                   resuelto_en::date AS resuelto_en, anulado_por_id, anulado_en::date AS anulado_en
               FROM pagos_cuota
              WHERE conjunto_id = %s
-               AND (fecha_pago BETWEEN %s AND %s OR resuelto_en::date BETWEEN %s AND %s)
+               AND (fecha_pago BETWEEN %s AND %s OR resuelto_en::date BETWEEN %s AND %s
+                    OR anulado_en::date BETWEEN %s AND %s)
             """,
-            (conjunto_id, pagos_desde, hasta, desde, hasta),
+            (conjunto_id, pagos_desde, hasta, desde, hasta, desde, hasta),
         )
         cobros = await self._todos(
             """
