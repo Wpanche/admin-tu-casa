@@ -446,41 +446,12 @@ const ROLES_CONJUNTO: readonly RolConjunto[] = [
       background: var(--mat-sys-primary); color: var(--mat-sys-on-primary);
       &.tc-chica { width: 1.85rem; height: 1.85rem; border-radius: 8px; mat-icon { font-size: 1.1rem; width: 1.1rem; height: 1.1rem; } }
     }
-    .tc-landing-heroe {
-      padding-block: clamp(3rem, 2.2rem + 5vw, 5.75rem);
-      color: #f7f5ef;
-      background:
-        radial-gradient(50rem 28rem at 8% 0%, rgba(127, 211, 162, 0.2), transparent 62%),
-        radial-gradient(40rem 28rem at 92% 100%, rgba(230, 179, 125, 0.2), transparent 58%),
-        linear-gradient(135deg, #0d2217 0%, #143323 55%, #0e2519 100%);
-    }
     .tc-landing-heroe-rejilla { display: grid; gap: 2.5rem; align-items: center; @media (min-width: 960px) { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); } }
-    .tc-heroe-etiqueta {
-      display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0 1rem; padding: 0.3rem 0.85rem;
-      border: 1px solid rgba(127, 211, 162, 0.32); border-radius: 999px; background: rgba(127, 211, 162, 0.12);
-      color: #a9e6c3; font: var(--mat-sys-label-large); font-weight: 600;
-      mat-icon { width: 1rem; height: 1rem; font-size: 1rem; }
-    }
     .tc-landing-titulo { margin: 0 0 1.125rem; max-width: 18ch; font-family: 'Fraunces', 'Plus Jakarta Sans Variable', Georgia, serif; font-size: clamp(2.25rem, 1.5rem + 2.8vw, 3.65rem); font-weight: 600; line-height: 1.05; letter-spacing: -0.025em; text-wrap: balance; color: #ffffff; }
     .tc-landing-lema { max-width: 56ch; margin: 0 0 1.75rem; font: var(--mat-sys-body-large); color: var(--mat-sys-on-surface-variant); text-wrap: pretty; }
     .tc-heroe-lema { color: #d5e6dc; }
-    .tc-landing-sellos {
-      display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; margin: 2rem 0 0; padding: 1.25rem 0 0; list-style: none;
-      border-top: 1px solid rgba(255, 255, 255, 0.14); color: #cde2d6; font: var(--mat-sys-body-medium);
-      li { display: inline-flex; align-items: center; gap: 0.4rem; }
-      mat-icon { width: 1.125rem; height: 1.125rem; font-size: 1.125rem; color: #7fd3a2; }
-    }
     .tc-heroe-escaparate {
       position: relative; display: grid; gap: 0.875rem;
-    }
-    .tc-heroe-foto {
-      display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover;
-      border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 28px 56px -16px rgba(0, 0, 0, 0.55);
-    }
-    .tc-heroe-tarjeta-flotante {
-      padding: 1rem 1.125rem; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(11, 28, 19, 0.88); backdrop-filter: blur(12px); color: #f4f7f5; box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.5);
-      @media (min-width: 640px) { margin: -3.25rem 1rem 0; }
     }
     .tc-estado-vivo { padding: 0.125rem 0.6rem; border-radius: 999px; background: rgba(127, 211, 162, 0.2); color: #9de0b9; font-size: 0.75rem; font-weight: 700; }
     .tc-vivo-item {

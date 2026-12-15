@@ -52,7 +52,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "650kB",
+                  "maximumWarning": "500kB",
                   "maximumError": "1MB"
                 },
                 {
@@ -132,7 +132,8 @@
               "@fontsource-variable/figtree/index.css",
               "@fontsource-variable/plus-jakarta-sans/index.css",
               "src/tailwind.css",
-              "src/styles.scss"
+              "src/styles.scss",
+              "projects/landing/src/estilos.scss"
             ]
           },
           "configurations": {
