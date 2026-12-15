@@ -107,13 +107,13 @@ export class ComunidadApi {
 
   pagarDevolucion(
     id: string,
-    pago: { medio: MedioPagoEgreso; fecha: string; referencia: string },
+    pago: { medio: MedioPagoEgreso; fecha: string; referencia: string | null },
     soporte: File | null,
   ): Promise<Reserva> {
     const datos = new FormData();
     datos.append('medio', pago.medio);
     datos.append('fecha', pago.fecha);
-    datos.append('referencia', pago.referencia);
+    if (pago.referencia) datos.append('referencia', pago.referencia);
     if (soporte) datos.append('soporte', soporte);
     return firstValueFrom(
       this.http.post<Reserva>(this.url('reservas', id, 'devolucion/pago'), datos),

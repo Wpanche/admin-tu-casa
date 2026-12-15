@@ -168,7 +168,7 @@ async def pagar_devolucion(
     contexto: Contexto,
     medio: Annotated[MedioPagoEgreso, Form()],
     fecha: Annotated[date, Form()],
-    referencia: Annotated[str, Form(min_length=1, max_length=200)],
+    referencia: Annotated[str | None, Form(max_length=200)] = None,
     soporte: Annotated[UploadFile | None, File()] = None,
 ) -> ReservaSalida:
     reserva = await reservas.marcar_devolucion_pagada(
