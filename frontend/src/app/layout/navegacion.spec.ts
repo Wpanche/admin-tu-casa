@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Route } from '@angular/router';
-import { routes } from '../app.routes';
+import { rutasPortal } from '../rutas-portal';
 import { rolGuard } from '../core/guards/guards';
 import {
   agruparMenu,
@@ -242,7 +242,7 @@ describe('navegación', () => {
      * le explica al arrendatario o familiar que entra por URL que solo el propietario anuncia.
      */
     const EXCEPCIONES = new Set(['asambleas', 'mis-anuncios']);
-    const conGuarda = rutasConGuarda(routes);
+    const conGuarda = rutasConGuarda(rutasPortal);
 
     it.each(
       MENU_CONJUNTO.filter((e) => e.roles.length > 0 || e.soloPropietarios).map(

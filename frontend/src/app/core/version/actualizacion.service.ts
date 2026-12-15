@@ -1,5 +1,4 @@
-import { DOCUMENT, inject, Injectable } from '@angular/core';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { DOCUMENT, inject, Injectable, Injector } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 import { CONFIGURACION } from '../config/configuracion';
 
@@ -17,14 +16,14 @@ const MINUTOS_ENTRE_REVISIONES = 30;
 @Injectable({ providedIn: 'root' })
 export class ActualizacionService {
   private readonly sw = inject(SwUpdate);
-  private readonly avisos = inject(MatSnackBar);
+  private readonly injector = inject(Injector);
   private readonly documento = inject(DOCUMENT);
   private readonly automatica = inject(CONFIGURACION).actualizacionAutomatica;
 
   constructor() {
     if (!this.sw.isEnabled) return;
     this.sw.versionUpdates.subscribe((evento) => {
-      if (evento.type === 'VERSION_READY') this.versionLista();
+      if (evento.type === 'VERSION_READY') void this.versionLista();
     });
     // El caché quedó inservible (por ejemplo, borraron archivos viejos): solo sirve recargar.
     this.sw.unrecoverable.subscribe(() => this.recargar());
@@ -38,12 +37,15 @@ export class ActualizacionService {
     this.sw.checkForUpdate().catch(() => undefined);
   }
 
-  private versionLista(): void {
+  private async versionLista(): Promise<void> {
     if (this.automatica) {
       void this.aplicar();
       return;
     }
-    this.avisos
+    // El aviso se carga solo cuando hace falta: así Material no entra al paquete inicial.
+    const { MatSnackBar } = await import('@angular/material/snack-bar');
+    this.injector
+      .get(MatSnackBar)
       .open('Hay una versión nueva del portal.', 'Actualizar')
       .onAction()
       .subscribe(() => void this.aplicar());
