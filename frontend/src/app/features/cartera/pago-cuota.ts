@@ -35,6 +35,10 @@ import { formatearPesos, NOMBRE_CANAL, NOMBRE_ESTADO_PAGO } from './formato-cart
           <dt>Resuelto</dt>
           <dd class="m-0">{{ p.resueltoEn | date: 'dd/MM/yyyy HH:mm' }}</dd>
         }
+        @if (p.motivoAnulacion) {
+          <dt>Motivo de la anulación</dt>
+          <dd class="m-0">{{ p.motivoAnulacion }}</dd>
+        }
       </dl>
       @if (p.estado === 'PENDIENTE_PASARELA') {
         <p>Wompi aún no confirma la transacción. Consulta de nuevo en unos segundos.</p>

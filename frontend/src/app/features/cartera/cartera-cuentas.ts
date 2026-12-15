@@ -10,13 +10,22 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
-import type { CuentaCobro, DetalleCuenta } from '../../core/api/tipos';
+import type { CuentaCobro, DetalleCuenta, PagoCuota } from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { pedirTexto } from '../../shared/dialogo-texto';
 import { mensajeDeError } from '../../shared/errores';
 import { aFechaLocal } from '../../shared/fechas';
-import { formatearPesos, leerMonto, NOMBRE_ESTADO_CUENTA, periodoDe } from './formato-cartera';
+import {
+  formatearPesos,
+  leerMonto,
+  NOMBRE_CANAL,
+  NOMBRE_ESTADO_CUENTA,
+  NOMBRE_ESTADO_PAGO,
+  periodoDe,
+  requiereDevolucion,
+} from './formato-cartera';
+import { pedirAnulacion } from './dialogo-anulacion';
 import { registrarConfirmandoDuplicado } from './pago-duplicado';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { Vacio } from '../../shared/vacio';
@@ -100,7 +109,9 @@ import { porcentajeTexto } from '../../shared/formato';
                   <td>{{ c.unidadEtiqueta }}</td>
                   <td>{{ c.numero }}</td>
                   <td>{{ c.fechaVencimiento | date: 'dd/MM/yyyy' }}</td>
-                  <td class="tc-num">{{ pesos(c.valorTotal) }}</td>
+                  <td class="tc-num" [class.line-through]="c.estado === 'ANULADA'">
+                    {{ pesos(c.valorTotal) }}
+                  </td>
                   <td class="tc-num">{{ pesos(c.saldoPendiente) }}</td>
                   <td>
                     <span
@@ -168,6 +179,49 @@ import { porcentajeTexto } from '../../shared/formato';
               <mat-icon>close</mat-icon>
             </button>
           </div>
+          @if (d.cuenta.estado === 'ANULADA') {
+            <div class="tc-aviso mt-2" role="note">
+              <p class="m-0">
+                <strong>Cuenta anulada</strong> el
+                {{ d.cuenta.anuladaEn | date: 'dd/MM/yyyy' }}
+                @if (d.cuenta.anuladaPorNombre) {
+                  por {{ d.cuenta.anuladaPorNombre }}
+                }
+              </p>
+              <p class="m-0">Motivo: {{ d.cuenta.motivoAnulacion }}</p>
+              @if (refacturaDe(d.cuenta.id); as nueva) {
+                <p class="m-0">Se volvió a facturar con la cuenta {{ nueva.numero }}.</p>
+              }
+            </div>
+          }
+          @if (esAdmin()) {
+            <div class="mt-2 flex flex-wrap gap-2">
+              @if (d.cuenta.estado !== 'ANULADA') {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="ocupado()"
+                  (click)="anularCuenta(d)"
+                >
+                  <mat-icon>block</mat-icon>
+                  Anular cuenta
+                </button>
+              } @else if (!refacturaDe(d.cuenta.id)) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="ocupado()"
+                  (click)="refacturar(d)"
+                >
+                  <mat-icon>replay</mat-icon>
+                  Volver a facturar esta unidad
+                </button>
+              }
+            </div>
+          }
+          @if (d.cuenta.refacturaDeId) {
+            <p class="mb-0 mt-2">Reemplaza una cuenta anulada de este mismo mes.</p>
+          }
           <h3 class="mb-1 text-base">Conceptos</h3>
           <div class="tc-tabla-contenedor" role="region" aria-label="Conceptos" tabindex="0">
             <table class="tc-tabla w-full">
@@ -214,13 +268,88 @@ import { porcentajeTexto } from '../../shared/formato';
           @if (d.aplicaciones.length > 0) {
             <h3 class="mb-1 text-base">Pagos aplicados</h3>
             <ul class="m-0">
-              @for (a of d.aplicaciones; track a.pagoId) {
-                <li>
+              @for (a of d.aplicaciones; track $index) {
+                <li [class.line-through]="a.revertidaEn">
                   {{ a.fecha | date: 'dd/MM/yyyy' }}: {{ pesos(a.montoInteres) }} a intereses y
                   {{ pesos(a.montoCapital) }} a capital
                 </li>
+                @if (a.revertidaEn) {
+                  <li class="list-none">
+                    Revertido el {{ a.revertidaEn | date: 'dd/MM/yyyy' }} por una anulación.
+                  </li>
+                }
               }
             </ul>
+          }
+          @if (esAdmin() && pagosUnidad().length > 0) {
+            <h3 class="mb-1 text-base">Pagos de la unidad</h3>
+            <div
+              class="tc-tabla-contenedor"
+              role="region"
+              aria-label="Pagos de la unidad"
+              tabindex="0"
+            >
+              <table class="tc-tabla w-full">
+                <thead>
+                  <tr>
+                    <th scope="col">Recibo</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Canal</th>
+                    <th scope="col" class="tc-num">Valor</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col"><span class="sr-only">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (p of pagosUnidad(); track p.id) {
+                    <tr>
+                      <td>{{ p.recibo }}</td>
+                      <td>{{ p.fechaPago | date: 'dd/MM/yyyy' }}</td>
+                      <td>{{ canales[p.canal] }}</td>
+                      <td class="tc-num" [class.line-through]="p.estado === 'ANULADO'">
+                        {{ pesos(p.monto) }}
+                      </td>
+                      <td>
+                        <span class="tc-pastilla" [class.tc-ok]="p.estado === 'APROBADO'">
+                          {{ estadosPago[p.estado] }}
+                        </span>
+                        @if (p.motivoAnulacion) {
+                          <div class="text-sm">Motivo: {{ p.motivoAnulacion }}</div>
+                        }
+                        @if (p.devolucionFecha) {
+                          <div class="text-sm">
+                            Devuelto el {{ p.devolucionFecha | date: 'dd/MM/yyyy' }}
+                          </div>
+                        }
+                      </td>
+                      <td class="whitespace-nowrap">
+                        @if (p.estado === 'APROBADO') {
+                          <button
+                            mat-stroked-button
+                            type="button"
+                            [disabled]="ocupado()"
+                            (click)="anularPago(p, d)"
+                          >
+                            Anular pago
+                          </button>
+                        }
+                        @if (p.tieneSoporteAnulacion) {
+                          <button
+                            mat-icon-button
+                            type="button"
+                            [attr.aria-label]="'Soporte de la anulación del recibo ' + p.recibo"
+                            [matTooltip]="'Soporte de la anulación del recibo ' + p.recibo"
+                            (click)="soporteAnulacion(p)"
+                          >
+                            <mat-icon>attach_file</mat-icon>
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
         </section>
       }
@@ -255,6 +384,10 @@ export class CarteraCuentas implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly pesos = formatearPesos;
   protected readonly estados = NOMBRE_ESTADO_CUENTA;
+  protected readonly estadosPago = NOMBRE_ESTADO_PAGO;
+  protected readonly canales = NOMBRE_CANAL;
+  /** Pagos aprobados o anulados de la unidad del detalle (los que tienen recibo). */
+  protected readonly pagosUnidad = signal<PagoCuota[]>([]);
 
   ngOnInit(): void {
     void this.cargar();
@@ -299,7 +432,7 @@ export class CarteraCuentas implements OnInit {
         titulo: `¿Facturar ${periodo}?`,
         mensaje:
           `Se generará la cuenta de cobro de ${periodo} para ${unidades} y se enviará por correo ` +
-          'a sus residentes. Las cuentas emitidas no se pueden anular desde la aplicación.',
+          'a sus residentes. Si una cuenta sale mal, se puede anular y volver a facturar esa unidad.',
         accion: 'Facturar',
       });
       if (!confirmado) return;
@@ -315,7 +448,91 @@ export class CarteraCuentas implements OnInit {
   }
 
   protected verDetalle(c: CuentaCobro): Promise<void> {
-    return this.accion(async () => this.detalle.set(await this.api.detalleCuenta(c.id)));
+    return this.accion(() => this.cargarDetalle(c.id, c.unidadId));
+  }
+
+  private async cargarDetalle(cuentaId: string, unidadId: string): Promise<void> {
+    const [detalle, pagos] = await Promise.all([
+      this.api.detalleCuenta(cuentaId),
+      this.esAdmin() ? this.api.pagos({ unidadId }) : Promise.resolve([]),
+    ]);
+    this.detalle.set(detalle);
+    this.pagosUnidad.set(pagos.filter((p) => p.recibo !== null));
+  }
+
+  /** La cuenta que volvió a facturar a una anulada, si está en la lista. */
+  protected refacturaDe(cuentaId: string): CuentaCobro | undefined {
+    return this.cuentas().find((c) => c.refacturaDeId === cuentaId);
+  }
+
+  protected async anularCuenta(d: DetalleCuenta): Promise<void> {
+    const c = d.cuenta;
+    const pagado = c.capitalPagado + c.interesPagado;
+    const anulacion = await pedirAnulacion(this.dialogo, {
+      titulo: `¿Anular la cuenta ${c.numero}?`,
+      consecuencias:
+        `La cuenta de ${c.periodo} de ${c.unidadEtiqueta} deja de cobrarse y se reversa en la ` +
+        'contabilidad con la fecha de hoy. ' +
+        (pagado > 0
+          ? `Lo pagado (${formatearPesos(pagado)}) vuelve a ser saldo a favor de la unidad y ` +
+            'se aplica a sus otras deudas. '
+          : '') +
+        'Después puedes volver a facturar esta unidad para el mismo mes.',
+      accion: 'Anular cuenta',
+    });
+    if (anulacion === null) return;
+    await this.accion(async () => {
+      await this.api.anularCuenta(c.id, anulacion.motivo);
+      this.aviso.open(`Cuenta ${c.numero} anulada.`, 'Cerrar', { duration: 5000 });
+      await this.cargar();
+      await this.cargarDetalle(c.id, c.unidadId);
+    });
+  }
+
+  protected async refacturar(d: DetalleCuenta): Promise<void> {
+    const c = d.cuenta;
+    const confirmado = await confirmar(this.dialogo, {
+      titulo: `¿Volver a facturar ${c.periodo} a ${c.unidadEtiqueta}?`,
+      mensaje:
+        'Se genera una cuenta de cobro nueva, con otro número y con los conceptos y coeficientes ' +
+        'de hoy, y se envía por correo a los residentes de la unidad.',
+      accion: 'Volver a facturar',
+    });
+    if (!confirmado) return;
+    await this.accion(async () => {
+      const nueva = await this.api.refacturarCuenta(c.id, false);
+      this.aviso.open(`Cuenta ${nueva.numero} generada.`, 'Cerrar', { duration: 5000 });
+      await this.cargar();
+      await this.cargarDetalle(nueva.id, nueva.unidadId);
+    });
+  }
+
+  protected async anularPago(p: PagoCuota, d: DetalleCuenta): Promise<void> {
+    const pideDevolucion = requiereDevolucion(p.canal);
+    const anulacion = await pedirAnulacion(this.dialogo, {
+      titulo: `¿Anular el pago del recibo ${p.recibo}?`,
+      consecuencias:
+        `El pago de ${formatearPesos(p.monto)} deja de abonar a las cuentas de ` +
+        `${p.unidadEtiqueta}: su deuda vuelve a subir y se recalculan los intereses. El recibo ` +
+        'queda marcado como anulado y se reversa en la contabilidad con la fecha de hoy.',
+      accion: 'Anular pago',
+      pideDevolucion,
+    });
+    if (anulacion === null) return;
+    await this.accion(async () => {
+      await this.api.anularPago(
+        p.id,
+        { motivo: anulacion.motivo, devolucionFecha: anulacion.devolucionFecha },
+        anulacion.soporte,
+      );
+      this.aviso.open(`Recibo ${p.recibo ?? ''} anulado.`, 'Cerrar', { duration: 5000 });
+      await this.cargar();
+      await this.cargarDetalle(d.cuenta.id, d.cuenta.unidadId);
+    });
+  }
+
+  protected soporteAnulacion(p: PagoCuota): Promise<void> {
+    return this.accion(() => abrirDescarga(() => this.api.soporteAnulacion(p.id)));
   }
 
   protected pdf(c: CuentaCobro): Promise<void> {

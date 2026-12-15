@@ -491,6 +491,15 @@ export class MisPagos {
         pagado: true,
         accion: p.recibo ? { tipo: 'VER_RECIBO', pago: p } : undefined,
       });
+    } else if (p.estado === 'ANULADO' && p.anuladoEn) {
+      // Anulado después de aprobarse: el recibo sigue disponible, marcado como anulado.
+      historial.push({
+        ...base,
+        clase: 'tc-pastilla',
+        nota: p.motivoAnulacion ? `Anulado: ${p.motivoAnulacion}` : null,
+        notaProblema: true,
+        accion: p.recibo ? { tipo: 'VER_RECIBO', pago: p } : undefined,
+      });
     } else if (p.estado === 'RECHAZADO') {
       historial.push({
         ...base,

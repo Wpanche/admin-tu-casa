@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { CuentaCobro, PagoCuota } from '../src/app/core/api/tipos';
+import type { CuentaCobro, DetalleCuenta, PagoCuota } from '../src/app/core/api/tipos';
 import { Escenario, UNIDAD_ID, errorApi, fechaEn, perfil } from './soporte/escenario';
 
 function periodo(desplazamiento: number): string {
@@ -23,6 +23,10 @@ const CUENTA: CuentaCobro = {
   saldoPendiente: 320000,
   valorTotal: 320000,
   estado: 'PENDIENTE',
+  anuladaEn: null,
+  anuladaPorNombre: null,
+  motivoAnulacion: null,
+  refacturaDeId: null,
 };
 
 const PAGO: PagoCuota = {
@@ -44,6 +48,11 @@ const PAGO: PagoCuota = {
   recibo: '2026-000007',
   saldoAFavor: 0,
   creadoEn: new Date().toISOString(),
+  anuladoEn: null,
+  anuladoPorNombre: null,
+  motivoAnulacion: null,
+  devolucionFecha: null,
+  tieneSoporteAnulacion: false,
 };
 
 test.describe('Cuentas de cobro del administrador', () => {
@@ -111,5 +120,152 @@ test.describe('Cuentas de cobro del administrador', () => {
     expect(
       envios.map((l) => (l.cuerpo as { confirmarDuplicado: boolean }).confirmarDuplicado),
     ).toEqual([false, true]);
+  });
+
+  test('anula una cuenta con su motivo y vuelve a facturar la unidad', async ({ page }) => {
+    const motivo = 'Se facturó con el coeficiente equivocado';
+    const pagada: CuentaCobro = {
+      ...CUENTA,
+      capitalPagado: 320000,
+      saldoPendiente: 0,
+      estado: 'PAGADA',
+    };
+    const anulada: CuentaCobro = {
+      ...pagada,
+      capitalPagado: 0,
+      estado: 'ANULADA',
+      anuladaEn: new Date().toISOString(),
+      anuladaPorNombre: 'Ana Administradora',
+      motivoAnulacion: motivo,
+    };
+    const nueva: CuentaCobro = {
+      ...CUENTA,
+      id: '00000000-0000-4000-8000-000000000d02',
+      numero: '2026-000013',
+      refacturaDeId: CUENTA.id,
+    };
+    let cuentas: CuentaCobro[] = [pagada];
+    const detalle = (cuenta: CuentaCobro): DetalleCuenta => ({
+      cuenta,
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000d21',
+          descripcion: 'Cuota de administración',
+          valor: 320000,
+          esParqueadero: false,
+          esMulta: false,
+        },
+      ],
+      intereses: [],
+      aplicaciones: [
+        {
+          pagoId: PAGO.id,
+          cuentaCobroId: CUENTA.id,
+          periodo: CUENTA.periodo,
+          montoInteres: 0,
+          montoCapital: 320000,
+          fecha: fechaEn(0),
+          revertidaEn: cuenta.estado === 'ANULADA' ? new Date().toISOString() : null,
+        },
+      ],
+    });
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', '/cartera/cuentas', () => cuentas)
+      .en('GET', `/cartera/cuentas/${CUENTA.id}`, () => detalle(cuentas[0]))
+      .en('GET', `/cartera/cuentas/${nueva.id}`, () => detalle(nueva))
+      .en('GET', '/cartera/pagos', () => [PAGO])
+      .en('POST', `/cartera/cuentas/${CUENTA.id}/anulacion`, () => {
+        cuentas = [anulada];
+        return anulada;
+      })
+      .en('POST', `/cartera/cuentas/${CUENTA.id}/refacturacion`, () => {
+        cuentas = [anulada, nueva];
+        return nueva;
+      });
+    await e.iniciar('/admin/cartera?pestana=cuentas');
+
+    await page.getByRole('button', { name: `Detalle de ${CUENTA.numero}` }).click();
+    await page.getByRole('button', { name: 'Anular cuenta' }).click();
+    const dialogo = page.getByRole('dialog', { name: `¿Anular la cuenta ${CUENTA.numero}?` });
+    await expect(dialogo).toContainText('vuelve a ser saldo a favor');
+    await expect(dialogo).toContainText('consejo y a la revisoría fiscal');
+    // Un motivo muy corto no se envía.
+    await dialogo.getByLabel('Motivo de la anulación').fill('Error');
+    await dialogo.getByRole('button', { name: 'Anular cuenta' }).click();
+    await expect(dialogo).toContainText('al menos 10 caracteres');
+    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/anulacion`)).toHaveLength(0);
+    await dialogo.getByLabel('Motivo de la anulación').fill(motivo);
+    await dialogo.getByRole('button', { name: 'Anular cuenta' }).click();
+    await expect(page.getByText(`Cuenta ${CUENTA.numero} anulada.`)).toBeVisible();
+    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/anulacion`)[0].cuerpo).toEqual({
+      motivo,
+    });
+    const seccion = page.getByRole('region', { name: `${CUENTA.numero} · Torre 1 101` });
+    await expect(seccion).toContainText('Cuenta anulada');
+    await expect(seccion).toContainText(`Motivo: ${motivo}`);
+    await expect(seccion).toContainText('Revertido el');
+    await expect(page.getByRole('cell', { name: 'Anulada', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Volver a facturar esta unidad' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Volver a facturar' }).click();
+    await expect(page.getByText('Cuenta 2026-000013 generada.')).toBeVisible();
+    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/refacturacion`)[0].cuerpo).toEqual({
+      forzar: false,
+    });
+    await expect(page.getByText('Reemplaza una cuenta anulada')).toBeVisible();
+  });
+
+  test('anular un pago en línea exige la fecha y el soporte de la devolución', async ({ page }) => {
+    const motivo = 'El residente pagó dos veces la misma cuota';
+    const enLinea: PagoCuota = { ...PAGO, canal: 'WOMPI', metodo: 'PSE' };
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', '/cartera/cuentas', () => [CUENTA])
+      .en('GET', `/cartera/cuentas/${CUENTA.id}`, () => ({
+        cuenta: CUENTA,
+        items: [],
+        intereses: [],
+        aplicaciones: [],
+      }))
+      .en('GET', '/cartera/pagos', () => [enLinea])
+      .en('POST', `/cartera/pagos/${PAGO.id}/anulacion`, () => ({
+        ...enLinea,
+        estado: 'ANULADO',
+        anuladoEn: new Date().toISOString(),
+        motivoAnulacion: motivo,
+        devolucionFecha: fechaEn(0),
+        tieneSoporteAnulacion: true,
+      }));
+    await e.iniciar('/admin/cartera?pestana=cuentas');
+
+    await page.getByRole('button', { name: `Detalle de ${CUENTA.numero}` }).click();
+    await page.getByRole('button', { name: 'Anular pago' }).click();
+    const dialogo = page.getByRole('dialog', {
+      name: `¿Anular el pago del recibo ${PAGO.recibo}?`,
+    });
+    await expect(dialogo).toContainText('tuCasa no devuelve el dinero');
+    await dialogo.getByLabel('Motivo de la anulación').fill(motivo);
+    await dialogo.getByRole('button', { name: 'Anular pago' }).click();
+    // Sin la fecha de la devolución no se envía: el foco va al campo que falta.
+    await expect(dialogo.getByLabel('Día de la devolución')).toBeFocused();
+    await expect(dialogo).toContainText('Este campo es obligatorio');
+    await dialogo
+      .getByLabel('Día de la devolución')
+      .fill(fechaEn(0).split('-').reverse().join('/'));
+    await dialogo.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(dialogo).toContainText('Adjunta el soporte de la devolución');
+    expect(e.enviadas('POST', `/cartera/pagos/${PAGO.id}/anulacion`)).toHaveLength(0);
+
+    await dialogo.getByLabel('Soporte de la devolución').setInputFiles({
+      name: 'devolucion.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4'),
+    });
+    await dialogo.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(page.getByText(`Recibo ${PAGO.recibo} anulado.`)).toBeVisible();
+    expect(e.enviadas('POST', `/cartera/pagos/${PAGO.id}/anulacion`)[0].cuerpo).toEqual({
+      motivo,
+      devolucionFecha: fechaEn(0),
+      soporte: 'devolucion.pdf',
+    });
   });
 });
