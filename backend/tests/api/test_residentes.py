@@ -188,6 +188,74 @@ async def test_guarda_y_estado_de_cuenta(cliente: httpx.AsyncClient, escenario: 
     assert cuenta.json()["habilitada"] is True
 
 
+async def test_invitar_guarda_rechaza_al_propio_admin_y_a_ocupantes(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, conjunto, politica, unidad = _base(escenario)
+    url = "/api/v1/usuarios/guardas"
+
+    a_si_mismo = await cliente.post(
+        url,
+        headers=admin.encabezados(conjunto),
+        json={"email": admin.email.upper(), "nombreCompleto": "Yo mismo"},
+    )
+    assert a_si_mismo.status_code == 409
+    assert a_si_mismo.json()["codigo"] == "GUARDA_ES_ADMINISTRADOR"
+
+    for reside in (True, False):
+        propietario, _ = _propietario(escenario, conjunto, politica, unidad, reside=reside)
+        ocupante = await cliente.post(
+            url,
+            headers=admin.encabezados(conjunto),
+            json={"email": propietario.email, "nombreCompleto": "Otro nombre"},
+        )
+        assert ocupante.status_code == 409
+        assert ocupante.json()["codigo"] == "GUARDA_ES_RESIDENTE"
+
+    total = escenario.consultar(
+        "SELECT count(*) FROM membresias WHERE conjunto_id = %s AND rol = 'GUARD'", (conjunto,)
+    )
+    assert total == 0
+
+
+async def test_invitar_guarda_usa_el_nombre_y_audita_a_quien(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    admin, conjunto, _, _ = _base(escenario)
+    nuevo = await cliente.post(
+        "/api/v1/usuarios/guardas",
+        headers=admin.encabezados(conjunto),
+        json={"email": "nuevo-guarda@pruebas.example.com", "nombreCompleto": "  Pedro Pérez "},
+    )
+    assert nuevo.status_code == 201
+    assert nuevo.json()["nombreCompleto"] == "Pedro Pérez"
+    datos = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE accion = 'INVITAR_GUARDA' AND entidad_id = %s",
+        (nuevo.json()["membresiaId"],),
+    )
+    assert datos["email"] == "nuevo-guarda@pruebas.example.com"
+    assert datos["nombreIndicado"] == "Pedro Pérez"
+    assert datos["cuentaExistente"] is False
+    assert datos["usuarioId"]
+
+    # Una persona con cuenta (de otro conjunto) conserva su nombre; la auditoría guarda el
+    # nombre que escribió el administrador.
+    otra = escenario.persona()
+    existente = await cliente.post(
+        "/api/v1/usuarios/guardas",
+        headers=admin.encabezados(conjunto),
+        json={"email": otra.email, "nombreCompleto": "Nombre distinto"},
+    )
+    assert existente.status_code == 201
+    assert existente.json()["nombreCompleto"] == "Persona de prueba"
+    datos = escenario.consultar(
+        "SELECT datos FROM audit_log WHERE accion = 'INVITAR_GUARDA' AND entidad_id = %s",
+        (existente.json()["membresiaId"],),
+    )
+    assert datos["cuentaExistente"] is True
+    assert datos["nombreIndicado"] == "Nombre distinto"
+
+
 async def test_tarea_periodica_cierra_arriendos_vencidos(
     cliente: httpx.AsyncClient,
     escenario: Escenario,

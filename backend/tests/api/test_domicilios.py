@@ -350,6 +350,16 @@ async def test_flujo_integrado_sin_datos_de_la_unidad_para_la_app(
         )
         == "DOMICILIO/DOMICILIO_ESPERADO"
     )
+    # Quien vive en la unidad se entera de que el domicilio entró (solo push y campana).
+    assert (
+        _valor(
+            dsn,
+            "SELECT count(*) FROM notificaciones n JOIN usuarios u ON u.id = n.usuario_id "
+            "WHERE u.email = %s AND n.tipo = 'INGRESO_DOMICILIO'",
+            (residente.email,),
+        )
+        == 1
+    )
 
     salida = await cliente.post(f"{ruta}/salida", headers=c.de(c.guarda))
     assert salida.status_code == 200, salida.text

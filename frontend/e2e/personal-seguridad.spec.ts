@@ -64,8 +64,44 @@ test.describe('Personal de seguridad', () => {
 
     await tabla.getByRole('button', { name: 'Acciones de Pedro Guarda' }).click();
     await page.getByRole('menuitem', { name: 'Desactivar' }).click();
+    // Desactivar pide confirmación: cancelar no envía nada.
+    const confirmacion = page.getByRole('dialog', { name: '¿Desactivar a Pedro Guarda?' });
+    await confirmacion.getByRole('button', { name: 'Cancelar' }).click();
+    expect(e.enviadas('POST', `/usuarios/${GUARDA.membresiaId}/desactivar`)).toHaveLength(0);
+    await tabla.getByRole('button', { name: 'Acciones de Pedro Guarda' }).click();
+    await page.getByRole('menuitem', { name: 'Desactivar' }).click();
+    await confirmacion.getByRole('button', { name: 'Desactivar' }).click();
     await expect(page.getByText('Acceso desactivado.')).toBeVisible();
     await expect(tabla.getByRole('row', { name: /Pedro Guarda/ })).toContainText('Inactivo');
+  });
+
+  test('una cuenta existente conserva su nombre y se avisa', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/usuarios', () => []).en('POST', '/usuarios/guardas', () =>
+      miembro(4, 'Nombre Registrado'),
+    );
+    await e.iniciar('/admin/seguridad');
+    await page.getByRole('button', { name: 'Invitar guarda' }).first().click();
+    const dialogo = page.getByRole('dialog', { name: 'Invitar guarda de portería' });
+    await dialogo.getByLabel('Nombre completo').fill('Otro Nombre');
+    await dialogo.getByLabel('Correo electrónico').fill('nombre@pruebas.example.com');
+    await dialogo.getByRole('button', { name: 'Invitar' }).click();
+    await expect(page.getByText(/se conservó su nombre: Nombre Registrado/)).toBeVisible();
+  });
+
+  test('los administradores y consejeros no tienen acciones de cuenta', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/usuarios', () => [miembro(5, 'Ana Consejera', { rol: 'CONSEJO' }), RESIDENTE]);
+    await e.iniciar('/admin/usuarios');
+    await page.getByRole('button', { name: 'Acciones de Ana Consejera' }).click();
+    await expect(page.getByText('los gestiona tuCasa')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Desactivar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Acciones de Laura Residente' }).click();
+    await page.getByRole('menuitem', { name: 'Restablecer verificación en dos pasos' }).click();
+    await expect(
+      page.getByRole('dialog', { name: '¿Restablecer la verificación en dos pasos?' }),
+    ).toBeVisible();
   });
 
   test('sin guardas invita a crear el primero', async ({ page }) => {

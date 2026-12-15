@@ -21,8 +21,20 @@ import { CampoPesos } from '../../shared/campo-pesos';
 
 type MovimientoFondo = Fondo['movimientos'][number];
 
-/** Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. */
-const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'AJUSTE'];
+/**
+ * Los aportes los genera la facturación; aquí se registran usos, rendimientos y ajustes. El ajuste
+ * a la baja (una corrección contable) va a la API como un AJUSTE con valor negativo.
+ */
+type OpcionMovimiento = Exclude<TipoMovimientoFondo, 'APORTE'> | 'AJUSTE_BAJA';
+const OPCIONES: readonly { valor: OpcionMovimiento; texto: string }[] = [
+  { valor: 'USO', texto: NOMBRE_MOVIMIENTO_FONDO.USO },
+  { valor: 'RENDIMIENTO', texto: NOMBRE_MOVIMIENTO_FONDO.RENDIMIENTO },
+  { valor: 'AJUSTE', texto: 'Ajuste que suma al fondo' },
+  { valor: 'AJUSTE_BAJA', texto: 'Ajuste que resta del fondo' },
+];
+
+/** Días hacia atrás que admite la fecha de un movimiento (el mismo límite de la API). */
+const DIAS_ATRAS_MAXIMO = 365;
 
 /** Fondo de imprevistos (Ley 675, art. 35): saldo, movimientos y registro de usos con su soporte. */
 @Component({
@@ -63,8 +75,8 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
             <mat-form-field>
               <mat-label>Tipo</mat-label>
               <mat-select formControlName="tipo">
-                @for (t of tipos; track t) {
-                  <mat-option [value]="t">{{ nombres[t] }}</mat-option>
+                @for (o of opciones; track o.valor) {
+                  <mat-option [value]="o.valor">{{ o.texto }}</mat-option>
                 }
               </mat-select>
               <mat-error tcErrorCampo></mat-error>
@@ -77,7 +89,13 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
             </mat-form-field>
             <mat-form-field>
               <mat-label>Fecha</mat-label>
-              <input matInput [matDatepicker]="selectorFecha1" formControlName="fecha" />
+              <input
+                matInput
+                [matDatepicker]="selectorFecha1"
+                [min]="fechaMinima"
+                [max]="hoy"
+                formControlName="fecha"
+              />
               <mat-datepicker-toggle matIconSuffix [for]="selectorFecha1" />
               <mat-datepicker #selectorFecha1 />
               <mat-error tcErrorCampo></mat-error>
@@ -103,12 +121,19 @@ const TIPOS_MANUALES: readonly TipoMovimientoFondo[] = ['USO', 'RENDIMIENTO', 'A
             <input matInput formControlName="descripcion" maxlength="500" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
+          @if (esBaja()) {
+            <p class="m-0 text-sm">
+              Un ajuste que resta corrige un error del registro (por ejemplo, un rendimiento mal
+              digitado). Necesita el soporte que lo justifica y no puede dejar el fondo en negativo.
+            </p>
+          }
           <tc-campo-archivo
             [etiqueta]="
-              'Soporte del movimiento (factura o comprobante)' + (esUso() ? '' : ' (opcional)')
+              'Soporte del movimiento (factura o comprobante)' +
+              (exigeSoporte() ? '' : ' (opcional)')
             "
             accept="application/pdf,image/png,image/jpeg"
-            [obligatorio]="esUso()"
+            [obligatorio]="exigeSoporte()"
             [(archivo)]="soporte"
           />
           <div>
@@ -162,8 +187,12 @@ export class CarteraFondo implements OnInit {
   readonly esAdmin = input.required<boolean>();
   private readonly api = inject(CarteraApi);
   private readonly registros = inject(RegistrosApi);
-  protected readonly tipos = TIPOS_MANUALES;
+  protected readonly opciones = OPCIONES;
   protected readonly nombres = NOMBRE_MOVIMIENTO_FONDO;
+  protected readonly hoy = aFechaLocal(new Date());
+  protected readonly fechaMinima = aFechaLocal(
+    new Date(Date.now() - DIAS_ATRAS_MAXIMO * 24 * 60 * 60 * 1000),
+  );
   protected readonly pesos = formatearPesos;
   protected readonly fondo = signal<Fondo | null>(null);
   private readonly movimientos = computed<MovimientoFondo[]>(() => this.fondo()?.movimientos ?? []);
@@ -178,7 +207,7 @@ export class CarteraFondo implements OnInit {
   protected readonly error = signal<string | null>(null);
   private readonly soporte = signal<File | null>(null);
   protected readonly formulario = inject(NonNullableFormBuilder).group({
-    tipo: ['USO' as TipoMovimientoFondo, Validators.required],
+    tipo: ['USO' as OpcionMovimiento, Validators.required],
     valor: ['', Validators.required],
     fecha: [aFechaLocal(new Date()), Validators.required],
     descripcion: ['', [Validators.required, Validators.maxLength(500)]],
@@ -188,6 +217,8 @@ export class CarteraFondo implements OnInit {
     initialValue: this.formulario.controls.tipo.value,
   });
   protected readonly esUso = computed(() => this.tipo() === 'USO');
+  protected readonly esBaja = computed(() => this.tipo() === 'AJUSTE_BAJA');
+  protected readonly exigeSoporte = computed(() => this.esUso() || this.esBaja());
   protected readonly actas = signal<Documento[]>([]);
 
   ngOnInit(): void {
@@ -196,6 +227,7 @@ export class CarteraFondo implements OnInit {
 
   protected listo(): boolean {
     if (this.formulario.invalid) return false;
+    if (this.esBaja()) return this.soporte() !== null;
     return !this.esUso() || (this.formulario.controls.acta.value !== '' && this.soporte() !== null);
   }
 
@@ -223,8 +255,8 @@ export class CarteraFondo implements OnInit {
     this.error.set(null);
     try {
       await this.api.registrarMovimientoFondo({
-        tipo: v.tipo,
-        valor,
+        tipo: v.tipo === 'AJUSTE_BAJA' ? 'AJUSTE' : v.tipo,
+        valor: v.tipo === 'AJUSTE_BAJA' ? -valor : valor,
         fecha: v.fecha,
         descripcion: v.descripcion.trim(),
         actaDocumentoId: v.tipo === 'USO' ? v.acta : null,

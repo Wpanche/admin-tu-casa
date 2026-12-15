@@ -10,6 +10,7 @@ from app.domain.suscripciones import limpiar_url_demo
 from app.domain.vitrina import (
     MAX_LEMA,
     limpiar_lema,
+    limpiar_telefono_contacto,
     limpiar_whatsapp,
     validar_anio_construccion,
 )
@@ -61,6 +62,40 @@ def test_whatsapp_invalido(invalido: str) -> None:
     with pytest.raises(DatosInvalidos) as error:
         limpiar_whatsapp(invalido)
     assert error.value.codigo == "WHATSAPP_INVALIDO"
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("601 234 5678", "601 234 5678"),
+        ("  +57 (300)  123-4567 ", "+57 (300) 123-4567"),
+        ("6012345678 ext. 12", "6012345678 ext. 12"),
+        ("601.234.5678 x9", "601.234.5678 x9"),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_telefono_de_contacto_valido(entrada: str | None, esperado: str | None) -> None:
+    assert limpiar_telefono_contacto(entrada) == esperado
+
+
+@pytest.mark.parametrize(
+    "invalido",
+    [
+        "llámenos ya",
+        "123",
+        "abc1234567",
+        "601 234 5678 o 300",
+        "ext 1234567",
+        "12 ext 345678",
+        "٣٠٠١٢٣٤٥٦٧",
+        "+57 300 123 4567 89 012",
+    ],
+)
+def test_telefono_de_contacto_invalido(invalido: str) -> None:
+    with pytest.raises(DatosInvalidos) as error:
+        limpiar_telefono_contacto(invalido)
+    assert error.value.codigo == "TELEFONO_INVALIDO"
 
 
 def test_anio_de_construccion_entre_1900_y_el_anio_actual() -> None:

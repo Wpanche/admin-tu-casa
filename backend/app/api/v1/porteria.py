@@ -137,6 +137,7 @@ async def registrar_ingreso(
     registro = await visitas.registrar_ingreso(
         uow,
         deps.reloj,
+        deps.notificaciones,
         contexto,
         visita_id,
         entrada.metodo,
@@ -153,7 +154,13 @@ async def aplicar_protocolo(
     visita_id: UUID, uow: Uow, deps: Deps, contexto: Contexto, entrada: ProtocoloEntrada
 ) -> AccesoSalida:
     registro = await visitas.aplicar_protocolo(
-        uow, deps.reloj, contexto, visita_id, entrada.documento_verificado, entrada.observaciones
+        uow,
+        deps.reloj,
+        deps.notificaciones,
+        contexto,
+        visita_id,
+        entrada.documento_verificado,
+        entrada.observaciones,
     )
     return AccesoSalida.desde(registro)
 
@@ -168,6 +175,7 @@ async def registrar_manual(
     registro = await visitas.registrar_manual(
         uow,
         deps.reloj,
+        deps.notificaciones,
         contexto,
         entrada.unidad_id,
         entrada.tipo,

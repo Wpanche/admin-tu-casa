@@ -1120,3 +1120,66 @@ async def test_la_alerta_de_exoneracion_no_guarda_la_placa(
         "Exoneración de parqueadero por $6.000 el 01/12/2026 "
         f"(cobro {cobros[1]['consecutivo']}: Visita del técnico)."
     )
+
+
+async def test_visitante_aprobado_en_porteria_parquea_el_maximo_de_visitantes(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    """La ventana para registrar el ingreso tras la aprobación no limita el parqueo: rige
+    ``horas_max_visitante`` (4 h por defecto) y no salen alertas falsas de tiempo excedido."""
+    c = await _conjunto(cliente, escenario)
+    guarda = c.guarda.encabezados(c.id)
+    solicitud = await cliente.post(
+        "/api/v1/porteria/visitas",
+        headers=guarda,
+        json={
+            "unidadId": str(c.unidad),
+            "nombreVisitante": "Carlos Ruiz",
+            "documentoVisitante": "79123456",
+            "placaVehiculo": "KLM456",
+        },
+    )
+    assert solicitud.status_code == 201, solicitud.text
+    visita = solicitud.json()["id"]
+    aprobada = await cliente.post(
+        f"/api/v1/visitas/{visita}/respuesta",
+        headers=c.residente.encabezados(c.id),
+        json={"aprobar": True},
+    )
+    assert aprobada.status_code == 200, aprobada.text
+    ingreso = await cliente.post(
+        f"/api/v1/porteria/visitas/{visita}/ingreso",
+        headers=guarda,
+        json={"metodo": "QR", "documentoVerificado": True},
+    )
+    assert ingreso.status_code == 201, ingreso.text
+
+    def duracion(ocupacion: dict[str, Any]) -> timedelta:
+        return datetime.fromisoformat(ocupacion["finPrevisto"]) - datetime.fromisoformat(
+            ocupacion["inicio"]
+        )
+
+    asignada = await cliente.post(
+        "/api/v1/parqueaderos/visitantes",
+        headers=guarda,
+        json={
+            "registroAccesoId": ingreso.json()["id"],
+            "parqueaderoId": str(c.celdas["V-01"]),
+            "tipoVehiculo": "CARRO",
+        },
+    )
+    assert asignada.status_code == 201, asignada.text
+    assert duracion(asignada.json()) == timedelta(hours=4)
+
+    _atrasar(escenario, asignada.json()["id"], 10)
+    mapa = await _mapa(cliente, c)
+    assert mapa["V-01"]["ocupacion"]["excedida"] is False
+
+    reasignada = await cliente.post(
+        f"/api/v1/parqueaderos/ocupaciones/{asignada.json()['id']}/reasignacion",
+        headers=guarda,
+        json={"parqueaderoId": str(c.celdas["V-02"])},
+    )
+    assert reasignada.status_code == 200, reasignada.text
+    assert duracion(reasignada.json()) == timedelta(hours=4)
+    assert reasignada.json()["excedida"] is False

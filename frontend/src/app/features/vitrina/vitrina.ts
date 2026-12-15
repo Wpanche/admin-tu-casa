@@ -1,5 +1,11 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  type AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { PortadaVitrina } from './portada-vitrina';
 import { ColorPagina } from './color-pagina';
@@ -24,6 +30,21 @@ import { Vacantes } from './vacantes';
 /** Lo mismo que exige la API para publicar. */
 const MIN_DESCRIPCION = 40;
 const DIRECCION_WEB = /^[a-z0-9]([a-z0-9-]{1,58}[a-z0-9])$/;
+/** Números con espacios, guiones, puntos, paréntesis, «+» inicial y extensión final (la regla de la API). */
+const TELEFONO = /^\+?[0-9][0-9\s().-]*(?:\s*(?:ext\.?|x)\s*[0-9]{1,6})?$/i;
+
+/**
+ * Teléfono de contacto que sirve para marcar. Solo se valida al escribirlo: un teléfono guardado
+ * antes de esta regla no impide guardar los demás campos (la API hace lo mismo).
+ */
+export function telefonoContactoValido(control: AbstractControl): ValidationErrors | null {
+  const valor = String(control.value ?? '').trim();
+  if (!valor || control.pristine) return null;
+  const principal = valor.split(/ext|x/i)[0];
+  return TELEFONO.test(valor) && (principal.match(/[0-9]/g)?.length ?? 0) >= 7
+    ? null
+    : { telefono: 'Escribe solo números, por ejemplo 601 234 5678 (puede terminar en «ext 12»).' };
+}
 
 /**
  * Página pública del conjunto: lo que la administración publica en el dominio principal de
@@ -225,7 +246,10 @@ export class PaginaVitrina {
     descripcion: ['', Validators.maxLength(4000)],
     servicios: [''],
     correoContacto: ['', [correoConDominio, Validators.maxLength(254)]],
-    telefonoContacto: ['', [Validators.minLength(7), Validators.maxLength(20)]],
+    telefonoContacto: [
+      '',
+      [Validators.minLength(7), Validators.maxLength(20), telefonoContactoValido],
+    ],
     mostrarDireccion: [true],
     publicada: [false],
     horarioAtencion: [''],

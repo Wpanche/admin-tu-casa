@@ -9,6 +9,7 @@ import { DomiciliosApi } from '../../core/api/domicilios-api';
 import type { DomicilioEsperado } from '../../core/api/tipos';
 import { mensajeDeError } from '../../shared/errores';
 import { VALIDACION } from '../../shared/validacion';
+import { documentoValido, limpiarDocumento, limpiarPlaca, placaValida } from './validacion-porteria';
 import { descripcionDomicilio } from '../domicilios/etiquetas-domicilios';
 
 /**
@@ -49,7 +50,7 @@ import { descripcionDomicilio } from '../domicilios/etiquetas-domicilios';
           </mat-form-field>
           <mat-form-field>
             <mat-label>Documento</mat-label>
-            <input matInput formControlName="documento" maxlength="20" autocomplete="off" />
+            <input matInput formControlName="documento" maxlength="30" autocomplete="off" />
             <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
           <mat-form-field>
@@ -61,6 +62,7 @@ import { descripcionDomicilio } from '../domicilios/etiquetas-domicilios';
               autocomplete="off"
               autocapitalize="characters"
             />
+            <mat-error tcErrorCampo></mat-error>
           </mat-form-field>
         }
         <mat-checkbox formControlName="verificado">
@@ -99,8 +101,8 @@ export class DialogoIngresoDomicilio {
 
   protected readonly formulario = inject(NonNullableFormBuilder).group({
     nombre: ['', this.anunciado() ? [] : [Validators.required, Validators.minLength(3)]],
-    documento: ['', this.anunciado() ? [] : [Validators.required, Validators.pattern(/^[A-Za-z0-9.\- ]{3,20}$/)]],
-    placa: ['', Validators.maxLength(10)],
+    documento: ['', this.anunciado() ? [] : [Validators.required, documentoValido]],
+    placa: ['', placaValida],
     verificado: [false, Validators.requiredTrue],
   });
 
@@ -121,8 +123,8 @@ export class DialogoIngresoDomicilio {
             : {
                 documentoVerificado: true,
                 nombre: v.nombre.trim(),
-                documento: v.documento.replace(/[.\-\s]/g, '').toUpperCase(),
-                placa: v.placa.replace(/[\s-]/g, '').toUpperCase() || null,
+                documento: limpiarDocumento(v.documento),
+                placa: limpiarPlaca(v.placa) || null,
               },
         ),
       );

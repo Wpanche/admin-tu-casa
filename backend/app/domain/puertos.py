@@ -384,6 +384,12 @@ class RepositorioNotificaciones(Protocol):
 
     async def sin_leer(self, usuario_id: UUID, conjunto_id: UUID | None) -> int: ...
 
+    async def recibio_desde(
+        self, usuario_id: UUID, conjunto_id: UUID | None, tipo: str, desde: datetime
+    ) -> bool:
+        """Si la persona recibió un aviso de ``tipo`` en el conjunto desde ``desde``."""
+        ...
+
     async def marcar_leida(self, notificacion_id: UUID, usuario_id: UUID, cuando: datetime) -> bool:
         """Marca una notificación propia; ``False`` si no existe o es de otra persona."""
         ...
@@ -1023,8 +1029,11 @@ class RepositorioVisitas(Protocol):
     async def por_codigo_qr(self, conjunto_id: UUID, codigo: UUID) -> AutorizacionVisita | None: ...
 
     async def por_codigo_corto(
-        self, conjunto_id: UUID, codigo: str
-    ) -> AutorizacionVisita | None: ...
+        self, conjunto_id: UUID, codigo: str, recientes_desde: datetime
+    ) -> AutorizacionVisita | None:
+        """La visita vigente con ese código o, si no hay, la más reciente que lo usó y cuya
+        franja terminó después de ``recientes_desde``."""
+        ...
 
     async def vigentes_por_documento(
         self, conjunto_id: UUID, documento: str, ahora: datetime

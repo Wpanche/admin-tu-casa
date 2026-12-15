@@ -29,6 +29,7 @@ from app.domain.porteria import (
     AVISO_CORRESPONDENCIA,
     AVISO_CORRESPONDENCIA_ENTREGADA,
     AVISO_CORRESPONDENCIA_PENDIENTE,
+    TOLERANCIA_LLEGADA_ANTICIPADA,
     AutorizacionVisita,
     Correspondencia,
     CorrespondenciaPorRecordar,
@@ -160,7 +161,8 @@ async def ficha_unidad(
                 contexto.conjunto_id,
                 unidades,
                 desde=ahora,
-                hasta=ahora,
+                # Incluye las que empiezan pronto: el visitante puede llegar un poco antes.
+                hasta=ahora + TOLERANCIA_LLEGADA_ANTICIPADA,
                 estados=frozenset({EstadoVisita.PENDIENTE, EstadoVisita.ESPERANDO_RESIDENTE}),
             )
         ),

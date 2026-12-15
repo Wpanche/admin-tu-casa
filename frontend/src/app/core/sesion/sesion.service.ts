@@ -47,6 +47,11 @@ export class SesionService {
     this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.tipoResidente === 'PROPIETARIO'),
   );
 
+  /** Vive en alguna unidad del conjunto activo (el propietario no residente, no). */
+  readonly habitaUnidad = computed(() =>
+    this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.resideEnUnidad),
+  );
+
   readonly superAdmin = computed(() => this.perfil()?.superAdmin ?? false);
 
   tieneRol(...roles: Rol[]): boolean {

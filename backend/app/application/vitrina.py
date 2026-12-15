@@ -31,6 +31,7 @@ from app.domain.vitrina import (
     limpiar_horario,
     limpiar_lema,
     limpiar_servicios,
+    limpiar_telefono_contacto,
     limpiar_whatsapp,
     sugerir_direccion_web,
     validar_anio_construccion,
@@ -221,6 +222,15 @@ def _texto_opcional(valor: str | None) -> str | None:
     return limpio or None
 
 
+def _telefono_contacto(telefono: str | None, anterior: Vitrina | None) -> str | None:
+    """El teléfono se valida al cambiarlo: uno guardado antes de la validación (texto libre) no
+    impide guardar los demás campos de la página."""
+    texto = _texto_opcional(telefono)
+    if anterior is not None and texto is not None and texto == anterior.telefono_contacto:
+        return texto
+    return limpiar_telefono_contacto(texto)
+
+
 def _con_lo_guardado(datos: DatosVitrina, anterior: Vitrina | None) -> DatosVitrina:
     """Los campos opcionales que el cliente no envió toman el valor guardado."""
     if datos.enviados is None or anterior is None:
@@ -265,7 +275,7 @@ async def guardar(
         servicios=limpiar_servicios(datos.servicios),
         mostrar_direccion=datos.mostrar_direccion,
         correo_contacto=_texto_opcional(datos.correo_contacto),
-        telefono_contacto=_texto_opcional(datos.telefono_contacto),
+        telefono_contacto=_telefono_contacto(datos.telefono_contacto, anterior),
         actualizada_en=ahora,
         horario_atencion=limpiar_horario(datos.horario_atencion),
         sector=datos.sector.strip(),
@@ -287,7 +297,7 @@ async def guardar(
         raise DatosInvalidos(
             "DESCRIPCION_INVALIDA", "La descripción admite máximo 4.000 caracteres"
         )
-    validar_contacto(vitrina.correo_contacto, vitrina.telefono_contacto)
+    validar_contacto(vitrina.correo_contacto)
     exigir_publicable(vitrina)
     await uow.vitrina.guardar(vitrina, contexto.usuario.id, ahora)
     # La primera vez que se guarda sin publicar no hay nada que retirar.

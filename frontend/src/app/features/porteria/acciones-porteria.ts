@@ -52,19 +52,22 @@ export class AccionesPorteria {
       await this.llamar(visita.unidadId, visita.id);
       return false;
     }
-    if (resultado) {
-      const nombre = resultado.nombrePersona ?? 'el visitante';
-      if (resultado.tipo === 'VISITANTE' && resultado.placa) {
-        // El visitante llegó en vehículo: un toque lleva al mapa para asignarle celda.
-        this.avisos
-          .open(`Ingreso de ${nombre} registrado.`, 'Asignar parqueadero', { duration: 10000 })
-          .onAction()
-          .subscribe(() => void this.asignarParqueadero(resultado));
-      } else {
-        this.aviso(`Ingreso de ${nombre} registrado.`);
-      }
-    }
+    if (resultado) this.avisarIngreso(resultado);
     return resultado !== undefined;
+  }
+
+  /** Confirma el ingreso; si el visitante llegó en vehículo, ofrece asignarle celda. */
+  private avisarIngreso(resultado: Acceso): void {
+    const nombre = resultado.nombrePersona ?? 'el visitante';
+    if (resultado.tipo === 'VISITANTE' && resultado.placa) {
+      // El visitante llegó en vehículo: un toque lleva al mapa para asignarle celda.
+      this.avisos
+        .open(`Ingreso de ${nombre} registrado.`, 'Asignar parqueadero', { duration: 10000 })
+        .onAction()
+        .subscribe(() => void this.asignarParqueadero(resultado));
+    } else {
+      this.aviso(`Ingreso de ${nombre} registrado.`);
+    }
   }
 
   /** Abre el mapa de parqueaderos con el diálogo de asignación para este ingreso. */
@@ -85,11 +88,16 @@ export class AccionesPorteria {
   }
 
   async visitanteSinAutorizacion(unidad: UnidadPorteria): Promise<boolean> {
-    const visita = await firstValueFrom(
+    const resultado = await firstValueFrom(
       this.dialogo.open(DialogoSinAutorizacion, { ...ANCHO, data: unidad }).afterClosed(),
     );
-    if (!visita) return false;
-    await this.abrirVisita(visita, 'APROBACION_RESIDENTE');
+    if (!resultado) return false;
+    if ('horaEntrada' in resultado) {
+      // Unidad sin residentes en la app: el ingreso ya quedó registrado por protocolo.
+      this.avisarIngreso(resultado);
+    } else {
+      await this.abrirVisita(resultado, 'APROBACION_RESIDENTE');
+    }
     return true;
   }
 

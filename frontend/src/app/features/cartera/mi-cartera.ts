@@ -118,7 +118,8 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
         <button
           mat-stroked-button
           type="button"
-          [disabled]="ocupado() || enTramite('PAZ_Y_SALVO')"
+          [disabled]="ocupado() || enTramite('PAZ_Y_SALVO') || e.saldoPendiente > 0"
+          [attr.aria-describedby]="e.saldoPendiente > 0 ? 'paz-y-salvo-con-saldo' : null"
           (click)="solicitar('PAZ_Y_SALVO')"
         >
           {{ enTramite('PAZ_Y_SALVO') ? 'Paz y salvo solicitado' : 'Solicitar paz y salvo' }}
@@ -136,6 +137,12 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
           }}
         </button>
       </div>
+      @if (e.saldoPendiente > 0 && !enTramite('PAZ_Y_SALVO')) {
+        <p id="paz-y-salvo-con-saldo" class="m-0 max-w-3xl text-sm">
+          El paz y salvo se pide sin saldo pendiente. Tienes un saldo de
+          {{ pesos(e.saldoPendiente) }}: págalo o pide un certificado de deuda.
+        </p>
+      }
 
       <section aria-labelledby="cuentas-titulo">
         <h2 id="cuentas-titulo" class="mb-1 mt-4 text-lg">Cuentas de cobro</h2>

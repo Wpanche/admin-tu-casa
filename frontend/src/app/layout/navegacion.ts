@@ -27,6 +27,11 @@ export interface EntradaMenu {
   readonly soloPropietarios?: boolean;
   /** Roles que no la ven aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
   readonly excluir?: readonly Rol[];
+  /**
+   * Por el rol RESIDENT, solo la ven quienes viven en alguna unidad: el propietario no residente
+   * no hace visitas, domicilios ni trasteos, ni recibe correspondencia.
+   */
+  readonly soloHabitantes?: boolean;
   /** Complemento que tuCasa enciende por conjunto: oculta mientras esté apagado. */
   readonly complemento?: 'vigilancia' | 'tiendas' | 'emprendimientos';
 }
@@ -122,6 +127,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Mis visitas',
     icono: 'qr_code_2',
     roles: ['RESIDENT'],
+    soloHabitantes: true,
   },
   {
     ruta: '/parqueadero',
@@ -129,6 +135,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Mi parqueadero',
     icono: 'garage',
     roles: ['RESIDENT'],
+    soloHabitantes: true,
   },
   {
     ruta: '/domicilios',
@@ -136,6 +143,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Mis domicilios',
     icono: 'delivery_dining',
     roles: ['RESIDENT'],
+    soloHabitantes: true,
   },
   {
     ruta: '/mis-pagos',
@@ -157,6 +165,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Correspondencia',
     icono: 'inventory_2',
     roles: ['GUARD', 'ADMIN', 'RESIDENT'],
+    soloHabitantes: true,
   },
   {
     ruta: '/trasteos',
@@ -164,6 +173,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Trasteos',
     icono: 'local_shipping',
     roles: ['GUARD', 'ADMIN', 'RESIDENT'],
+    soloHabitantes: true,
   },
   {
     ruta: '/porteria/minuta',
@@ -361,6 +371,20 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
     roles: [],
   },
 ];
+
+/**
+ * Si alguno de los roles de la entrada le da acceso. Con ``soloHabitantes``, el rol RESIDENT
+ * cuenta solo si la persona vive en alguna unidad (``habita``).
+ */
+export function tieneRolDeEntrada(
+  entrada: EntradaMenu,
+  roles: ReadonlySet<Rol>,
+  habita: boolean,
+): boolean {
+  return entrada.roles.some(
+    (r) => roles.has(r) && (r !== 'RESIDENT' || !entrada.soloHabitantes || habita),
+  );
+}
 
 export interface SeccionMenu {
   readonly grupo: GrupoMenu;

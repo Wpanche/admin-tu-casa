@@ -21,6 +21,7 @@ from app.domain.enums import (
     EstadoCompromisoSorteo,
     EstadoPrestamo,
     OrigenAsignacion,
+    OrigenVisita,
     Rol,
     TipoAcceso,
     TipoOcupacion,
@@ -51,6 +52,7 @@ from app.domain.parqueaderos import (
     sortear,
     sortear_por_tipo,
 )
+from app.domain.porteria import AutorizacionVisita
 from app.domain.puertos import (
     AvisoInmediato,
     EventoTiempoReal,
@@ -288,6 +290,17 @@ async def sugerencias(
     return [c for _, _, c in sorted(candidatas, key=lambda x: (x[0], x[1]))]
 
 
+def _fin_autorizacion(visita: AutorizacionVisita | None) -> datetime | None:
+    """Hasta cuándo autoriza la visita la estadía del vehículo.
+
+    Solo la franja de una visita previa limita el parqueo. En una visita aprobada en portería
+    (o ingresada por protocolo) ``fecha_fin`` es la espera o la ventana para registrar el
+    ingreso, no la estadía: rige solo ``horas_max_visitante``."""
+    if visita is None or visita.origen == OrigenVisita.EN_PORTERIA:
+        return None
+    return visita.fecha_fin
+
+
 async def _exigir_libre_para_visitante(
     uow: UnidadDeTrabajo,
     configuracion: ConfiguracionParqueaderos,
@@ -335,7 +348,7 @@ async def asignar_visitante(
     fin_autorizacion = None
     if registro.autorizacion_id is not None:
         visita = await uow.visitas.por_id(conjunto_id, registro.autorizacion_id)
-        fin_autorizacion = visita.fecha_fin if visita else None
+        fin_autorizacion = _fin_autorizacion(visita)
     prestamo = situacion.prestamo
     ocupacion = await uow.ocupaciones.crear(
         NuevaOcupacion(
@@ -457,7 +470,7 @@ async def reasignar_visitante(
     fin_autorizacion = None
     if registro is not None and registro.autorizacion_id is not None:
         visita = await uow.visitas.por_id(conjunto_id, registro.autorizacion_id)
-        fin_autorizacion = visita.fecha_fin if visita else None
+        fin_autorizacion = _fin_autorizacion(visita)
     prestamo = situacion.prestamo
     await uow.ocupaciones.mover(
         conjunto_id,
