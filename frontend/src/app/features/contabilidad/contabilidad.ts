@@ -140,7 +140,11 @@ function mesAnterior(): string {
                     </td>
                     <td class="font-mono text-xs break-all">{{ x.hashSha256 }}</td>
                     <td>
-                      <button mat-button type="button" (click)="descargar(x.id)">Descargar</button>
+                      @if (puedeDescargar()) {
+                        <button mat-button type="button" (click)="descargar(x.id)">
+                          Descargar
+                        </button>
+                      }
                     </td>
                   </tr>
                 } @empty {
@@ -352,6 +356,10 @@ export class Contabilidad {
   protected readonly nombreEstadoNota = NOMBRE_ESTADO_NOTA_CREDITO;
   protected readonly pesos = formatearPesos;
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
+  /** El auditor consulta las exportaciones, pero el archivo solo lo bajan ADMIN y revisor. */
+  protected readonly puedeDescargar = computed(() =>
+    this.sesion.tieneRol('ADMIN', 'REVISOR_FISCAL'),
+  );
   protected readonly exportaciones = signal<Exportacion[]>([]);
   protected readonly facturas = signal<FacturaElectronica[]>([]);
   protected readonly estadoFactura = signal<EstadoFactura | null>(null);

@@ -8,6 +8,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
+import { ErrorApi } from '../../core/api/tipos';
 import type {
   Certificado,
   EstadoCuentaCartera,
@@ -65,6 +66,12 @@ type CuentaDeUnidad = EstadoCuentaCartera['cuentas'][number];
     }
     @if (unidades().length === 0) {
       <p class="tc-aviso max-w-xl">Tu cuenta no está asociada a una unidad como residente.</p>
+    }
+    @if (sinAcceso()) {
+      <p class="tc-aviso max-w-xl">
+        No tienes acceso al estado de cuenta de esta unidad. Si lo necesitas, pídele al propietario
+        o a la administración que te habilite «Ve finanzas».
+      </p>
     }
     @if (cargando()) {
       <mat-progress-bar mode="indeterminate" aria-label="Cargando" />
@@ -339,6 +346,8 @@ export class MiCartera {
     (p) => p.observacionAdmin ?? '',
   );
   protected readonly cargando = signal(false);
+  /** La persona no ve las finanzas de la unidad elegida (familiar sin permiso del titular). */
+  protected readonly sinAcceso = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly pesos = formatearPesos;
@@ -373,8 +382,15 @@ export class MiCartera {
       this.medios.set(medios);
       this.pagos.set(pagos);
       this.certificados.set(certificados.filter((c) => c.unidadId === unidadId));
+      this.sinAcceso.set(false);
     } catch (e) {
-      this.error.set(mensajeDeError(e));
+      this.estado.set(null);
+      this.pagos.set([]);
+      this.certificados.set([]);
+      // El familiar a quien el titular no le habilitó las finanzas recibe 404 (o 403): no es
+      // una falla, es que esa cartera no es para él.
+      if (e instanceof ErrorApi && (e.estado === 404 || e.estado === 403)) this.sinAcceso.set(true);
+      else this.error.set(mensajeDeError(e));
     } finally {
       this.cargando.set(false);
     }

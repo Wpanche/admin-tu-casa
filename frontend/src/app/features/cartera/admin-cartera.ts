@@ -47,9 +47,12 @@ import { CarteraPagos } from './cartera-pagos';
       <mat-tab label="Indicadores">
         <ng-template matTabContent><tc-cartera-indicadores /></ng-template>
       </mat-tab>
-      <mat-tab label="Pagos por revisar">
-        <ng-template matTabContent><tc-cartera-bandeja [esAdmin]="esAdmin()" /></ng-template>
-      </mat-tab>
+      @if (esAdmin()) {
+        <!-- La bandeja es de la administración: el API responde 403 a los órganos de control. -->
+        <mat-tab label="Pagos por revisar">
+          <ng-template matTabContent><tc-cartera-bandeja [esAdmin]="esAdmin()" /></ng-template>
+        </mat-tab>
+      }
       <mat-tab label="Pagos">
         <ng-template matTabContent><tc-cartera-pagos [esAdmin]="esAdmin()" /></ng-template>
       </mat-tab>
@@ -84,7 +87,7 @@ export class AdminCartera {
   /** Claves de las pestañas en orden, para abrir una desde un enlace (`?pestana=certificados`). */
   private readonly pestanas = computed(() => [
     'indicadores',
-    'pagos',
+    ...(this.esAdmin() ? ['pagos'] : []),
     'todos-los-pagos',
     ...(this.esAdmin() ? ['llaves'] : []),
     'cuentas',
