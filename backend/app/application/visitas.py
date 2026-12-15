@@ -33,6 +33,7 @@ from app.domain.enums import (
     Rol,
     TipoAcceso,
     TipoEventoDomicilios,
+    TipoIntentoPorteria,
 )
 from app.domain.porteria import (
     AVISO_INGRESO_DOMICILIO,
@@ -67,6 +68,9 @@ VENTANA_AVISO_INGRESO = timedelta(minutes=5)
 # Solicitudes de aprobación esperando respuesta a la vez para una misma unidad.
 MAX_SOLICITUDES_PENDIENTES = 3
 _VENTANA_INTENTOS = timedelta(minutes=1)
+# Búsquedas por documento sin resultado que admite cada guarda en esa ventana. Es más holgado
+# que el de códigos: un visitante sin autorización previa también da una búsqueda vacía.
+MAX_DOCUMENTOS_SIN_RESULTADO_POR_MINUTO = 10
 # Horizonte de las visitas "del día" que ve la portería al buscar por unidad.
 _HORIZONTE_DIA = timedelta(hours=12)
 # Un código corto ya usado, cancelado o vencido se reconoce (y no cuenta como intento fallido)
@@ -410,10 +414,31 @@ async def buscar_por_codigo(
 async def buscar_por_documento(
     uow: UnidadDeTrabajo, reloj: Reloj, contexto: ContextoConjunto, documento: str
 ) -> Sequence[AutorizacionVisita]:
+    """Visitas vigentes del documento. Como con los códigos cortos, las búsquedas sin
+    resultado se registran como intentos fallidos y se limitan por guarda en una ventana
+    deslizante de un minuto (frena recorrer documentos para saber quién visita el conjunto);
+    las que encuentran visitas no cuentan. Con el límite alcanzado no se busca."""
     _exigir_guarda(contexto)
-    return await uow.visitas.vigentes_por_documento(
-        contexto.conjunto_id, normalizar_documento(documento), reloj.ahora()
+    ahora = reloj.ahora()
+    if (
+        await uow.accesos.intentos_fallidos(
+            contexto.usuario.id, ahora - _VENTANA_INTENTOS, TipoIntentoPorteria.DOCUMENTO
+        )
+        >= MAX_DOCUMENTOS_SIN_RESULTADO_POR_MINUTO
+    ):
+        raise DemasiadosIntentos(
+            "DEMASIADOS_INTENTOS",
+            "Demasiadas búsquedas por documento sin resultado seguidas; espera un minuto "
+            "o busca por código o unidad",
+        )
+    encontradas = await uow.visitas.vigentes_por_documento(
+        contexto.conjunto_id, normalizar_documento(documento), ahora
     )
+    if not encontradas:
+        await uow.accesos.registrar_intento_fallido(
+            contexto.conjunto_id, contexto.usuario.id, ahora, TipoIntentoPorteria.DOCUMENTO
+        )
+    return encontradas
 
 
 async def visitas_del_dia(

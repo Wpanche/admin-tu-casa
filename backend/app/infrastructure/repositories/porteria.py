@@ -20,6 +20,7 @@ from app.domain.enums import (
     Rol,
     TipoAcceso,
     TipoCorrespondencia,
+    TipoIntentoPorteria,
     TipoTrasteo,
 )
 from app.domain.porteria import (
@@ -405,17 +406,28 @@ class RepositorioAccesosPostgres(RepositorioBase):
         )
 
     async def registrar_intento_fallido(
-        self, conjunto_id: UUID, guarda_id: UUID, cuando: datetime
+        self,
+        conjunto_id: UUID,
+        guarda_id: UUID,
+        cuando: datetime,
+        tipo: TipoIntentoPorteria = TipoIntentoPorteria.CODIGO,
     ) -> None:
         await self._ejecutar(
-            "INSERT INTO intentos_codigo (conjunto_id, guarda_id, creado_en) VALUES (%s, %s, %s)",
-            (conjunto_id, guarda_id, cuando),
+            "INSERT INTO intentos_codigo (conjunto_id, guarda_id, creado_en, tipo) "
+            "VALUES (%s, %s, %s, %s)",
+            (conjunto_id, guarda_id, cuando, tipo.value),
         )
 
-    async def intentos_fallidos(self, guarda_id: UUID, desde: datetime) -> int:
+    async def intentos_fallidos(
+        self,
+        guarda_id: UUID,
+        desde: datetime,
+        tipo: TipoIntentoPorteria = TipoIntentoPorteria.CODIGO,
+    ) -> int:
         fila = await self._uno_obligatorio(
-            "SELECT count(*) AS n FROM intentos_codigo WHERE guarda_id = %s AND creado_en >= %s",
-            (guarda_id, desde),
+            "SELECT count(*) AS n FROM intentos_codigo "
+            "WHERE guarda_id = %s AND tipo = %s AND creado_en >= %s",
+            (guarda_id, tipo.value, desde),
         )
         return int(fila["n"])
 

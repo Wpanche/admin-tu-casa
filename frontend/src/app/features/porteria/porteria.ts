@@ -433,6 +433,9 @@ export class Porteria {
   }
 
   private async porDocumento(documento: string): Promise<void> {
+    // Sin resultados viejos a la vista: si la búsqueda falla (p. ej. por el límite de búsquedas
+    // sin resultado), solo queda el mensaje.
+    this.visitasDocumento.set([]);
     await this.ejecutarBusqueda(async () => {
       const visitas = await this.api.visitasPorDocumento(
         documento.replace(/[.\-\s]/g, '').toUpperCase(),
