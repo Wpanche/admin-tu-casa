@@ -103,6 +103,52 @@ test('el visitante ve los precios guardados, cotiza su conjunto y escribe a tuCa
   );
 });
 
+test('ofrece WhatsApp, la agenda de demostraciones y las cifras públicas si vienen', async ({
+  page,
+}) => {
+  await abrir(page, {
+    ...TARIFA,
+    contacto: {
+      ...TARIFA.contacto!,
+      whatsapp: '573001234567',
+      urlDemo: 'https://agenda.pruebas.example.com/demo',
+    },
+    resumenPlataforma: { conjuntosActivos: 12, viviendasGestionadas: 3450 },
+  });
+  const heroe = page.getByRole('region', { name: /administración de tu conjunto/ });
+  await expect(heroe.getByRole('link', { name: 'Agenda una demostración' })).toHaveAttribute(
+    'href',
+    'https://agenda.pruebas.example.com/demo',
+  );
+  // Con agenda en línea, el botón de correo del encabezado se reemplaza.
+  await expect(heroe.getByRole('link', { name: 'Solicita una demostración' })).toHaveCount(0);
+  await expect(heroe.getByRole('link', { name: 'Escríbenos por WhatsApp' })).toHaveAttribute(
+    'href',
+    `https://wa.me/573001234567?text=${encodeURIComponent('Hola, quiero conocer tuCasa para mi conjunto.')}`,
+  );
+  await expect(heroe.getByText('3.450')).toBeVisible();
+  await expect(heroe.getByText('ya se administran con tuCasa')).toBeVisible();
+
+  // Si ya cotizó, el mensaje de WhatsApp dice cuántas viviendas tiene el conjunto.
+  const planes = page.getByRole('region', { name: PLANES });
+  await planes.getByLabel('Cantidad de viviendas').fill('120');
+  await expect(planes.getByText('$162.000')).toBeVisible();
+  const contacto = page.getByRole('region', { name: 'Hablemos de tu conjunto' });
+  await expect(contacto.getByRole('link', { name: 'WhatsApp +57 300 123 4567' })).toHaveAttribute(
+    'href',
+    /de%20120%20viviendas/,
+  );
+  await expect(contacto.getByRole('link', { name: 'Agenda una demostración' })).toBeVisible();
+});
+
+test('sin WhatsApp, agenda ni cifras públicas no muestra esos botones', async ({ page }) => {
+  await abrir(page, TARIFA);
+  await expect(page.getByRole('link', { name: 'Solicita una demostración' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Agenda una demostración' })).toHaveCount(0);
+  await expect(page.getByText('ya se administran con tuCasa')).toHaveCount(0);
+});
+
 test('sin tarifa publicada la página no muestra precios', async ({ page }) => {
   await abrir(page, { plan: null, contacto: null });
   await expect(page.getByText('Estamos preparando los planes.')).toBeVisible();

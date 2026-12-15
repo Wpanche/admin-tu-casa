@@ -468,6 +468,13 @@ export const routes: Routes = [
             title: 'Tarifa y facturación · tuCasa',
           },
           {
+            path: 'plataforma/pagina-venta',
+            canActivate: [superAdminGuard],
+            loadComponent: () =>
+              import('./features/plataforma/presencia-comercial').then((m) => m.PresenciaComercialPlataforma),
+            title: 'Página de venta · tuCasa',
+          },
+          {
             path: 'plataforma/suscripciones',
             canActivate: [superAdminGuard],
             loadComponent: () => import('./features/plataforma/suscripciones').then((m) => m.Suscripciones),
