@@ -54,7 +54,11 @@ import { coeficienteExacto, coeficienteLegible } from '../../shared/coeficientes
         <ng-container matColumnDef="numero">
           <th mat-header-cell *matHeaderCellDef tcColumna="numero" [tabla]="tabla">Número</th>
           <td mat-cell *matCellDef="let u">
-            <a [routerLink]="['/unidades', u.id]" class="underline">{{ u.numero }}</a>
+            @if (puedeVer(u)) {
+              <a [routerLink]="['/unidades', u.id]" class="underline">{{ u.numero }}</a>
+            } @else {
+              {{ u.numero }}
+            }
           </td>
         </ng-container>
         <ng-container matColumnDef="tipo">
@@ -83,6 +87,9 @@ export class Unidades {
   protected readonly columnas = ['torre', 'numero', 'tipo', 'coeficiente'];
   protected readonly esAdmin = computed(() => this.sesion.tieneRol('ADMIN'));
   protected readonly vista = signal<'listado' | 'propietarios'>('listado');
+  protected puedeVer(unidad: Unidad): boolean {
+    return this.sesion.puedeVerUnidad(unidad.id);
+  }
   protected tipo(unidad: Unidad): string {
     return NOMBRE_TIPO_UNIDAD[unidad.tipo];
   }

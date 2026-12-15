@@ -41,7 +41,7 @@ import {
   entradaDeRuta,
   type EntradaMenu,
   MENU_CONJUNTO,
-  tieneRolDeEntrada,
+  entradasVisibles,
   MENU_PLATAFORMA,
   requiereRutaExacta,
 } from './navegacion';
@@ -479,15 +479,7 @@ export class Shell {
       vigilancia: this.vigilancia.puedeRevisar(),
       ...this.comercio.disponibilidad(),
     };
-    return MENU_CONJUNTO.filter(
-      (e) =>
-        (e.complemento === undefined || complementos[e.complemento]) &&
-        !e.excluir?.some((r) => roles.has(r)) &&
-        (!e.soloPropietarios || propietario) &&
-        (e.roles.length === 0 ||
-          tieneRolDeEntrada(e, roles, habita) ||
-          (e.propietarios && propietario)),
-    );
+    return entradasVisibles(MENU_CONJUNTO, { roles, propietario, habita }, complementos);
   });
   protected readonly seccionesConjunto = computed(() => agruparMenu(this.menuConjunto()));
   protected readonly entradasNavegables = computed<readonly EntradaMenu[]>(() => [

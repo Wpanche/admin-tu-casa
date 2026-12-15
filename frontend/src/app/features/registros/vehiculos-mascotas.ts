@@ -74,7 +74,13 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
             <td><strong>{{ v.placa }}</strong></td>
             <td>{{ tipos[v.tipo] }}</td>
             <td>{{ v.marcaColor ?? '—' }}</td>
-            <td><a [routerLink]="['/unidades', v.unidadId]" class="underline">{{ etiquetaUnidad(v.unidadId) }}</a></td>
+            <td>
+              @if (esAdmin()) {
+                <a [routerLink]="['/unidades', v.unidadId]" class="underline">{{ etiquetaUnidad(v.unidadId) }}</a>
+              } @else {
+                {{ etiquetaUnidad(v.unidadId) }}
+              }
+            </td>
             <td><span class="tc-pastilla" [class]="clasesEstado[v.estado]">{{ estados[v.estado] }}</span></td>
             @if (esAdmin()) {
               <td class="text-right">

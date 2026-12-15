@@ -6,6 +6,7 @@ import { CLIENTE_IDENTIDAD } from '../auth/identidad';
 import { SesionService } from '../sesion/sesion.service';
 import { ComercioService } from '../sesion/comercio.service';
 import { VigilanciaService } from '../sesion/vigilancia.service';
+import { cumpleRegla, type ReglaAcceso } from '../../layout/navegacion';
 
 /** Exige sesión de Cognito y un usuario registrado en tuCasa. */
 export const sesionGuard: CanActivateFn = async (_ruta, estado): Promise<boolean | UrlTree> => {
@@ -78,11 +79,40 @@ export const comercioGuard: CanActivateFn = async (ruta) => {
   return (await comercio.consultar())[parte] ? true : inicio;
 };
 
-/** Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta). */
+/**
+ * Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta), con las mismas
+ * banderas del menú (`propietarios`, `soloPropietarios`, `soloHabitantes`, `excluir`): lo que el
+ * menú no muestra tampoco se abre escribiendo la URL.
+ */
 export const rolGuard: CanActivateFn = async (ruta) => {
   const sesion = inject(SesionService);
   const inicio = inject(Router).createUrlTree(['/']);
   await sesion.asegurar();
-  const roles = (ruta.data['roles'] ?? []) as Rol[];
-  return sesion.tieneRol(...roles) ? true : inicio;
+  const regla: ReglaAcceso = {
+    roles: (ruta.data['roles'] ?? []) as Rol[],
+    propietarios: ruta.data['propietarios'] === true,
+    soloPropietarios: ruta.data['soloPropietarios'] === true,
+    soloHabitantes: ruta.data['soloHabitantes'] === true,
+    excluir: (ruta.data['excluir'] ?? []) as Rol[],
+  };
+  // Sin roles en la ruta no entra nadie (a diferencia del menú, donde vacío es «todos»).
+  if (regla.roles.length === 0) return inicio;
+  const perfil = {
+    roles: sesion.roles(),
+    propietario: sesion.esPropietario(),
+    habita: sesion.habitaUnidad(),
+  };
+  return cumpleRegla(regla, perfil) ? true : inicio;
+};
+
+/**
+ * El detalle de una unidad (`:unidadId`) es para la administración y para quien tiene una
+ * membresía en ella: el API responde 404 a los demás, aunque vean el listado completo.
+ */
+export const unidadGuard: CanActivateFn = async (ruta) => {
+  const sesion = inject(SesionService);
+  const inicio = inject(Router).createUrlTree(['/unidades']);
+  await sesion.asegurar();
+  const unidadId = ruta.paramMap.get('unidadId');
+  return unidadId && sesion.puedeVerUnidad(unidadId) ? true : inicio;
 };
