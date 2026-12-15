@@ -1,3 +1,4 @@
+import type { AbstractControl } from '@angular/forms';
 import type { MatSnackBarConfig } from '@angular/material/snack-bar';
 import { ErrorApi } from '../core/api/tipos';
 import { ErrorIdentidad } from '../core/auth/identidad';
@@ -17,3 +18,18 @@ export const AVISO_ERROR: MatSnackBarConfig = {
   panelClass: 'tc-snack-error',
   politeness: 'assertive',
 };
+
+/**
+ * Si el API rechazó un dato con un código que corresponde a un campo, pone su mensaje en ese
+ * campo (lo muestra `tcErrorCampo`) y devuelve `true`. Así la persona ve qué corregir y dónde.
+ */
+export function errorEnCampo(
+  error: unknown,
+  campos: Readonly<Record<string, AbstractControl>>,
+): boolean {
+  const campo = error instanceof ErrorApi ? campos[error.codigo] : undefined;
+  if (!campo) return false;
+  campo.setErrors({ servidor: (error as ErrorApi).message });
+  campo.markAsTouched();
+  return true;
+}

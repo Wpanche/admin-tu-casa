@@ -108,7 +108,93 @@ test.describe('Página pública del conjunto', () => {
       sector: 'Cerca del parque y del transporte.',
       documentosPublicos: [REGLAMENTO],
       colorPrincipal: '#1565c0',
+      lema: null,
+      whatsappContacto: null,
+      anioConstruccion: null,
+      mostrarTotalUnidades: false,
+      usarColorEnPortal: false,
     });
+    // La foto de portada se elige en la galería: la ficha no la envía (la API la conserva).
+    expect(e.enviadas('PUT', '/vitrina')[0].cuerpo).not.toHaveProperty('fotoPortadaId');
+  });
+
+  test('la administración agrega lema, WhatsApp, año y el color en el portal', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    const guardada: Vitrina = { ...borrador(true), guardada: true, colorPrincipal: '#1565c0' };
+    let conjunto = { colorPrincipal: '#1565c0', usarColorEnPortal: false };
+    e.en('GET', '/vitrina', () => guardada)
+      .en('GET', '/conjunto', () => ({
+        id: '00000000-0000-4000-8000-000000000001',
+        nombre: 'Conjunto de pruebas E2E',
+        nit: '900000000',
+        direccion: 'Calle 1 # 2-3',
+        ciudad: 'Bogotá',
+        telefono: null,
+        emailAdministracion: null,
+        etapa: 'EN_OPERACION',
+        activo: true,
+        ...conjunto,
+      }))
+      .en('PUT', '/vitrina', (r) => {
+        const cuerpo = r.postDataJSON() as Partial<Vitrina>;
+        conjunto = { colorPrincipal: '#1565c0', usarColorEnPortal: !!cuerpo.usarColorEnPortal };
+        // La API guarda el WhatsApp en solo dígitos con indicativo.
+        return { ...guardada, ...cuerpo, whatsappContacto: '573001234567' };
+      });
+    await e.iniciar('/pagina-publica');
+    const raiz = page.locator('html');
+    await expect(raiz).not.toHaveAttribute('data-color-conjunto', /.*/);
+
+    await page.getByLabel('Lema (opcional)').fill('  Vivir cerca de la montaña ');
+    await page.getByLabel('WhatsApp de contacto').fill('300 123 4567');
+    const anio = page.getByLabel('Año de construcción (opcional)');
+    await anio.fill('1850');
+    await anio.blur();
+    await expect(anio).toHaveAttribute('aria-invalid', 'true');
+    await anio.fill('2008');
+    await page.getByRole('checkbox', { name: 'Mostrar el total de viviendas' }).check();
+    await page
+      .getByRole('checkbox', { name: 'Usar el color del conjunto en el portal de residentes' })
+      .check();
+    await page.getByRole('button', { name: 'Guardar' }).click();
+
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    expect(e.enviadas('PUT', '/vitrina')[0].cuerpo).toMatchObject({
+      lema: 'Vivir cerca de la montaña',
+      whatsappContacto: '300 123 4567',
+      anioConstruccion: 2008,
+      mostrarTotalUnidades: true,
+      usarColorEnPortal: true,
+    });
+    // El campo muestra el número que guardó la API, legible.
+    await expect(page.getByLabel('WhatsApp de contacto')).toHaveValue('+57 300 123 4567');
+    // El portal toma el color del conjunto en el acto, ajustado para que se lea.
+    await expect(raiz).toHaveAttribute('data-color-conjunto', '#1565c0');
+    const primario = await raiz.evaluate((h) => h.style.getPropertyValue('--mat-sys-primary'));
+    expect(primario).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
+  });
+
+  test('el error del WhatsApp que da la API se muestra en el campo', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    e.en('GET', '/vitrina', () => ({ ...borrador(true), guardada: true })).en(
+      'PUT',
+      '/vitrina',
+      () =>
+        errorApi(
+          422,
+          'WHATSAPP_INVALIDO',
+          'Después del + va el indicativo del país: +57 300 123 4567',
+        ),
+    );
+    await e.iniciar('/pagina-publica');
+    const campo = page.getByLabel('WhatsApp de contacto');
+    await campo.fill('+300 123 4567');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(campo).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      page.locator('mat-error').filter({ hasText: 'Después del + va el indicativo del país' }),
+    ).toBeVisible();
+    await expect(campo).toHaveValue('+300 123 4567');
   });
 
   test('una dirección web ocupada se informa sin perder lo escrito', async ({ page }) => {
@@ -149,7 +235,7 @@ test.describe('Página pública del conjunto', () => {
     await expect(tabla.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
   });
 
-  test('la administración sube la portada y la quita', async ({ page }) => {
+  test('la administración sube la imagen de fondo y la quita', async ({ page }) => {
     const e = new Escenario(page, perfil('Admin', ['ADMIN']));
     const guardada = { ...borrador(true), guardada: true };
     e.en('GET', '/vitrina', () => guardada)
@@ -158,29 +244,80 @@ test.describe('Página pública del conjunto', () => {
     await e.iniciar('/pagina-publica');
     await page.getByRole('tab', { name: 'Portada y fotos' }).click();
 
-    await expect(page.getByText('Sin imagen de portada')).toBeVisible();
-    await page.getByLabel('Elegir imagen de portada').setInputFiles({
+    await expect(page.getByText('Sin imagen de fondo')).toBeVisible();
+    await page.getByLabel('Elegir imagen de fondo').setInputFiles({
       name: 'portada.png',
       mimeType: 'image/png',
       buffer: PNG,
     });
-    await expect(page.getByRole('button', { name: 'Cambiar portada' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cambiar imagen de fondo' })).toBeVisible();
     expect(e.enviadas('PUT', '/vitrina/banner')[0].cuerpo).toEqual({ imagen: 'portada.png' });
 
-    await page.getByRole('button', { name: 'Quitar portada' }).click();
-    await expect(page.getByRole('button', { name: 'Subir portada' })).toBeVisible();
+    await page.getByRole('button', { name: 'Quitar imagen de fondo' }).click();
+    await expect(page.getByRole('button', { name: 'Subir imagen de fondo' })).toBeVisible();
     expect(e.enviadas('DELETE', '/vitrina/banner')).toHaveLength(1);
   });
 
-  test('sin guardar la ficha no se puede subir la portada', async ({ page }) => {
+  test('sin guardar la ficha no se puede subir la imagen de fondo', async ({ page }) => {
     const e = new Escenario(page, perfil('Admin', ['ADMIN']));
     e.en('GET', '/vitrina', () => borrador(true));
     await e.iniciar('/pagina-publica');
     await page.getByRole('tab', { name: 'Portada y fotos' }).click();
     await expect(
-      page.getByText('Guarda primero la ficha de la página para subir la portada.'),
+      page.getByText('Guarda primero la ficha de la página para subir la imagen de fondo.'),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Subir portada' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Subir imagen de fondo' })).toHaveCount(0);
+  });
+
+  test('la administración elige la foto de portada de la galería y la quita', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    const fotos = [
+      { id: '00000000-0000-4000-8000-0000000000f1', descripcion: 'Fachada principal' },
+      { id: '00000000-0000-4000-8000-0000000000f2', descripcion: 'Piscina' },
+    ];
+    let vitrina: Vitrina = {
+      ...borrador(true),
+      guardada: true,
+      publicada: true,
+      descripcion: DESCRIPCION,
+      lema: 'Lema guardado',
+      fotos,
+      fotoPortadaId: null,
+    };
+    e.en('GET', '/vitrina', () => vitrina)
+      .en('GET', `/vitrina/fotos/${fotos[0].id}`, () => null)
+      .en('GET', `/vitrina/fotos/${fotos[1].id}`, () => null)
+      .en('PUT', '/vitrina', (r) => {
+        vitrina = { ...vitrina, ...(r.postDataJSON() as Partial<Vitrina>) };
+        return vitrina;
+      });
+    await e.iniciar('/pagina-publica');
+    // Lo que se escribe en la ficha sin guardar no viaja al elegir la portada.
+    await page.getByLabel('Descripción', { exact: true }).fill(`${DESCRIPCION} Sin guardar.`);
+    await page.getByRole('tab', { name: 'Portada y fotos' }).click();
+
+    const galeria = page.getByRole('list', { name: 'Fotos publicadas' });
+    const primera = galeria.getByRole('listitem').filter({ hasText: 'Fachada principal' });
+    await expect(primera.getByText('Portada', { exact: true })).toBeVisible();
+    await expect(primera.getByText('Va de portada por ser la primera.')).toBeVisible();
+
+    await galeria.getByRole('button', { name: 'Usar de portada: Piscina' }).click();
+    const segunda = galeria.getByRole('listitem').filter({ hasText: 'Piscina' });
+    await expect(segunda.getByText('Portada', { exact: true })).toBeVisible();
+    await expect(primera.getByText('Portada', { exact: true })).toHaveCount(0);
+    const enviado = e.enviadas('PUT', '/vitrina')[0].cuerpo;
+    expect(enviado).toMatchObject({
+      fotoPortadaId: fotos[1].id,
+      descripcion: DESCRIPCION,
+      direccionWeb: 'conjunto-de-pruebas-e2e',
+      publicada: true,
+    });
+    // Los campos que no cambian no se envían: la API conserva el lema guardado.
+    expect(enviado).not.toHaveProperty('lema');
+
+    await galeria.getByRole('button', { name: 'Quitar de portada: Piscina' }).click();
+    await expect(primera.getByText('Portada', { exact: true })).toBeVisible();
+    expect(e.enviadas('PUT', '/vitrina')[1].cuerpo).toMatchObject({ fotoPortadaId: null });
   });
 
   test('la administración publica una vacante y la cierra', async ({ page }) => {

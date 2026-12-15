@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -17,7 +18,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import type { Vitrina } from '../../core/api/tipos';
 import { VitrinaApi } from '../../core/api/vitrina-api';
 import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { fotoDePortada } from '../../shared/foto-portada';
 import { VALIDACION } from '../../shared/validacion';
+import { entradaGuardada } from './entrada-vitrina';
 
 /** Igual que el máximo de la API (``MAX_FOTOS``). */
 const MAX_FOTOS = 12;
@@ -34,6 +37,10 @@ const MAX_FOTOS = 12;
     VALIDACION,
   ],
   template: `
+    <p class="tc-secundario mb-0 mt-1 max-w-3xl">
+      Se muestran en este orden en la galería de la página. La marcada como portada va en grande en
+      el encabezado; si no eliges una, va la primera.
+    </p>
     @if (vitrina().puedeEditar) {
       @if (vitrina().fotos.length < maxFotos) {
         <form
@@ -66,14 +73,47 @@ const MAX_FOTOS = 12;
     }
     <ul class="tc-fotos-vitrina mt-4 max-w-5xl" aria-label="Fotos publicadas">
       @for (f of vitrina().fotos; track f.id; let i = $index, ultimo = $last, primero = $first) {
-        <li class="tc-tarjeta">
-          @if (vistas()[f.id]; as url) {
-            <img [src]="url" [alt]="f.descripcion" width="320" height="240" />
-          } @else {
-            <div class="tc-foto-pendiente" aria-hidden="true"></div>
-          }
+        <li class="tc-tarjeta" [class.tc-es-portada]="f.id === portada()">
+          <div class="relative">
+            @if (vistas()[f.id]; as url) {
+              <img [src]="url" [alt]="f.descripcion" width="320" height="240" />
+            } @else {
+              <div class="tc-foto-pendiente" aria-hidden="true"></div>
+            }
+            @if (f.id === portada()) {
+              <span class="tc-insignia-portada">
+                <mat-icon aria-hidden="true">star</mat-icon><span>Portada</span>
+              </span>
+            }
+          </div>
           <p class="m-0">{{ f.descripcion }}</p>
+          @if (f.id === portada() && !vitrina().fotoPortadaId) {
+            <p class="tc-secundario m-0 text-sm">Va de portada por ser la primera.</p>
+          }
           @if (vitrina().puedeEditar) {
+            @if (f.id === vitrina().fotoPortadaId) {
+              <button
+                mat-button
+                type="button"
+                class="justify-self-start"
+                [disabled]="ocupado()"
+                (click)="elegirPortada(null)"
+                [attr.aria-label]="'Quitar de portada: ' + f.descripcion"
+              >
+                Quitar de portada
+              </button>
+            } @else {
+              <button
+                mat-stroked-button
+                type="button"
+                class="justify-self-start"
+                [disabled]="ocupado()"
+                (click)="elegirPortada(f.id)"
+                [attr.aria-label]="'Usar de portada: ' + f.descripcion"
+              >
+                <mat-icon aria-hidden="true">star</mat-icon> Usar de portada
+              </button>
+            }
             <div class="flex flex-wrap gap-1">
               <button
                 mat-icon-button
@@ -117,6 +157,10 @@ const MAX_FOTOS = 12;
         gap: 0.5rem;
         padding: 0.75rem;
       }
+      > li.tc-es-portada {
+        border-color: var(--mat-sys-primary);
+        box-shadow: inset 0 0 0 1px var(--mat-sys-primary);
+      }
       img,
       .tc-foto-pendiente {
         display: block;
@@ -126,6 +170,24 @@ const MAX_FOTOS = 12;
         object-fit: cover;
         border-radius: var(--mat-sys-corner-small);
         background: var(--mat-sys-surface-container);
+      }
+    }
+    .tc-insignia-portada {
+      position: absolute;
+      inset-block-start: 0.5rem;
+      inset-inline-start: 0.5rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.125rem 0.5rem 0.125rem 0.375rem;
+      border-radius: 999px;
+      font: var(--mat-sys-label-medium);
+      background: var(--mat-sys-primary);
+      color: var(--mat-sys-on-primary);
+      mat-icon {
+        width: 1rem;
+        height: 1rem;
+        font-size: 1rem;
       }
     }
   `,
@@ -138,6 +200,8 @@ export class FotosVitrina {
   private readonly avisos = inject(MatSnackBar);
 
   protected readonly maxFotos = MAX_FOTOS;
+  /** La foto que va de portada en el encabezado (la elegida o la primera). */
+  protected readonly portada = computed(() => fotoDePortada(this.vitrina()));
   protected readonly archivo = signal<File | null>(null);
   protected readonly ocupado = signal(false);
   /** URL local (blob) de cada foto ya descargada, por id. */
@@ -205,6 +269,15 @@ export class FotosVitrina {
     const ids = this.vitrina().fotos.map((f) => f.id);
     [ids[indice], ids[indice + paso]] = [ids[indice + paso], ids[indice]];
     void this.ejecutar(() => this.api.ordenarFotos(ids));
+  }
+
+  /**
+   * Elige la foto de portada (o vuelve a la primera con `null`). Guarda la ficha tal como está
+   * guardada: lo que se esté escribiendo en la pestaña Ficha no se envía.
+   */
+  protected elegirPortada(id: string | null): void {
+    const v = this.vitrina();
+    void this.ejecutar(() => this.api.guardar(entradaGuardada(v, { fotoPortadaId: id })));
   }
 
   protected quitar(id: string): void {

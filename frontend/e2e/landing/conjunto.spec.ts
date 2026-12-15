@@ -246,6 +246,54 @@ test('muestra lo que el conjunto publicó', async ({ page }) => {
   );
 });
 
+test('muestra el lema, el WhatsApp, los datos del conjunto y la foto de portada elegida', async ({
+  page,
+}) => {
+  await abrir(page, {
+    ...VITRINA,
+    lema: 'Vivir cerca de la montaña',
+    whatsappContacto: '573001234567',
+    anioConstruccion: 2008,
+    totalViviendas: 1240,
+    fotoPortadaId: 'f3',
+  });
+  const heroe = page.getByRole('region', { name: VITRINA.nombre });
+  await expect(heroe.getByText('Vivir cerca de la montaña')).toBeVisible();
+  const datos = heroe.getByRole('list', { name: 'Datos del conjunto' });
+  await expect(datos.getByText('Construido en 2008')).toBeVisible();
+  await expect(datos.getByText('1.240 viviendas')).toBeVisible();
+  // El botón abre el chat con la administración y un saludo ya escrito.
+  const mensaje = encodeURIComponent(
+    `Hola, vi la página de ${VITRINA.nombre} y quiero más información.`,
+  );
+  await expect(heroe.getByRole('link', { name: 'Escribir por WhatsApp' })).toHaveAttribute(
+    'href',
+    `https://wa.me/573001234567?text=${mensaje}`,
+  );
+  const contacto = page.getByRole('region', { name: 'Contacto de la administración' });
+  await expect(contacto.getByRole('link', { name: 'WhatsApp +57 300 123 4567' })).toHaveAttribute(
+    'target',
+    '_blank',
+  );
+  // La portada es la foto elegida (no la primera) y abre la galería en esa foto.
+  const portada = heroe.getByRole('button', { name: 'Ampliar galería de fotos del conjunto' });
+  await expect(portada.locator('img')).toHaveAttribute('src', /\/fotos\/f3$/);
+  await portada.click();
+  await expect(page.getByRole('dialog', { name: 'Visor de fotos' })).toContainText('Foto 3 de 3');
+});
+
+test('sin datos opcionales no muestra lema, WhatsApp ni cifras inventadas', async ({ page }) => {
+  await abrir(page, VITRINA);
+  const heroe = page.getByRole('region', { name: VITRINA.nombre });
+  await expect(heroe.getByRole('list', { name: 'Datos del conjunto' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
+  await expect(page.locator('.tc-pc-eslogan')).toHaveCount(0);
+  // Sin foto elegida, va la primera de la galería.
+  await expect(
+    heroe.getByRole('button', { name: 'Ampliar galería de fotos del conjunto' }).locator('img'),
+  ).toHaveAttribute('src', /\/fotos\/f1$/);
+});
+
 test('sin dirección publicada no ofrece el mapa', async ({ page }) => {
   await abrir(page, {
     ...VITRINA,
