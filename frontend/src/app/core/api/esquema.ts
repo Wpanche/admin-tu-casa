@@ -2807,6 +2807,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/cartera/cuentas/{cuenta_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Cuenta
+     * @description Anula la cuenta: lo abonado vuelve a ser saldo a favor y se reaplica (README, 6.4).
+     */
+    post: operations['anular_cuenta_api_v1_cartera_cuentas__cuenta_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cartera/cuentas/{cuenta_id}/refacturacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refacturar Cuenta
+     * @description Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos).
+     */
+    post: operations['refacturar_cuenta_api_v1_cartera_cuentas__cuenta_id__refacturacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cartera/facturacion/vista-previa': {
     parameters: {
       query?: never;
@@ -3006,6 +3046,44 @@ export interface paths {
     };
     /** Comprobante */
     get: operations['comprobante_api_v1_cartera_pagos__pago_id__comprobante_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cartera/pagos/{pago_id}/anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Anular Pago
+     * @description Anula un pago aprobado. Wompi y recaudo bancario exigen la fecha y el soporte de la
+     *     devolución hecha por fuera de tuCasa (README, 6.4).
+     */
+    post: operations['anular_pago_api_v1_cartera_pagos__pago_id__anulacion_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/cartera/pagos/{pago_id}/soporte-anulacion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Soporte Anulacion */
+    get: operations['soporte_anulacion_api_v1_cartera_pagos__pago_id__soporte_anulacion_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -8755,6 +8833,11 @@ export interface components {
        */
       cierraEn: string;
     };
+    /** AnulacionCuentaEntrada */
+    AnulacionCuentaEntrada: {
+      /** Motivo */
+      motivo: string;
+    };
     /** AnulacionFacturaEntrada */
     AnulacionFacturaEntrada: {
       /** Motivo */
@@ -8908,6 +8991,8 @@ export interface components {
        * Format: date
        */
       fecha: string;
+      /** Revertidaen */
+      revertidaEn: string | null;
     };
     /** AppConSecretoSalida */
     AppConSecretoSalida: {
@@ -9248,6 +9333,15 @@ export interface components {
       descripcion: string;
       /** Foto */
       foto?: string | null;
+    };
+    /** Body_anular_pago_api_v1_cartera_pagos__pago_id__anulacion_post */
+    Body_anular_pago_api_v1_cartera_pagos__pago_id__anulacion_post: {
+      /** Motivo */
+      motivo: string;
+      /** Devolucionfecha */
+      devolucionFecha?: string | null;
+      /** Soporte */
+      soporte?: string | null;
     };
     /** Body_aprobar_api_v1_presupuestos__anio__aprobaciones_post */
     Body_aprobar_api_v1_presupuestos__anio__aprobaciones_post: {
@@ -10837,6 +10931,14 @@ export interface components {
       /** Valortotal */
       valorTotal: number;
       estado: components['schemas']['EstadoCuentaCobro'];
+      /** Anuladaen */
+      anuladaEn: string | null;
+      /** Anuladapornombre */
+      anuladaPorNombre: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+      /** Refacturadeid */
+      refacturaDeId: string | null;
     };
     /** CuotaUnidadSalida */
     CuotaUnidadSalida: {
@@ -11770,7 +11872,7 @@ export interface components {
      * EstadoCuentaCobro
      * @enum {string}
      */
-    EstadoCuentaCobro: 'PENDIENTE' | 'PAGO_PARCIAL' | 'PAGADA' | 'VENCIDA';
+    EstadoCuentaCobro: 'PENDIENTE' | 'PAGO_PARCIAL' | 'PAGADA' | 'VENCIDA' | 'ANULADA';
     /** EstadoCuentaSalida */
     EstadoCuentaSalida: {
       /** Estado */
@@ -13888,6 +13990,16 @@ export interface components {
        * Format: date-time
        */
       creadoEn: string;
+      /** Anuladoen */
+      anuladoEn: string | null;
+      /** Anuladopornombre */
+      anuladoPorNombre: string | null;
+      /** Motivoanulacion */
+      motivoAnulacion: string | null;
+      /** Devolucionfecha */
+      devolucionFecha: string | null;
+      /** Tienesoporteanulacion */
+      tieneSoporteAnulacion: boolean;
     };
     /** PagoDuplicadoSalida */
     PagoDuplicadoSalida: {
@@ -15091,6 +15203,11 @@ export interface components {
     /** ReenvioFacturaEntrada */
     ReenvioFacturaEntrada: {
       adquiriente: components['schemas']['AdquirienteEntrada'];
+    };
+    /** RefacturacionEntrada */
+    RefacturacionEntrada: {
+      /** Forzar */
+      forzar?: boolean | null;
     };
     /**
      * RegistroRecibidoSalida
@@ -24308,6 +24425,80 @@ export interface operations {
       };
     };
   };
+  anular_cuenta_api_v1_cartera_cuentas__cuenta_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cuenta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnulacionCuentaEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CuentaCobroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  refacturar_cuenta_api_v1_cartera_cuentas__cuenta_id__refacturacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cuenta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['RefacturacionEntrada'] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CuentaCobroSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   vista_previa_facturacion_api_v1_cartera_facturacion_vista_previa_get: {
     parameters: {
       query: {
@@ -24686,6 +24877,76 @@ export interface operations {
     };
   };
   comprobante_api_v1_cartera_pagos__pago_id__comprobante_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DescargaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  anular_pago_api_v1_cartera_pagos__pago_id__anulacion_post: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        pago_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_anular_pago_api_v1_cartera_pagos__pago_id__anulacion_post'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PagoCuotaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  soporte_anulacion_api_v1_cartera_pagos__pago_id__soporte_anulacion_get: {
     parameters: {
       query?: never;
       header: {

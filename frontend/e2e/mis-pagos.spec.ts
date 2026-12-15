@@ -33,6 +33,10 @@ const ESTADO_CUENTA: EstadoCuentaCartera = {
       saldoPendiente: 320000,
       valorTotal: 320000,
       estado: 'PENDIENTE',
+      anuladaEn: null,
+      anuladaPorNombre: null,
+      motivoAnulacion: null,
+      refacturaDeId: null,
     },
   ],
 };
@@ -64,6 +68,11 @@ function pagoCuota(cambios: Partial<PagoCuota> = {}): PagoCuota {
     recibo: 'RC-0001',
     saldoAFavor: 0,
     creadoEn: new Date().toISOString(),
+    anuladoEn: null,
+    anuladoPorNombre: null,
+    motivoAnulacion: null,
+    devolucionFecha: null,
+    tieneSoporteAnulacion: false,
     ...cambios,
   };
 }
