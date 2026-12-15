@@ -11,14 +11,13 @@ from datetime import datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from app.application.celdas_asignadas import EVENTO_CELDAS, publicar
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.parqueaderos import (
-    EVENTO_CELDAS,
     ROLES_CONTROL,
     celda_liberada,
     configuracion_habilitada,
     exigir_roles,
-    publicar,
 )
 from app.application.visitas import residentes_que_habitan, restar_meses
 from app.core.errores import (

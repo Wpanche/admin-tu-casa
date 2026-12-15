@@ -13,9 +13,9 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.application.cartera import exigir_admin
+from app.application.celdas_asignadas import publicar
 from app.application.cobros import EVENTO_COBRO, bloquear_pago
 from app.application.extractos import TOLERANCIA_DIAS
-from app.application.parqueaderos import publicar
 from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.cartera import MovimientoBancario, coincide_llave
 from app.domain.entidades import ContextoConjunto, EventoAuditoria

@@ -1183,3 +1183,96 @@ async def test_visitante_aprobado_en_porteria_parquea_el_maximo_de_visitantes(
     assert reasignada.status_code == 200, reasignada.text
     assert duracion(reasignada.json()) == timedelta(hours=4)
     assert reasignada.json()["excedida"] is False
+
+
+async def test_retirar_vehiculo_a_mano_libera_su_celda(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    """Retirar un vehículo a mano tiene el mismo efecto que darlo de baja al fin del arriendo:
+    sale del sorteo y su celda (asignada por la administración o por sorteo) queda libre con la
+    asignación cerrada en el historial. La celda privada asignada por propiedad es de la unidad:
+    no se libera."""
+    c = await _conjunto(cliente, escenario)
+    admin = c.admin.encabezados(c.id)
+    vehiculo = await inscribir_vehiculo(cliente, admin, c.unidad_vecino, "RET101")
+    asignada = await cliente.put(
+        f"/api/v1/parqueaderos/celdas/{c.celdas['C-01']}/asignacion",
+        headers=admin,
+        json={"unidadId": str(c.unidad_vecino), "vehiculoId": vehiculo},
+    )
+    assert asignada.status_code == 200, asignada.text
+    # Vehículo de otra unidad con una celda que es propiedad de esa unidad.
+    propio = await inscribir_vehiculo(cliente, admin, c.unidad, "PRO101")
+    de_propiedad = await cliente.put(
+        f"/api/v1/parqueaderos/celdas/{c.celdas['C-02']}/asignacion",
+        headers=admin,
+        json={"unidadId": str(c.unidad), "vehiculoId": propio},
+    )
+    assert de_propiedad.status_code == 200, de_propiedad.text
+    escenario.consultar(
+        "UPDATE asignaciones_parqueadero SET origen = 'PROPIEDAD' WHERE parqueadero_id = %s "
+        "RETURNING id",
+        (c.celdas["C-02"],),
+    )
+    for vehiculo_id, quien in ((vehiculo, c.vecino), (propio, c.residente)):
+        retirado = await cliente.delete(
+            f"/api/v1/vehiculos/{vehiculo_id}", headers=quien.encabezados(c.id)
+        )
+        assert retirado.status_code == 204, retirado.text
+
+    estado = escenario.consultar(
+        "SELECT json_build_object('activo', activo, 'solicita', solicita_parqueadero) "
+        "FROM vehiculos WHERE id = %s",
+        (vehiculo,),
+    )
+    assert estado == {"activo": False, "solicita": False}
+    cerradas = escenario.consultar(
+        "SELECT json_object_agg(parqueadero_id, fecha_fin IS NOT NULL) "
+        "FROM asignaciones_parqueadero WHERE conjunto_id = %s",
+        (c.id,),
+    )
+    assert cerradas == {str(c.celdas["C-01"]): True, str(c.celdas["C-02"]): False}
+    vigentes = await cliente.get("/api/v1/parqueaderos/asignaciones", headers=admin)
+    assert {a["parqueaderoId"] for a in vigentes.json()["asignaciones"]} == {str(c.celdas["C-02"])}
+    liberaciones = escenario.consultar(
+        "SELECT json_agg(json_build_object('celda', entidad_id, 'motivo', datos->>'motivo', "
+        "'usuario', usuario_id)) FROM audit_log "
+        "WHERE conjunto_id = %s AND accion = 'LIBERAR_PARQUEADERO'",
+        (c.id,),
+    )
+    assert liberaciones == [
+        {
+            "celda": str(c.celdas["C-01"]),
+            "motivo": "RETIRO_DEL_VEHICULO",
+            "usuario": str(c.vecino.id),
+        }
+    ]
+
+
+async def test_compromiso_con_vehiculo_retirado_a_mano_no_se_ejecuta(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    admin = c.admin.encabezados(c.id)
+    vehiculo = await inscribir_vehiculo(cliente, admin, c.unidad_vecino, "SOR101")
+    compromiso = await cliente.post(
+        "/api/v1/parqueaderos/sorteos/compromisos",
+        headers=admin,
+        json={
+            "celdaIds": [str(c.celdas["C-01"])],
+            "vigenciaHasta": (datetime.now(UTC).date() + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert compromiso.status_code == 201, compromiso.text
+    assert vehiculo in compromiso.json()["participantes"]
+    retirado = await cliente.delete(
+        f"/api/v1/vehiculos/{vehiculo}", headers=c.vecino.encabezados(c.id)
+    )
+    assert retirado.status_code == 204, retirado.text
+    ejecucion = await cliente.post(
+        f"/api/v1/parqueaderos/sorteos/compromisos/{compromiso.json()['id']}/ejecucion",
+        headers=admin,
+    )
+    assert ejecucion.status_code == 409, ejecucion.text
+    assert ejecucion.json()["codigo"] == "COMPROMISO_INVALIDO"
+    assert "se dio de baja" in ejecucion.json()["mensaje"]
