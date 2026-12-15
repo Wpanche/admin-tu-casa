@@ -13,28 +13,46 @@ export const GRUPOS_MENU = [
 
 export type GrupoMenu = (typeof GRUPOS_MENU)[number];
 
-export interface EntradaMenu {
+/**
+ * Quién puede entrar a una pantalla del conjunto. La usan el menú y el `rolGuard` de las rutas,
+ * para que lo que se ve en el menú y lo que se abre por URL coincidan.
+ */
+export interface ReglaAcceso {
+  /** Roles del conjunto activo que entran; vacío = todos los miembros. */
+  readonly roles: readonly Rol[];
+  /** Además de los roles, entran los propietarios (no arrendatarios ni familiares). */
+  readonly propietarios?: boolean;
+  /** Solo entran los propietarios, sin importar los demás roles. */
+  readonly soloPropietarios?: boolean;
+  /** Roles que no entran aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
+  readonly excluir?: readonly Rol[];
+  /**
+   * Por el rol RESIDENT, solo entran quienes viven en alguna unidad: el propietario no residente
+   * no hace visitas, domicilios ni trasteos, ni recibe correspondencia.
+   */
+  readonly soloHabitantes?: boolean;
+}
+
+/** Lo que la regla necesita saber de quien entra, en el conjunto activo. */
+export interface PerfilAcceso {
+  readonly roles: ReadonlySet<Rol>;
+  /** Propietario de alguna unidad (``SesionService.esPropietario``). */
+  readonly propietario: boolean;
+  /** Vive en alguna unidad (``SesionService.habitaUnidad``). */
+  readonly habita: boolean;
+}
+
+export interface EntradaMenu extends ReglaAcceso {
   readonly ruta: string;
   /** Sección del menú del conjunto; el menú de plataforma no se agrupa. */
   readonly grupo?: GrupoMenu;
   readonly texto: string;
   readonly icono: string;
-  /** Roles del conjunto activo que ven la entrada; vacío = todos los miembros. */
-  readonly roles: readonly Rol[];
-  /** Además de los roles, la ven los propietarios (no arrendatarios ni familiares). */
-  readonly propietarios?: boolean;
-  /** Solo la ven los propietarios, sin importar los demás roles. */
-  readonly soloPropietarios?: boolean;
-  /** Roles que no la ven aunque tengan otro de ``roles`` (p. ej. el ADMIN que es consejero). */
-  readonly excluir?: readonly Rol[];
-  /**
-   * Por el rol RESIDENT, solo la ven quienes viven en alguna unidad: el propietario no residente
-   * no hace visitas, domicilios ni trasteos, ni recibe correspondencia.
-   */
-  readonly soloHabitantes?: boolean;
   /** Complemento que tuCasa enciende por conjunto: oculta mientras esté apagado. */
-  readonly complemento?: 'vigilancia' | 'tiendas' | 'emprendimientos';
+  readonly complemento?: Complemento;
 }
+
+export type Complemento = 'vigilancia' | 'tiendas' | 'emprendimientos';
 
 /** Menú del conjunto activo. Cada fase agrega aquí sus pantallas. */
 export const MENU_CONJUNTO: readonly EntradaMenu[] = [
@@ -298,7 +316,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     grupo: 'Finanzas',
     texto: 'Contabilidad',
     icono: 'account_balance',
-    roles: ['ADMIN', 'REVISOR_FISCAL'],
+    roles: ['ADMIN', 'REVISOR_FISCAL', 'AUDITOR'],
   },
   {
     ruta: '/admin/configuracion',
@@ -378,12 +396,35 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
  * cuenta solo si la persona vive en alguna unidad (``habita``).
  */
 export function tieneRolDeEntrada(
-  entrada: EntradaMenu,
+  entrada: ReglaAcceso,
   roles: ReadonlySet<Rol>,
   habita: boolean,
 ): boolean {
   return entrada.roles.some(
     (r) => roles.has(r) && (r !== 'RESIDENT' || !entrada.soloHabitantes || habita),
+  );
+}
+
+/** Si la regla deja entrar a la persona (sin mirar complementos). */
+export function cumpleRegla(regla: ReglaAcceso, perfil: PerfilAcceso): boolean {
+  const { roles, propietario, habita } = perfil;
+  return (
+    !regla.excluir?.some((r) => roles.has(r)) &&
+    (!regla.soloPropietarios || propietario) &&
+    (regla.roles.length === 0 ||
+      tieneRolDeEntrada(regla, roles, habita) ||
+      (!!regla.propietarios && propietario))
+  );
+}
+
+/** Entradas del menú que la persona ve, con los complementos encendidos en el conjunto. */
+export function entradasVisibles(
+  menu: readonly EntradaMenu[],
+  perfil: PerfilAcceso,
+  complementos: Readonly<Record<Complemento, boolean>>,
+): EntradaMenu[] {
+  return menu.filter(
+    (e) => (e.complemento === undefined || complementos[e.complemento]) && cumpleRegla(e, perfil),
   );
 }
 

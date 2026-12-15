@@ -7,6 +7,7 @@ import {
   rolGuard,
   sesionGuard,
   superAdminGuard,
+  unidadGuard,
   vigilanciaGuard,
 } from './core/guards/guards';
 import { redireccionInicialGuard } from './features/inicio/redireccion';
@@ -96,7 +97,7 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', canActivate: [redireccionInicialGuard], children: [] },
           { path: 'inicio', loadComponent: () => import('./features/inicio/inicio').then((m) => m.Inicio), title: 'Inicio · tuCasa' },
           { path: 'unidades', loadComponent: () => import('./features/unidades/unidades').then((m) => m.Unidades), title: 'Unidades · tuCasa' },
-          { path: 'unidades/:unidadId', loadComponent: () => import('./features/unidades/unidad-detalle').then((m) => m.UnidadDetalle), title: 'Unidad · tuCasa' },
+          { path: 'unidades/:unidadId', canActivate: [unidadGuard], loadComponent: () => import('./features/unidades/unidad-detalle').then((m) => m.UnidadDetalle), title: 'Unidad · tuCasa' },
           {
             path: 'documentos',
             canActivate: [rolGuard],
@@ -155,14 +156,14 @@ export const routes: Routes = [
           {
             path: 'visitas',
             canActivate: [rolGuard],
-            data: { roles: ['RESIDENT'] },
+            data: { roles: ['RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/visitas/visitas').then((m) => m.Visitas),
             title: 'Mis visitas · tuCasa',
           },
           {
             path: 'visitas/:visitaId',
             canActivate: [rolGuard],
-            data: { roles: ['RESIDENT'] },
+            data: { roles: ['RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/visitas/visita-detalle').then((m) => m.VisitaDetalle),
             title: 'Visita · tuCasa',
           },
@@ -183,14 +184,14 @@ export const routes: Routes = [
           {
             path: 'correspondencia',
             canActivate: [rolGuard],
-            data: { roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
+            data: { roles: ['GUARD', 'ADMIN', 'RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/correspondencia/correspondencia').then((m) => m.Correspondencia),
             title: 'Correspondencia · tuCasa',
           },
           {
             path: 'trasteos',
             canActivate: [rolGuard],
-            data: { roles: ['GUARD', 'ADMIN', 'RESIDENT'] },
+            data: { roles: ['GUARD', 'ADMIN', 'RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/trasteos/trasteos').then((m) => m.Trasteos),
             title: 'Trasteos · tuCasa',
           },
@@ -218,7 +219,7 @@ export const routes: Routes = [
           {
             path: 'parqueadero',
             canActivate: [rolGuard],
-            data: { roles: ['RESIDENT'] },
+            data: { roles: ['RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/parqueaderos/mi-parqueadero').then((m) => m.MiParqueadero),
             title: 'Mi parqueadero · tuCasa',
           },
@@ -378,7 +379,7 @@ export const routes: Routes = [
           {
             path: 'domicilios',
             canActivate: [rolGuard],
-            data: { roles: ['RESIDENT'] },
+            data: { roles: ['RESIDENT'], soloHabitantes: true },
             loadComponent: () => import('./features/domicilios/domicilios').then((m) => m.Domicilios),
             title: 'Mis domicilios · tuCasa',
           },
@@ -400,21 +401,23 @@ export const routes: Routes = [
           {
             path: 'presupuesto',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            // Los arrendatarios y familiares no ven los informes (el API les responde 403).
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], propietarios: true },
             loadComponent: () => import('./features/presupuesto/presupuesto').then((m) => m.Presupuesto),
             title: 'Presupuesto · tuCasa',
           },
           {
             path: 'control',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            // Los arrendatarios y familiares no ven los informes (el API les responde 403).
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], propietarios: true },
             loadComponent: () => import('./features/control/control').then((m) => m.Control),
             title: 'Control y auditoría · tuCasa',
           },
           {
             path: 'control/senales',
             canActivate: [rolGuard, vigilanciaGuard],
-            data: { roles: ['CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] },
+            data: { roles: ['CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], excluir: ['ADMIN'] },
             loadComponent: () => import('./features/control/senales').then((m) => m.Senales),
             title: 'Señales de riesgo · tuCasa',
           },
@@ -428,14 +431,15 @@ export const routes: Routes = [
           {
             path: 'transparencia',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            // Los arrendatarios y familiares no ven los informes (el API les responde 403).
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], propietarios: true },
             loadComponent: () => import('./features/transparencia/transparencia').then((m) => m.Transparencia),
             title: 'Informes de transparencia · tuCasa',
           },
           {
             path: 'contabilidad',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'REVISOR_FISCAL'] },
+            data: { roles: ['ADMIN', 'REVISOR_FISCAL', 'AUDITOR'] },
             loadComponent: () => import('./features/contabilidad/contabilidad').then((m) => m.Contabilidad),
             title: 'Contabilidad · tuCasa',
           },

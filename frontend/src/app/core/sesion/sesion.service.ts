@@ -54,6 +54,18 @@ export class SesionService {
 
   readonly superAdmin = computed(() => this.perfil()?.superAdmin ?? false);
 
+  /**
+   * Si puede abrir el detalle de la unidad: la administración y quien tiene una membresía de
+   * residente en ella. El API responde 404 a los demás (el guarda y el control ven solo el
+   * listado).
+   */
+  puedeVerUnidad(unidadId: string): boolean {
+    return (
+      this.tieneRol('ADMIN') ||
+      this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.unidadId === unidadId)
+    );
+  }
+
   tieneRol(...roles: Rol[]): boolean {
     const propios = this.roles();
     return roles.some((r) => propios.has(r));
