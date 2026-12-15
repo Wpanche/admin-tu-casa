@@ -27,9 +27,11 @@ from app.application.cartera import (
     _Tasas,
     aplicar_saldo_a_favor,
     exigir_admin,
+    intereses_por_mes,
     publicar_cambio,
     recalcular_estado_cartera,
     recalcular_intereses,
+    registrar_ajustes_interes,
 )
 from app.application.notificaciones import ServicioNotificaciones, extracto
 from app.application.pagos_cuota import Soporte, notificar_anulaciones, obtener_pago
@@ -40,7 +42,6 @@ from app.domain.cartera import (
     NuevoMovimientoFondo,
     PagoCuota,
     estado_de_cuenta,
-    periodo_de,
 )
 from app.domain.entidades import ContextoConjunto, EventoAuditoria
 from app.domain.enums import (
@@ -128,16 +129,9 @@ async def _recalcular_con_ajustes(
     """Recalcula los intereses de la cuenta desde ``desde`` (la fecha del abono revertido) y
     registra la diferencia de cada mes anterior al actual como ajuste reconocido hoy: el libro
     contable de un mes cerrado (quizá ya exportado) no cambia."""
-    antes = {i.periodo: i.valor for i in await uow.cuentas_cobro.intereses(cuenta.id)}
+    antes = await intereses_por_mes(uow, cuenta.id)
     await recalcular_intereses(uow, cuenta, hoy, hoy, ahora, tasas, reabrir_desde=desde)
-    despues = {i.periodo: i.valor for i in await uow.cuentas_cobro.intereses(cuenta.id)}
-    actual = periodo_de(hoy)
-    for periodo in sorted(set(antes) | set(despues)):
-        diferencia = despues.get(periodo, 0) - antes.get(periodo, 0)
-        if periodo < actual and diferencia:
-            await uow.cuentas_cobro.registrar_ajuste_interes(
-                cuenta.id, periodo, hoy, diferencia, pago_id, ahora
-            )
+    await registrar_ajustes_interes(uow, cuenta.id, antes, hoy, ahora, pago_id)
 
 
 def _por_cuenta(aplicaciones: list[AplicacionPago]) -> dict[UUID, list[AplicacionPago]]:

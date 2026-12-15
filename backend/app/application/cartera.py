@@ -663,6 +663,34 @@ async def recalcular_intereses(
     return actualizada or cuenta
 
 
+async def intereses_por_mes(uow: UnidadDeTrabajo, cuenta_id: UUID) -> dict[str, int]:
+    """Interés liquidado de cada mes de la cuenta, para comparar antes y después de reabrir."""
+    return {i.periodo: i.valor for i in await uow.cuentas_cobro.intereses(cuenta_id)}
+
+
+async def registrar_ajustes_interes(
+    uow: UnidadDeTrabajo,
+    cuenta_id: UUID,
+    antes: dict[str, int],
+    hoy: date,
+    ahora: datetime,
+    pago_id: UUID | None,
+) -> None:
+    """Registra como ajuste reconocido ``hoy`` la diferencia del interés de cada mes anterior
+    al actual que cambió desde ``antes`` (un recálculo con ``reabrir_desde``). La contabilidad
+    arma el interés de ese mes sin los ajustes posteriores y los suma en el mes de ``hoy``: el
+    libro de un mes cerrado (quizá ya exportado) no cambia, y la cuenta queda con el interés
+    corregido."""
+    despues = await intereses_por_mes(uow, cuenta_id)
+    actual = periodo_de(hoy)
+    for periodo in sorted(set(antes) | set(despues)):
+        diferencia = despues.get(periodo, 0) - antes.get(periodo, 0)
+        if periodo < actual and diferencia:
+            await uow.cuentas_cobro.registrar_ajuste_interes(
+                cuenta_id, periodo, hoy, diferencia, pago_id, ahora
+            )
+
+
 async def liquidar_intereses(
     uow: UnidadDeTrabajo, reloj: Reloj, hoy: date, forzar: bool = False
 ) -> int:
@@ -736,6 +764,10 @@ async def imputar_pago(
     2. Imputa: cuenta más antigua primero; en cada una, intereses y luego capital.
     3. Vuelve a liquidar hasta hoy con el abono, que deja de causar intereses desde ``fecha``.
 
+    Un pago con fecha de un mes anterior (aprobado o conciliado tarde) cambia el interés de
+    meses ya cerrados: la cuenta queda con el interés corregido y la diferencia de esos meses
+    se registra como ajuste reconocido ``hoy`` (``registrar_ajustes_interes``).
+
     El pago de un arrendatario (o de su familiar) solo va a las cuentas que él ve, desde el
     inicio de su arriendo (``imputar_desde_periodo``), y primero a la que eligió: nunca paga
     deudas del propietario que no le muestran. Lo mismo vale para su saldo a favor.
@@ -752,6 +784,13 @@ async def imputar_pago(
     if desde is not None:
         cuentas = [c for c in cuentas if c.periodo >= desde]
         primero = pago.cuenta_cobro_id
+    # Solo un pago de un mes anterior reabre meses que la contabilidad ya pudo cerrar.
+    reabre_meses_anteriores = periodo_de(fecha) < periodo_de(hoy)
+    antes = (
+        {c.id: await intereses_por_mes(uow, c.id) for c in cuentas}
+        if reabre_meses_anteriores
+        else {}
+    )
     previas: list[CuentaCobro] = []
     for cuenta in cuentas:
         previas.append(
@@ -789,6 +828,8 @@ async def imputar_pago(
             await recalcular_intereses(
                 uow, actualizada, hoy, hoy, ahora, tasas, reabrir_desde=fecha
             )
+    for cuenta_id, intereses_antes in antes.items():
+        await registrar_ajustes_interes(uow, cuenta_id, intereses_antes, hoy, ahora, pago.id)
     return resultado.sobrante
 
 
