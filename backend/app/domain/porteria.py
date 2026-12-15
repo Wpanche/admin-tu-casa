@@ -1,7 +1,7 @@
 """Entidades de portería y control de acceso: estructuras inmutables sin dependencia de la base."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from app.domain.entidades import Archivo
@@ -32,6 +32,17 @@ TIPOS_CORREO_PORTERIA = frozenset(
         AVISO_CORRESPONDENCIA_PENDIENTE,
     }
 )
+
+# Tiempo que tiene la portería para registrar el ingreso después de que el residente aprueba
+# al visitante en el momento. Es solo una ventana de ingreso: no limita la estadía (el parqueo
+# del visitante se rige por ``horas_max_visitante`` de la configuración de parqueaderos).
+VENTANA_INGRESO_TRAS_APROBACION = timedelta(minutes=30)
+# Tiempo después de vencida la espera de respuesta del residente en el que la portería aún puede
+# aplicar el protocolo del conjunto sobre esa solicitud. Pasado, se pide una nueva aprobación:
+# una solicitud vieja no sirve para justificar un ingreso de hoy.
+VENTANA_PROTOCOLO_TRAS_ESPERA = timedelta(minutes=30)
+# Un visitante con visita previa puede llegar hasta este tiempo antes de su franja y entrar.
+TOLERANCIA_LLEGADA_ANTICIPADA = timedelta(minutes=30)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +88,20 @@ class AutorizacionVisita:
     creada_en: datetime
 
     def vigente(self, ahora: datetime) -> bool:
+        """Si sirve para entrar ahora; admite la llegada hasta ``TOLERANCIA_LLEGADA_ANTICIPADA``
+        antes de la franja."""
         return (
-            self.estado == EstadoVisita.PENDIENTE and self.fecha_inicio <= ahora <= self.fecha_fin
+            self.estado == EstadoVisita.PENDIENTE
+            and self.fecha_inicio - TOLERANCIA_LLEGADA_ANTICIPADA <= ahora <= self.fecha_fin
+        )
+
+    @property
+    def aprobada_en_porteria(self) -> bool:
+        """El residente la aprobó en el momento: ``fecha_fin`` es solo la ventana de ingreso."""
+        return (
+            self.origen == OrigenVisita.EN_PORTERIA
+            and self.respondida_por_id is not None
+            and self.estado not in {EstadoVisita.RECHAZADO, EstadoVisita.CANCELADO}
         )
 
 

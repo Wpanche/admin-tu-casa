@@ -24,6 +24,9 @@ export type ResultadoDialogoVisita = Acceso | 'llamar' | undefined;
 /** Cada cuánto se consulta la respuesta del residente mientras el visitante espera. */
 const CONSULTA_MS = 3000;
 
+/** Minutos antes de su franja en que un visitante con visita previa ya puede entrar (backend). */
+const TOLERANCIA_LLEGADA_MIN = 30;
+
 /**
  * Validación de una visita en portería: confirma el documento físico y registra el ingreso.
  * Para visitantes sin autorización previa muestra la espera de la respuesta del residente y,
@@ -93,15 +96,33 @@ const CONSULTA_MS = 3000;
         }
         @case ('NO_VIGENTE') {
           <p class="tc-error mt-4" role="alert">
-            Esta autorización no está vigente (vigencia
-            {{ visita().fechaInicio | date: 'dd/MM HH:mm' }} –
-            {{ visita().fechaFin | date: 'dd/MM HH:mm' }}). No registres el ingreso.
+            @if (temprana()) {
+              La visita empieza a las {{ visita().fechaInicio | date: 'HH:mm' }}; puede entrar desde
+              {{ toleranciaMin }} minutos antes. Pídele que espere o llama a la unidad.
+            } @else {
+              Esta autorización no está vigente (vigencia
+              {{ visita().fechaInicio | date: 'dd/MM HH:mm' }} –
+              {{ visita().fechaFin | date: 'dd/MM HH:mm' }}). No registres el ingreso.
+            }
           </p>
+        }
+        @case ('APROBACION_VENCIDA') {
+          <p class="tc-error mt-4" role="alert">
+            <strong>La aprobación del residente venció</strong> (el ingreso se registra en los
+            minutos siguientes a la aprobación). Pide una nueva aprobación.
+          </p>
+        }
+        @case ('CERRADA') {
+          <p class="tc-error mt-4" role="alert">{{ motivoCerrada() }}</p>
         }
         @case ('INGRESO') {
           @if (visita().origen === 'EN_PORTERIA') {
             <p class="mt-4 text-lg">
               <mat-icon class="align-middle">check_circle</mat-icon> El residente aprobó el ingreso.
+            </p>
+            <p class="m-0 text-sm">
+              Registra el ingreso antes de las {{ visita().fechaFin | date: 'HH:mm' }} · quedan
+              <strong aria-live="off">{{ restante() }}</strong>.
             </p>
           }
         }
@@ -160,6 +181,7 @@ export class DialogoVisita {
 
   protected readonly estados = NOMBRE_ESTADO_VISITA;
   protected readonly metodos = NOMBRE_METODO;
+  protected readonly toleranciaMin = TOLERANCIA_LLEGADA_MIN;
   protected readonly visita = signal(this.datos.visita);
   protected readonly ahora = signal(Date.now());
   protected readonly ocupado = signal(false);
@@ -168,7 +190,13 @@ export class DialogoVisita {
   protected observaciones = '';
 
   protected readonly fase = computed<
-    'ESPERANDO' | 'PROTOCOLO' | 'RECHAZADA' | 'NO_VIGENTE' | 'INGRESO' | 'CERRADA'
+    | 'ESPERANDO'
+    | 'PROTOCOLO'
+    | 'RECHAZADA'
+    | 'NO_VIGENTE'
+    | 'APROBACION_VENCIDA'
+    | 'INGRESO'
+    | 'CERRADA'
   >(() => {
     const v = this.visita();
     if (v.estado === 'ESPERANDO_RESIDENTE') {
@@ -177,8 +205,29 @@ export class DialogoVisita {
     // La tarea periódica vence la espera sin respuesta: la portería sigue el protocolo.
     if (v.estado === 'EXPIRADO' && v.origen === 'EN_PORTERIA') return 'PROTOCOLO';
     if (v.estado === 'RECHAZADO') return 'RECHAZADA';
+    if (v.estado === 'PENDIENTE' && v.origen === 'EN_PORTERIA') {
+      // La aprobación solo da una ventana para registrar el ingreso.
+      return this.ahora() <= new Date(v.fechaFin).getTime() ? 'INGRESO' : 'APROBACION_VENCIDA';
+    }
     if (v.estado === 'PENDIENTE') return v.vigente ? 'INGRESO' : 'NO_VIGENTE';
     return 'CERRADA';
+  });
+
+  /** El visitante llegó antes de su franja (y antes de la tolerancia). */
+  protected readonly temprana = computed(
+    () => this.ahora() < new Date(this.visita().fechaInicio).getTime(),
+  );
+
+  /** Por qué una autorización usada, cancelada o vencida ya no da paso. */
+  protected readonly motivoCerrada = computed(() => {
+    switch (this.visita().estado) {
+      case 'USADO':
+        return 'Esta autorización ya se usó. No permitas el paso sin una nueva autorización.';
+      case 'CANCELADO':
+        return 'El residente canceló esta visita. No permitas el paso.';
+      default:
+        return 'Esta autorización venció. No permitas el paso sin una nueva autorización.';
+    }
   });
 
   /** Texto estable para el lector de pantalla: cambia solo cuando cambia la fase, no cada segundo. */
