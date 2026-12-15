@@ -27,7 +27,6 @@ from app.api.schemas.comunidad import (
 from app.api.schemas.registros import DescargaSalida
 from app.api.schemas.reservas_externas import LlaveBreBSalida
 from app.application import comunicados, pqrs, reservas, reservas_externas
-from app.application.residencia import exigir_dentro_de_residencia
 from app.core.errores import DatosInvalidos
 from app.domain.comunidad import DatosComunicado, NuevaReserva
 from app.domain.enums import (
@@ -103,9 +102,6 @@ async def reservar(
         valor=0,
         estado=EstadoReserva.PENDIENTE_PAGO,
     )
-    # Nadie reserva para después de su último día en la unidad (el arriendo que termina). Va
-    # aquí y no en ``reservas.reservar`` solo mientras se integra con los cambios de reservas.
-    exigir_dentro_de_residencia(contexto, entrada.unidad_id, entrada.fecha)
     reserva = await reservas.reservar(
         uow, deps.notificaciones, contexto, nueva, entrada.acepto_reglamento, deps.ahora_local()
     )

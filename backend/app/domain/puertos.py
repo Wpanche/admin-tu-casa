@@ -455,8 +455,15 @@ class RepositorioUsuarios(Protocol):
 
     async def tiene_membresia_de_control(self, usuario_id: UUID) -> bool: ...
 
-    async def cambiar_activo(self, usuario_id: UUID, activo: bool) -> Usuario:
-        """Sigue al estado de la cuenta en el proveedor de identidad."""
+    async def cambiar_activo(
+        self, usuario_id: UUID, activo: bool, *, solo_titular: bool = False
+    ) -> Usuario:
+        """Sigue al estado de la cuenta en el proveedor de identidad. ``solo_titular`` (con
+        ``activo`` en falso): conserva el ingreso solo a su perfil y a «Mis datos»."""
+        ...
+
+    async def acceso_solo_titular(self, usuario_id: UUID) -> bool:
+        """Si la cuenta inactiva conserva el ingreso a su perfil y a «Mis datos»."""
         ...
 
 
@@ -622,6 +629,24 @@ class RepositorioMembresias(Protocol):
         """Arriendos activos (de todos los conjuntos) cuya fecha de fin ya pasó."""
         ...
 
+    async def cambiar_fin_arriendo(
+        self, conjunto_id: UUID, membresia_id: UUID, fecha_fin: date
+    ) -> None:
+        """Fija la fecha de fin del arriendo y la de los familiares de su hogar que la
+        heredaron (o que terminarían después)."""
+        ...
+
+    async def arriendos_por_vencer(self, hoy: date, hasta: date) -> Sequence[Membresia]:
+        """Arriendos activos ya iniciados (de todos los conjuntos) que terminan entre ``hoy`` y
+        ``hasta`` y cuyo aviso de vencimiento aún no se envió para esa fecha de fin."""
+        ...
+
+    async def marcar_aviso_vencimiento(
+        self, conjunto_id: UUID, membresia_id: UUID, fecha_fin: date
+    ) -> None:
+        """Deja constancia de que ya se avisó el vencimiento de esa fecha de fin."""
+        ...
+
     async def arriendos_por_aplicar(self, hoy: date) -> Sequence[Membresia]:
         """Arriendos vigentes hoy (de todos los conjuntos) con algún propietario que aún reside
         en la unidad y al que ese arriendo no ha pasado todavía a no residente."""
@@ -745,8 +770,16 @@ class RepositorioVehiculos(Protocol):
 
     async def desactivar_de_registrador(
         self, conjunto_id: UUID, unidad_id: UUID, usuario_id: UUID
-    ) -> int:
-        """Desactiva los vehículos de la unidad que registró esa persona; devuelve cuántos."""
+    ) -> Sequence[UUID]:
+        """Desactiva los vehículos de la unidad que registró esa persona (y los saca del sorteo
+        de parqueaderos); devuelve sus ids."""
+        ...
+
+    async def desactivar_registrados_desde(
+        self, conjunto_id: UUID, unidad_id: UUID, desde: date
+    ) -> Sequence[UUID]:
+        """Desactiva los vehículos de la unidad registrados desde ``desde`` (y los saca del
+        sorteo de parqueaderos); devuelve sus ids."""
         ...
 
     async def revisar(
@@ -1163,8 +1196,11 @@ class RepositorioTrasteos(Protocol):
         fecha: date | None = None,
         estados: frozenset[EstadoTrasteo] | None = None,
         historial: Mapping[UUID, date | None] | None = None,
+        solicitante_id: UUID | None = None,
     ) -> Sequence[Trasteo]:
-        """``historial``: por unidad, desde qué fecha de solicitud se ven (``None``: todos)."""
+        """``historial``: por unidad, desde qué fecha de solicitud se ven (``None``: todos).
+        ``solicitante_id``: también los suyos anteriores a esa fecha (el trasteo de entrada que
+        se agendó a su nombre antes de empezar el arriendo)."""
         ...
 
     async def resolver(
@@ -1387,6 +1423,12 @@ class RepositorioParqueaderos(Protocol):
     async def terminar_asignacion(
         self, conjunto_id: UUID, asignacion_id: UUID, cuando: datetime
     ) -> None: ...
+
+    async def asignaciones_de_vehiculos(
+        self, conjunto_id: UUID, vehiculo_ids: Sequence[UUID]
+    ) -> Sequence[Asignacion]:
+        """Asignaciones vigentes ligadas a esos vehículos."""
+        ...
 
     async def asignaciones_vencidas(self, hoy: date) -> Sequence[Asignacion]:
         """Asignaciones por sorteo abiertas cuya vigencia terminó antes de ``hoy``."""

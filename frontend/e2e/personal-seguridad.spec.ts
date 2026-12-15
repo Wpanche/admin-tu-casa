@@ -97,7 +97,9 @@ test.describe('Personal de seguridad', () => {
     await expect(page.getByText('los gestiona tuCasa')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Desactivar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Acciones de Laura Residente' }).click();
+    // Al cerrar el menú el foco vuelve al botón y su tooltip puede tapar el de la fila siguiente:
+    // se abre con el teclado, que no depende de dónde quede el tooltip.
+    await page.getByRole('button', { name: 'Acciones de Laura Residente' }).press('Enter');
     await page.getByRole('menuitem', { name: 'Restablecer verificación en dos pasos' }).click();
     await expect(
       page.getByRole('dialog', { name: '¿Restablecer la verificación en dos pasos?' }),

@@ -99,6 +99,12 @@ class VeFinanzasEntrada(Esquema):
     ve_finanzas: bool
 
 
+class FinArriendoEntrada(Esquema):
+    """Nueva fecha de fin del arriendo (prórroga o renovación)."""
+
+    fecha_fin: date
+
+
 class CambioResidenciaEntrada(Esquema):
     reside_en_unidad: bool
     motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]

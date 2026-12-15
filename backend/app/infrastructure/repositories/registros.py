@@ -329,12 +329,25 @@ class RepositorioVehiculosPostgres(RepositorioBase):
 
     async def desactivar_de_registrador(
         self, conjunto_id: UUID, unidad_id: UUID, usuario_id: UUID
-    ) -> int:
-        return await self._ejecutar(
-            "UPDATE vehiculos SET activo = false "
-            "WHERE conjunto_id = %s AND unidad_id = %s AND registrado_por_id = %s AND activo",
+    ) -> Sequence[UUID]:
+        filas = await self._todos(
+            "UPDATE vehiculos SET activo = false, solicita_parqueadero = false "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND registrado_por_id = %s AND activo "
+            "RETURNING id",
             (conjunto_id, unidad_id, usuario_id),
         )
+        return [f["id"] for f in filas]
+
+    async def desactivar_registrados_desde(
+        self, conjunto_id: UUID, unidad_id: UUID, desde: date
+    ) -> Sequence[UUID]:
+        filas = await self._todos(
+            "UPDATE vehiculos SET activo = false, solicita_parqueadero = false "
+            "WHERE conjunto_id = %s AND unidad_id = %s AND activo AND creado_en >= %s::date "
+            "RETURNING id",
+            (conjunto_id, unidad_id, desde),
+        )
+        return [f["id"] for f in filas]
 
     async def revisar(
         self,

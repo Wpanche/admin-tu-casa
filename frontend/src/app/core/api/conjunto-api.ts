@@ -9,6 +9,7 @@ import type {
   CambioResidencia,
   Conjunto,
   EstadoCuenta,
+  FinArriendo,
   Importacion,
   ImportacionAplicada,
   InvitacionGuarda,
@@ -158,6 +159,16 @@ export class ConjuntoApi {
       this.http.post<void>(
         `${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/terminar`,
         null,
+      ),
+    );
+  }
+
+  /** Prorroga (o acorta) el arriendo: el propietario de la unidad o la administración. */
+  cambiarFinArriendo(membresiaId: string, entrada: FinArriendo): Promise<Ocupante> {
+    return firstValueFrom(
+      this.http.put<Ocupante>(
+        `${this.base}/ocupantes/${encodeURIComponent(membresiaId)}/fin-arriendo`,
+        entrada,
       ),
     );
   }

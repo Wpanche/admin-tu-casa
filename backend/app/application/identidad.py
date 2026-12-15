@@ -18,6 +18,19 @@ async def usuario_actual(uow: UnidadDeTrabajo, identidad: Identidad) -> Usuario:
     return usuario
 
 
+async def usuario_titular(uow: UnidadDeTrabajo, identidad: Identidad) -> Usuario:
+    """Usuario registrado aunque esté inactivo, para su perfil y «Mis datos»: quien terminó
+    su residencia sigue siendo titular de sus datos (``cuentas.deshabilitar_si_sin_membresias``).
+    Sin membresías vigentes no llega a ningún conjunto."""
+    usuario = await uow.usuarios.por_sub(identidad.sub)
+    if usuario is None:
+        raise AccesoDenegado("USUARIO_NO_REGISTRADO", "La cuenta no está registrada en tuCasa")
+    # Una cuenta que desactivó la administración o se suprimió no entra ni a esto.
+    if not usuario.activo and not await uow.usuarios.acceso_solo_titular(usuario.id):
+        raise AccesoDenegado("USUARIO_INACTIVO", "La cuenta está desactivada")
+    return usuario
+
+
 def mensaje_arriendo_terminado(fin: date) -> str:
     return (
         f"Tu arriendo terminó el {fin:%d/%m/%Y}. Si lo renovaste, pide al propietario o a la "

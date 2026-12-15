@@ -1,7 +1,8 @@
 """«Mis datos»: derechos de los titulares de datos personales (Ley 1581 de 2012).
 
 - ``/me/datos``: el titular (cualquier usuario con el consentimiento aceptado, también el
-  SUPER_ADMIN) pide copias de sus datos y radica consultas y reclamos.
+  SUPER_ADMIN y quien ya terminó su residencia y no tiene acceso a ningún conjunto) pide
+  copias de sus datos y radica consultas y reclamos.
 - ``/solicitudes-titular``: la administración del conjunto atiende las del conjunto.
 - ``/plataforma/solicitudes-titular``: el SUPER_ADMIN atiende las de la plataforma.
 """
@@ -11,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.api.deps import ContextoBase, Deps, SuperAdmin, Uow, UsuarioConsentido
+from app.api.deps import ContextoBase, Deps, SuperAdmin, TitularConsentido, Uow
 from app.api.schemas.derechos_titular import (
     CopiaDatosSalida,
     DetalleSolicitudTitularSalida,
@@ -51,18 +52,18 @@ def _servicios(deps: Deps) -> casos.ServiciosSupresion:
 
 
 @router.get("/me/datos", response_model=MisDatosSalida)
-async def mis_datos(uow: Uow, usuario: UsuarioConsentido) -> MisDatosSalida:
+async def mis_datos(uow: Uow, usuario: TitularConsentido) -> MisDatosSalida:
     return MisDatosSalida.desde(await casos.mis_datos(uow, usuario))
 
 
 @router.post("/me/datos/copias", response_model=CopiaDatosSalida, status_code=202)
-async def pedir_copia(uow: Uow, deps: Deps, usuario: UsuarioConsentido) -> CopiaDatosSalida:
+async def pedir_copia(uow: Uow, deps: Deps, usuario: TitularConsentido) -> CopiaDatosSalida:
     return CopiaDatosSalida.desde(await casos.solicitar_copia(uow, usuario, deps.reloj.ahora()))
 
 
 @router.get("/me/datos/copias/{copia_id}/descarga", response_model=DescargaSalida)
 async def descargar_copia(
-    uow: Uow, deps: Deps, usuario: UsuarioConsentido, copia_id: UUID
+    uow: Uow, deps: Deps, usuario: TitularConsentido, copia_id: UUID
 ) -> DescargaSalida:
     url = await casos.url_copia(uow, deps.almacen, usuario, copia_id, deps.reloj.ahora())
     return DescargaSalida(url=url)
@@ -70,7 +71,7 @@ async def descargar_copia(
 
 @router.post("/me/datos/solicitudes", response_model=SolicitudTitularSalida, status_code=201)
 async def radicar_solicitud(
-    uow: Uow, deps: Deps, usuario: UsuarioConsentido, entrada: SolicitudTitularEntrada
+    uow: Uow, deps: Deps, usuario: TitularConsentido, entrada: SolicitudTitularEntrada
 ) -> SolicitudTitularSalida:
     solicitud = await casos.radicar(
         uow,
@@ -88,7 +89,7 @@ async def radicar_solicitud(
 
 @router.get("/me/datos/solicitudes/{solicitud_id}", response_model=SolicitudTitularSalida)
 async def mi_solicitud(
-    uow: Uow, usuario: UsuarioConsentido, solicitud_id: UUID
+    uow: Uow, usuario: TitularConsentido, solicitud_id: UUID
 ) -> SolicitudTitularSalida:
     return SolicitudTitularSalida.desde(await casos.mi_solicitud(uow, usuario, solicitud_id))
 

@@ -475,6 +475,16 @@ class RepositorioParqueaderosPostgres(RepositorioBase):
             (cuando, conjunto_id, asignacion_id),
         )
 
+    async def asignaciones_de_vehiculos(
+        self, conjunto_id: UUID, vehiculo_ids: Sequence[UUID]
+    ) -> Sequence[Asignacion]:
+        filas = await self._todos(
+            f"{_CONSULTA_ASIGNACIONES} WHERE a.conjunto_id = %s AND a.vehiculo_id = ANY(%s) "
+            "AND a.fecha_fin IS NULL",
+            (conjunto_id, list(vehiculo_ids)),
+        )
+        return [_asignacion(f) for f in filas]
+
     async def asignaciones_vencidas(self, hoy: date) -> Sequence[Asignacion]:
         filas = await self._todos(
             f"{_CONSULTA_ASIGNACIONES} WHERE a.fecha_fin IS NULL AND a.vigente_hasta < %s",

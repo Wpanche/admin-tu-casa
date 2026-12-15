@@ -28,7 +28,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Consultar Perfil */
+    /**
+     * Consultar Perfil
+     * @description También para quien terminó su residencia (sin membresías vigentes): ve por qué ya no
+     *     entra (``arriendoTerminadoEl``) y llega a «Mis datos».
+     */
     get: operations['consultar_perfil_api_v1_me_get'];
     /** Actualizar Perfil */
     put: operations['actualizar_perfil_api_v1_me_put'];
@@ -817,6 +821,26 @@ export interface paths {
     put?: never;
     /** Terminar Ocupante */
     post: operations['terminar_ocupante_api_v1_ocupantes__membresia_id__terminar_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/ocupantes/{membresia_id}/fin-arriendo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Cambiar Fin Arriendo
+     * @description Prorroga (o acorta) el arriendo: el propietario de la unidad o la administración.
+     */
+    put: operations['cambiar_fin_arriendo_api_v1_ocupantes__membresia_id__fin_arriendo_put'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -12294,6 +12318,17 @@ export interface components {
       /** Filas */
       filas: string[][];
     };
+    /**
+     * FinArriendoEntrada
+     * @description Nueva fecha de fin del arriendo (prórroga o renovación).
+     */
+    FinArriendoEntrada: {
+      /**
+       * Fechafin
+       * Format: date
+       */
+      fechaFin: string;
+    };
     /** FinCondicionEntrada */
     FinCondicionEntrada: {
       /**
@@ -19756,6 +19791,43 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cambiar_fin_arriendo_api_v1_ocupantes__membresia_id__fin_arriendo_put: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        membresia_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FinArriendoEntrada'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OcupanteSalida'];
+        };
       };
       /** @description Validation Error */
       422: {

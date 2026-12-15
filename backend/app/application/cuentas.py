@@ -71,16 +71,25 @@ async def deshabilitar_si_sin_membresias(
     identidad: ProveedorIdentidad,
     efectos: EfectosDiferidos,
     usuario: Usuario,
+    *,
+    conservar_acceso_titular: bool = False,
 ) -> None:
     """Sin otras membresías activas, la cuenta se deshabilita y se cierran sus sesiones.
 
     La base se marca de inmediato; el proveedor de identidad, al final del caso de uso.
+
+    ``conservar_acceso_titular``: quien terminó su residencia (el arriendo venció o lo
+    terminaron) conserva el ingreso al proveedor de identidad, pero con ``usuarios.activo`` en
+    falso solo llega a su perfil y a «Mis datos» (``UsuarioTitular``): sigue siendo titular de
+    sus datos personales (Ley 1581, arts. 8 y 14-15) aunque ya no tenga acceso a ningún
+    conjunto. Las desactivaciones de la administración y las supresiones sí la deshabilitan.
     """
     if await uow.membresias.contar_activas_de_usuario(usuario.id) > 0:
         return
-    await uow.usuarios.cambiar_activo(usuario.id, False)
+    await uow.usuarios.cambiar_activo(usuario.id, False, solo_titular=conservar_acceso_titular)
     # Sus dispositivos dejan de recibir avisos: si la cuenta se habilita de nuevo, la app vuelve
     # a suscribirse al entrar.
     await uow.suscripciones_push.eliminar_de_usuario(usuario.id)
-    efectos.al_confirmar(partial(identidad.deshabilitar, usuario.cognito_sub))
+    if not conservar_acceso_titular:
+        efectos.al_confirmar(partial(identidad.deshabilitar, usuario.cognito_sub))
     efectos.al_confirmar(partial(identidad.cerrar_sesiones, usuario.cognito_sub))

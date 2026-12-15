@@ -34,6 +34,7 @@ from uuid import UUID
 from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.facturacion_electronica import anular_por_origen
 from app.application.notificaciones import AvisosDiferidos, Notificador, ServicioNotificaciones
+from app.application.residencia import exigir_dentro_de_residencia
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.comunidad import (
     CalculoDevolucion,
@@ -211,6 +212,8 @@ async def reservar(
     ahora: datetime,
 ) -> Reserva:
     """``ahora`` va en la zona horaria del conjunto (las franjas son horas locales)."""
+    # Nadie reserva para después de su último día en la unidad (el arriendo que termina).
+    exigir_dentro_de_residencia(contexto, nueva.unidad_id, nueva.fecha)
     if not any(puede_reservar(m) for m in contexto.residencias(nueva.unidad_id)):
         raise AccesoDenegado(
             "SOLO_QUIEN_RESIDE",

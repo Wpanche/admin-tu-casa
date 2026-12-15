@@ -40,7 +40,12 @@ from app.application.configuracion.zonas import SeccionZonasComunes
 from app.application.documentos_pdf import ServicioDocumentos
 from app.application.domicilios import CacheSecretosFirma, ParametrosEnvioDomicilios
 from app.application.facturacion_electronica import ParametrosEnvio
-from app.application.identidad import contexto_en_conjunto, es_super_admin, usuario_actual
+from app.application.identidad import (
+    contexto_en_conjunto,
+    es_super_admin,
+    usuario_actual,
+    usuario_titular,
+)
 from app.application.notificaciones import ServicioNotificaciones
 from app.application.suscripciones import verificar_acceso
 from app.application.tiempo_real import Difusion
@@ -331,6 +336,25 @@ async def obtener_usuario_con_consentimiento(
 
 
 UsuarioConsentido = Annotated[Usuario, Depends(obtener_usuario_con_consentimiento)]
+
+
+async def obtener_usuario_titular(uow: Uow, identidad: IdentidadActual) -> Usuario:
+    """Usuario registrado aunque esté inactivo (``identidad.usuario_titular``). No exige el
+    consentimiento de datos."""
+    return await usuario_titular(uow, identidad)
+
+
+UsuarioTitular = Annotated[Usuario, Depends(obtener_usuario_titular)]
+
+
+async def obtener_titular_con_consentimiento(
+    uow: Uow, deps: Deps, usuario: UsuarioTitular
+) -> Usuario:
+    await habeas_data.exigir_consentimiento(uow, deps.reloj, usuario)
+    return usuario
+
+
+TitularConsentido = Annotated[Usuario, Depends(obtener_titular_con_consentimiento)]
 
 
 async def exigir_mfa(deps: Dependencias, usuario: Usuario) -> None:

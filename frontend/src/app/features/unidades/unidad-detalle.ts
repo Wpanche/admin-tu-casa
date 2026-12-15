@@ -36,6 +36,7 @@ import { DialogoOcupante, type DatosDialogoOcupante } from './dialogo-ocupante';
 import { DialogoTraspaso, type DatosDialogoTraspaso } from './dialogo-traspaso';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { DialogoResidencia, type DatosDialogoResidencia } from './dialogo-residencia';
+import { DialogoFinArriendo, type DatosDialogoFinArriendo } from './dialogo-fin-arriendo';
 import { DialogoVehiculo, type DatosDialogoVehiculo } from './dialogo-vehiculo';
 import { motivoDePeriodo } from './residencia';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -144,6 +145,9 @@ import { coeficienteLegible } from '../../shared/coeficientes';
                     <td class="whitespace-nowrap text-right">
                       @if (esAdmin() && o.tipoResidente === 'PROPIETARIO') {
                         <button mat-button type="button" (click)="cambiarResidencia(o)">Cambiar residencia</button>
+                      }
+                      @if (puedeProrrogar(o)) {
+                        <button mat-button type="button" (click)="prorrogar(o)">Prorrogar arriendo</button>
                       }
                       @if (puedeTerminar(o)) {
                         <button mat-button type="button" (click)="terminar(o)">
@@ -610,6 +614,23 @@ export class UnidadDetalle {
     }
   }
 
+  /** La renovación del contrato: el propietario de la unidad o la administración. */
+  protected puedeProrrogar(o: Ocupante): boolean {
+    return o.tipoResidente === 'ARRENDATARIO' && (this.esAdmin() || this.esPropietario());
+  }
+
+  protected async prorrogar(o: Ocupante): Promise<void> {
+    const ref = this.dialogo.open<DialogoFinArriendo, DatosDialogoFinArriendo, Ocupante>(DialogoFinArriendo, {
+      data: { arrendatario: o },
+      width: '30rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.avisos.open('Fecha de fin del arriendo actualizada.', 'Cerrar', { duration: 4000 });
+      await this.recargar();
+    }
+  }
+
   protected async terminar(o: Ocupante): Promise<void> {
     const hogar = this.ocupantes().filter((h) => h.hogarDeId === o.membresiaId);
     const conHogar = hogar.length > 0 ? ` Con ${o.nombreCompleto} salen también: ${hogar.map((h) => h.nombreCompleto).join(', ')}.` : '';
@@ -619,7 +640,9 @@ export class UnidadDetalle {
       mensaje:
         `${o.nombreCompleto} deja de ser ${this.tiposResidente[o.tipoResidente!].toLowerCase()} de la unidad desde hoy.` +
         conHogar +
-        ' Se desactivan los vehículos que registró y pierde el acceso si no tiene otra unidad.',
+        (arriendo
+          ? ' Se dan de baja los vehículos y mascotas registrados durante el arriendo (sus celdas quedan libres), se cancelan sus visitas y reservas sin pago y pierde el acceso a la unidad. Su trasteo de salida sigue en pie y conserva el acceso a «Mis datos».'
+          : ' Se desactivan los vehículos que registró y pierde el acceso si no tiene otra unidad.'),
       accion: arriendo ? 'Terminar arriendo' : 'Retirar',
     });
     if (!confirmado) return;

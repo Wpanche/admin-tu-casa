@@ -762,12 +762,14 @@ class RepositorioTrasteosPostgres(RepositorioBase):
         fecha: date | None = None,
         estados: frozenset[EstadoTrasteo] | None = None,
         historial: Mapping[UUID, date | None] | None = None,
+        solicitante_id: UUID | None = None,
     ) -> Sequence[Trasteo]:
         filtros = _Filtros("t.conjunto_id = %s", conjunto_id)
         if unidad_ids is not None:
             filtros.y("t.unidad_id = ANY(%s)", list(unidad_ids))
         if historial is not None:
-            filtros.historial("t.unidad_id", "t.creado_en", historial)
+            propias = ("t.solicitado_por_id", solicitante_id) if solicitante_id else None
+            filtros.historial("t.unidad_id", "t.creado_en", historial, propias=propias)
         if fecha is not None:
             filtros.y("t.fecha = %s", fecha)
         if estados is not None:
