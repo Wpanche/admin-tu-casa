@@ -12,6 +12,7 @@ import { CarteraExtractos } from './cartera-extractos';
 import { CarteraFondo } from './cartera-fondo';
 import { CarteraIndicadores } from './cartera-indicadores';
 import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
+import { CarteraPagos } from './cartera-pagos';
 
 /**
  * Cartera del conjunto. La administración factura, aprueba pagos, importa extractos y emite
@@ -24,6 +25,7 @@ import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
     CarteraIndicadores,
     CarteraBandeja,
     CarteraLlavesParqueadero,
+    CarteraPagos,
     CarteraCuentas,
     CarteraExtractos,
     CarteraFondo,
@@ -47,6 +49,9 @@ import { CarteraLlavesParqueadero } from './cartera-llaves-parqueadero';
       </mat-tab>
       <mat-tab label="Pagos por revisar">
         <ng-template matTabContent><tc-cartera-bandeja [esAdmin]="esAdmin()" /></ng-template>
+      </mat-tab>
+      <mat-tab label="Pagos">
+        <ng-template matTabContent><tc-cartera-pagos [esAdmin]="esAdmin()" /></ng-template>
       </mat-tab>
       @if (esAdmin()) {
         <mat-tab label="Llave Bre-B parqueadero">
@@ -80,6 +85,7 @@ export class AdminCartera {
   private readonly pestanas = computed(() => [
     'indicadores',
     'pagos',
+    'todos-los-pagos',
     ...(this.esAdmin() ? ['llaves'] : []),
     'cuentas',
     'extractos',

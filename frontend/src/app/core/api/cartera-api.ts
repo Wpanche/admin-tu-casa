@@ -10,6 +10,7 @@ import type {
   EnlacePagoCuota,
   EstadoCertificado,
   EstadoCuentaCartera,
+  CanalPagoCuota,
   EstadoPagoCuota,
   Fondo,
   FormatoExtracto,
@@ -198,10 +199,19 @@ export class CarteraApi {
     return this.post('/cartera/pagos/wompi', { unidadId, cuentaCobroId });
   }
 
-  pagos(filtro: { estado?: EstadoPagoCuota; unidadId?: string }): Promise<PagoCuota[]> {
+  pagos(filtro: {
+    estado?: EstadoPagoCuota;
+    unidadId?: string;
+    canal?: CanalPagoCuota;
+    desde?: string;
+    hasta?: string;
+  }): Promise<PagoCuota[]> {
     let params = new HttpParams();
     if (filtro.estado) params = params.set('estado', filtro.estado);
     if (filtro.unidadId) params = params.set('unidadId', filtro.unidadId);
+    if (filtro.canal) params = params.set('canal', filtro.canal);
+    if (filtro.desde) params = params.set('desde', filtro.desde);
+    if (filtro.hasta) params = params.set('hasta', filtro.hasta);
     return this.get('/cartera/pagos', params);
   }
 
