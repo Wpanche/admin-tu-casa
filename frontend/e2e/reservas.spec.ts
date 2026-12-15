@@ -404,6 +404,49 @@ test.describe('Zonas comunes y reservas', () => {
     expect(e.enviadas('POST', `/reservas/${cancelada.id}/devolucion/pago`)).toHaveLength(1);
   });
 
+  test('una devolución en efectivo se registra sin referencia', async ({ page }) => {
+    const e = new Escenario(page, perfil('Admin', ['ADMIN']));
+    let cancelada = reserva({
+      estado: 'CANCELADA',
+      valor: 150000,
+      pagadaEn: new Date().toISOString(),
+      devolucion: devolucion(),
+    });
+    e.en('GET', '/zonas-comunes', () => [ZONA])
+      .en('GET', `/zonas-comunes/${ZONA.id}/ocupacion`, () => [])
+      .en('GET', '/reservas', () => [cancelada])
+      .en('GET', '/reservas/devoluciones', () =>
+        cancelada.devolucion?.estado === 'PENDIENTE' ? [cancelada] : [],
+      )
+      .en('POST', `/reservas/${cancelada.id}/devolucion/pago`, () => {
+        cancelada = {
+          ...cancelada,
+          devolucion: devolucion({
+            estado: 'PAGADA',
+            medio: 'EFECTIVO',
+            fechaPago: fechaEn(0),
+            referencia: null,
+            pagadaEn: new Date().toISOString(),
+            pagadaPorNombre: 'Admin',
+          }),
+        };
+        return cancelada;
+      });
+    await e.iniciar('/zonas-comunes');
+    const pendientes = page.getByRole('region', { name: 'Devoluciones pendientes' });
+    await pendientes.getByRole('button', { name: 'Marcar pagada' }).click();
+    const formulario = page.getByRole('form', { name: 'Pago de la devolución' });
+    // Con transferencia la referencia sigue siendo obligatoria.
+    await formulario.getByRole('button', { name: 'Registrar pago' }).click();
+    expect(e.enviadas('POST', `/reservas/${cancelada.id}/devolucion/pago`)).toHaveLength(0);
+    await formulario.getByLabel('Medio').click();
+    await page.getByRole('option', { name: 'Efectivo' }).click();
+    await expect(formulario.getByLabel('Referencia (opcional)')).toBeVisible();
+    await formulario.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(page.getByText('Devolución registrada como pagada.')).toBeVisible();
+    expect(e.enviadas('POST', `/reservas/${cancelada.id}/devolucion/pago`)).toHaveLength(1);
+  });
+
   test('el auditor consulta las zonas sin listar reservas ni ver errores', async ({ page }) => {
     const e = new Escenario(page, perfil('Ana Auditora', ['AUDITOR']));
     e.en('GET', '/zonas-comunes', () => [ZONA]).en(

@@ -9488,7 +9488,7 @@ export interface components {
        */
       fecha: string;
       /** Referencia */
-      referencia: string;
+      referencia?: string | null;
       /** Soporte */
       soporte?: string | null;
     };

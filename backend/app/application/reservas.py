@@ -77,7 +77,7 @@ MENSAJE_MORA = "Tu unidad presenta saldo vencido; ponte al día para reservar"
 class DatosPagoDevolucion:
     medio: MedioPagoEgreso
     fecha_pago: date
-    referencia: str
+    referencia: str | None
 
 
 def puede_reservar(membresia: Membresia) -> bool:
@@ -858,8 +858,9 @@ async def marcar_devolucion_pagada(
     ahora: datetime,
 ) -> Reserva:
     """La administración registra que devolvió el alquiler: medio, fecha (no futura ni
-    anterior a la cancelación), referencia y, si lo hay, el soporte (un soporte contable: se
-    guarda tal como se recibió). ``ahora`` va en la zona horaria del conjunto."""
+    anterior a la cancelación), referencia (salvo en efectivo, que no tiene) y, si lo hay, el
+    soporte (un soporte contable: se guarda tal como se recibió). ``ahora`` va en la zona
+    horaria del conjunto."""
     if not contexto.tiene_rol(Rol.ADMIN):
         raise AccesoDenegado("ROL_INSUFICIENTE", "Acción reservada a la administración")
     reserva = await _reserva(uow, contexto, reserva_id)
@@ -873,10 +874,14 @@ async def marcar_devolucion_pagada(
             "FECHA_ANTERIOR_A_CANCELACION",
             "La fecha del pago no puede ser anterior a la cancelación de la reserva",
         )
-    referencia = pago.referencia.strip()
-    if not referencia or len(referencia) > _MAX_REFERENCIA:
+    referencia = (pago.referencia or "").strip() or None
+    if referencia is None and pago.medio != MedioPagoEgreso.EFECTIVO:
         raise DatosInvalidos(
-            "REFERENCIA_INVALIDA", f"La referencia debe tener de 1 a {_MAX_REFERENCIA} caracteres"
+            "REFERENCIA_REQUERIDA", "Indica la referencia del pago (salvo en efectivo)"
+        )
+    if referencia is not None and len(referencia) > _MAX_REFERENCIA:
+        raise DatosInvalidos(
+            "REFERENCIA_INVALIDA", f"La referencia admite máximo {_MAX_REFERENCIA} caracteres"
         )
     soporte_id = None
     if soporte is not None:
@@ -935,7 +940,8 @@ async def marcar_devolucion_pagada(
             tipo="RESERVA_DEVOLUCION_PAGADA",
             titulo=f"Devolución pagada: {reserva.zona_nombre}",
             cuerpo=f"La administración te devolvió {_pesos(devolucion.valor)} de la reserva del "
-            f"{reserva.fecha:%d/%m/%Y} el {pago.fecha_pago:%d/%m/%Y} (referencia {referencia}).",
+            f"{reserva.fecha:%d/%m/%Y} el {pago.fecha_pago:%d/%m/%Y}"
+            + (f" (referencia {referencia})." if referencia else " en efectivo."),
             ruta="/zonas-comunes",
             etiqueta=f"reserva-{reserva.id}",
         ),

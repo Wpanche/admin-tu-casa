@@ -3,7 +3,12 @@ import { MatTimepickerModule } from '@angular/material/timepicker';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
@@ -555,7 +560,10 @@ function hora(valor: unknown): string {
             <div class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
               <mat-form-field>
                 <mat-label>Medio</mat-label>
-                <mat-select formControlName="medio">
+                <mat-select
+                  formControlName="medio"
+                  (selectionChange)="pago.controls.referencia.updateValueAndValidity()"
+                >
                   @for (m of medios; track m[0]) {
                     <mat-option [value]="m[0]">{{ m[1] }}</mat-option>
                   }
@@ -575,7 +583,9 @@ function hora(valor: unknown): string {
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
               <mat-form-field>
-                <mat-label>Referencia</mat-label>
+                <mat-label>{{
+                  pago.controls.medio.value === 'EFECTIVO' ? 'Referencia (opcional)' : 'Referencia'
+                }}</mat-label>
                 <input matInput formControlName="referencia" maxlength="200" />
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
@@ -827,7 +837,15 @@ export class Reservas {
   protected readonly pago = inject(NonNullableFormBuilder).group({
     medio: ['TRANSFERENCIA' as MedioPagoEgreso, Validators.required],
     fecha: ['', Validators.required],
-    referencia: ['', [Validators.required, Validators.maxLength(200)]],
+    // En efectivo no hay transacción ni consignación que citar: la referencia es opcional.
+    referencia: [
+      '',
+      [
+        (c: AbstractControl) =>
+          c.parent?.get('medio')?.value === 'EFECTIVO' ? null : Validators.required(c),
+        Validators.maxLength(200),
+      ],
+    ],
   });
 
   protected readonly iconoZona = iconoZona;
@@ -1104,7 +1122,7 @@ export class Reservas {
     await this.ejecutar(async () => {
       await this.api.pagarDevolucion(
         r.id,
-        { medio: v.medio, fecha: v.fecha, referencia: v.referencia.trim() },
+        { medio: v.medio, fecha: v.fecha, referencia: v.referencia.trim() || null },
         this.soporte,
       );
       this.pagando.set(null);

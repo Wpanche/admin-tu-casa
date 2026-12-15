@@ -302,6 +302,43 @@ async def test_cancelar_aplica_el_tramo_y_la_administracion_paga_la_devolucion( 
     assert devuelta.efectivo is False
 
 
+async def test_devolucion_en_efectivo_no_exige_referencia(
+    cliente: httpx.AsyncClient, escenario: Escenario, mediodia: datetime
+) -> None:
+    c = await comunidad._conjunto(cliente, escenario)
+    salon = (await comunidad._zonas(cliente, c))["Salón social"]
+    hoy = mediodia.date()
+    reserva = await _reserva_pagada(cliente, c, salon, hoy + timedelta(days=2), "10:00", "12:00")
+    cancelada = await cliente.post(
+        f"/api/v1/reservas/{reserva}/cancelar",
+        headers=c.admin.encabezados(c.id),
+        json={"motivo": "Mantenimiento del salón"},
+    )
+    assert cancelada.json()["devolucion"]["estado"] == "PENDIENTE", cancelada.text
+    url = f"/api/v1/reservas/{reserva}/devolucion/pago"
+
+    # Los demás medios sí la exigen.
+    sin_referencia = await cliente.post(
+        url,
+        headers=c.admin.encabezados(c.id),
+        data={"medio": "TRANSFERENCIA", "fecha": hoy.isoformat(), "referencia": "  "},
+    )
+    assert sin_referencia.status_code == 422, sin_referencia.text
+    assert sin_referencia.json()["codigo"] == "REFERENCIA_REQUERIDA"
+
+    efectivo = await cliente.post(
+        url,
+        headers=c.admin.encabezados(c.id),
+        data={"medio": "EFECTIVO", "fecha": hoy.isoformat()},
+    )
+    assert efectivo.status_code == 200, efectivo.text
+    devolucion = efectivo.json()["devolucion"]
+    assert (devolucion["estado"], devolucion["medio"]) == ("PAGADA", "EFECTIVO")
+    assert devolucion["referencia"] is None
+    [aviso] = _correos(escenario, c.id, "Devolución pagada", c.residente)
+    assert "en efectivo" in aviso
+
+
 # --- 3. Descargos sin consejo: pendiente de instancia y reapertura -------------------------
 
 

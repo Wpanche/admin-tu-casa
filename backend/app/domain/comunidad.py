@@ -237,7 +237,7 @@ class NuevaDevolucion:
 class PagoDevolucion:
     medio: MedioPagoEgreso
     fecha_pago: date
-    referencia: str
+    referencia: str | None
     soporte_archivo_id: UUID | None
     pagada_por_id: UUID
     pagada_en: datetime
