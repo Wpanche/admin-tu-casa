@@ -23,6 +23,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, skip } from 'rxjs';
+import { ColorPortalService } from '../core/conjunto/color-portal.service';
 import { LogoConjuntoService } from '../core/conjunto/logo-conjunto.service';
 import { BandejaService } from '../core/notificaciones/bandeja.service';
 import { ComercioService } from '../core/sesion/comercio.service';
@@ -530,6 +531,8 @@ export class Shell {
   });
 
   constructor() {
+    // El color del conjunto como acento del portal, si la administración lo activó.
+    inject(ColorPortalService);
     const destruccion = inject(DestroyRef);
     afterNextRender(() => {
       const principal = this.principal().nativeElement;

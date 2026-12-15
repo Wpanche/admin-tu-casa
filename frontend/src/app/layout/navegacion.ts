@@ -343,6 +343,7 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
   { ruta: '/plataforma/cambios-consejo', texto: 'Cambios de consejo', icono: 'groups', roles: [] },
   { ruta: '/plataforma/suscripciones', texto: 'Suscripciones', icono: 'monitoring', roles: [] },
   { ruta: '/plataforma/tarifas', texto: 'Tarifa y facturación', icono: 'request_quote', roles: [] },
+  { ruta: '/plataforma/pagina-venta', texto: 'Página de venta', icono: 'campaign', roles: [] },
   { ruta: '/plataforma/politicas-datos', texto: 'Política de datos', icono: 'policy', roles: [] },
   {
     ruta: '/plataforma/solicitudes-titular',

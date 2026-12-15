@@ -13,6 +13,7 @@ import type {
   MembresiaCreada,
   Politica,
   PoliticaEntrada,
+  PresenciaComercial,
   PrimerosPasos,
   RetencionPlataforma,
   RetencionPlataformaEntrada,
@@ -48,6 +49,17 @@ export class PlataformaApi {
 
   guardarRetencion(entrada: RetencionPlataformaEntrada): Promise<RetencionPlataforma> {
     return firstValueFrom(this.http.put<RetencionPlataforma>(`${this.base}/retencion`, entrada));
+  }
+
+  /** WhatsApp, enlace de demostración y cifras públicas de la página de venta. */
+  presenciaComercial(): Promise<PresenciaComercial> {
+    return firstValueFrom(this.http.get<PresenciaComercial>(`${this.base}/presencia-comercial`));
+  }
+
+  guardarPresenciaComercial(entrada: PresenciaComercial): Promise<PresenciaComercial> {
+    return firstValueFrom(
+      this.http.put<PresenciaComercial>(`${this.base}/presencia-comercial`, entrada),
+    );
   }
 
   conjuntos(): Promise<Conjunto[]> {

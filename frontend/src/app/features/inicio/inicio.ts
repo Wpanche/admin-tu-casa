@@ -19,7 +19,7 @@ import {
 import { SesionService } from '../../core/sesion/sesion.service';
 import { mensajeDeError } from '../../shared/errores';
 import { NOMBRE_ROL } from '../../shared/etiquetas';
-import { contar } from '../../shared/formato';
+import { contar, porcentaje } from '../../shared/formato';
 import { claseGrupo, MENU_CONJUNTO } from '../../layout/navegacion';
 import { TarjetaPublicidad } from '../comercio/tarjeta-publicidad';
 
@@ -274,6 +274,23 @@ const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
                 }
               </a>
             </li>
+            <li>
+              <a routerLink="/admin/cartera" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-finanzas" aria-hidden="true"
+                    ><mat-icon>savings</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">Recaudo del mes</span>
+                </span>
+                @if (t.recaudoMesPorcentaje !== null && t.recaudoMesPorcentaje !== undefined) {
+                  <span class="tc-cifra">{{ porcentaje(t.recaudoMesPorcentaje) }}</span>
+                  <span class="tc-secundario">De lo facturado este mes</span>
+                } @else {
+                  <span class="tc-cifra" aria-hidden="true">—</span>
+                  <span class="tc-secundario">Aún no hay cuentas de cobro este mes</span>
+                }
+              </a>
+            </li>
             <li class="tc-indicador">
               <span class="flex items-center gap-2">
                 <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"
@@ -282,6 +299,28 @@ const ICONO_NOVEDAD: Record<TipoNovedad, string> = {
                 <span class="tc-indicador-rotulo">Accesos de hoy</span>
               </span>
               <span class="tc-cifra">{{ t.accesosHoy }}</span>
+            </li>
+            <li class="tc-indicador">
+              <span class="flex items-center gap-2">
+                <span class="tc-icono-grupo tc-grupo-operacion" aria-hidden="true"
+                  ><mat-icon>badge</mat-icon></span
+                >
+                <span class="tc-indicador-rotulo">Visitantes dentro ahora</span>
+              </span>
+              <span class="tc-cifra">{{ t.visitantesActivosAhora }}</span>
+              <span class="tc-secundario">Entraron en las últimas 24 horas</span>
+            </li>
+            <li>
+              <a routerLink="/zonas-comunes" class="tc-indicador">
+                <span class="flex items-center gap-2">
+                  <span class="tc-icono-grupo tc-grupo-comunidad" aria-hidden="true"
+                    ><mat-icon>today</mat-icon></span
+                  >
+                  <span class="tc-indicador-rotulo">Reservas de hoy</span>
+                </span>
+                <span class="tc-cifra">{{ t.reservasHoy }}</span>
+                <span class="tc-secundario">Aprobadas o confirmadas</span>
+              </a>
             </li>
             <li>
               <a routerLink="/zonas-comunes" class="tc-indicador">
@@ -472,6 +511,7 @@ export class Inicio {
 
   protected readonly nombreRol = NOMBRE_ROL;
   protected readonly contar = contar;
+  protected readonly porcentaje = porcentaje;
   protected readonly claseGrupo = claseGrupo;
   protected readonly hoy = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full' }).format(
     new Date(),

@@ -18,7 +18,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
+import { fotoDePortada } from '../../../../src/app/shared/foto-portada';
 import { pesos } from '../../../../src/app/shared/formato';
+import { enlaceWhatsapp, whatsappLegible } from '../../../../src/app/shared/whatsapp';
 import { iconoServicio } from './iconos-servicio';
 import { MarcaConjunto } from './marca-conjunto';
 import { mensajeDeError, noExiste, PublicoApi } from './publico-api';
@@ -145,6 +147,9 @@ const CONTRATOS: Record<TipoContrato, string> = {
                 </div>
               }
               <h1 id="titulo-conjunto" class="tc-pc-titulo">{{ v.nombre }}</h1>
+              @if (v.lema) {
+                <p class="tc-pc-eslogan">{{ v.lema }}</p>
+              }
               <p class="tc-pc-ubicacion">
                 <mat-icon aria-hidden="true">location_on</mat-icon>
                 <span>
@@ -157,6 +162,23 @@ const CONTRATOS: Record<TipoContrato, string> = {
                   <a [href]="enlaceMapa()" target="_blank" rel="noopener">Ver en el mapa</a>
                 }
               </p>
+              @if (v.anioConstruccion || v.totalViviendas) {
+                <ul class="tc-pc-cifras" aria-label="Datos del conjunto">
+                  @if (v.anioConstruccion) {
+                    <li>
+                      <mat-icon aria-hidden="true">calendar_month</mat-icon>
+                      Construido en {{ v.anioConstruccion }}
+                    </li>
+                  }
+                  @if (v.totalViviendas) {
+                    <li>
+                      <mat-icon aria-hidden="true">apartment</mat-icon>
+                      {{ cifra(v.totalViviendas) }}
+                      {{ v.totalViviendas === 1 ? 'vivienda' : 'viviendas' }}
+                    </li>
+                  }
+                </ul>
+              }
               <p class="tc-pc-lema">{{ v.descripcion }}</p>
               <div class="mt-6 flex flex-wrap items-center gap-3">
                 @if (ofreceReservas()) {
@@ -171,7 +193,19 @@ const CONTRATOS: Record<TipoContrato, string> = {
                     Inmuebles disponibles
                   </a>
                 }
-                @if (v.correoContacto || v.telefonoContacto || v.horarioAtencion.length) {
+                @if (enlaceWhatsapp(); as whatsapp) {
+                  <a
+                    mat-stroked-button
+                    class="tc-pc-cta-borde"
+                    [href]="whatsapp"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <mat-icon aria-hidden="true">chat</mat-icon>
+                    Escribir por WhatsApp
+                  </a>
+                }
+                @if (tieneContacto()) {
                   <a mat-stroked-button class="tc-pc-cta-borde" href="#contacto">
                     <mat-icon aria-hidden="true">mail</mat-icon>
                     Contacto
@@ -180,15 +214,15 @@ const CONTRATOS: Record<TipoContrato, string> = {
               </div>
             </div>
 
-            @if (v.fotos.length) {
+            @if (portada(); as foto) {
               <button
                 type="button"
                 class="tc-pc-portada"
                 aria-label="Ampliar galería de fotos del conjunto"
-                (click)="abrirFotosConjunto(0)"
+                (click)="abrirFotosConjunto(foto.indice)"
               >
                 <img
-                  [src]="urlFoto(v.fotos[0].id)"
+                  [src]="urlFoto(foto.id)"
                   alt=""
                   width="640"
                   height="480"
@@ -544,7 +578,7 @@ const CONTRATOS: Record<TipoContrato, string> = {
           </section>
         }
 
-        @if (v.correoContacto || v.telefonoContacto || v.horarioAtencion.length) {
+        @if (tieneContacto()) {
           <section id="contacto" class="tc-pc-seccion tc-pub-alterna" aria-labelledby="titulo-contacto">
             <div class="tc-pub-ancho">
               <p class="tc-eyebrow">Atención al público</p>
@@ -572,6 +606,18 @@ const CONTRATOS: Record<TipoContrato, string> = {
                   @if (v.telefonoContacto; as telefono) {
                     <a mat-stroked-button [href]="'tel:' + telefono">
                       <mat-icon aria-hidden="true">call</mat-icon> {{ telefono }}
+                    </a>
+                  }
+                  @if (enlaceWhatsapp(); as whatsapp) {
+                    <a
+                      mat-stroked-button
+                      [href]="whatsapp"
+                      target="_blank"
+                      rel="noopener"
+                      [attr.aria-label]="'WhatsApp ' + whatsappLegible(v.whatsappContacto)"
+                    >
+                      <mat-icon aria-hidden="true">chat</mat-icon>
+                      WhatsApp {{ whatsappLegible(v.whatsappContacto) }}
                     </a>
                   }
                 </div>
@@ -743,6 +789,31 @@ export class PaginaConjunto implements OnInit {
     return o !== null && (o.zonas.length > 0 || o.celdas.length > 0);
   });
 
+  /** Foto de portada del encabezado (la que eligió la administración o la primera). */
+  protected readonly portada = computed(() => {
+    const v = this.vitrina();
+    const id = v ? fotoDePortada(v) : null;
+    return v && id ? { id, indice: v.fotos.findIndex((f) => f.id === id) } : null;
+  });
+
+  protected readonly tieneContacto = computed(() => {
+    const v = this.vitrina();
+    return !!v && !!(v.correoContacto || v.telefonoContacto || v.whatsappContacto || v.horarioAtencion.length);
+  });
+
+  /** Chat de WhatsApp con la administración, con un saludo ya escrito. */
+  protected readonly enlaceWhatsapp = computed(() => {
+    const v = this.vitrina();
+    return v
+      ? enlaceWhatsapp(
+          v.whatsappContacto,
+          `Hola, vi la página de ${v.nombre} y quiero más información.`,
+        )
+      : null;
+  });
+
+  protected readonly whatsappLegible = whatsappLegible;
+
   protected readonly enlaceMapa = computed(() => {
     const v = this.vitrina();
     if (!v?.direccion) return '';
@@ -849,6 +920,10 @@ export class PaginaConjunto implements OnInit {
     if (zonas) partes.push(zonas === 1 ? 'nuestra zona común' : 'nuestras zonas comunes');
     if (celdas) partes.push('un parqueadero por días');
     return partes.join(' o ');
+  }
+
+  protected cifra(valor: number): string {
+    return valor.toLocaleString('es-CO');
   }
 
   protected icono(servicio: string): string {

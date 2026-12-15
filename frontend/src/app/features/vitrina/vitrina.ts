@@ -21,8 +21,11 @@ import type { Vitrina } from '../../core/api/tipos';
 import { VitrinaApi } from '../../core/api/vitrina-api';
 import { CONFIGURACION } from '../../core/config/configuracion';
 import { SesionService } from '../../core/sesion/sesion.service';
-import { AVISO_ERROR, mensajeDeError } from '../../shared/errores';
+import { ColorPortalService } from '../../core/conjunto/color-portal.service';
+import { AVISO_ERROR, errorEnCampo, mensajeDeError } from '../../shared/errores';
 import { correoConDominio, VALIDACION } from '../../shared/validacion';
+import { whatsappLegible } from '../../shared/whatsapp';
+import { whatsappValido } from '../../shared/whatsapp-campo';
 import { RevisionAnuncios } from '../anuncios/revision-anuncios';
 import { FotosVitrina } from './fotos-vitrina';
 import { Vacantes } from './vacantes';
@@ -124,6 +127,13 @@ export function telefonoContactoValido(control: AbstractControl): ValidationErro
               </mat-form-field>
             </div>
             <mat-form-field>
+              <mat-label>Lema (opcional)</mat-label>
+              <input matInput formControlName="lema" maxlength="140" />
+              <mat-hint>Frase corta bajo el nombre del conjunto, en el encabezado</mat-hint>
+              <mat-hint align="end">{{ ficha.controls.lema.value.length }} / 140</mat-hint>
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
+            <mat-form-field>
               <mat-label>Descripción</mat-label>
               <textarea matInput formControlName="descripcion" rows="5" maxlength="4000"></textarea>
               <mat-hint
@@ -151,6 +161,27 @@ export function telefonoContactoValido(control: AbstractControl): ValidationErro
               <mat-hint>Transporte, comercio, colegios y parques cercanos</mat-hint>
               <mat-error tcErrorCampo></mat-error>
             </mat-form-field>
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-1">
+              <mat-form-field class="tc-campo-anio">
+                <mat-label>Año de construcción (opcional)</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  inputmode="numeric"
+                  formControlName="anioConstruccion"
+                  min="1900"
+                  [max]="anioActual"
+                />
+                <mat-error tcErrorCampo></mat-error>
+              </mat-form-field>
+              <mat-checkbox formControlName="mostrarTotalUnidades">
+                Mostrar el total de viviendas
+              </mat-checkbox>
+            </div>
+            <p class="tc-secundario mb-2 mt-0 text-sm">
+              El total de viviendas lo calcula tuCasa con los apartamentos y casas activos del
+              conjunto.
+            </p>
             <fieldset class="tc-documentos-publicos">
               <legend>Documentos para descargar en la página</legend>
               @for (d of v.documentosPublicables; track d.id) {
@@ -169,6 +200,13 @@ export function telefonoContactoValido(control: AbstractControl): ValidationErro
               }
             </fieldset>
             <tc-color-pagina formControlName="colorPrincipal" />
+            <mat-checkbox formControlName="usarColorEnPortal">
+              Usar el color del conjunto en el portal de residentes
+            </mat-checkbox>
+            <p class="tc-secundario mb-2 mt-0 ps-10 text-sm">
+              Botones, enlaces y selecciones del portal toman este color para todas las personas del
+              conjunto. Si el color no se lee bien sobre el fondo, tuCasa lo ajusta.
+            </p>
             <div class="flex flex-wrap gap-3">
               <mat-form-field class="flex-1">
                 <mat-label>Correo de contacto</mat-label>
@@ -181,6 +219,21 @@ export function telefonoContactoValido(control: AbstractControl): ValidationErro
                 <mat-error tcErrorCampo></mat-error>
               </mat-form-field>
             </div>
+            <mat-form-field>
+              <mat-label>WhatsApp de contacto</mat-label>
+              <input
+                matInput
+                type="tel"
+                formControlName="whatsappContacto"
+                maxlength="20"
+                autocomplete="off"
+              />
+              <mat-hint
+                >Celular de 10 cifras o con indicativo, por ejemplo +57 300 123 4567. La página
+                muestra un botón para escribir por WhatsApp.</mat-hint
+              >
+              <mat-error tcErrorCampo></mat-error>
+            </mat-form-field>
             <mat-checkbox formControlName="mostrarDireccion">
               Mostrar la dirección del conjunto ({{ v.direccionConjunto }}, {{ v.ciudad }})
             </mat-checkbox>
@@ -211,6 +264,10 @@ export function telefonoContactoValido(control: AbstractControl): ValidationErro
     }
   `,
   styles: `
+    .tc-campo-anio {
+      width: 16rem;
+      max-width: 100%;
+    }
     .tc-documentos-publicos {
       display: grid;
       gap: 0.25rem;
@@ -230,6 +287,8 @@ export class PaginaVitrina {
   private readonly sesion = inject(SesionService);
   private readonly avisos = inject(MatSnackBar);
   private readonly base = inject(CONFIGURACION).paginaPublicaUrl;
+  private readonly colorPortal = inject(ColorPortalService);
+  protected readonly anioActual = new Date().getFullYear();
 
   protected readonly vitrina = signal<Vitrina | null>(null);
   protected readonly cargando = signal(false);
@@ -256,6 +315,14 @@ export class PaginaVitrina {
     sector: ['', Validators.maxLength(1500)],
     documentosPublicos: [[] as string[]],
     colorPrincipal: [''],
+    lema: ['', Validators.maxLength(140)],
+    whatsappContacto: ['', [Validators.maxLength(20), whatsappValido]],
+    anioConstruccion: [
+      null as number | null,
+      [Validators.min(1900), Validators.max(this.anioActual), Validators.pattern(/^\d+$/)],
+    ],
+    mostrarTotalUnidades: [false],
+    usarColorEnPortal: [false],
   });
 
   constructor() {
@@ -290,6 +357,11 @@ export class PaginaVitrina {
       sector: v.sector,
       documentosPublicos: v.documentosPublicos,
       colorPrincipal: v.colorPrincipal ?? '',
+      lema: v.lema ?? '',
+      whatsappContacto: whatsappLegible(v.whatsappContacto),
+      anioConstruccion: v.anioConstruccion ?? null,
+      mostrarTotalUnidades: v.mostrarTotalUnidades,
+      usarColorEnPortal: v.usarColorEnPortal,
     });
     this.exigirAlPublicar();
     if (v.puedeEditar) this.ficha.enable();
@@ -341,12 +413,34 @@ export class PaginaVitrina {
         sector: f.sector.trim(),
         documentosPublicos: f.documentosPublicos,
         colorPrincipal: f.colorPrincipal || null,
+        lema: f.lema.trim() || null,
+        whatsappContacto: f.whatsappContacto.trim() || null,
+        anioConstruccion:
+          f.anioConstruccion === null || String(f.anioConstruccion) === ''
+            ? null
+            : Number(f.anioConstruccion),
+        mostrarTotalUnidades: f.mostrarTotalUnidades,
+        usarColorEnPortal: f.usarColorEnPortal,
       });
+      const antes = this.vitrina();
       this.mostrar(v);
+      // El acento del portal cambia en el acto si se activó, se quitó o cambió el color.
+      if (
+        antes?.usarColorEnPortal !== v.usarColorEnPortal ||
+        (v.usarColorEnPortal && antes?.colorPrincipal !== v.colorPrincipal)
+      ) {
+        void this.colorPortal.recargar();
+      }
       this.avisos.open(v.publicada ? 'Página publicada.' : 'Cambios guardados.', 'Cerrar', {
         duration: 4000,
       });
     } catch (e) {
+      const c = this.ficha.controls;
+      errorEnCampo(e, {
+        LEMA_MUY_LARGO: c.lema,
+        WHATSAPP_INVALIDO: c.whatsappContacto,
+        ANIO_CONSTRUCCION_INVALIDO: c.anioConstruccion,
+      });
       this.avisos.open(mensajeDeError(e), 'Cerrar', AVISO_ERROR);
     } finally {
       this.ocupado.set(false);

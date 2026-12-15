@@ -14,6 +14,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MarcaVersion } from '../../../../src/app/core/version/marca-version';
 import { pesos, porcentaje } from '../../../../src/app/shared/formato';
+import { enlaceWhatsapp, whatsappLegible } from '../../../../src/app/shared/whatsapp';
 import { CONFIGURACION_LANDING } from './configuracion';
 import { MODULOS } from './modulos';
 import { mensajeDeError, PublicoApi } from './publico-api';
@@ -120,10 +121,21 @@ const ROLES_CONJUNTO: readonly RolConjunto[] = [
                 <mat-icon aria-hidden="true">calculate</mat-icon>
                 Calcula tu tarifa
               </a>
-              @if (contacto(); as c) {
+              @if (contacto()?.urlDemo; as demo) {
+                <a mat-stroked-button class="tc-cta-borde" [href]="demo" target="_blank" rel="noopener">
+                  <mat-icon aria-hidden="true">event</mat-icon>
+                  Agenda una demostración
+                </a>
+              } @else if (contacto()) {
                 <a mat-stroked-button class="tc-cta-borde" [href]="enlaceCorreo()"
                   >Solicita una demostración</a
                 >
+              }
+              @if (enlaceWhatsapp(); as whatsapp) {
+                <a mat-stroked-button class="tc-cta-borde" [href]="whatsapp" target="_blank" rel="noopener">
+                  <mat-icon aria-hidden="true">chat</mat-icon>
+                  Escríbenos por WhatsApp
+                </a>
               }
             </div>
             <ul class="tc-landing-sellos" aria-label="Garantías de la plataforma">
@@ -131,6 +143,21 @@ const ROLES_CONJUNTO: readonly RolConjunto[] = [
               <li><mat-icon aria-hidden="true">verified_user</mat-icon> Habeas Data y MFA</li>
               <li><mat-icon aria-hidden="true">devices</mat-icon> Web y app instalable</li>
             </ul>
+            @if (resumen(); as r) {
+              <div class="tc-landing-cifras">
+                <dl class="contents">
+                  <div>
+                    <dt>Conjuntos</dt>
+                    <dd>{{ cifra(r.conjuntosActivos) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Viviendas</dt>
+                    <dd>{{ cifra(r.viviendasGestionadas) }}</dd>
+                  </div>
+                </dl>
+                <p>ya se administran con tuCasa</p>
+              </div>
+            }
           </div>
 
           <aside class="tc-heroe-escaparate" aria-hidden="true">
@@ -372,6 +399,16 @@ const ROLES_CONJUNTO: readonly RolConjunto[] = [
                   <mat-icon aria-hidden="true">call</mat-icon> {{ telefono }}
                 </a>
               }
+              @if (enlaceWhatsapp(); as whatsapp) {
+                <a mat-stroked-button class="tc-cta-borde" [href]="whatsapp" target="_blank" rel="noopener">
+                  <mat-icon aria-hidden="true">chat</mat-icon> WhatsApp {{ whatsappLegible(c.whatsapp) }}
+                </a>
+              }
+              @if (c.urlDemo; as demo) {
+                <a mat-stroked-button class="tc-cta-borde" [href]="demo" target="_blank" rel="noopener">
+                  <mat-icon aria-hidden="true">event</mat-icon> Agenda una demostración
+                </a>
+              }
             </div>
           </div>
         </section>
@@ -515,6 +552,9 @@ export class Landing implements OnInit {
   private readonly datos = signal<TarifaPublica | null>(null);
   protected readonly plan = computed(() => this.datos()?.plan ?? null);
   protected readonly contacto = computed(() => this.datos()?.contacto ?? null);
+  /** Cifras públicas de tuCasa; el API solo las envía si el súper administrador lo permite. */
+  protected readonly resumen = computed(() => this.datos()?.resumenPlataforma ?? null);
+  protected readonly whatsappLegible = whatsappLegible;
 
   protected readonly viviendas = signal<number | null>(null);
   protected readonly cotizacion = signal<Cotizacion | null>(null);
@@ -537,6 +577,17 @@ export class Landing implements OnInit {
     return `mailto:${c.email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
   });
 
+  /** Chat de WhatsApp con tuCasa; si ya cotizó, el mensaje lleva la cantidad de viviendas. */
+  protected readonly enlaceWhatsapp = computed(() => {
+    const cot = this.cotizacion();
+    return enlaceWhatsapp(
+      this.contacto()?.whatsapp,
+      cot
+        ? `Hola, quiero conocer tuCasa para mi conjunto de ${cot.viviendas} viviendas.`
+        : 'Hola, quiero conocer tuCasa para mi conjunto.',
+    );
+  });
+
   async ngOnInit(): Promise<void> {
     try {
       this.datos.set(await this.api.tarifa());
@@ -545,6 +596,10 @@ export class Landing implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  protected cifra(valor: number): string {
+    return valor.toLocaleString('es-CO');
   }
 
   protected rango(desde: number, hasta: number | null | undefined): string {

@@ -96,6 +96,8 @@ export class Escenario {
       emailAdministracion: null,
       etapa: 'EN_OPERACION',
       activo: true,
+      colorPrincipal: null,
+      usarColorEnPortal: false,
     }));
     // Avisos en vivo que el residente consulta desde el marco de la app.
     this.en('GET', '/visitas/en-porteria', () => []);
