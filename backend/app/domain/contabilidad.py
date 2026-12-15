@@ -33,6 +33,10 @@ _COMPROBANTE_DE: dict[TipoHechoContable, TipoComprobante] = {
     TipoHechoContable.RESERVA_ZONA: TipoComprobante.RECAUDO,
     TipoHechoContable.REEMBOLSO_RESERVA: TipoComprobante.EGRESO,
     TipoHechoContable.EGRESO: TipoComprobante.EGRESO,
+    TipoHechoContable.ANULACION_CAUSACION: TipoComprobante.CAUSACION,
+    TipoHechoContable.ANULACION_INTERES: TipoComprobante.CAUSACION,
+    TipoHechoContable.ANULACION_RECAUDO: TipoComprobante.RECAUDO,
+    TipoHechoContable.REVERSO_APLICACION: TipoComprobante.RECAUDO,
 }
 
 
@@ -201,18 +205,56 @@ def _causacion(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> 
     )
 
 
-def _interes(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
-    descripcion = f"Intereses de mora {hecho.referencia}"
+def _anulacion_causacion(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
+    """Reverso de un ítem de una cuenta de cobro anulada: debita el ingreso (y el IVA del
+    parqueadero gravado) y acredita la cartera, el día de la anulación."""
+    if hecho.clave is None:
+        ingreso = cuentas.base(CuentaBase.INGRESO_PARQUEADERO)
+    else:
+        ingreso = cuentas.mapeo(
+            OrigenMapeo.CONCEPTO_COBRO,
+            hecho.clave,
+            f"Concepto de cobro {hecho.nombre_clave or hecho.clave}",
+        )
+    descripcion = f"Anulación {hecho.referencia} - {hecho.nombre_clave or 'Parqueadero visitante'}"
     _agregar(
         borrador,
-        _linea(cuentas.base(CuentaBase.CARTERA), hecho.tercero, descripcion, debito=hecho.valor),
+        _linea(ingreso, hecho.tercero, descripcion, debito=hecho.valor - hecho.iva),
         _linea(
-            cuentas.base(CuentaBase.INGRESO_INTERESES),
+            cuentas.base(CuentaBase.IVA_POR_PAGAR) if hecho.iva else None,
             hecho.tercero,
-            descripcion,
-            credito=hecho.valor,
+            f"{descripcion} - IVA",
+            debito=hecho.iva,
         ),
+        _linea(cuentas.base(CuentaBase.CARTERA), hecho.tercero, descripcion, credito=hecho.valor),
     )
+
+
+def _interes(
+    cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable, *, reverso: bool = False
+) -> None:
+    """Intereses causados (cartera contra ingreso). Un valor negativo (un ajuste a la baja) o
+    el reverso de una cuenta anulada invierten las partidas."""
+    valor = -hecho.valor if reverso else hecho.valor
+    descripcion = (
+        f"Anulación intereses de mora {hecho.referencia}"
+        if reverso
+        else f"Intereses de mora {hecho.referencia}"
+    )
+    cartera = cuentas.base(CuentaBase.CARTERA)
+    ingreso = cuentas.base(CuentaBase.INGRESO_INTERESES)
+    if valor >= 0:
+        _agregar(
+            borrador,
+            _linea(cartera, hecho.tercero, descripcion, debito=valor),
+            _linea(ingreso, hecho.tercero, descripcion, credito=valor),
+        )
+    else:
+        _agregar(
+            borrador,
+            _linea(ingreso, hecho.tercero, descripcion, debito=-valor),
+            _linea(cartera, hecho.tercero, descripcion, credito=-valor),
+        )
 
 
 def _recaudo(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
@@ -231,6 +273,41 @@ def _recaudo(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> No
             hecho.tercero,
             f"{hecho.referencia} - saldo a favor",
             credito=saldo_a_favor,
+        ),
+    )
+
+
+def _anulacion_recaudo(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
+    """Reverso de un pago aprobado que se anuló: lo que abonaba vuelve a la cartera, lo que era
+    saldo a favor sale de ella y la caja o el banco devuelven el valor del pago."""
+    saldo_a_favor = hecho.valor - hecho.aplicado
+    descripcion = f"Anulación {hecho.referencia}"
+    _agregar(
+        borrador,
+        _linea(
+            cuentas.base(CuentaBase.CARTERA) if hecho.aplicado else None,
+            hecho.tercero,
+            descripcion,
+            debito=hecho.aplicado,
+        ),
+        _linea(
+            cuentas.base(CuentaBase.SALDO_A_FAVOR) if saldo_a_favor else None,
+            hecho.tercero,
+            f"{descripcion} - saldo a favor",
+            debito=saldo_a_favor,
+        ),
+        _linea(_disponible(cuentas, hecho), hecho.tercero, descripcion, credito=hecho.valor),
+    )
+
+
+def _reverso_aplicacion(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) -> None:
+    """Lo que un pago abonó a una cuenta anulada vuelve a ser saldo a favor de la unidad."""
+    descripcion = f"Reverso de aplicación por cuenta anulada - {hecho.referencia}"
+    _agregar(
+        borrador,
+        _linea(cuentas.base(CuentaBase.CARTERA), hecho.tercero, descripcion, debito=hecho.valor),
+        _linea(
+            cuentas.base(CuentaBase.SALDO_A_FAVOR), hecho.tercero, descripcion, credito=hecho.valor
         ),
     )
 
@@ -325,11 +402,25 @@ def _contabilizar(cuentas: _Cuentas, borrador: _Borrador, hecho: HechoContable) 
             )
         case TipoHechoContable.EGRESO:
             _egreso(cuentas, borrador, hecho)
+        case TipoHechoContable.ANULACION_CAUSACION:
+            _anulacion_causacion(cuentas, borrador, hecho)
+        case TipoHechoContable.ANULACION_INTERES:
+            _interes(cuentas, borrador, hecho, reverso=True)
+        case TipoHechoContable.ANULACION_RECAUDO:
+            _anulacion_recaudo(cuentas, borrador, hecho)
+        case TipoHechoContable.REVERSO_APLICACION:
+            _reverso_aplicacion(cuentas, borrador, hecho)
 
 
 def _descripcion(hecho: HechoContable) -> str:
     if hecho.tipo == TipoHechoContable.INTERES:
         return f"Intereses de mora {hecho.referencia}"
+    if hecho.tipo == TipoHechoContable.ANULACION_INTERES:
+        return f"Anulación intereses de mora {hecho.referencia}"
+    if hecho.tipo in {TipoHechoContable.ANULACION_CAUSACION, TipoHechoContable.ANULACION_RECAUDO}:
+        return f"Anulación {hecho.referencia}"
+    if hecho.tipo == TipoHechoContable.REVERSO_APLICACION:
+        return f"Reverso de aplicación {hecho.referencia}"
     if hecho.tipo == TipoHechoContable.REEMBOLSO_RESERVA:
         return f"Devolución {hecho.referencia}"
     return hecho.referencia

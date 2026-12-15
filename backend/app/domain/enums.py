@@ -400,6 +400,8 @@ class EstadoCuentaCobro(StrEnum):
     PAGO_PARCIAL = "PAGO_PARCIAL"
     PAGADA = "PAGADA"
     VENCIDA = "VENCIDA"
+    # Anulada por la administración: no se cobra y su saldo es cero (queda como historia).
+    ANULADA = "ANULADA"
 
 
 class EstadoCartera(StrEnum):
@@ -704,6 +706,12 @@ class TipoHechoContable(StrEnum):
     # Devolución del alquiler de una reserva pagada que se canceló.
     REEMBOLSO_RESERVA = "REEMBOLSO_RESERVA"
     EGRESO = "EGRESO"
+    # Reversos fechados el día de la anulación de una cuenta de cobro o de un pago aprobado.
+    ANULACION_CAUSACION = "ANULACION_CAUSACION"
+    ANULACION_INTERES = "ANULACION_INTERES"
+    ANULACION_RECAUDO = "ANULACION_RECAUDO"
+    # Lo que un pago abonó a una cuenta anulada vuelve a ser saldo a favor.
+    REVERSO_APLICACION = "REVERSO_APLICACION"
 
 
 class OrigenFactura(StrEnum):
