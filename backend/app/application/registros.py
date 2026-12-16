@@ -21,6 +21,7 @@ from app.application.archivos import PDF_O_IMAGEN, guardar_archivo, url_de
 from app.application.avisos import Avisos
 from app.application.celdas_asignadas import liberar_celdas_de_vehiculos_retirados
 from app.application.notificaciones import ServicioNotificaciones
+from app.application.unidades import ROLES_CONTROL, exigir_ficha_de_unidad
 from app.core.errores import AccesoDenegado, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
     ContextoConjunto,
@@ -139,7 +140,8 @@ async def vehiculos(
         return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id, estado)
     if unidad_id is None:
         raise DatosInvalidos("UNIDAD_REQUERIDA", "Indica la unidad")
-    _exigir_edicion(contexto, unidad_id)
+    # Los órganos de control los consultan en la ficha de la unidad (sin sus documentos).
+    exigir_ficha_de_unidad(contexto, unidad_id)
     return await uow.vehiculos.listar(contexto.conjunto_id, unidad_id, estado)
 
 
@@ -641,7 +643,11 @@ async def mascotas(
         return await uow.mascotas.listar(contexto.conjunto_id, unidad_id)
     if unidad_id is None:
         raise DatosInvalidos("UNIDAD_REQUERIDA", "Indica la unidad")
-    _exigir_edicion(contexto, unidad_id)
+    exigir_ficha_de_unidad(contexto, unidad_id)
+    if not contexto.residencias(unidad_id) and contexto.tiene_rol(*ROLES_CONTROL):
+        # Los órganos de control ven, en lectura, las mascotas vigentes de la unidad (como la
+        # administración); los adjuntos (carné y póliza) siguen sin estar a su alcance.
+        return await uow.mascotas.listar(contexto.conjunto_id, unidad_id)
     # El residente ve las registradas desde que ve el historial de la unidad: el arrendatario
     # nuevo no ve las mascotas del ocupante anterior.
     return await uow.mascotas.listar(

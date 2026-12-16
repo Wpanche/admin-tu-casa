@@ -9,6 +9,7 @@ from app.api.schemas.base import Esquema
 from app.application.vitrina import IdentidadPortal
 from app.domain.entidades import (
     Conjunto,
+    Membresia,
     MembresiaDetallada,
     MiembroConjunto,
     PoliticaDatos,
@@ -41,6 +42,15 @@ class UsuarioSalida(Esquema):
         )
 
 
+def ve_finanzas(m: Membresia) -> bool:
+    """La misma regla de ``cartera.unidades_con_finanzas``, para una membresía."""
+    return (
+        m.rol == Rol.RESIDENT
+        and m.unidad_id is not None
+        and (m.tipo_residente != TipoResidente.FAMILIAR or m.ve_finanzas)
+    )
+
+
 class MembresiaSalida(Esquema):
     id: UUID
     conjunto_id: UUID
@@ -53,6 +63,9 @@ class MembresiaSalida(Esquema):
     # no recibe domicilios ni publica emprendimientos del conjunto.
     reside_en_unidad: bool
     fecha_fin: date | None
+    # Si ve las finanzas de la unidad (estado de cuenta, pagos, certificados): el propietario y
+    # el arrendatario siempre; el familiar, solo si su titular se lo permite. Falso sin unidad.
+    ve_finanzas: bool
 
     @classmethod
     def desde(cls, detalle: MembresiaDetallada) -> "MembresiaSalida":
@@ -67,6 +80,7 @@ class MembresiaSalida(Esquema):
             tipo_residente=m.tipo_residente,
             reside_en_unidad=m.reside_en_unidad,
             fecha_fin=m.fecha_fin,
+            ve_finanzas=ve_finanzas(m),
         )
 
 
@@ -79,6 +93,9 @@ class PerfilSalida(Esquema):
     mfa_requerido: bool
     # Sin membresías vigentes porque terminó su arriendo: desde cuándo (la app se lo explica).
     arriendo_terminado_el: date | None = None
+    # Conjuntos en los que la persona tiene un poder vigente para una asamblea: entra a ellas
+    # aunque no sea propietaria (el menú las muestra solo en esos conjuntos).
+    conjuntos_con_poder: list[UUID]
 
 
 class PerfilEntrada(Esquema):

@@ -81,6 +81,8 @@ router = APIRouter(tags=["cartera"])
 publico = APIRouter(tags=["publico"])
 
 SoloAdmin = Annotated[ContextoConjunto, Depends(requiere_roles(Rol.ADMIN))]
+# La administración y los órganos de control (consejo, auditor y revisor fiscal), en lectura.
+LecturaCartera = Annotated[ContextoConjunto, Depends(requiere_roles(*cartera.ROLES_LECTURA))]
 
 _DOCUMENTO_CERTIFICADO = {
     TipoCertificado.PAZ_Y_SALVO: TipoDocumentoGenerado.PAZ_Y_SALVO,
@@ -448,11 +450,12 @@ async def recibo(pago_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) -> Des
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
 
 
-# -- bandeja del ADMIN y extractos -----
+# -- bandeja de pagos por revisar y extractos -----
 
 
 @router.get("/cartera/bandeja", response_model=list[PagoEnRevisionSalida])
-async def bandeja(uow: Uow, contexto: SoloAdmin) -> list[PagoEnRevisionSalida]:
+async def bandeja(uow: Uow, contexto: LecturaCartera) -> list[PagoEnRevisionSalida]:
+    """La administración aprueba o rechaza; los órganos de control la consultan en lectura."""
     return [PagoEnRevisionSalida.desde(p) for p in await extractos.bandeja(uow, contexto)]
 
 

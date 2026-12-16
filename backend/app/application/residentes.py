@@ -35,6 +35,7 @@ from app.application.cuentas import registrar_cuenta
 from app.application.efectos import efectos_diferidos
 from app.application.residencia import aplicar_arriendo
 from app.application.terminacion import dar_de_baja_residente
+from app.application.unidades import exigir_ficha_de_unidad
 from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import (
     ContextoConjunto,
@@ -354,7 +355,9 @@ async def invitar_guarda(
 async def ocupantes(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, unidad_id: UUID
 ) -> Sequence[MiembroConjunto]:
-    _exigir_acceso_a_unidad(contexto, unidad_id)
+    # Los órganos de control la consultan en lectura; el correo y el estado de la cuenta siguen
+    # siendo solo de la administración y de la propia persona (``ve_datos_de_cuenta``).
+    exigir_ficha_de_unidad(contexto, unidad_id)
     # La gestión de ocupantes ve también los que empiezan después (o cuyo arriendo venció sin
     # cerrarse), para poder terminarlos.
     return await uow.membresias.buscar(

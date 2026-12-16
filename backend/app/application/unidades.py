@@ -4,13 +4,33 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from app.application.configuracion.coeficientes import validar_ubicacion
-from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.core.errores import AccesoDenegado, Conflicto, DatosInvalidos, NoEncontrado
 from app.domain.entidades import ContextoConjunto, EventoAuditoria, Torre, Unidad
 from app.domain.enums import Rol, TipoUnidad
 from app.domain.puertos import UnidadDeTrabajo
 
 # Roles que ven todas las unidades del conjunto.
 _ROLES_CON_VISTA_COMPLETA = (Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL, Rol.GUARD)
+# Órganos de control: consultan la ficha de cualquier unidad en solo lectura.
+ROLES_CONTROL = (Rol.CONSEJO, Rol.AUDITOR, Rol.REVISOR_FISCAL)
+
+
+def ve_ficha_completa(contexto: ContextoConjunto) -> bool:
+    """La administración y los órganos de control ven la ficha de todas las unidades (estos
+    últimos sin poder cambiar nada)."""
+    return contexto.tiene_rol(Rol.ADMIN, *ROLES_CONTROL)
+
+
+def exigir_ficha_de_unidad(contexto: ContextoConjunto, unidad_id: UUID) -> None:
+    """Lectura de la ficha de una unidad (ocupantes, vehículos, mascotas): la administración,
+    los órganos de control y quien tiene una membresía de residente en ella. El residente de
+    otra unidad recibe 404 (no revela qué unidades existen); otro rol sin ficha (el guarda),
+    403."""
+    if ve_ficha_completa(contexto) or contexto.residencias(unidad_id):
+        return
+    if contexto.tiene_rol(Rol.RESIDENT):
+        raise NoEncontrado("UNIDAD_NO_ENCONTRADA", "La unidad no existe")
+    raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
 
 
 def _alcance(contexto: ContextoConjunto) -> frozenset[UUID] | None:
