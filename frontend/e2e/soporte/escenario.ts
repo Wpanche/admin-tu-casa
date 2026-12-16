@@ -53,6 +53,7 @@ export function membresia(rol: Rol, indice = 0): Membresia {
     tipoResidente: conUnidad ? 'PROPIETARIO' : null,
     resideEnUnidad: conUnidad,
     fechaFin: null,
+    veFinanzas: conUnidad,
   };
 }
 
@@ -70,6 +71,7 @@ export function perfil(nombre: string, roles: Rol[]): Perfil {
     politicaDatosAceptada: true,
     politicaDatosPublicada: true,
     mfaRequerido: false,
+    conjuntosConPoder: [],
   };
 }
 

@@ -496,6 +496,14 @@ class RepositorioAsambleasPostgres(RepositorioBase):
         )
         return [(f["id"], f["asamblea_id"]) for f in filas]
 
+    async def conjuntos_con_poder_de(self, usuario_id: UUID) -> frozenset[UUID]:
+        filas = await self._todos(
+            "SELECT DISTINCT conjunto_id FROM poderes_asamblea "
+            "WHERE apoderado_usuario_id = %s AND revocado_en IS NULL",
+            (usuario_id,),
+        )
+        return frozenset(f["conjunto_id"] for f in filas)
+
     async def contar_poderes_de(
         self, asamblea_id: UUID, usuario_id: UUID | None, documento: str
     ) -> int:

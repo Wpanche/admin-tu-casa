@@ -191,8 +191,9 @@ class PagoConSugerencias:
 
 
 async def bandeja(uow: UnidadDeTrabajo, contexto: ContextoConjunto) -> list[PagoConSugerencias]:
-    """Pagos en revisión con los movimientos bancarios pendientes que coinciden."""
-    exigir_admin(contexto)
+    """Pagos en revisión con los movimientos bancarios pendientes que coinciden. La consultan la
+    administración y, en lectura, los órganos de control (ya ven los pagos y los movimientos)."""
+    exigir_lectura(contexto)
     conjunto_id = contexto.conjunto_id
     pagos = await uow.pagos_cuota.listar(
         conjunto_id, FiltroPagos(estado=EstadoPagoCuota.EN_REVISION)

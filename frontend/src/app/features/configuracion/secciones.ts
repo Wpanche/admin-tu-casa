@@ -179,11 +179,19 @@ export const GRUPOS_CONFIGURACION: readonly GrupoMenu[] = [
   },
 ];
 
-/** Grupos visibles para quien entra: el consejo ve las solicitudes; la administración, el historial. */
-export function gruposPara(consejo: boolean): GrupoMenu[] {
+/** Quién entra a la configuración: la administración, el consejo o el auditor. */
+export type VistaConfiguracion = 'administracion' | 'consejo' | 'auditoria';
+
+/**
+ * Grupos visibles para quien entra: el consejo ve las solicitudes; la administración, el
+ * historial; el auditor, las dos (en solo lectura).
+ */
+export function gruposPara(vista: VistaConfiguracion): GrupoMenu[] {
+  const visible = (s: SeccionMenu): boolean =>
+    s.soloConsejo === undefined || vista === 'auditoria' || s.soloConsejo === (vista === 'consejo');
   return GRUPOS_CONFIGURACION.map((g) => ({
     ...g,
-    secciones: g.secciones.filter((s) => s.soloConsejo === undefined || s.soloConsejo === consejo),
+    secciones: g.secciones.filter(visible),
   })).filter((g) => g.secciones.length > 0);
 }
 

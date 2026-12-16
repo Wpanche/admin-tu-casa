@@ -37,6 +37,7 @@ async def consultar_perfil(
         politica_datos_publicada=consentimiento.politica is not None,
         mfa_requerido=requiere_mfa,
         arriendo_terminado_el=datos.arriendo_terminado_el,
+        conjuntos_con_poder=sorted(datos.conjuntos_con_poder, key=str),
     )
 
 

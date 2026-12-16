@@ -75,7 +75,8 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
             <td>{{ tipos[v.tipo] }}</td>
             <td>{{ v.marcaColor ?? '—' }}</td>
             <td>
-              @if (esAdmin()) {
+              <!-- La misma regla del unidadGuard: el guarda ve la placa y la unidad, no la ficha. -->
+              @if (sesion.puedeVerUnidad(v.unidadId)) {
                 <a [routerLink]="['/unidades', v.unidadId]" class="underline">{{ etiquetaUnidad(v.unidadId) }}</a>
               } @else {
                 {{ etiquetaUnidad(v.unidadId) }}
@@ -122,7 +123,7 @@ import { FiltroTabla, TABLA_FILTRABLE } from '../../shared/tabla';
 export class VehiculosMascotas {
   private readonly registros = inject(RegistrosApi);
   private readonly conjunto = inject(ConjuntoApi);
-  private readonly sesion = inject(SesionService);
+  protected readonly sesion = inject(SesionService);
   private readonly dialogo = inject(MatDialog);
 
   protected readonly tipos = NOMBRE_TIPO_VEHICULO;

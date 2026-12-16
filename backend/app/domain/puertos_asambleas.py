@@ -125,6 +125,11 @@ class RepositorioAsambleas(Protocol):
         Devuelve ``(poder_id, asamblea_id)`` de los revocados."""
         ...
 
+    async def conjuntos_con_poder_de(self, usuario_id: UUID) -> frozenset[UUID]:
+        """Conjuntos en los que la persona es apoderada en un poder vigente (sin revocar) de
+        alguna asamblea."""
+        ...
+
     async def contar_poderes_de(
         self, asamblea_id: UUID, usuario_id: UUID | None, documento: str
     ) -> int:

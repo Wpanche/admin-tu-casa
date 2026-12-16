@@ -16,7 +16,7 @@ const UNIDAD = 'unidad-1';
 
 function membresia(
   rol: Rol,
-  residente: { tipo: TipoResidente; reside: boolean } | null = null,
+  residente: { tipo: TipoResidente; reside: boolean; veFinanzas?: boolean } | null = null,
 ): Membresia {
   return {
     id: `m-${rol}`,
@@ -28,11 +28,13 @@ function membresia(
     tipoResidente: residente?.tipo ?? null,
     resideEnUnidad: residente?.reside ?? false,
     fechaFin: null,
+    veFinanzas: residente ? (residente.veFinanzas ?? residente.tipo !== 'FAMILIAR') : false,
   };
 }
 
 const PROPIETARIO_NO_RESIDENTE = membresia('RESIDENT', { tipo: 'PROPIETARIO', reside: false });
 const ARRENDATARIO = membresia('RESIDENT', { tipo: 'ARRENDATARIO', reside: true });
+const FAMILIAR = membresia('RESIDENT', { tipo: 'FAMILIAR', reside: true });
 
 describe('guardas de ruta por rol', () => {
   let sesion: SesionService;
@@ -46,6 +48,10 @@ describe('guardas de ruta por rol', () => {
   });
 
   function con(...membresias: Membresia[]): void {
+    conPoderes([], ...membresias);
+  }
+
+  function conPoderes(conjuntosConPoder: string[], ...membresias: Membresia[]): void {
     sesion.perfil.set({
       usuario: {
         id: 'u1',
@@ -59,6 +65,7 @@ describe('guardas de ruta por rol', () => {
       politicaDatosAceptada: true,
       politicaDatosPublicada: true,
       mfaRequerido: false,
+      conjuntosConPoder,
     });
   }
 
@@ -104,7 +111,7 @@ describe('guardas de ruta por rol', () => {
     expect(await entra(rolGuard, { roles: [] })).toBe(false);
   });
 
-  it('el detalle de una unidad es de la administración y de sus ocupantes', async () => {
+  it('el detalle de una unidad es de la administración, el control y sus ocupantes', async () => {
     con(membresia('GUARD'));
     expect(await entra(unidadGuard, {}, { unidadId: UNIDAD })).toBe(false);
     con(ARRENDATARIO);
@@ -112,5 +119,43 @@ describe('guardas de ruta por rol', () => {
     expect(await entra(unidadGuard, {}, { unidadId: 'otra' })).toBe(false);
     con(membresia('ADMIN'));
     expect(await entra(unidadGuard, {}, { unidadId: 'otra' })).toBe(true);
+    for (const rol of ['CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'] as const) {
+      con(membresia(rol));
+      expect(await entra(unidadGuard, {}, { unidadId: 'otra' }), rol).toBe(true);
+    }
+  });
+
+  it('el estado de cuenta es para quien ve las finanzas de su unidad', async () => {
+    const cartera = { roles: ['RESIDENT'], soloConFinanzas: true };
+    con(FAMILIAR);
+    expect(await entra(rolGuard, cartera)).toBe(false);
+    con(membresia('RESIDENT', { tipo: 'FAMILIAR', reside: true, veFinanzas: true }));
+    expect(await entra(rolGuard, cartera)).toBe(true);
+    con(ARRENDATARIO);
+    expect(await entra(rolGuard, cartera)).toBe(true);
+  });
+
+  it('las asambleas abren para el apoderado del conjunto activo', async () => {
+    const asambleas = {
+      roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
+      propietarios: true,
+      apoderados: true,
+    };
+    con(ARRENDATARIO);
+    expect(await entra(rolGuard, asambleas)).toBe(false);
+    conPoderes(['otro-conjunto'], ARRENDATARIO);
+    expect(await entra(rolGuard, asambleas)).toBe(false);
+    conPoderes(['c1'], ARRENDATARIO);
+    expect(await entra(rolGuard, asambleas)).toBe(true);
+  });
+
+  it('la configuración en lectura es del auditor, no del consejo ni de la administración', async () => {
+    const configuracion = { roles: ['AUDITOR'], excluir: ['ADMIN', 'CONSEJO'] };
+    con(membresia('AUDITOR'));
+    expect(await entra(rolGuard, configuracion)).toBe(true);
+    con(membresia('AUDITOR'), membresia('CONSEJO'));
+    expect(await entra(rolGuard, configuracion)).toBe(false);
+    con(membresia('REVISOR_FISCAL'));
+    expect(await entra(rolGuard, configuracion)).toBe(false);
   });
 });

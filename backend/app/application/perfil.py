@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from uuid import UUID
 
 from app.core.errores import Conflicto
 from app.domain.entidades import MembresiaDetallada, Usuario
@@ -16,12 +17,25 @@ class Perfil:
     # Sin membresías vigentes: último día del arriendo que terminó, para explicarle a quien
     # entra por qué ya no tiene acceso (``None`` si no aplica).
     arriendo_terminado_el: date | None = None
+    # Conjuntos donde tiene un poder vigente para alguna asamblea (entra aunque no sea
+    # propietario; ``asambleas.listar`` usa la misma regla).
+    conjuntos_con_poder: frozenset[UUID] = frozenset()
 
 
 async def consultar_perfil(uow: UnidadDeTrabajo, usuario: Usuario) -> Perfil:
     membresias = await uow.membresias.activas_de_usuario(usuario.id)
     fin = None if membresias else await uow.membresias.fin_de_arriendo_terminado(usuario.id)
-    return Perfil(usuario=usuario, membresias=membresias, arriendo_terminado_el=fin)
+    con_poder = (
+        await uow.asambleas.conjuntos_con_poder_de(usuario.id) if membresias else frozenset()
+    )
+    # Solo los conjuntos a los que todavía pertenece: sin membresía no entra a ninguno.
+    vigentes = {d.membresia.conjunto_id for d in membresias}
+    return Perfil(
+        usuario=usuario,
+        membresias=membresias,
+        arriendo_terminado_el=fin,
+        conjuntos_con_poder=frozenset(c for c in con_poder if c in vigentes),
+    )
 
 
 def _limpiar(valor: str | None) -> str | None:

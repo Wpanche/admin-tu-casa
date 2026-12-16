@@ -16,7 +16,8 @@ import { Vacio } from '../../shared/vacio';
 
 /**
  * Bandeja de pagos en revisión (comprobantes y Bre-B). Para cada pago se sugieren los movimientos
- * del extracto que coinciden; al aprobar con uno de ellos el pago queda conciliado.
+ * del extracto que coinciden; al aprobar con uno de ellos el pago queda conciliado. Los órganos
+ * de control la consultan sin aprobar ni rechazar (`esAdmin` falso).
  */
 @Component({
   selector: 'tc-cartera-bandeja',
@@ -28,6 +29,12 @@ import { Vacio } from '../../shared/vacio';
       }
       @if (error()) {
         <p class="tc-error" role="alert">{{ error() }}</p>
+      }
+      @if (!esAdmin()) {
+        <p class="tc-nota m-0 max-w-3xl" role="note">
+          Pagos que esperan la revisión de la administración. Los consultas en solo lectura: la
+          administración los aprueba o los rechaza.
+        </p>
       }
       @for (item of pagos(); track item.pago.id) {
         <mat-card appearance="outlined" class="max-w-3xl">
@@ -47,7 +54,17 @@ import { Vacio } from '../../shared/vacio';
             @if (item.pago.referencia) {
               <p class="m-0">Transacción: {{ item.pago.referencia }}</p>
             }
-            @if (item.sugeridos.length > 0) {
+            @if (item.sugeridos.length > 0 && !esAdmin()) {
+              <p class="mb-1 mt-2">Movimientos del extracto que coinciden:</p>
+              <ul class="m-0 pl-5">
+                @for (m of item.sugeridos; track m.id) {
+                  <li>
+                    {{ m.fecha | date: 'dd/MM/yyyy' }} · {{ pesos(m.valor) }} · {{ m.banco }} ·
+                    {{ m.descripcion }}
+                  </li>
+                }
+              </ul>
+            } @else if (item.sugeridos.length > 0) {
               <p class="mb-1 mt-2">Movimientos del extracto que coinciden:</p>
               <mat-radio-group
                 class="flex flex-col"
@@ -65,31 +82,40 @@ import { Vacio } from '../../shared/vacio';
                   >Aprobar sin conciliar con el extracto</mat-radio-button
                 >
               </mat-radio-group>
-            } @else {
+            } @else if (esAdmin()) {
               <p class="mb-0 mt-2 text-sm">
                 Ningún movimiento importado coincide. Importa el extracto del banco para
                 conciliarlo, o apruébalo si ya verificaste el ingreso.
               </p>
+            } @else {
+              <p class="mb-0 mt-2 text-sm">Ningún movimiento importado del extracto coincide.</p>
             }
           </mat-card-content>
-          @if (esAdmin()) {
+          @if (esAdmin() || item.pago.tieneComprobante) {
             <mat-card-actions class="flex flex-wrap gap-2">
               @if (item.pago.tieneComprobante) {
                 <button mat-button type="button" (click)="verComprobante(item.pago.id)">
                   Ver comprobante
                 </button>
               }
-              <button mat-flat-button type="button" [disabled]="ocupado()" (click)="aprobar(item)">
-                Aprobar
-              </button>
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="ocupado()"
-                (click)="rechazar(item)"
-              >
-                Rechazar
-              </button>
+              @if (esAdmin()) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="ocupado()"
+                  (click)="aprobar(item)"
+                >
+                  Aprobar
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="ocupado()"
+                  (click)="rechazar(item)"
+                >
+                  Rechazar
+                </button>
+              }
             </mat-card-actions>
           }
         </mat-card>

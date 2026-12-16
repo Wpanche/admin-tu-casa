@@ -5,7 +5,7 @@ import type { Membresia, Perfil } from '../api/tipos';
 import { SesionService } from './sesion.service';
 
 function membresia(id: string, conjuntoId: string, rol: Membresia['rol']): Membresia {
-  return { id, conjuntoId, conjuntoNombre: `Conjunto ${conjuntoId}`, rol, unidadId: null, unidad: null, tipoResidente: null, resideEnUnidad: false, fechaFin: null };
+  return { id, conjuntoId, conjuntoNombre: `Conjunto ${conjuntoId}`, rol, unidadId: null, unidad: null, tipoResidente: null, resideEnUnidad: false, fechaFin: null, veFinanzas: false };
 }
 
 const perfil: Perfil = {
@@ -15,6 +15,7 @@ const perfil: Perfil = {
   politicaDatosAceptada: true,
   politicaDatosPublicada: true,
   mfaRequerido: true,
+  conjuntosConPoder: ['b'],
 };
 
 describe('SesionService', () => {
@@ -37,6 +38,28 @@ describe('SesionService', () => {
     sesion.elegirConjunto('b');
     expect(sesion.tieneRol('ADMIN')).toBe(false);
     expect(sesion.tieneRol('RESIDENT', 'CONSEJO')).toBe(true);
+  });
+
+  it('dice si ve finanzas y si tiene un poder en el conjunto activo, según el API', () => {
+    expect(sesion.veFinanzas()).toBe(false);
+    expect(sesion.tienePoderAsamblea()).toBe(false);
+    sesion.elegirConjunto('b');
+    expect(sesion.tienePoderAsamblea()).toBe(true);
+    expect(sesion.veFinanzas()).toBe(false);
+    sesion.perfil.set({
+      ...perfil,
+      membresias: perfil.membresias.map((m) => (m.id === 'm2' ? { ...m, veFinanzas: true } : m)),
+    });
+    expect(sesion.veFinanzas()).toBe(true);
+  });
+
+  it('los órganos de control abren la ficha de cualquier unidad; el guarda, no', () => {
+    sesion.elegirConjunto('b');
+    expect(sesion.puedeVerUnidad('cualquiera')).toBe(true);
+    expect(sesion.soloControl()).toBe(true);
+    sesion.perfil.set({ ...perfil, membresias: [membresia('m4', 'a', 'GUARD')] });
+    expect(sesion.puedeVerUnidad('cualquiera')).toBe(false);
+    expect(sesion.soloControl()).toBe(false);
   });
 
   it('ignora una preferencia de un conjunto al que ya no pertenece', () => {

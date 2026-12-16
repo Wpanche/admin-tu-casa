@@ -521,8 +521,9 @@ async def ocultar_tarjeta(
 async def tiendas_en_conjunto(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto, hoy: date
 ) -> Sequence[TiendaEnConjunto]:
-    """Para que la administración y el consejo propongan bloqueos en la configuración."""
-    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+    """Para que la administración y el consejo propongan bloqueos en la configuración; el
+    auditor la consulta en lectura (ve qué tiendas bloqueó el conjunto)."""
+    if not contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR):
         raise AccesoDenegado("ROL_INSUFICIENTE", "No tienes permiso para esta acción")
     return await uow.comercio.tiendas_en_conjunto(contexto.conjunto_id, hoy)
 

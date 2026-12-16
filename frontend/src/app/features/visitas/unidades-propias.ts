@@ -19,12 +19,25 @@ export function unidadesHabitadas() {
   return unidadesResidente(true);
 }
 
-function unidadesResidente(soloHabitadas: boolean) {
+/**
+ * Unidades cuyas finanzas ve la persona en el conjunto activo: excluye aquellas donde es un
+ * familiar a quien el titular no le habilitó «Ve finanzas» (lo dice el API en ``veFinanzas``).
+ */
+export function unidadesConFinanzas() {
+  return unidadesResidente(false, true);
+}
+
+function unidadesResidente(soloHabitadas: boolean, soloConFinanzas = false) {
   const sesion = inject(SesionService);
   return computed<UnidadPropia[]>(() => {
     const vistas = new Map<string, string>();
     for (const m of sesion.membresiasActivas()) {
-      if (m.rol === 'RESIDENT' && m.unidadId && (!soloHabitadas || m.resideEnUnidad)) {
+      if (
+        m.rol === 'RESIDENT' &&
+        m.unidadId &&
+        (!soloHabitadas || m.resideEnUnidad) &&
+        (!soloConFinanzas || m.veFinanzas)
+      ) {
         vistas.set(m.unidadId, m.unidad ?? '');
       }
     }

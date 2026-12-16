@@ -479,7 +479,14 @@ export class Shell {
       vigilancia: this.vigilancia.puedeRevisar(),
       ...this.comercio.disponibilidad(),
     };
-    return entradasVisibles(MENU_CONJUNTO, { roles, propietario, habita }, complementos);
+    const perfil = {
+      roles,
+      propietario,
+      habita,
+      veFinanzas: this.sesion.veFinanzas(),
+      apoderado: this.sesion.tienePoderAsamblea(),
+    };
+    return entradasVisibles(MENU_CONJUNTO, perfil, complementos);
   });
   protected readonly seccionesConjunto = computed(() => agruparMenu(this.menuConjunto()));
   protected readonly entradasNavegables = computed<readonly EntradaMenu[]>(() => [

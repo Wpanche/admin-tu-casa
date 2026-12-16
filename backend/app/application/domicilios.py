@@ -335,9 +335,10 @@ async def eventos(uow: UnidadDeTrabajo, app_id: UUID | None) -> Sequence[EventoD
 async def apps_del_conjunto(
     uow: UnidadDeTrabajo, contexto: ContextoConjunto
 ) -> Sequence[AppEnConjunto]:
-    """El ADMIN ve todas las activas para proponerlas; los demás, solo las aceptadas."""
+    """La administración y el consejo ven todas las activas para proponerlas (el auditor, en la
+    configuración en lectura); los demás, solo las aceptadas."""
     todas = await uow.domicilios.apps_del_conjunto(contexto.conjunto_id)
-    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO):
+    if contexto.tiene_rol(Rol.ADMIN, Rol.CONSEJO, Rol.AUDITOR):
         return todas
     return [a for a in todas if a.aceptada]
 
