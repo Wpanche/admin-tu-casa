@@ -81,8 +81,8 @@ export const comercioGuard: CanActivateFn = async (ruta) => {
 
 /**
  * Exige alguno de los roles en el conjunto activo (`data.roles` de la ruta), con las mismas
- * banderas del menú (`propietarios`, `soloPropietarios`, `soloHabitantes`, `excluir`): lo que el
- * menú no muestra tampoco se abre escribiendo la URL.
+ * banderas del menú (`propietarios`, `soloPropietarios`, `soloHabitantes`, `soloConFinanzas`,
+ * `apoderados`, `excluir`): lo que el menú no muestra tampoco se abre escribiendo la URL.
  */
 export const rolGuard: CanActivateFn = async (ruta) => {
   const sesion = inject(SesionService);
@@ -93,6 +93,8 @@ export const rolGuard: CanActivateFn = async (ruta) => {
     propietarios: ruta.data['propietarios'] === true,
     soloPropietarios: ruta.data['soloPropietarios'] === true,
     soloHabitantes: ruta.data['soloHabitantes'] === true,
+    soloConFinanzas: ruta.data['soloConFinanzas'] === true,
+    apoderados: ruta.data['apoderados'] === true,
     excluir: (ruta.data['excluir'] ?? []) as Rol[],
   };
   // Sin roles en la ruta no entra nadie (a diferencia del menú, donde vacío es «todos»).
@@ -101,13 +103,16 @@ export const rolGuard: CanActivateFn = async (ruta) => {
     roles: sesion.roles(),
     propietario: sesion.esPropietario(),
     habita: sesion.habitaUnidad(),
+    veFinanzas: sesion.veFinanzas(),
+    apoderado: sesion.tienePoderAsamblea(),
   };
   return cumpleRegla(regla, perfil) ? true : inicio;
 };
 
 /**
- * El detalle de una unidad (`:unidadId`) es para la administración y para quien tiene una
- * membresía en ella: el API responde 404 a los demás, aunque vean el listado completo.
+ * El detalle de una unidad (`:unidadId`) es para la administración, los órganos de control (en
+ * solo lectura) y quien tiene una membresía en ella: el guarda ve solo el listado (el API le
+ * responde 403) y el residente de otra unidad recibe 404.
  */
 export const unidadGuard: CanActivateFn = async (ruta) => {
   const sesion = inject(SesionService);

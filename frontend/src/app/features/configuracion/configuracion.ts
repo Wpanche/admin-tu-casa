@@ -46,7 +46,12 @@ import { SeccionDomicilios } from './seccion-domicilios';
 import { SeccionReglamento } from './seccion-reglamento';
 import { SeccionRetencion } from './seccion-retencion';
 import { abrirPrimerosPasos, conteoPasos } from './dialogo-primeros-pasos';
-import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
+import {
+  CLAVE_DE_SECCION,
+  type ClaveSeccion,
+  gruposPara,
+  type VistaConfiguracion,
+} from './secciones';
 
 /**
  * Configuración del conjunto por secciones agrupadas (menú lateral; en pantallas angostas, una
@@ -83,7 +88,7 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
   ],
   template: `
     <h1 class="text-2xl">
-      {{ soloLectura() ? 'Consejo de administración' : 'Configuración del conjunto' }}
+      {{ vista() === 'consejo' ? 'Consejo de administración' : 'Configuración del conjunto' }}
     </h1>
     @if (cargando() && !configuracion()) {
       <mat-progress-bar aria-label="Cargando" mode="indeterminate" />
@@ -97,7 +102,21 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
           c.etapa === 'CONFIGURACION_INICIAL' ? 'construction' : 'verified'
         }}</mat-icon>
         <div class="min-w-0 flex-1">
-          @if (soloLectura()) {
+          @if (auditoria()) {
+            @if (c.etapa === 'CONFIGURACION_INICIAL') {
+              <p class="m-0">
+                <strong>Configuración inicial.</strong> Consultas cómo está quedando configurado el
+                conjunto. Los datos los define la administración y el consejo los aprueba; tú no
+                votas ni cambias nada.
+              </p>
+            } @else {
+              <p class="m-0">
+                <strong>En operación.</strong> Consultas la configuración vigente, las solicitudes
+                que esperan al consejo y el historial de cambios. Los cambios los propone la
+                administración y los aprueba el consejo; tú no votas ni cambias nada.
+              </p>
+            }
+          } @else if (soloLectura()) {
             @if (c.etapa === 'CONFIGURACION_INICIAL' && c.solicitudOperacion) {
               <p class="m-0">
                 <strong>Configuración inicial.</strong> La administración ya envió la configuración
@@ -150,7 +169,7 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
           </button>
         }
       </div>
-      @if (c.solicitudOperacion && soloLectura() && activa() !== 'solicitudes') {
+      @if (c.solicitudOperacion && vista() === 'consejo' && activa() !== 'solicitudes') {
         <div class="tc-nota mb-4 max-w-4xl">
           <mat-icon aria-hidden="true">how_to_vote</mat-icon>
           <p class="m-0 flex-1">
@@ -215,7 +234,15 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
                 {{ s.etiqueta }}
               </h2>
               <p class="tc-secundario m-0">{{ s.descripcion }}</p>
-              @if (soloLectura() && s.clave !== 'solicitudes') {
+              @if (auditoria()) {
+                <p class="tc-solo-consulta">
+                  <mat-icon aria-hidden="true">visibility</mat-icon>
+                  <span
+                    >Solo consulta. Estos datos los cambia la administración con la aprobación del
+                    consejo.</span
+                  >
+                </p>
+              } @else if (soloLectura() && s.clave !== 'solicitudes') {
                 <p class="tc-solo-consulta">
                   <mat-icon aria-hidden="true">visibility</mat-icon>
                   <span
@@ -485,8 +512,10 @@ import { CLAVE_DE_SECCION, type ClaveSeccion, gruposPara } from './secciones';
   `,
 })
 export class Configuracion {
-  /** El consejo entra en solo lectura (dato de la ruta). */
+  /** El consejo y el auditor entran en solo lectura (dato de la ruta). */
   readonly soloLectura = input(false);
+  /** El auditor (dato de la ruta): consulta todo, incluidas las solicitudes, sin votar. */
+  readonly auditoria = input(false);
   /** Sección abierta (`?seccion=` en la URL), para volver a ella o compartir el enlace. */
   readonly seccion = input<string>();
   /** `?pasos=ver` (enlace del inicio) abre los primeros pasos al cargar. */
@@ -505,7 +534,11 @@ export class Configuracion {
   protected readonly error = signal('');
   protected readonly listaPasos = signal<PrimerosPasos | null>(null);
 
-  protected readonly grupos = computed(() => gruposPara(this.soloLectura()));
+  /** Quién entra: la administración edita, el consejo vota y el auditor solo consulta. */
+  protected readonly vista = computed<VistaConfiguracion>(() =>
+    this.auditoria() ? 'auditoria' : this.soloLectura() ? 'consejo' : 'administracion',
+  );
+  protected readonly grupos = computed(() => gruposPara(this.vista()));
   private readonly disponibles = computed(
     () => new Map(this.grupos().flatMap((g) => g.secciones.map((s) => [s.clave, s] as const))),
   );

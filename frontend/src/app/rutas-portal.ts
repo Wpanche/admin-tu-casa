@@ -121,6 +121,14 @@ const rutas: Routes = [
             title: 'Configuración · tuCasa',
           },
           {
+            // El auditor consulta la configuración (y las solicitudes al consejo) sin votar.
+            path: 'configuracion',
+            canActivate: [rolGuard],
+            data: { roles: ['AUDITOR'], excluir: ['ADMIN', 'CONSEJO'], soloLectura: true, auditoria: true },
+            loadComponent: () => import('./features/configuracion/configuracion').then((m) => m.Configuracion),
+            title: 'Configuración · tuCasa',
+          },
+          {
             path: 'consejo-administracion',
             canActivate: [rolGuard],
             data: { roles: ['ADMIN', 'CONSEJO'] },
@@ -227,7 +235,7 @@ const rutas: Routes = [
           {
             path: 'cartera',
             canActivate: [rolGuard],
-            data: { roles: ['RESIDENT'] },
+            data: { roles: ['RESIDENT'], soloConFinanzas: true },
             loadComponent: () => import('./features/cartera/mi-cartera').then((m) => m.MiCartera),
             title: 'Mi estado de cuenta · tuCasa',
           },
@@ -365,14 +373,14 @@ const rutas: Routes = [
           {
             path: 'asambleas',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], propietarios: true, apoderados: true },
             loadComponent: () => import('./features/asambleas/asambleas').then((m) => m.Asambleas),
             title: 'Asambleas · tuCasa',
           },
           {
             path: 'asambleas/:asambleaId',
             canActivate: [rolGuard],
-            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL', 'RESIDENT'] },
+            data: { roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'], propietarios: true, apoderados: true },
             loadComponent: () =>
               import('./features/asambleas/asamblea-detalle').then((m) => m.AsambleaDetalle),
             title: 'Asamblea · tuCasa',

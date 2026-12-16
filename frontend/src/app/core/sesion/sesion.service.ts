@@ -4,6 +4,10 @@ import type { Membresia, Perfil, Rol } from '../api/tipos';
 
 const CLAVE_CONJUNTO = 'tucasa.conjuntoActivo';
 
+/** Órganos de control: consultan en solo lectura lo que gestiona la administración. */
+export const ROLES_CONTROL: readonly Rol[] = ['CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'];
+const ROLES_FICHA_COMPLETA: readonly Rol[] = ['ADMIN', ...ROLES_CONTROL];
+
 export interface ConjuntoDelUsuario {
   readonly id: string;
   readonly nombre: string;
@@ -52,19 +56,37 @@ export class SesionService {
     this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.resideEnUnidad),
   );
 
+  /**
+   * Ve las finanzas de alguna unidad del conjunto activo: el propietario y el arrendatario
+   * siempre; el familiar, si su titular se lo permite (lo dice el API en ``veFinanzas``).
+   */
+  readonly veFinanzas = computed(() =>
+    this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.veFinanzas),
+  );
+
+  /** Tiene un poder vigente para alguna asamblea del conjunto activo (entra aunque no sea propietario). */
+  readonly tienePoderAsamblea = computed(() => {
+    const conjunto = this.conjuntoActivoId();
+    return !!conjunto && (this.perfil()?.conjuntosConPoder ?? []).includes(conjunto);
+  });
+
   readonly superAdmin = computed(() => this.perfil()?.superAdmin ?? false);
 
   /**
-   * Si puede abrir el detalle de la unidad: la administración y quien tiene una membresía de
-   * residente en ella. El API responde 404 a los demás (el guarda y el control ven solo el
-   * listado).
+   * Si puede abrir el detalle de la unidad: la administración, los órganos de control (en solo
+   * lectura) y quien tiene una membresía de residente en ella. El guarda ve solo el listado.
    */
   puedeVerUnidad(unidadId: string): boolean {
     return (
-      this.tieneRol('ADMIN') ||
+      this.tieneRol(...ROLES_FICHA_COMPLETA) ||
       this.membresiasActivas().some((m) => m.rol === 'RESIDENT' && m.unidadId === unidadId)
     );
   }
+
+  /** Órgano de control sin la administración: consulta, pero no cambia nada. */
+  readonly soloControl = computed(
+    () => !this.roles().has('ADMIN') && ROLES_CONTROL.some((r) => this.roles().has(r)),
+  );
 
   tieneRol(...roles: Rol[]): boolean {
     const propios = this.roles();

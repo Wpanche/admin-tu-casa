@@ -31,6 +31,13 @@ export interface ReglaAcceso {
    * no hace visitas, domicilios ni trasteos, ni recibe correspondencia.
    */
   readonly soloHabitantes?: boolean;
+  /**
+   * Por el rol RESIDENT, solo entran quienes ven las finanzas de alguna unidad: el familiar a
+   * quien el titular no se las habilitó no tiene estado de cuenta.
+   */
+  readonly soloConFinanzas?: boolean;
+  /** Además de los roles, entran quienes tienen un poder vigente para una asamblea. */
+  readonly apoderados?: boolean;
 }
 
 /** Lo que la regla necesita saber de quien entra, en el conjunto activo. */
@@ -40,6 +47,10 @@ export interface PerfilAcceso {
   readonly propietario: boolean;
   /** Vive en alguna unidad (``SesionService.habitaUnidad``). */
   readonly habita: boolean;
+  /** Ve las finanzas de alguna unidad (``SesionService.veFinanzas``, del API). */
+  readonly veFinanzas: boolean;
+  /** Tiene un poder vigente para una asamblea (``SesionService.tienePoderAsamblea``, del API). */
+  readonly apoderado: boolean;
 }
 
 export interface EntradaMenu extends ReglaAcceso {
@@ -93,6 +104,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     icono: 'groups',
     roles: ['ADMIN', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'],
     propietarios: true,
+    apoderados: true,
   },
   {
     ruta: '/comercio/emprendimientos',
@@ -176,6 +188,7 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     texto: 'Mi estado de cuenta',
     icono: 'account_balance_wallet',
     roles: ['RESIDENT'],
+    soloConFinanzas: true,
   },
   {
     ruta: '/correspondencia',
@@ -326,6 +339,15 @@ export const MENU_CONJUNTO: readonly EntradaMenu[] = [
     roles: ['ADMIN'],
   },
   {
+    ruta: '/configuracion',
+    grupo: 'Control y transparencia',
+    texto: 'Configuración',
+    icono: 'tune',
+    roles: ['AUDITOR'],
+    // La administración la gestiona y el consejo la vota en «Aprobaciones del consejo».
+    excluir: ['ADMIN', 'CONSEJO'],
+  },
+  {
     ruta: '/consejo-administracion',
     grupo: 'Administración',
     texto: 'Miembros del consejo',
@@ -392,28 +414,32 @@ export const MENU_PLATAFORMA: readonly EntradaMenu[] = [
 ];
 
 /**
- * Si alguno de los roles de la entrada le da acceso. Con ``soloHabitantes``, el rol RESIDENT
- * cuenta solo si la persona vive en alguna unidad (``habita``).
+ * Si alguno de los roles de la entrada le da acceso. El rol RESIDENT cuenta solo si la persona
+ * vive en alguna unidad (con ``soloHabitantes``) y ve sus finanzas (con ``soloConFinanzas``).
  */
 export function tieneRolDeEntrada(
   entrada: ReglaAcceso,
-  roles: ReadonlySet<Rol>,
-  habita: boolean,
+  perfil: Pick<PerfilAcceso, 'roles' | 'habita' | 'veFinanzas'>,
 ): boolean {
+  const { roles, habita, veFinanzas } = perfil;
   return entrada.roles.some(
-    (r) => roles.has(r) && (r !== 'RESIDENT' || !entrada.soloHabitantes || habita),
+    (r) =>
+      roles.has(r) &&
+      (r !== 'RESIDENT' ||
+        ((!entrada.soloHabitantes || habita) && (!entrada.soloConFinanzas || veFinanzas))),
   );
 }
 
 /** Si la regla deja entrar a la persona (sin mirar complementos). */
 export function cumpleRegla(regla: ReglaAcceso, perfil: PerfilAcceso): boolean {
-  const { roles, propietario, habita } = perfil;
+  const { roles, propietario, apoderado } = perfil;
   return (
     !regla.excluir?.some((r) => roles.has(r)) &&
     (!regla.soloPropietarios || propietario) &&
     (regla.roles.length === 0 ||
-      tieneRolDeEntrada(regla, roles, habita) ||
-      (!!regla.propietarios && propietario))
+      tieneRolDeEntrada(regla, perfil) ||
+      (!!regla.propietarios && propietario) ||
+      (!!regla.apoderados && apoderado))
   );
 }
 

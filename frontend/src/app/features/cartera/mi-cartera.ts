@@ -18,7 +18,7 @@ import type {
 } from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
 import { mensajeDeError } from '../../shared/errores';
-import { unidadesPropias } from '../visitas/unidades-propias';
+import { unidadesConFinanzas } from '../visitas/unidades-propias';
 import { AvisoDiaPago, calendarioCuota } from './calendario-cuota';
 import { pagarCuota } from './dialogo-pago-cuota';
 import { aFechaLocal } from '../../shared/fechas';
@@ -308,7 +308,8 @@ export class MiCartera {
   private readonly api = inject(CarteraApi);
   private readonly dialogo = inject(MatDialog);
   private readonly aviso = inject(MatSnackBar);
-  protected readonly unidades = unidadesPropias();
+  /** Solo las unidades cuyas finanzas ve (el familiar sin permiso del titular, no). */
+  protected readonly unidades = unidadesConFinanzas();
   protected readonly unidadId = signal<string | null>(null);
   protected readonly estado = signal<EstadoCuentaCartera | null>(null);
   protected readonly calendario = computed(() => {

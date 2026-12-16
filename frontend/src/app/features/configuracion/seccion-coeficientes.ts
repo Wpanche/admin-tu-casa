@@ -290,7 +290,11 @@ export class SeccionCoeficientes {
   private async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [unidades, torres] = await Promise.all([this.conjuntoApi.unidades(), this.conjuntoApi.torres()]);
+      // Las torres solo sirven para renombrarlas (y el API las da solo a la administración).
+      const [unidades, torres] = await Promise.all([
+        this.conjuntoApi.unidades(),
+        this.soloLectura() ? Promise.resolve([]) : this.conjuntoApi.torres(),
+      ]);
       this.unidades.set(unidades);
       this.torres.set(torres);
     } catch (error) {

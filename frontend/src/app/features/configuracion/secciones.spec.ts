@@ -1,13 +1,20 @@
-import { gruposPara } from './secciones';
+import { gruposPara, type VistaConfiguracion } from './secciones';
 
 describe('gruposPara', () => {
+  const claves = (vista: VistaConfiguracion) =>
+    gruposPara(vista).flatMap((g) => g.secciones.map((s) => s.clave));
+
   it('el consejo ve las solicitudes y no el historial; la administración, al revés', () => {
-    const claves = (consejo: boolean) =>
-      gruposPara(consejo).flatMap((g) => g.secciones.map((s) => s.clave));
-    expect(claves(true)).toContain('solicitudes');
-    expect(claves(true)).not.toContain('historial');
-    expect(claves(false)).toContain('historial');
-    expect(claves(false)).not.toContain('solicitudes');
-    expect(claves(false)[0]).toBe('general');
+    expect(claves('consejo')).toContain('solicitudes');
+    expect(claves('consejo')).not.toContain('historial');
+    expect(claves('administracion')).toContain('historial');
+    expect(claves('administracion')).not.toContain('solicitudes');
+    expect(claves('administracion')[0]).toBe('general');
+  });
+
+  it('el auditor consulta las solicitudes y el historial', () => {
+    expect(claves('auditoria')).toEqual(
+      expect.arrayContaining(['solicitudes', 'general', 'historial']),
+    );
   });
 });

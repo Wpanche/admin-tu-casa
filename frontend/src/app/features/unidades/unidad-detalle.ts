@@ -77,6 +77,12 @@ import { coeficienteLegible } from '../../shared/coeficientes';
           <p class="tc-lema">{{ tiposUnidad[u.tipo] }} · coeficiente {{ coeficiente(u.coeficiente) }}</p>
         </div>
       </header>
+      @if (soloConsulta()) {
+        <p class="tc-aviso max-w-3xl" role="note">
+          Consulta en solo lectura. Los ocupantes, vehículos y mascotas los gestionan la
+          administración y los residentes de la unidad.
+        </p>
+      }
 
       <section class="tc-panel" aria-labelledby="ocupantes">
         <div class="tc-panel-cabecera">
@@ -289,9 +295,12 @@ import { coeficienteLegible } from '../../shared/coeficientes';
                       }
                     </td>
                     <td class="whitespace-nowrap text-right">
-                      <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
-                        Documentos
-                      </button>
+                      <!-- Los documentos (licencia, SOAT…) no son para los órganos de control: el API responde 404. -->
+                      @if (!soloConsulta()) {
+                        <button mat-button type="button" (click)="documentosVehiculo(v)" [attr.aria-label]="'Documentos de ' + v.placa">
+                          Documentos
+                        </button>
+                      }
                       @if (puedeEditar()) {
                         <button mat-button type="button" (click)="retirarVehiculo(v)" [attr.aria-label]="'Retirar ' + v.placa">
                           Retirar
@@ -352,7 +361,9 @@ import { coeficienteLegible } from '../../shared/coeficientes';
                 @for (adj of adjuntos(m); track adj.tipo) {
                   <div class="tc-adjunto">
                     <span class="tc-adjunto-nombre">{{ adj.nombre }}</span>
-                    @if (adj.archivo) {
+                    @if (adj.archivo && soloConsulta()) {
+                      <span class="tc-secundario">Cargado</span>
+                    } @else if (adj.archivo) {
                       <button
                         mat-button
                         type="button"
@@ -504,6 +515,18 @@ export class UnidadDetalle {
   );
   private readonly esPropietario = computed(() => this.propias().some((o) => o.tipoResidente === 'PROPIETARIO'));
   protected readonly puedeEditar = computed(() => this.esAdmin() || this.propias().length > 0);
+  /**
+   * Los órganos de control (consejo, auditor, revisor fiscal) consultan la ficha sin cambiar
+   * nada ni abrir los documentos de vehículos o los adjuntos de mascotas.
+   */
+  protected readonly soloConsulta = computed(
+    () =>
+      !!this.unidad() &&
+      !this.esAdmin() &&
+      !this.sesion
+        .membresiasActivas()
+        .some((m) => m.rol === 'RESIDENT' && m.unidadId === this.unidadId()),
+  );
   private readonly habitadas = unidadesHabitadas();
   /** Los vehículos los registra quien vive en la unidad (o la administración). */
   protected readonly puedeRegistrarVehiculo = computed(

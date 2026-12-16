@@ -3116,7 +3116,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Bandeja */
+    /**
+     * Bandeja
+     * @description La administración aprueba o rechaza; los órganos de control la consultan en lectura.
+     */
     get: operations['bandeja_api_v1_cartera_bandeja_get'];
     put?: never;
     post?: never;
@@ -13279,6 +13282,8 @@ export interface components {
       resideEnUnidad: boolean;
       /** Fechafin */
       fechaFin: string | null;
+      /** Vefinanzas */
+      veFinanzas: boolean;
     };
     /** MensajePqrsSalida */
     MensajePqrsSalida: {
@@ -14376,6 +14381,8 @@ export interface components {
       mfaRequerido: boolean;
       /** Arriendoterminadoel */
       arriendoTerminadoEl?: string | null;
+      /** Conjuntosconpoder */
+      conjuntosConPoder: string[];
     };
     /**
      * Periodicidad

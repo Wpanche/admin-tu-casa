@@ -56,20 +56,40 @@ describe('navegación', () => {
     const visitas = MENU_CONJUNTO.find((e) => e.ruta === '/visitas')!;
     const correspondencia = MENU_CONJUNTO.find((e) => e.ruta === '/correspondencia')!;
     const pagos = MENU_CONJUNTO.find((e) => e.ruta === '/mis-pagos')!;
-    const residente = new Set<Rol>(['RESIDENT']);
-    expect(tieneRolDeEntrada(visitas, residente, false)).toBe(false);
-    expect(tieneRolDeEntrada(visitas, residente, true)).toBe(true);
-    expect(tieneRolDeEntrada(pagos, residente, false)).toBe(true);
+    const residente = (habita: boolean) => ({
+      roles: new Set<Rol>(['RESIDENT']),
+      habita,
+      veFinanzas: true,
+    });
+    expect(tieneRolDeEntrada(visitas, residente(false))).toBe(false);
+    expect(tieneRolDeEntrada(visitas, residente(true))).toBe(true);
+    expect(tieneRolDeEntrada(pagos, residente(false))).toBe(true);
     // El guarda ve la correspondencia aunque no viva en el conjunto.
-    expect(tieneRolDeEntrada(correspondencia, new Set<Rol>(['GUARD']), false)).toBe(true);
+    const guarda = { roles: new Set<Rol>(['GUARD']), habita: false, veFinanzas: false };
+    expect(tieneRolDeEntrada(correspondencia, guarda)).toBe(true);
+  });
+
+  it('oculta el estado de cuenta al familiar sin «Ve finanzas»', () => {
+    const cartera = MENU_CONJUNTO.find((e) => e.ruta === '/cartera')!;
+    const pagos = MENU_CONJUNTO.find((e) => e.ruta === '/mis-pagos')!;
+    const familiar = { roles: new Set<Rol>(['RESIDENT']), habita: true, veFinanzas: false };
+    expect(tieneRolDeEntrada(cartera, familiar)).toBe(false);
+    expect(tieneRolDeEntrada(cartera, { ...familiar, veFinanzas: true })).toBe(true);
+    // «Mis pagos» también trae alquileres y cobros de parqueadero de sus visitantes.
+    expect(tieneRolDeEntrada(pagos, familiar)).toBe(true);
   });
 
   describe('matriz del menú por rol', () => {
     const SIN_COMPLEMENTOS = { vigilancia: false, tiendas: false, emprendimientos: false };
     const TODOS_LOS_COMPLEMENTOS = { vigilancia: true, tiendas: true, emprendimientos: true };
 
-    function perfilDe(roles: Rol[], propietario = false, habita = false): PerfilAcceso {
-      return { roles: new Set(roles), propietario, habita };
+    function perfilDe(
+      roles: Rol[],
+      propietario = false,
+      habita = false,
+      { veFinanzas = roles.includes('RESIDENT'), apoderado = false } = {},
+    ): PerfilAcceso {
+      return { roles: new Set(roles), propietario, habita, veFinanzas, apoderado };
     }
 
     function visibles(perfil: PerfilAcceso, complementos = SIN_COMPLEMENTOS): string[] {
@@ -148,8 +168,9 @@ describe('navegación', () => {
         perfilDe(['CONSEJO']),
         [...CONTROL, '/convivencia', '/consejo-administracion', '/consejo'],
       ],
-      // El auditor y el revisor leen la contabilidad (el API les da ROLES_LECTURA).
-      ['auditor', perfilDe(['AUDITOR']), [...CONTROL, '/contabilidad']],
+      // El auditor y el revisor leen la contabilidad (el API les da ROLES_LECTURA); el auditor,
+      // además, la configuración en solo lectura.
+      ['auditor', perfilDe(['AUDITOR']), [...CONTROL, '/contabilidad', '/configuracion']],
       ['revisor fiscal', perfilDe(['REVISOR_FISCAL']), [...CONTROL, '/contabilidad']],
       [
         'propietario residente',
@@ -163,6 +184,23 @@ describe('navegación', () => {
       ],
       // Arrendatario y familiar: sin asambleas, anuncios ni informes de los propietarios.
       ['arrendatario', perfilDe(['RESIDENT'], false, true), [...RESIDENTE, ...HABITANTE]],
+      // El familiar sin «Ve finanzas» no tiene estado de cuenta.
+      [
+        'familiar sin finanzas',
+        perfilDe(['RESIDENT'], false, true, { veFinanzas: false }),
+        [...RESIDENTE.filter((r) => r !== '/cartera'), ...HABITANTE],
+      ],
+      // Quien recibió un poder entra a las asambleas aunque no sea propietario.
+      [
+        'arrendatario apoderado',
+        perfilDe(['RESIDENT'], false, true, { apoderado: true }),
+        [...RESIDENTE, ...HABITANTE, '/asambleas'],
+      ],
+      [
+        'auditor consejero',
+        perfilDe(['AUDITOR', 'CONSEJO']),
+        [...CONTROL, '/contabilidad', '/convivencia', '/consejo-administracion', '/consejo'],
+      ],
       [
         'consejero propietario residente',
         perfilDe(['RESIDENT', 'CONSEJO'], true, true),
@@ -215,33 +253,65 @@ describe('navegación', () => {
         propietarios: d['propietarios'] === true,
         soloPropietarios: d['soloPropietarios'] === true,
         soloHabitantes: d['soloHabitantes'] === true,
+        soloConFinanzas: d['soloConFinanzas'] === true,
+        apoderados: d['apoderados'] === true,
         excluir: d['excluir'] ?? [],
       };
     }
 
     const ROLES: Rol[] = ['ADMIN', 'GUARD', 'RESIDENT', 'CONSEJO', 'AUDITOR', 'REVISOR_FISCAL'];
-    /** Un rol a la vez, o residente con cada combinación de propietario y habitante. */
+    const SIN_EXTRAS = { veFinanzas: false, apoderado: false };
+    /**
+     * Un rol a la vez (con y sin poder de asamblea), o residente con cada combinación de
+     * propietario, habitante, «Ve finanzas» y poder.
+     */
     const PERFILES: PerfilAcceso[] = [
-      ...ROLES.filter((r) => r !== 'RESIDENT').map((r) => ({
-        roles: new Set<Rol>([r]),
-        propietario: false,
-        habita: false,
-      })),
-      ...[true, false].flatMap((propietario) =>
-        [true, false].map((habita) => ({
-          roles: new Set<Rol>(['RESIDENT']),
-          propietario,
-          habita,
+      ...ROLES.filter((r) => r !== 'RESIDENT').flatMap((r) =>
+        [true, false].map((apoderado) => ({
+          roles: new Set<Rol>([r]),
+          propietario: false,
+          habita: false,
+          veFinanzas: false,
+          apoderado,
         })),
       ),
-      { roles: new Set<Rol>(['ADMIN', 'CONSEJO']), propietario: false, habita: false },
+      ...[true, false].flatMap((propietario) =>
+        [true, false].flatMap((habita) =>
+          [true, false].flatMap((veFinanzas) =>
+            [true, false].map((apoderado) => ({
+              roles: new Set<Rol>(['RESIDENT']),
+              propietario,
+              habita,
+              veFinanzas,
+              apoderado,
+            })),
+          ),
+        ),
+      ),
+      {
+        roles: new Set<Rol>(['ADMIN', 'CONSEJO']),
+        propietario: false,
+        habita: false,
+        ...SIN_EXTRAS,
+      },
+      {
+        roles: new Set<Rol>(['ADMIN', 'AUDITOR']),
+        propietario: false,
+        habita: false,
+        ...SIN_EXTRAS,
+      },
+      {
+        roles: new Set<Rol>(['CONSEJO', 'AUDITOR']),
+        propietario: false,
+        habita: false,
+        ...SIN_EXTRAS,
+      },
     ];
     /**
-     * Diferencias a propósito: las asambleas también las abre el apoderado que no es
-     * propietario (el menú no sabe si tiene un poder; el API filtra), y «Arrendar o vender»
-     * le explica al arrendatario o familiar que entra por URL que solo el propietario anuncia.
+     * Diferencia a propósito: «Arrendar o vender» le explica al arrendatario o familiar que entra
+     * por URL que solo el propietario anuncia.
      */
-    const EXCEPCIONES = new Set(['asambleas', 'mis-anuncios']);
+    const EXCEPCIONES = new Set(['mis-anuncios']);
     const conGuarda = rutasConGuarda(rutasPortal);
 
     it.each(
