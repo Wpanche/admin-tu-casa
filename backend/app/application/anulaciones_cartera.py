@@ -331,6 +331,44 @@ async def _revertir_pago(
 # -- cuentas de cobro ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class VistaPreviaAnulacionCuenta:
+    """Lo que la anulación le hace al fondo de imprevistos: reversa el aporte de la cuenta
+    aunque el fondo quede en negativo, y la administración lo ve antes de confirmar."""
+
+    aporte_fondo: int
+    saldo_fondo: int
+
+    @property
+    def saldo_fondo_resultante(self) -> int:
+        return self.saldo_fondo - self.aporte_fondo
+
+    @property
+    def fondo_queda_negativo(self) -> bool:
+        return self.aporte_fondo > 0 and self.saldo_fondo_resultante < 0
+
+
+async def _efecto_en_fondo(
+    uow: UnidadDeTrabajo, conjunto_id: UUID, cuenta_id: UUID
+) -> VistaPreviaAnulacionCuenta:
+    aporte = await uow.fondo.aporte_de_cuenta(cuenta_id)
+    return VistaPreviaAnulacionCuenta(
+        aporte_fondo=aporte.valor if aporte else 0, saldo_fondo=await uow.fondo.saldo(conjunto_id)
+    )
+
+
+async def vista_previa_anulacion_cuenta(
+    uow: UnidadDeTrabajo, contexto: ContextoConjunto, cuenta_id: UUID
+) -> VistaPreviaAnulacionCuenta:
+    exigir_admin(contexto)
+    cuenta = await uow.cuentas_cobro.por_id(contexto.conjunto_id, cuenta_id)
+    if cuenta is None:
+        raise NoEncontrado("CUENTA_NO_ENCONTRADA", "La cuenta de cobro no existe")
+    if cuenta.anulada:
+        raise Conflicto("YA_ANULADA", "La cuenta de cobro ya fue anulada")
+    return await _efecto_en_fondo(uow, contexto.conjunto_id, cuenta.id)
+
+
 async def anular_cuenta(
     uow: UnidadDeTrabajo,
     notificaciones: ServicioNotificaciones,
@@ -367,15 +405,16 @@ async def anular_cuenta(
     )
     cargos = await uow.cuentas_cobro.liberar_cargos(conjunto_id, cuenta.id)
     multas = await uow.convivencia.liberar_multas(conjunto_id, cuenta.id)
-    aporte = await uow.fondo.aporte_de_cuenta(cuenta.id)
-    if aporte is not None:
+    fondo = await _efecto_en_fondo(uow, conjunto_id, cuenta.id)
+    if fondo.aporte_fondo > 0:
         # El reverso del aporte se registra aunque deje el fondo bajo (o negativo): el aporte
-        # nunca se debió y el saldo del fondo debe reflejarlo.
+        # nunca se debió y el saldo del fondo debe reflejarlo. El diálogo lo advierte antes y,
+        # si queda en negativo, se avisa al consejo.
         await uow.fondo.crear(
             NuevoMovimientoFondo(
                 conjunto_id=conjunto_id,
                 tipo=TipoMovimientoFondo.AJUSTE,
-                valor=-aporte.valor,
+                valor=-fondo.aporte_fondo,
                 fecha=hoy,
                 descripcion=f"Reverso del aporte de la cuenta {numero} ({cuenta.periodo}), anulada",
                 cuenta_cobro_id=cuenta.id,
@@ -419,7 +458,8 @@ async def anular_cuenta(
                 "saldoAFavorReaplicado": reaplicado,
                 "cargosParqueaderoLiberados": cargos,
                 "multasLiberadas": multas,
-                "aporteFondoReversado": aporte.valor if aporte else 0,
+                "aporteFondoReversado": fondo.aporte_fondo,
+                "saldoFondoResultante": fondo.saldo_fondo_resultante,
                 "certificadosAnulados": certificados,
             },
         )
@@ -439,6 +479,23 @@ async def anular_cuenta(
             etiqueta=f"cuenta-anulada-{cuenta.id}",
         ),
     )
+    if fondo.fondo_queda_negativo:
+        await notificaciones.notificar_rol(
+            uow,
+            conjunto_id,
+            Rol.CONSEJO,
+            AvisoInmediato(
+                tipo="FONDO_IMPREVISTOS_NEGATIVO",
+                titulo="El fondo de imprevistos quedó en negativo",
+                cuerpo=(
+                    f"Al anular la cuenta {numero} de {cuenta.unidad_etiqueta} se reversó su "
+                    f"aporte de {pesos(fondo.aporte_fondo)}. El fondo pasó de "
+                    f"{pesos(fondo.saldo_fondo)} a {pesos(fondo.saldo_fondo_resultante)}."
+                ),
+                ruta="/admin/cartera?pestana=fondo",
+                etiqueta=f"fondo-negativo-{cuenta.id}",
+            ),
+        )
     await notificar_anulaciones(uow, avisos, conjunto_id, ahora)
     await publicar_cambio(uow, conjunto_id, {cuenta.unidad_id})
     anulada = await uow.cuentas_cobro.por_id(conjunto_id, cuenta.id)

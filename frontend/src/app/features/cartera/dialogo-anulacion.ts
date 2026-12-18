@@ -24,6 +24,8 @@ export interface DatosDialogoAnulacion {
   /** Qué pasa al anular, en palabras de la persona que administra. */
   readonly consecuencias: string;
   readonly accion: string;
+  /** Algo que conviene saber antes de confirmar (por ejemplo, que el fondo quedará en negativo). */
+  readonly advertencia?: string;
   /** Pagos en línea y de recaudo bancario: la devolución se hace por fuera y se declara aquí. */
   readonly pideDevolucion?: boolean;
 }
@@ -52,6 +54,11 @@ export interface Anulacion {
     <form [formGroup]="formulario" (ngSubmit)="aceptar()">
       <mat-dialog-content class="flex flex-col gap-2">
         <p>{{ datos.consecuencias }}</p>
+        @if (datos.advertencia) {
+          <p class="tc-aviso-error m-0" role="alert">
+            <strong>Atención:</strong> {{ datos.advertencia }}
+          </p>
+        }
         <p>Se avisará al consejo y a la revisoría fiscal. La anulación no se puede deshacer.</p>
         <mat-form-field class="w-full">
           <mat-label>Motivo de la anulación</mat-label>
@@ -147,5 +154,6 @@ export async function pedirAnulacion(
     data: datos,
     width: '34rem',
   });
-  return (await firstValueFrom(ref.afterClosed())) ?? null;
+  // «Cancelar» (`mat-dialog-close` sin valor) cierra con '': también es cancelar.
+  return (await firstValueFrom(ref.afterClosed())) || null;
 }

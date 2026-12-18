@@ -31,6 +31,7 @@ import type {
   TipoCertificado,
   TipoMovimientoFondo,
   Verificacion,
+  VistaPreviaAnulacionCuenta,
   VistaPreviaFacturacion,
 } from './tipos';
 
@@ -123,14 +124,22 @@ export class CarteraApi {
     return this.descarga(`/cartera/cuentas/${cuentaId}/pdf`);
   }
 
+  /** Cómo queda el fondo de imprevistos si se anula la cuenta (se reversa su aporte). */
+  vistaPreviaAnulacionCuenta(cuentaId: string): Promise<VistaPreviaAnulacionCuenta> {
+    return this.get(`/cartera/cuentas/${cuentaId}/anulacion/vista-previa`);
+  }
+
   /** Anula una cuenta de cobro: lo pagado a ella vuelve a ser saldo a favor de la unidad. */
   anularCuenta(cuentaId: string, motivo: string): Promise<CuentaCobro> {
     return this.post(`/cartera/cuentas/${cuentaId}/anulacion`, { motivo });
   }
 
-  /** Factura de nuevo la unidad y el periodo de una cuenta anulada, con un número nuevo. */
-  refacturarCuenta(cuentaId: string, forzar: boolean): Promise<CuentaCobro> {
-    return this.post(`/cartera/cuentas/${cuentaId}/refacturacion`, { forzar });
+  /**
+   * Factura de nuevo la unidad y el periodo de una cuenta anulada, con un número nuevo y con los
+   * conceptos y valores de la cuenta anulada.
+   */
+  refacturarCuenta(cuentaId: string): Promise<CuentaCobro> {
+    return this.post(`/cartera/cuentas/${cuentaId}/refacturacion`, {});
   }
 
   vistaPreviaFacturacion(periodo: string): Promise<VistaPreviaFacturacion> {

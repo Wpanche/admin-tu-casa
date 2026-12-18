@@ -174,6 +174,12 @@ test.describe('Cuentas de cobro del administrador', () => {
       .en('GET', `/cartera/cuentas/${CUENTA.id}`, () => detalle(cuentas[0]))
       .en('GET', `/cartera/cuentas/${nueva.id}`, () => detalle(nueva))
       .en('GET', '/cartera/pagos', () => [PAGO])
+      .en('GET', `/cartera/cuentas/${CUENTA.id}/anulacion/vista-previa`, () => ({
+        aporteFondo: 3200,
+        saldoFondo: 500000,
+        saldoFondoResultante: 496800,
+        fondoQuedaNegativo: false,
+      }))
       .en('POST', `/cartera/cuentas/${CUENTA.id}/anulacion`, () => {
         cuentas = [anulada];
         return anulada;
@@ -189,6 +195,8 @@ test.describe('Cuentas de cobro del administrador', () => {
     const dialogo = page.getByRole('dialog', { name: `¿Anular la cuenta ${CUENTA.numero}?` });
     await expect(dialogo).toContainText('vuelve a ser saldo a favor');
     await expect(dialogo).toContainText('consejo y a la revisoría fiscal');
+    await expect(dialogo).toContainText('Su aporte al fondo de imprevistos ($3.200) se reversa');
+    await expect(dialogo).not.toContainText('quedará en negativo');
     // Un motivo muy corto no se envía.
     await dialogo.getByLabel('Motivo de la anulación').fill('Error');
     await dialogo.getByRole('button', { name: 'Anular cuenta' }).click();
@@ -207,12 +215,57 @@ test.describe('Cuentas de cobro del administrador', () => {
     await expect(page.getByRole('cell', { name: 'Anulada', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Volver a facturar esta unidad' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Volver a facturar' }).click();
+    const confirmacion = page.getByRole('dialog');
+    await expect(confirmacion).toContainText('con los valores de la cuenta original');
+    await confirmacion.getByRole('button', { name: 'Volver a facturar' }).click();
     await expect(page.getByText('Cuenta 2026-000013 generada.')).toBeVisible();
-    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/refacturacion`)[0].cuerpo).toEqual({
-      forzar: false,
-    });
+    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/refacturacion`)).toHaveLength(1);
     await expect(page.getByText('Reemplaza una cuenta anulada')).toBeVisible();
+  });
+
+  test('advierte antes de anular si el fondo de imprevistos quedará en negativo', async ({
+    page,
+  }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', '/cartera/cuentas', () => [CUENTA])
+      .en('GET', `/cartera/cuentas/${CUENTA.id}`, () => ({
+        cuenta: CUENTA,
+        items: [],
+        intereses: [],
+        aplicaciones: [],
+      }))
+      .en('GET', '/cartera/pagos', () => [])
+      .en('GET', `/cartera/cuentas/${CUENTA.id}/anulacion/vista-previa`, () => ({
+        aporteFondo: 3200,
+        saldoFondo: 1000,
+        saldoFondoResultante: -2200,
+        fondoQuedaNegativo: true,
+      }));
+    await e.iniciar('/admin/cartera?pestana=cuentas');
+
+    await page.getByRole('button', { name: `Detalle de ${CUENTA.numero}` }).click();
+    await page.getByRole('button', { name: 'Anular cuenta' }).click();
+    const dialogo = page.getByRole('dialog', { name: `¿Anular la cuenta ${CUENTA.numero}?` });
+    const advertencia = dialogo.getByRole('alert');
+    await expect(advertencia).toContainText('el fondo de imprevistos quedará en negativo');
+    await expect(advertencia).toContainText('Hoy tiene $1.000');
+    await expect(advertencia).toContainText('tendrá -$2.200');
+    await expect(advertencia).toContainText('Se avisará al consejo');
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialogo).toBeHidden();
+    expect(e.enviadas('POST', `/cartera/cuentas/${CUENTA.id}/anulacion`)).toHaveLength(0);
+  });
+
+  test('el fondo en negativo se resalta con un aviso', async ({ page }) => {
+    const e = new Escenario(page, perfil('Ana Administradora', ['ADMIN']));
+    e.en('GET', '/cartera/fondo', () => ({ saldo: -2200, movimientos: [] })).en(
+      'GET',
+      '/documentos',
+      () => [],
+    );
+    await e.iniciar('/admin/cartera?pestana=fondo');
+    await expect(page.getByText('-$2.200')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('El fondo de imprevistos está en negativo');
   });
 
   test('anular un pago en línea exige la fecha y el soporte de la devolución', async ({ page }) => {

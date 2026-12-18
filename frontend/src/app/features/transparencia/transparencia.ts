@@ -198,7 +198,12 @@ function mesAnterior(): string {
             <p>
               Cartera vencida {{ pesos(d.cartera.vencida) }} en {{ d.cartera.unidadesEnMora }} de
               {{ d.cartera.unidades }} unidades · fondo de imprevistos
-              {{ pesos(d.cartera.fondoImprevistos) }}
+              <span [class.tc-error]="d.cartera.fondoImprevistos < 0">
+                {{ pesos(d.cartera.fondoImprevistos) }}
+                @if (d.cartera.fondoImprevistos < 0) {
+                  (en negativo)
+                }
+              </span>
             </p>
             <h3 class="text-base">Egresos pagados: {{ pesos(d.egresos.total) }}</h3>
             <div class="tc-tabla-contenedor" role="region" aria-label="Cartera" tabindex="0">

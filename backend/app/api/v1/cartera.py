@@ -36,13 +36,13 @@ from app.api.schemas.cartera import (
     Periodo,
     RechazoEntrada,
     RechazoPagoParqueaderoEntrada,
-    RefacturacionEntrada,
     ResultadoImportacionSalida,
     ResumenFacturacionSalida,
     SolicitudCertificadoEntrada,
     TasaReferenciaEntrada,
     TasaReferenciaSalida,
     VerificacionSalida,
+    VistaPreviaAnulacionCuentaSalida,
     VistaPreviaFacturacionSalida,
 )
 from app.api.schemas.parqueaderos import PagoSalida
@@ -160,6 +160,19 @@ async def pdf_cuenta(cuenta_id: UUID, uow: Uow, deps: Deps, contexto: Contexto) 
     return DescargaSalida(url=await documentos_pdf.url_documento(uow, deps.almacen, documento))
 
 
+@router.get(
+    "/cartera/cuentas/{cuenta_id}/anulacion/vista-previa",
+    response_model=VistaPreviaAnulacionCuentaSalida,
+)
+async def vista_previa_anulacion_cuenta(
+    cuenta_id: UUID, uow: Uow, contexto: SoloAdmin
+) -> VistaPreviaAnulacionCuentaSalida:
+    """Cómo queda el fondo de imprevistos si se anula la cuenta (para advertir un saldo
+    negativo antes de confirmar)."""
+    vista = await anulaciones_cartera.vista_previa_anulacion_cuenta(uow, contexto, cuenta_id)
+    return VistaPreviaAnulacionCuentaSalida.desde(vista)
+
+
 @router.post("/cartera/cuentas/{cuenta_id}/anulacion", response_model=CuentaCobroSalida)
 async def anular_cuenta(
     cuenta_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin, entrada: AnulacionCuentaEntrada
@@ -184,21 +197,11 @@ async def anular_cuenta(
     status_code=201,
 )
 async def refacturar_cuenta(
-    cuenta_id: UUID,
-    uow: Uow,
-    deps: Deps,
-    contexto: SoloAdmin,
-    entrada: RefacturacionEntrada | None = None,
+    cuenta_id: UUID, uow: Uow, deps: Deps, contexto: SoloAdmin
 ) -> CuentaCobroSalida:
-    """Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos)."""
-    cuenta = await cartera.refacturar_cuenta(
-        uow,
-        deps.reloj,
-        deps.hoy(),
-        contexto,
-        cuenta_id,
-        bool(entrada and entrada.forzar),
-    )
+    """Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos)
+    con los conceptos y valores de la cuenta anulada."""
+    cuenta = await cartera.refacturar_cuenta(uow, deps.reloj, deps.hoy(), contexto, cuenta_id)
     return CuentaCobroSalida.desde(cuenta)
 
 

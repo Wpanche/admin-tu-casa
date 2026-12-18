@@ -42,8 +42,9 @@ _ESTADO_LEGIBLE = {
 
 
 def pesos(valor: int) -> str:
-    """Valor en pesos con separador de miles colombiano: $1.234.567."""
-    return f"${valor:,}".replace(",", ".")
+    """Valor en pesos con separador de miles colombiano: $1.234.567 (o -$1.234.567)."""
+    signo = "-" if valor < 0 else ""
+    return f"{signo}${abs(valor):,}".replace(",", ".")
 
 
 def _fecha(valor: datetime | date) -> str:

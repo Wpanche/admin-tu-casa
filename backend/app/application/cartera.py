@@ -439,12 +439,14 @@ async def refacturar_cuenta(
     hoy: date,
     contexto: ContextoConjunto,
     cuenta_id: UUID,
-    forzar: bool = False,
 ) -> CuentaCobro:
     """Vuelve a facturar la unidad y el periodo de una cuenta anulada: una cuenta nueva, con
-    número nuevo (el de la anulada no se reutiliza), con los conceptos vigentes y los cargos
-    pendientes de la unidad (las multas y el parqueadero que liberó la anulación). Solo para el
-    mes en curso o el anterior, como la facturación del conjunto."""
+    número nuevo (el de la anulada no se reutiliza), como si se hubiera facturado bien desde el
+    principio. Copia los conceptos y valores de la cuenta anulada (que ya reflejan la cuota y el
+    coeficiente de la unidad en ese periodo, aunque hoy hayan cambiado) y suma los cargos
+    pendientes de la unidad (las multas y el parqueadero que liberó la anulación). Un concepto
+    que hoy está inactivo se copia igual: era parte del cobro del periodo. Solo para el mes en
+    curso o el anterior, como la facturación del conjunto."""
     exigir_admin(contexto)
     conjunto_id = contexto.conjunto_id
     conjunto = await uow.conjuntos.bloquear(conjunto_id)
@@ -470,23 +472,32 @@ async def refacturar_cuenta(
             f"La unidad ya tiene la cuenta {vigente.anio}-{vigente.numero:06d} del periodo "
             f"{anulada.periodo}",
         )
-    unidades = [u for u in await uow.unidades.listar(conjunto_id) if u.activa]
-    if not any(u.id == anulada.unidad_id for u in unidades):
+    unidad = await uow.unidades.por_id(conjunto_id, anulada.unidad_id)
+    if unidad is None or not unidad.activa:
         raise Conflicto("UNIDAD_INACTIVA", "La unidad no está activa: no se le puede facturar")
-    await _validar_coeficientes(
-        uow, conjunto_id, unidades, anulada.periodo, contexto.usuario.id, forzar
-    )
     configuracion = await uow.configuracion_cartera.obtener(conjunto_id)
-    conceptos = await uow.configuracion_cartera.conceptos(conjunto_id, solo_activos=True)
-    lineas = lineas_por_concepto(
-        conceptos,
-        {u.id: u.coeficiente for u in unidades},
-        configuracion.porcentaje_fondo_imprevistos,
+    conceptos = {c.id: c for c in await uow.configuracion_cartera.conceptos(conjunto_id)}
+    # Solo los renglones de conceptos: las multas y el parqueadero de la anulada quedaron
+    # liberados y vuelven a entrar como cargos pendientes (con su valor vigente).
+    originales = tuple(
+        LineaFacturable(i.concepto_cobro_id, None, i.descripcion, i.valor)
+        for i in await uow.cuentas_cobro.items(anulada.id)
+        if i.concepto_cobro_id is not None
+    )
+    inactivos = sorted(
+        {
+            linea.descripcion
+            for linea in originales
+            if linea.concepto_id not in conceptos or not conceptos[linea.concepto_id].datos.activo
+        }
     )
     cargos = await _cargos_por_unidad(uow, conjunto_id)
-    renglones = tuple(lineas.get(anulada.unidad_id, [])) + tuple(cargos.get(anulada.unidad_id, []))
+    renglones = originales + tuple(cargos.get(anulada.unidad_id, []))
     if not renglones:
-        raise Conflicto("SIN_CONCEPTOS", "No hay conceptos de cobro activos para la unidad")
+        raise Conflicto(
+            "SIN_CONCEPTOS", "La cuenta anulada no tiene conceptos ni cargos que volver a facturar"
+        )
+    fondo_id = next((c.id for c in conceptos.values() if c.es_fondo), None)
     ahora = reloj.ahora()
     cuenta = await _registrar_cuenta(
         uow,
@@ -503,7 +514,7 @@ async def refacturar_cuenta(
             creada_en=ahora,
             refactura_de_id=anulada.id,
         ),
-        next((c.id for c in conceptos if c.es_fondo), None),
+        fondo_id,
         hoy,
     )
     if cuenta is None:
@@ -522,6 +533,8 @@ async def refacturar_cuenta(
                 "unidadId": str(cuenta.unidad_id),
                 "periodo": cuenta.periodo,
                 "valorCapital": cuenta.valor_capital,
+                "valoresDe": "CUENTA_ANULADA",
+                "conceptosInactivosCopiados": inactivos,
             },
         )
     )
