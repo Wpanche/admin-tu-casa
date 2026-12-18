@@ -2807,6 +2807,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/cartera/cuentas/{cuenta_id}/anulacion/vista-previa': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Vista Previa Anulacion Cuenta
+     * @description Cómo queda el fondo de imprevistos si se anula la cuenta (para advertir un saldo
+     *     negativo antes de confirmar).
+     */
+    get: operations['vista_previa_anulacion_cuenta_api_v1_cartera_cuentas__cuenta_id__anulacion_vista_previa_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cartera/cuentas/{cuenta_id}/anulacion': {
     parameters: {
       query?: never;
@@ -2838,7 +2859,8 @@ export interface paths {
     put?: never;
     /**
      * Refacturar Cuenta
-     * @description Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos).
+     * @description Vuelve a facturar la unidad y el periodo de una cuenta anulada (cuenta y número nuevos)
+     *     con los conceptos y valores de la cuenta anulada.
      */
     post: operations['refacturar_cuenta_api_v1_cartera_cuentas__cuenta_id__refacturacion_post'];
     delete?: never;
@@ -15211,11 +15233,6 @@ export interface components {
     ReenvioFacturaEntrada: {
       adquiriente: components['schemas']['AdquirienteEntrada'];
     };
-    /** RefacturacionEntrada */
-    RefacturacionEntrada: {
-      /** Forzar */
-      forzar?: boolean | null;
-    };
     /**
      * RegistroRecibidoSalida
      * @description Lo que ve quien se registra: solo la confirmación.
@@ -17743,6 +17760,20 @@ export interface components {
        * Format: date-time
        */
       creadaEn: string;
+    };
+    /**
+     * VistaPreviaAnulacionCuentaSalida
+     * @description Efecto de anular la cuenta en el fondo de imprevistos, para advertirlo antes.
+     */
+    VistaPreviaAnulacionCuentaSalida: {
+      /** Aportefondo */
+      aporteFondo: number;
+      /** Saldofondo */
+      saldoFondo: number;
+      /** Saldofondoresultante */
+      saldoFondoResultante: number;
+      /** Fondoquedanegativo */
+      fondoQuedaNegativo: boolean;
     };
     /** VistaPreviaFacturacionSalida */
     VistaPreviaFacturacionSalida: {
@@ -24432,6 +24463,39 @@ export interface operations {
       };
     };
   };
+  vista_previa_anulacion_cuenta_api_v1_cartera_cuentas__cuenta_id__anulacion_vista_previa_get: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Conjunto-Id': string;
+      };
+      path: {
+        cuenta_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VistaPreviaAnulacionCuentaSalida'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   anular_cuenta_api_v1_cartera_cuentas__cuenta_id__anulacion_post: {
     parameters: {
       query?: never;
@@ -24480,11 +24544,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['RefacturacionEntrada'] | null;
-      };
-    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       201: {

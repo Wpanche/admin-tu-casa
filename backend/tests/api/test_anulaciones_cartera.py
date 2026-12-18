@@ -661,3 +661,154 @@ async def test_anular_cuenta_pagada_el_mes_anterior_reversa_la_aplicacion(
     for periodo, d, h in meses[:-1]:
         assert _ordenados(await _hechos(dependencias, c.id, d, h)) == anteriores[periodo]
     await _verificar_saldos_contables(cliente, c, dependencias, meses)
+
+
+async def _vista_previa(
+    cliente: httpx.AsyncClient, c: Conjunto, cuenta_id: object, persona: Persona | None = None
+) -> httpx.Response:
+    return await cliente.get(
+        f"/api/v1/cartera/cuentas/{cuenta_id}/anulacion/vista-previa",
+        headers=(persona or c.admin).encabezados(c.id),
+    )
+
+
+async def test_anular_cuenta_advierte_y_avisa_al_consejo_si_el_fondo_queda_negativo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    consejero = _organo(escenario, c, Rol.CONSEJO)
+    revisor = _organo(escenario, c, Rol.REVISOR_FISCAL)
+    await _facturar(cliente, c)
+    [cuenta] = await _cuentas(cliente, c)
+    # El fondo tiene los aportes de las dos unidades: 6.000 + 4.000.
+    previa = await _vista_previa(cliente, c, cuenta["id"])
+    assert previa.status_code == 200, previa.text
+    assert previa.json() == {
+        "aporteFondo": 6_000,
+        "saldoFondo": 10_000,
+        "saldoFondoResultante": 4_000,
+        "fondoQuedaNegativo": False,
+    }
+    assert (await _vista_previa(cliente, c, cuenta["id"], consejero)).status_code == 403
+    # Un uso del fondo lo deja en 2.000: anular la cuenta lo llevaría a -4.000.
+    escenario.consultar(
+        "INSERT INTO movimientos_fondo (conjunto_id, tipo, valor, fecha, descripcion, "
+        "registrado_en) VALUES (%s, 'AJUSTE', -8000, %s, 'Corrección', now()) RETURNING id",
+        (c.id, _hoy()),
+    )
+    previa = await _vista_previa(cliente, c, cuenta["id"])
+    assert (previa.json()["saldoFondoResultante"], previa.json()["fondoQuedaNegativo"]) == (
+        -4_000,
+        True,
+    )
+
+    # Se permite: el aporte nunca se debió. El consejo recibe un aviso con el saldo.
+    assert (await _anular_cuenta(cliente, c, cuenta["id"])).status_code == 200
+    fondo = await cliente.get("/api/v1/cartera/fondo", headers=c.admin.encabezados(c.id))
+    assert fondo.json()["saldo"] == -4_000
+    assert _avisos(escenario, consejero, "FONDO_IMPREVISTOS_NEGATIVO") == 1
+    assert _avisos(escenario, revisor, "FONDO_IMPREVISTOS_NEGATIVO") == 0
+    assert _avisos(escenario, revisor, "CUENTA_COBRO_ANULADA") == 1
+    cuerpo = escenario.consultar(
+        "SELECT cuerpo FROM notificaciones WHERE usuario_id = %s AND tipo = %s",
+        (consejero.id, "FONDO_IMPREVISTOS_NEGATIVO"),
+    )
+    assert "de $2.000 a -$4.000" in cuerpo
+    datos = _auditoria(escenario, "ANULAR_CUENTA_COBRO", cuenta["id"])
+    assert isinstance(datos, dict)
+    assert (datos["aporteFondoReversado"], datos["saldoFondoResultante"]) == (6_000, -4_000)
+    ya = await _vista_previa(cliente, c, cuenta["id"])
+    assert (ya.status_code, ya.json()["codigo"]) == (409, "YA_ANULADA")
+
+
+async def test_anular_cuenta_sin_dejar_el_fondo_negativo_no_avisa_del_fondo(
+    cliente: httpx.AsyncClient, escenario: Escenario
+) -> None:
+    c = await _conjunto(cliente, escenario)
+    consejero = _organo(escenario, c, Rol.CONSEJO)
+    await _facturar(cliente, c)
+    [cuenta] = await _cuentas(cliente, c)
+    assert (await _anular_cuenta(cliente, c, cuenta["id"])).status_code == 200
+    assert _avisos(escenario, consejero, "CUENTA_COBRO_ANULADA") == 1
+    assert _avisos(escenario, consejero, "FONDO_IMPREVISTOS_NEGATIVO") == 0
+
+
+async def test_refacturar_usa_los_valores_de_la_cuenta_anulada(
+    cliente: httpx.AsyncClient, escenario: Escenario, dependencias: Dependencias
+) -> None:
+    """La cuenta nueva sale como si se hubiera facturado bien desde el principio: con la cuota,
+    el coeficiente y los conceptos del periodo, aunque hoy hayan cambiado. El libro del mes en
+    que se emitió la cuenta anulada (quizá exportado) no cambia."""
+    c = await _conjunto(cliente, escenario)
+    admin = c.admin.encabezados(c.id)
+    await _facturar(cliente, c)
+    [cuenta] = await _cuentas(cliente, c)
+    assert cuenta["valorCapital"] == 606_000
+    original = (await cliente.get(f"/api/v1/cartera/cuentas/{cuenta['id']}", headers=admin)).json()
+    # La cuenta se emitió el mes pasado (su periodo sigue siendo el actual).
+    hace = timedelta(days=35)
+    escenario.consultar(
+        "UPDATE cuentas_cobro SET fecha_emision = fecha_emision - %s, "
+        "fecha_vencimiento = fecha_vencimiento - %s WHERE conjunto_id = %s RETURNING id",
+        (hace, hace, c.id),
+    )
+    escenario.consultar(
+        "UPDATE movimientos_fondo SET fecha = fecha - %s WHERE conjunto_id = %s RETURNING id",
+        (hace, c.id),
+    )
+    hoy = _hoy()
+    meses = _meses(hoy - timedelta(days=40), hoy)
+    anteriores = {p: _ordenados(await _hechos(dependencias, c.id, d, h)) for p, d, h in meses[:-1]}
+    libros_antes = await _libros(dependencias, c.id, meses[:-1])
+
+    # Después cambian la cuota, el coeficiente y los conceptos: la cuota ordinaria se
+    # desactiva y otra la reemplaza, con otro valor.
+    escenario.consultar(
+        "UPDATE conceptos_cobro SET valor_base = 2000000, activo = false "
+        "WHERE conjunto_id = %s AND tipo = 'ORDINARIA' RETURNING id",
+        (c.id,),
+    )
+    escenario.consultar(
+        "INSERT INTO conceptos_cobro (conjunto_id, nombre, tipo, calculo_por_coeficiente, "
+        "valor_base, activo) VALUES (%s, 'Cuota nueva', 'ORDINARIA', true, 3000000, true) "
+        "RETURNING id",
+        (c.id,),
+    )
+    escenario.consultar(
+        "UPDATE unidades SET coeficiente = 50 WHERE conjunto_id = %s RETURNING id",
+        (c.id,),
+    )
+    fondo_antes = (await cliente.get("/api/v1/cartera/fondo", headers=admin)).json()["saldo"]
+
+    assert (await _anular_cuenta(cliente, c, cuenta["id"])).status_code == 200
+    nueva = await cliente.post(
+        f"/api/v1/cartera/cuentas/{cuenta['id']}/refacturacion", headers=admin
+    )
+    assert nueva.status_code == 201, nueva.text
+    assert nueva.json()["valorCapital"] == 606_000
+    detalle = (
+        await cliente.get(f"/api/v1/cartera/cuentas/{nueva.json()['id']}", headers=admin)
+    ).json()
+
+    def renglones(d: dict[str, object]) -> list[tuple[object, ...]]:
+        return sorted((i["descripcion"], i["valor"]) for i in d["items"])  # type: ignore[attr-defined,index]
+
+    assert renglones(detalle) == renglones(original)
+    # El aporte de la cuenta nueva es el de la anulada: el fondo queda como estaba.
+    fondo = (await cliente.get("/api/v1/cartera/fondo", headers=admin)).json()["saldo"]
+    assert fondo == fondo_antes
+    datos = _auditoria(escenario, "REFACTURAR_CUENTA_COBRO", nueva.json()["id"])
+    assert isinstance(datos, dict)
+    assert datos["valoresDe"] == "CUENTA_ANULADA"
+    assert datos["conceptosInactivosCopiados"] == ["Cuota de administración"]
+
+    # El mes en que se emitió la anulada no cambia; el reverso y la cuenta nueva van en este.
+    for periodo, desde, hasta in meses[:-1]:
+        assert _ordenados(await _hechos(dependencias, c.id, desde, hasta)) == anteriores[periodo]
+    assert await _libros(dependencias, c.id, meses[:-1]) == libros_antes
+    _, desde, hasta = meses[-1]
+    del_mes = await _hechos(dependencias, c.id, desde, hasta)
+    causado = sum(h.valor for h in del_mes if h.tipo == TipoHechoContable.CAUSACION)
+    anulado = sum(h.valor for h in del_mes if h.tipo == TipoHechoContable.ANULACION_CAUSACION)
+    assert (causado, anulado) == (606_000, 606_000)
+    await _verificar_saldos_contables(cliente, c, dependencias, meses)

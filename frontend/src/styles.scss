@@ -511,6 +511,14 @@ header:has(> .tc-barra) {
   color: var(--mat-sys-on-secondary-container);
 }
 
+// Advertencias de dinero (fondo en negativo): siempre con texto, no solo con el color.
+.tc-aviso-error {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
 // Avisos urgentes (visitante esperando, llamada entrante).
 .tc-alerta {
   padding: 0.75rem 1rem;

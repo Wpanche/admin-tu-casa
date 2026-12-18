@@ -61,8 +61,17 @@ const DIAS_ATRAS_MAXIMO = 365;
       @if (fondo(); as f) {
         <div class="max-w-xs rounded-lg border border-solid p-3">
           <p class="m-0 text-sm">Saldo del fondo</p>
-          <p class="m-0 text-2xl font-medium">{{ pesos(f.saldo) }}</p>
+          <p class="m-0 text-2xl font-medium" [class.tc-error]="f.saldo < 0">
+            {{ pesos(f.saldo) }}
+          </p>
         </div>
+        @if (f.saldo < 0) {
+          <p class="tc-aviso-error m-0 max-w-3xl" role="alert">
+            <strong>El fondo de imprevistos está en negativo.</strong> Pasa cuando se anula una
+            cuenta de cobro y se reversa su aporte después de haber usado el fondo. Los próximos
+            aportes lo irán recuperando; mientras tanto no se puede registrar un uso del fondo.
+          </p>
+        }
       }
       @if (esAdmin()) {
         <form

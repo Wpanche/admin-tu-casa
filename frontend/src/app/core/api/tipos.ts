@@ -155,6 +155,7 @@ export type EstadoCuentaCartera = Esquema<'EstadoCuentaCarteraSalida'>;
 export type EstadoCuentaCobro = Esquema<'EstadoCuentaCobro'>;
 export type ResumenFacturacion = Esquema<'ResumenFacturacionSalida'>;
 export type VistaPreviaFacturacion = Esquema<'VistaPreviaFacturacionSalida'>;
+export type VistaPreviaAnulacionCuenta = Esquema<'VistaPreviaAnulacionCuentaSalida'>;
 export type PagoCuota = Esquema<'PagoCuotaSalida'>;
 export type EstadoPagoCuota = Esquema<'EstadoPagoCuota'>;
 export type CanalPagoCuota = Esquema<'CanalPagoCuota'>;

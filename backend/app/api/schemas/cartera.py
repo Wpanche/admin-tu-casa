@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints
 
 from app.api.schemas.base import Esquema
 from app.api.schemas.parqueaderos import LineaRecaudoSalida
+from app.application.anulaciones_cartera import VistaPreviaAnulacionCuenta
 from app.application.cartera import (
     DetalleCuenta,
     EstadoCuentaUnidad,
@@ -359,9 +360,23 @@ class AnulacionCuentaEntrada(Esquema):
     motivo: str = Field(max_length=2000)
 
 
-class RefacturacionEntrada(Esquema):
-    # Facturar aunque la suma de coeficientes no sea 100 % (queda en auditoría).
-    forzar: bool | None = None
+class VistaPreviaAnulacionCuentaSalida(Esquema):
+    """Efecto de anular la cuenta en el fondo de imprevistos, para advertirlo antes."""
+
+    # Aporte de la cuenta al fondo que la anulación reversa (0 si no tuvo).
+    aporte_fondo: int
+    saldo_fondo: int
+    saldo_fondo_resultante: int
+    fondo_queda_negativo: bool
+
+    @classmethod
+    def desde(cls, v: VistaPreviaAnulacionCuenta) -> "VistaPreviaAnulacionCuentaSalida":
+        return cls(
+            aporte_fondo=v.aporte_fondo,
+            saldo_fondo=v.saldo_fondo,
+            saldo_fondo_resultante=v.saldo_fondo_resultante,
+            fondo_queda_negativo=v.fondo_queda_negativo,
+        )
 
 
 # -- extractos -----

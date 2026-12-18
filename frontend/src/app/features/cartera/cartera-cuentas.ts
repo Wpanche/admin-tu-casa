@@ -10,7 +10,12 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { CarteraApi } from '../../core/api/cartera-api';
-import type { CuentaCobro, DetalleCuenta, PagoCuota } from '../../core/api/tipos';
+import type {
+  CuentaCobro,
+  DetalleCuenta,
+  PagoCuota,
+  VistaPreviaAnulacionCuenta,
+} from '../../core/api/tipos';
 import { abrirDescarga } from '../../shared/descargas';
 import { confirmar } from '../../shared/dialogo-confirmacion';
 import { pedirTexto } from '../../shared/dialogo-texto';
@@ -220,7 +225,9 @@ import { porcentajeTexto } from '../../shared/formato';
             </div>
           }
           @if (d.cuenta.refacturaDeId) {
-            <p class="mb-0 mt-2">Reemplaza una cuenta anulada de este mismo mes.</p>
+            <p class="mb-0 mt-2">
+              Reemplaza una cuenta anulada de este mismo mes, con los valores de la cuenta original.
+            </p>
           }
           <h3 class="mb-1 text-base">Conceptos</h3>
           <div class="tc-tabla-contenedor" role="region" aria-label="Conceptos" tabindex="0">
@@ -468,6 +475,13 @@ export class CarteraCuentas implements OnInit {
   protected async anularCuenta(d: DetalleCuenta): Promise<void> {
     const c = d.cuenta;
     const pagado = c.capitalPagado + c.interesPagado;
+    let fondo: VistaPreviaAnulacionCuenta;
+    try {
+      fondo = await this.api.vistaPreviaAnulacionCuenta(c.id);
+    } catch (e) {
+      this.error.set(mensajeDeError(e));
+      return;
+    }
     const anulacion = await pedirAnulacion(this.dialogo, {
       titulo: `¿Anular la cuenta ${c.numero}?`,
       consecuencias:
@@ -477,8 +491,17 @@ export class CarteraCuentas implements OnInit {
           ? `Lo pagado (${formatearPesos(pagado)}) vuelve a ser saldo a favor de la unidad y ` +
             'se aplica a sus otras deudas. '
           : '') +
+        (fondo.aporteFondo > 0
+          ? `Su aporte al fondo de imprevistos (${formatearPesos(fondo.aporteFondo)}) se ` +
+            'reversa. '
+          : '') +
         'Después puedes volver a facturar esta unidad para el mismo mes.',
       accion: 'Anular cuenta',
+      advertencia: fondo.fondoQuedaNegativo
+        ? `el fondo de imprevistos quedará en negativo. Hoy tiene ` +
+          `${formatearPesos(fondo.saldoFondo)} y después de la anulación tendrá ` +
+          `${formatearPesos(fondo.saldoFondoResultante)}. Se avisará al consejo.`
+        : undefined,
     });
     if (anulacion === null) return;
     await this.accion(async () => {
@@ -494,13 +517,15 @@ export class CarteraCuentas implements OnInit {
     const confirmado = await confirmar(this.dialogo, {
       titulo: `¿Volver a facturar ${c.periodo} a ${c.unidadEtiqueta}?`,
       mensaje:
-        'Se genera una cuenta de cobro nueva, con otro número y con los conceptos y coeficientes ' +
-        'de hoy, y se envía por correo a los residentes de la unidad.',
+        'Se genera una cuenta de cobro nueva, con otro número y con los valores de la cuenta ' +
+        'original (sus conceptos, la cuota y el coeficiente de ese mes, aunque hoy hayan ' +
+        'cambiado), y se envía por correo a los residentes de la unidad. Las multas y los ' +
+        'cargos de parqueadero que liberó la anulación entran en la cuenta nueva.',
       accion: 'Volver a facturar',
     });
     if (!confirmado) return;
     await this.accion(async () => {
-      const nueva = await this.api.refacturarCuenta(c.id, false);
+      const nueva = await this.api.refacturarCuenta(c.id);
       this.aviso.open(`Cuenta ${nueva.numero} generada.`, 'Cerrar', { duration: 5000 });
       await this.cargar();
       await this.cargarDetalle(nueva.id, nueva.unidadId);
